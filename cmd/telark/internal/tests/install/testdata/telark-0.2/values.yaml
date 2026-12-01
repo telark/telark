@@ -1,0 +1,12 @@
+app:
+  mode: standard
+  auth:
+    bootstrap:
+      admin: ""
+  security:
+    breakGlass:
+      waitHours: 24
+nats:
+  image:
+    repository: nats
+    tag: 2.12.15-scratch

@@ -1,7 +1,6 @@
 package generics
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 
@@ -37,37 +36,25 @@ func GenericGetCustomResource(w http.ResponseWriter, name string, md metadata.Me
 		return
 	}
 
-	resource, ok := result.Data.(*unstructured.Unstructured)
-	if !ok {
-		responseutils.LogAndSendResponse(
-			w,
-			http.StatusInternalServerError,
-			response.OperationError,
-			string(globalerrors.ErrGetRes),
-			nil,
-			errors.New(string(constants.ErrInvalidResourceTypeReturned)),
-		)
-		return
-	}
-
-	sendFilteredResourceResponse(w, resource)
+	sendFilteredResourceResponse(w, result.Data, name, md.Kind)
 }
 
-func sendFilteredResourceResponse(w http.ResponseWriter, resource *unstructured.Unstructured) {
-	filteredResource, err := sharedutils.FilterData(resource)
+// kcore's 200 carries the object, and the filter refuses any other value.
+func sendFilteredResourceResponse(w http.ResponseWriter, data any, name, kind string) {
+	filteredResource, err := sharedutils.FilterData(data)
 	if err != nil {
 		responseutils.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationUnprocessed,
-			string(globalerrors.ErrFilterRes),
+			fmt.Sprintf(string(globalerrors.ErrFilterRes), err),
 			nil,
 			err,
 		)
 		return
 	}
 
-	msg := fmt.Sprintf(string(messages.SuccessGetRes), resource.GetName(), resource.GetKind())
+	msg := fmt.Sprintf(string(messages.SuccessGetRes), name, kind)
 	responseutils.LogAndSendResponse(
 		w,
 		http.StatusOK,
@@ -102,7 +89,7 @@ func GenericListCustomResourcesKeeping(w http.ResponseWriter, resourceMetadata m
 			w,
 			http.StatusInternalServerError,
 			response.OperationUnprocessed,
-			string(globalerrors.ErrFilterRes),
+			fmt.Sprintf(string(globalerrors.ErrFilterRes), err),
 			nil,
 			err,
 		)

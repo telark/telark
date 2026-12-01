@@ -4,7 +4,7 @@ This guide installs Telark with the defaults, then covers exposure, sizing, the 
 
 ## Prerequisites
 
-- Kubernetes 1.30 or newer; 1.33+ is the tested target. The chart's `kubeVersion` enforces the floor ([compatibility](../README.md#compatibility)).
+- Kubernetes 1.34 or newer, the oldest release the bundled Kyverno 1.20 supports. The chart's `kubeVersion` enforces the floor ([compatibility](../README.md#compatibility)).
 - Helm 3.
 - A default StorageClass (managed clusters, kind, minikube and k3d have one) for the exporter's two claims ([Exporter storage](#exporter-storage)).
 
@@ -18,6 +18,7 @@ helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namesp
 - Replace `test@example.com` with your own email. The chart ships no admin and requires one ([First admin](#2-first-admin)).
 - By default the chart installs everything, CRDs included. The CRDs are cluster-scoped and kept on uninstall (`resource-policy: keep`). If you manage CRDs out of band (a GitOps tool applies them first), add `--set crds.enabled=false`.
 - From a checkout, `./charts/telark` works in place of the OCI reference.
+- With the [telark CLI](CLI.md#telark-install), `telark install --bootstrap-admin test@example.com` installs the same release after its pre-install checks.
 
 **Already running Kyverno?** Install with the bundled Kyverno disabled and Telark uses yours:
 
@@ -27,7 +28,7 @@ helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namesp
   --set kyverno.enabled=false
 ```
 
-Telark is tested with Kyverno v1.19.2, the version the chart bundles. Your own Kyverno must be 1.18 or later, serve the `policies.kyverno.io` CRDs (plan policies are `NamespacedValidatingPolicy` objects; without them every active plan reads Degraded and discovery logs why) and keep its `PolicyViolation` Events, as its default `omitEvents` does: the plan's admission decisions come from them. Upgrade Telark to 0.2.0 before you move Kyverno to 1.20 ([Upgrade notes](#upgrade-notes)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
+Telark is tested with Kyverno v1.20.0, the version the chart bundles. Your own Kyverno must be 1.18 or later, serve the `policies.kyverno.io` CRDs (plan policies are `NamespacedValidatingPolicy` objects; without them every active plan reads Degraded and discovery logs why) and keep its `PolicyViolation` Events, as its default `omitEvents` does: the plan's admission decisions come from them. Upgrade Telark to 0.2.0 before you move Kyverno to 1.20 ([Upgrade notes](#upgrade-notes)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
 
 The examples below leave out the admin flag. Keep it on every command.
 
@@ -35,16 +36,16 @@ The examples below leave out the admin flag. Keep it on every command.
 
 Telark has exactly one bootstrap admin: the email in `app.auth.bootstrap.admin`. Only the bootstrap admin can turn on SSO or passkey self-registration, so the value is required: without it the chart fails the render and the auth service refuses to start.
 
-The bootstrap admin holds the built-in Admin role (Admin on `ALL`) and nothing more. Only the auth service's break-glass command creates or recovers it. It prints an [enrollment link](#enrollment-links) for that account, in the form the Members dialog builds, and one step: open it in a browser that is not signed in to Telark, such as a private window. Register a passkey with it within 10 minutes: a break-glass link always lives 10 minutes, whatever the enrollment link lifetime is set to.
+The bootstrap admin holds the built-in Admin role (Admin on `ALL`) and nothing more. Only `telark auth enroll` creates or recovers it ([the telark CLI](CLI.md)). The command creates an `AuthRequest` object through the Kubernetes API, as the user in your kubeconfig, and the auth service acts on it ([AuthRequest objects](#authrequest-objects)). It prints an [enrollment link](#enrollment-links) for that account, in the form the Members dialog builds: open it in a browser that is not signed in to Telark, such as a private window. Register a passkey with it within 10 minutes: an auth request's link always lives 10 minutes, whatever the enrollment link lifetime is set to.
 
 ```sh
-kubectl exec -n telark deploy/telark-auth-service -- ./main break-glass --email test@example.com --enroll
-# prints https://<dashboard-host>/register#enroll=<token>&email=test%40example.com and one step
+telark auth enroll -n telark --email test@example.com
+# prints https://<dashboard-host>/register#enroll=<token>&email=test%40example.com
 ```
 
-The link starts with `app.auth.passkey.origin`. When that is empty, as with the default port-forward, it starts with `<dashboard-url>`: replace that with the address you open the dashboard at, `http://localhost:3000` with the port-forward. The token is the link's `enroll=` value, after the `#`, so the browser never sends it to a server or an access log, and the registration page has no field for it. Whoever opens the link first gets the passkey: run the command from your own terminal, not from CI or a recorded session, and open the link only in your own browser. Until the account's first passkey is stored, running the command again prints a new token, which replaces the previous one, and an existing account with that email becomes the bootstrap admin. That first passkey pins the account: after it, break-glass opens a request instead of acting ([Recovery requests](#recovery-requests)). Any other email is refused without creating or changing an account; other users get an [enrollment link](#enrollment-links).
+The link starts with `app.auth.passkey.origin`. When that is empty, as with the default port-forward, it starts with `<dashboard-url>`: replace that with the address you open the dashboard at, `http://localhost:3000` with the port-forward. The token is the link's `enroll=` value, after the `#`, so the browser never sends it to a server or an access log, and the registration page has no field for it. Whoever opens the link first gets the passkey, so it travels sealed: auth seals it to a one-time key the command keeps in memory, and whoever reads the object, an etcd backup or an audit log sees only ciphertext. Run the command from your own terminal, not from CI or a recorded session, and open the link only in your own browser. Auth waits for the passkey until the link expires. Until the account's first passkey is stored, running the command again gets a new token, which replaces the previous one, and an existing account with that email becomes the bootstrap admin. That first passkey pins the account: after it, `telark auth enroll` opens a request instead of acting ([Recovery requests](#recovery-requests)). Any other email is refused without creating or changing an account; other users get an [enrollment link](#enrollment-links).
 
-A second passkey for the bootstrap admin is recommended, not required: kept on another device or in a password manager, it signs you in when one device is lost, without break-glass. Once signed in, open Settings → Security → Passkeys and choose "Add on another device". Passkeys are bound to the relying-party ID (`app.auth.passkey.id`, the auth service's `RP_ID`), so changing it means registering every passkey again, the bootstrap admin's through break-glass ([Passkeys and HTTPS](#passkeys-and-https)).
+A second passkey for the bootstrap admin is recommended, not required: kept on another device or in a password manager, it signs you in when one device is lost, without an auth request. Once signed in, open Settings → Security → Passkeys and choose "Add on another device". Passkeys are bound to the relying-party ID (`app.auth.passkey.id`, the auth service's `RP_ID`), so changing it means registering every passkey again, the bootstrap admin's through `telark auth enroll` ([Passkeys and HTTPS](#passkeys-and-https)).
 
 Google SSO and passkey self-registration never grant Admin: a new account always starts as ReadOnly, even with the bootstrap email, and the login page refuses to register the bootstrap email.
 
@@ -52,21 +53,59 @@ Next, give at least two regular users the Admin role (directly or through a grou
 
 Self-registration is a Settings toggle next to Single Sign-On, off by default; everyone but the bootstrap admin, Admins on `ALL` included, sees both read-only. With self-registration on, anyone who reaches the dashboard can create a ReadOnly account with a passkey, so leave it off unless only people you trust can reach the dashboard. It is a `TelarkConfig` setting, not a chart value, and applies within a few seconds without a restart.
 
-The bootstrap account belongs to the chart. The API refuses to delete or suspend it, only it may edit its own record, and no dashboard user can give its email to another account or change it (the exporter receives the same email as `BOOTSTRAP_ADMIN`). Non-administrators never see administrator accounts. Administrators see the bootstrap account only as "Bootstrap account", with no username, full name or email, in member pickers, group lists, history, notifications and Settings → Authentication, and the Members page doesn't list it. Only the account itself sees its own details. Whether Admins on `ALL` hear of break-glass requests is its choice too ([Recovery requests](#recovery-requests)).
+The bootstrap account belongs to the chart. The API refuses to delete or suspend it, only it may edit its own record, and no dashboard user can give its email to another account or change it (the exporter receives the same email as `BOOTSTRAP_ADMIN`). Non-administrators never see administrator accounts. Administrators see the bootstrap account only as "Bootstrap account", with no username, full name or email, in member pickers, group lists, history, notifications and Settings → Authentication, and the Members page doesn't list it. Only the account itself sees its own details. Whether Admins on `ALL` hear of auth requests is its choice too ([Recovery requests](#recovery-requests)).
+
+### AuthRequest objects
+
+`telark auth enroll` needs no Telark login. It creates an `AuthRequest` object (`authrequests.telark.io`, short name `tauth`) in the release namespace, holding the email, your Kubernetes username (`spec.requestedBy`) and a one-time public key (`spec.recipientKey`), and watches its status. The exporter serves the object to auth, auth runs it, and the exporter writes each step to `status.phase`, with one sentence in `status.reason`:
+
+| Phase | Meaning |
+|---|---|
+| `Pending`, or none | Not picked up yet. Auth looks every 5 seconds and runs one object at a time |
+| `WaitingForApproval` | A request is open in `TelarkConfig` and its wait runs: `status.approvalUrl` is its page and `status.completesAt` the time it completes on its own ([Recovery requests](#recovery-requests)). The object rests there |
+| `Recovering` | A recovery ends the account's sessions and waits about 45 seconds |
+| `LinkReady` | `status.sealedLink` holds the enrollment link, sealed to your key, and `status.linkExpiresAt` its expiry. Auth waits for the passkey |
+| `Completed` | The passkey is registered, or a replacement moved the bootstrap role to an account that already had one |
+| `Denied` | The email isn't the bootstrap admin's, or another request is open |
+| `Canceled` | A sign-in or a deny ended the request while the link waited |
+| `Expired` | Nobody used the link. Run the command again |
+| `Failed` | A step failed, and `reason` says which, or auth stopped while the object ran. Run the command again |
+
+Keep the command running until it prints the link: only it holds the key that opens `status.sealedLink`. `kubectl get tauth -n telark` lists the objects with the email, who asked and the phase. The exporter deletes the ones older than 30 days (`--set services.exporter.env.AUTH_REQUEST_RETENTION_DAYS=90` keeps them longer), so the cluster keeps a readable history next to the audit log. `telark auth status` prints the pinned account and the newest request, and changes nothing.
+
+**Who may ask.** The chart ships a ClusterRole, `telark-auth`: create, get, list and watch on `authrequests`, and get on `telarkconfigs`. A RoleBinding of the same name binds it in the release namespace only to the users and groups in `app.auth.request.subjects`. The list is empty by default, so only a cluster admin, who can create the object without the role, can ask until you grant it. The role has no aggregation label, so the built-in `admin` and `edit` roles never include it. Grant it before you need it:
+
+```sh
+--set 'app.auth.request.subjects[0].kind=User' \
+--set 'app.auth.request.subjects[0].name=ops-admin'
+```
+
+`kind` is `User` or `Group`, and `name` is the name your cluster's authentication gives them. An admission policy, `telark-auth-request`, refuses a create whose `spec.requestedBy` isn't the caller's own username, and lets only the exporter update or delete an object, its status included, so nobody asks in someone else's name or rewrites what happened. It is always on, whatever `app.security.crdGuard` says, and `spec` never changes after the create.
+
+**Audit.** A Kubernetes audit log records who created each object, but clusters log nothing by default. Add this rule to the API server's audit policy:
+
+```yaml
+- level: Metadata
+  resources:
+    - group: telark.io
+      resources: ["authrequests"]
+```
+
+`Metadata` is enough to name the user and the time. `RequestResponse` would also log the object, where the link is still only ciphertext.
 
 ### Recovery requests
 
 Once the bootstrap account is pinned (`TelarkConfig` `status.bootstrap`), only a completed request moves the bootstrap role, and changing `app.auth.bootstrap.admin` makes no second bootstrap account:
 
-- `break-glass --enroll` opens a request, or prints the open one: its id, the request's page (`https://<dashboard-host>/break-glass#request=<id>&kind=<recover|replace>`, where `kind` only picks what the page shows first) and when it completes on its own. The bootstrap account is notified, and so is every Admin on `ALL` while break-glass alerts are on. The request stays in `TelarkConfig`, which no account can clear, and Settings → Authentication lists it.
-- A recovery, for the pinned account's own email, can't be approved: it completes on its own once the wait (24 hours by default, `app.security.breakGlass.waitHours`) has passed since it opened, unless the bootstrap account signs in first or denies it on that page, signed in or not. A replacement completes when the bootstrap account approves it on that page with a passkey, or after the same wait. A sign-in by the bootstrap account cancels either, so whoever ran break-glass can't wait out an owner who is around.
-- Run the command again after the wait, or a replacement's approval, to complete the request. A longer wait gives an owner who is away more time to cancel, a shorter one gets a locked-out owner back sooner: `--set app.security.breakGlass.waitHours=48`. A change applies to open requests too, since each run measures from when the request opened. One run works at a time: another `--enroll` run stops at once and says so.
-- A recovery goes link first, wipe after. The run freezes the account, removes its sessions, enrollment links and open sign-ins and registrations, waits about 45 seconds for a request in flight when it began, removes any passkey a stopped run's link saved unless the account has no other, and prints a 10-minute link. The account keeps its passkeys. The run then waits for a passkey registered with that link, up to about 12 minutes, with a line every 30 seconds, so keep it running. Meanwhile the account can't sign in or deny the request, and only the link's registration gets through. Once that passkey is saved, the run removes every session, passkey sign-in and other passkey of the account, the passkeys last, so a run that fails before them leaves them all. It then completes the request and thaws the account. If the link expires unused, the account keeps its passkeys, the request stays open, and the run exits 1: run it again for a new link. If the request ends while the run waits (a sign-in that began before the run cancels it), the run stops waiting, removes the passkey the link registered if one did, and exits 1. Either way it first waits about 45 seconds more, so a registration still in flight counts.
-- A run that stops while it waits leaves the account frozen until the link's window ends. A passkey the link saved can't sign in while the request is open, and the next run removes it before it prints a new link. A sign-in, a deny or the expiry removes it too, unless the account has no other passkey, before the request's end is recorded: if that fails, the request stays open, and the next cancel or expiry tries again.
-- A replacement, after `app.auth.bootstrap.admin` changed, creates or promotes the account with the new email and, once completed, moves the bootstrap role to it. The previous account keeps its roles, so the new bootstrap admin can demote it, and neither account loses a passkey. For 24 hours after it completed, until the new account has a passkey, each run prints a new token without a new request, and each one is notified.
-- Without `--enroll`, the command prints the pinned account and the newest request, and changes nothing.
+- `telark auth enroll` opens a request, or continues the open one, and prints its id, the request's page (`https://<dashboard-host>/auth/request#request=<id>&kind=<recover|replace>`, where `kind` only picks what the page shows first) and when it completes on its own. Its `AuthRequest` object rests at `WaitingForApproval` with the same three. The request records the Kubernetes user who opened it (`requestedBy`). The bootstrap account is notified, and so is every Admin on `ALL` while auth alerts are on, and the notice names that Kubernetes user. The request stays in `TelarkConfig`, which no account can clear, and Settings → Authentication lists it.
+- A recovery, for the pinned account's own email, can't be approved: it completes on its own once the wait (24 hours by default, `app.auth.request.waitHours`) has passed since it opened, unless the bootstrap account signs in first or denies it on that page, signed in or not. A replacement completes when the bootstrap account approves it on that page with a passkey, or after the same wait. A sign-in by the bootstrap account cancels either, so whoever asked can't wait out an owner who is around.
+- Run the command again after the wait, or a replacement's approval, to complete the request: it creates a new `AuthRequest` object that continues the same request. A longer wait gives an owner who is away more time to cancel, a shorter one gets a locked-out owner back sooner: `--set app.auth.request.waitHours=48`. A change applies to open requests too, since each run measures from when the request opened. Auth runs one object at a time: another one stays `Pending` until the run before it ends.
+- A recovery goes link first, wipe after. Auth freezes the account, removes its sessions, enrollment links and open sign-ins and registrations, waits about 45 seconds for a request in flight when it began (`Recovering`), removes any passkey a stopped run's link saved unless the account has no other, and issues a 10-minute link (`LinkReady`). The account keeps its passkeys. Auth then waits for a passkey registered with that link, up to about 12 minutes. Meanwhile the account can't sign in or deny the request, and only the link's registration gets through. Once that passkey is saved, auth removes every session, passkey sign-in and other passkey of the account, the passkeys last, so a run that fails before them leaves them all. It then completes the request and thaws the account (`Completed`). If the link expires unused, the account keeps its passkeys, the request stays open, and the object ends `Expired`: run the command again for a new link. If the request ends while auth waits (a sign-in that began before the run cancels it), auth stops waiting, and the object ends `Canceled`, or `Failed` when the link had registered a passkey, which is then removed. Either way auth first waits about 45 seconds more, so a registration still in flight counts.
+- When auth stops while it waits, the account stays frozen until the link's window ends, and the object ends `Failed`: run the command again. A passkey the link saved can't sign in while the request is open, and the next run removes it before it issues a new link. A sign-in, a deny or the expiry removes it too, unless the account has no other passkey, before the request's end is recorded: if that fails, the request stays open, and the next cancel or expiry tries again.
+- A replacement, after `app.auth.bootstrap.admin` changed, creates or promotes the account with the new email and, once completed, moves the bootstrap role to it. The previous account keeps its roles, so the new bootstrap admin can demote it, and neither account loses a passkey. For 24 hours after it completed, until the new account has a passkey, each run issues a new token without a new request, and each one is notified.
+- `telark auth status` prints the pinned account and the newest request, and changes nothing.
 
-Break-glass alerts are a switch in Settings → Authentication, on by default, that only the bootstrap account sees and can change (`PATCH auth/break-glass-alerts` with `{"notifyAdmins": false}`; 403 for everyone else, Admins on `ALL` included). Admins on `ALL` see only a Break-glass requests card there, without the pinned account, the switch or the Approve and Deny buttons, and only while the switch is on. Turned off, the opened and canceled notices go to the bootstrap account alone, and so do the requests. A link break-glass is issuing and a completed request still reach every active Admin on `ALL`, since either can mean the account changed hands. Turned back on, they see the requests again, with no notices for what happened meanwhile. It is a `TelarkConfig` setting (`spec.breakGlassAlerts.notifyAdmins`), not a chart value.
+Auth alerts are a switch in Settings → Authentication, on by default, that only the bootstrap account sees and can change (`PATCH auth/alerts` with `{"notifyAdmins": false}`; 403 for everyone else, Admins on `ALL` included). Admins on `ALL` see only an Auth requests card there, without the pinned account, the switch or the Approve and Deny buttons, and only while the switch is on. Turned off, the opened and canceled notices go to the bootstrap account alone, and so do the requests. A link an auth request is issuing and a completed request still reach every active Admin on `ALL`, since either can mean the account changed hands. Turned back on, they see the requests again, with no notices for what happened meanwhile. It is a `TelarkConfig` setting (`spec.authAlerts.notifyAdmins`), not a chart value.
 
 Someone else holding a passkey of the bootstrap account cancels each request with every sign-in, so the owner can't recover through Telark. A cluster admin then resets the pin, an audited write to the CRs. Add your identity to `app.security.crdGuard.extraAllowedUsers` first ([CRD write guard](#crd-write-guard)), and take it off afterwards:
 
@@ -75,19 +114,19 @@ ID=$(kubectl get tcfg default -n telark -o jsonpath='{.status.bootstrap.userID}'
 for kind in passkeys sessions; do
   kubectl delete "$kind" -n telark $(kubectl get "$kind" -n telark -o jsonpath="{.items[?(@.spec.userId=='$ID')].metadata.name}")
 done
-# Removes the pin and keeps the requests; the next break-glass --enroll acts at once, and the new passkey pins the account again and ends a request left open.
+# Removes the pin and keeps the requests; the next telark auth enroll acts at once, and the new passkey pins the account again and ends a request left open.
 kubectl patch tcfg default -n telark --subresource=status --type=merge -p '{"status":{"bootstrap":{"pinnedAt":null}}}'
 ```
 
 ### Enrollment links
 
-An enrollment link lets someone register a passkey on an account an admin created for them (Members, row action "Create enrollment link"). The dashboard shows the link once. It registers one passkey, for that account only, fills in the account's email on the register page, and expires after an hour by default. A canceled or failed passkey prompt doesn't use it up: the link stays valid until a passkey is saved with it or it expires. A new link revokes the previous one, and the same row can revoke it. Members shows the account as "Invite pending", "Invite expired" or, once a passkey closed the link, "Enrolled". Break-glass links always live 10 minutes. Change the lifetime of the others, in seconds, with:
+An enrollment link lets someone register a passkey on an account an admin created for them (Members, row action "Create enrollment link"). The dashboard shows the link once. It registers one passkey, for that account only, fills in the account's email on the register page, and expires after an hour by default. A canceled or failed passkey prompt doesn't use it up: the link stays valid until a passkey is saved with it or it expires. A new link revokes the previous one, and the same row can revoke it. Members shows the account as "Invite pending", "Invite expired" or, once a passkey closed the link, "Enrolled". An auth request's link always lives 10 minutes. Change the lifetime of the others, in seconds, with:
 
 ```sh
 --set services.auth.env.ENROLL_INVITE_TTL_SEC=86400
 ```
 
-Who may create one: a user with Owner on users, for an account whose permissions, direct and through its groups, are all within their own on every scope. Nobody creates one for themselves (use "Add on another device"), for the bootstrap admin (break-glass only) or for a suspended or deleted account. A link for an account that already has a passkey is an account recovery: only the bootstrap admin or an Admin on `ALL` can create it, and the account owner is notified when it is created and when it is used.
+Who may create one: a user with Owner on users, for an account whose permissions, direct and through its groups, are all within their own on every scope. Nobody creates one for themselves (use "Add on another device"), for the bootstrap admin (`telark auth enroll` only) or for a suspended or deleted account. A link for an account that already has a passkey is an account recovery: only the bootstrap admin or an Admin on `ALL` can create it, and the account owner is notified when it is created and when it is used.
 
 ## 3. Verify
 
@@ -273,13 +312,13 @@ helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namesp
 | `standard` (default) | Small and mid-size production. Every service starts at 1 replica and scales on CPU up to 3 (HPA), except the exporter ([Exporter storage](#exporter-storage)). Add `--set vpa.enabled=true` for vertical scaling |
 | `performance` | Large clusters. As `standard`, with an HPA ceiling of 5, disruption budgets that let a drain take one pod at a time, larger requests and limits, and 2 GiB exporter volumes |
 
-The mode sizes Telark's own services only. Helm resolves subchart values before the mode is known, so Redis, NATS, Kyverno, metrics-server and Ollama have the same defaults in every mode. On large installs, size Redis ([Subcharts](#subcharts)).
+The mode sizes Telark's own services only. Helm resolves subchart values before the mode is known, so Valkey, NATS, Kyverno, metrics-server and Ollama have the same defaults in every mode. On large installs, size Valkey ([Subcharts](#subcharts)).
 
 Ephemeral storage is the same in every mode. Each Telark service container requests `50Mi` for its logs (the kubelet keeps five 10Mi files by default) and may use up to `2Gi`, which leaves room for the disk-backed emptyDir volumes: the dashboard's nginx temp files and the exporter's data [without persistence](#exporter-storage). The kubelet evicts a pod that goes above its limit. To raise it in any mode, pass `--set app.shared.resources.limits.ephemeral-storage=4Gi`.
 
 ## Exporter storage
 
-The exporter keeps snapshots and protection plan reports on two claims, `telark-exporter-snapshots-pvc` and `telark-exporter-reports-pvc`. By default it runs one replica on ReadWriteOnce claims from the cluster's default StorageClass, so an install needs no storage flag.
+The exporter keeps snapshots and protection plan reports on two claims, `telark-exporter-snapshots-pvc` and `telark-exporter-reports-pvc`. By default it runs one replica on ReadWriteOnce claims from the cluster's default StorageClass, so an install needs no storage flag. The chart names that class in the claims it creates, so every revision carries it and rolls back cleanly (older installs: [Upgrade](#upgrade)).
 
 A second exporter replica keeps it available through node failures and rolling upgrades. Both replicas share the claims, so they need a ReadWriteMany class (`efs-sc` on EKS with the EFS CSI driver):
 
@@ -288,21 +327,72 @@ A second exporter replica keeps it available through node failures and rolling u
 --set app.persistence.storageClass=efs-sc
 ```
 
-More than one replica without a class fails the render, and so does a class the cluster doesn't have. `minimal` always runs one replica. Break-glass serializes its [recovery requests](#recovery-requests) inside one exporter, so scale back to one replica before a recovery: with two, a rare race can leave the bootstrap account with no passkey until the next break-glass run.
+More than one replica without a class fails the render, and so does a class the cluster doesn't have. `minimal` always runs one replica. [Recovery requests](#recovery-requests) are serialized inside one exporter, so scale back to one replica before a recovery: with two, a rare race can leave the bootstrap account with no passkey until the next `telark auth enroll`.
 
 Kubernetes never changes a claim's class or access mode, so upgrades keep the claims as they are:
 
 - An empty `app.persistence.storageClass` keeps the class the claims already use, so forgetting the flag on an upgrade changes nothing.
 - Sizes (`app.persistence.snapshotsSize`, `app.persistence.reportsSize`, also set by the mode) only grow, and only when the class allows volume expansion; a smaller value keeps the current size.
 
-**Changing the class.** Name the new class (and the replica count) on `helm upgrade`. The chart creates new claims named after it (`telark-exporter-snapshots-pvc-efs-sc-rwx`), and the exporter copies the snapshots and reports into them before it starts again, so it restarts once. The upgrade's notes list the old claims, which are kept; delete them after the next upgrade:
+**Changing the class.** Name the new class (and the replica count) on `telark upgrade`. The chart names new claims after it (`telark-exporter-snapshots-pvc-efs-sc-rwx`) and mounts them. Before it upgrades, `telark upgrade` creates those claims, stops the exporter, copies the snapshots and reports with a one-off Job and only then upgrades, so the exporter never writes during the copy ([CLI](CLI.md#moving-the-exporters-data)). The upgrade's notes list the old claims, which are kept; delete them after the next upgrade:
 
 ```sh
 kubectl delete pvc -n telark telark-exporter-snapshots-pvc telark-exporter-reports-pvc
 ```
 
-- `helm rollback telark -n telark` returns the exporter to the old claims as they were at the change, for example when the new claims stay `Pending` (a class that cannot serve the access mode, such as ReadWriteMany on block storage). A later upgrade back to the new class copies over what the exporter wrote in between; for each file, the newer copy wins.
-- Uninstall keeps the claims, and a reinstall picks up the ones named after its storage settings, else the original ones (copied like an upgrade when the class differs). After a class change, reinstall with the same settings, or the original claims come back as they were at the change.
+A plain `helm upgrade` copies nothing: the exporter starts on the new, empty claims and the data stays on the old ones. Copy it afterward, with the exporter stopped. Set the image to the exporter's (`kubectl get deploy -n telark telark-exporter-service -o jsonpath='{.spec.template.spec.containers[0].image}'`, 0.3.0 or later), the four claim names to the ones the upgrade's notes list, and the last line's replica count to yours:
+
+```sh
+kubectl scale deployment telark-exporter-service -n telark --replicas=0
+kubectl wait --for=delete pod -n telark -l app.kubernetes.io/component=exporter-service --timeout=120s
+kubectl apply -n telark -f - <<'YAML'
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: telark-storage-copy
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: copy
+          image: ghcr.io/telark/exporter:<version>
+          command: ["/app/copy-tree"]
+          args: ["/previous/snapshots", "/snapshots", "/previous/reports", "/reports"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: previous-snapshots, mountPath: /previous/snapshots, readOnly: true }
+            - { name: previous-reports, mountPath: /previous/reports, readOnly: true }
+            - { name: snapshots, mountPath: /snapshots }
+            - { name: reports, mountPath: /reports }
+      volumes:
+        - { name: previous-snapshots, persistentVolumeClaim: { claimName: telark-exporter-snapshots-pvc, readOnly: true } }
+        - { name: previous-reports, persistentVolumeClaim: { claimName: telark-exporter-reports-pvc, readOnly: true } }
+        - { name: snapshots, persistentVolumeClaim: { claimName: telark-exporter-snapshots-pvc-efs-sc-rwx } }
+        - { name: reports, persistentVolumeClaim: { claimName: telark-exporter-reports-pvc-efs-sc-rwx } }
+YAML
+kubectl wait --for=condition=complete job/telark-storage-copy -n telark --timeout=30m
+kubectl delete job telark-storage-copy -n telark
+kubectl scale deployment telark-exporter-service -n telark --replicas=<replicas>
+```
+
+For each file the newer copy wins, so what the exporter wrote to the new claims before the copy is kept, and running the Job twice is safe. Apply the Job only once no pod mounts any of the four claims, the pod of an earlier copy that is still ending included: `kubectl describe pvc -n telark <claim>` shows `Used By: <none>`. `kubectl wait` doesn't end on a pull error: when the Job's pod (`kubectl get pods -n telark -l job-name=telark-storage-copy`) shows `ImagePullBackOff` or `ErrImagePull`, delete the Job, fix the image or its registry access, and apply it again. `telark upgrade` does both itself.
+
+- `helm rollback telark -n telark` returns the exporter to the old claims as they were at the change, for example when the new claims stay `Pending` (a class that cannot serve the access mode, such as ReadWriteMany on block storage). A later `telark upgrade` back to the new class copies over what the exporter wrote in between; for each file, the newer copy wins.
+- Uninstall keeps the claims, and a reinstall picks up the ones named after its storage settings, else the original ones. An install copies nothing, so a reinstall with another class starts on empty claims: copy the kept ones with the Job above. After a class change, reinstall with the same settings, or the original claims come back as they were at the change.
 - Cluster-less renders ([GitOps](#gitops-cluster-less-renders)) cannot read the live claims, so they always render the original names and the requested class: keep the class you installed with.
 
 **Without persistence.** `--set app.persistence.enabled=false` renders no claims, and the exporter keeps snapshots and reports in emptyDir volumes that are lost whenever its pod goes and that count against its `2Gi` ephemeral-storage limit ([Sizing modes](#sizing-modes)). A claim that already exists (kept by an earlier install, or created by hand) stays mounted instead. Cluster-less renders cannot see it, so they always render the emptyDir.
@@ -317,7 +407,7 @@ Set values with `--set key=value`, and pass the same flags on every [upgrade](#u
 |---|---|---|
 | `app.mode` | `standard` | Size every Telark service: `minimal` \| `standard` \| `performance` ([Sizing modes](#sizing-modes)) |
 | `app.name` | `telark` | Resource-name prefix. The CRD group is always `telark.io` ([ADR 0003](adr/0003-constant-api-group-telark-io.md)) |
-| `app.namespace` | `telark` | Install namespace. Must match the release namespace (`-n`): the subcharts follow `-n`, so a mismatch splits Redis and NATS away from the services that address them by bare name |
+| `app.namespace` | `telark` | Install namespace. Must match the release namespace (`-n`): the subcharts follow `-n`, so a mismatch splits Redis and NATS away from the services that address them by bare name. Any namespace works when the two match, since the services read and write Telark's objects in their own pods' namespace |
 | `app.image.registry` | `ghcr.io/telark` | Registry and organization hosting the service images |
 | `app.image.pullPolicy` | `Always` | Image pull policy |
 | `app.image.pullSecrets` | `[]` | Image pull secrets for a private registry |
@@ -327,18 +417,18 @@ Set values with `--set key=value`, and pass the same flags on every [upgrade](#u
 | `services.exporter.replicas` | `1` | More than one needs a ReadWriteMany `app.persistence.storageClass` |
 | `app.security.crdGuard.enabled` | `true` | Admission guard: only the owning service accounts may write Telark CRs ([CRD write guard](#crd-write-guard)) |
 | `app.security.crdGuard.enforce` | `true` | With the guard on, `false` audits and `true` rejects |
-| `app.auth.bootstrap.admin` | `""` | The one bootstrap admin's email, enrolled with break-glass; required. Once that account is pinned, a change only lets break-glass open a replacement request ([First admin](#2-first-admin)) |
+| `app.auth.bootstrap.admin` | `""` | The one bootstrap admin's email, enrolled with `telark auth enroll`; required. Once that account is pinned, a change only lets `telark auth enroll` open a replacement request ([First admin](#2-first-admin)) |
 | `app.auth.passkey.id` / `origin` | `""` | WebAuthn relying party; required with `ingress.enabled` or `gateway.enabled` ([Passkeys and HTTPS](#passkeys-and-https)) |
 | `app.selfMonitoring.enabled` | `false` | `true` shows Telark's own namespace under Applications ([Self-monitoring](#self-monitoring)) |
 | `app.security.networkPolicy.enabled` | `true` | Ingress NetworkPolicies for the Telark pods and NATS ([Network policies](#network-policies)) |
 | `app.security.serviceToken.existingSecret` | `""` | Secret (key `token`) you manage instead of the generated service token ([GitOps](#gitops-cluster-less-renders)) |
 | `app.webhooks.targets` / `existingSecret` | `[]` / `""` | Endpoints that receive signed events, or a Secret you manage holding them ([Webhooks](#webhooks)) |
 | `services.<svc>.env.CORS_ALLOWED_ORIGINS` | `""` | Comma-separated browser origins the exporter, discovery, auth and analyzer answer with CORS headers ([CORS](#cors)) |
-| `services.auth.env.ENROLL_INVITE_TTL_SEC` | `"3600"` | Lifetime in seconds of an enrollment link created from Members; break-glass links always live 10 minutes ([Enrollment links](#enrollment-links)) |
+| `services.auth.env.ENROLL_INVITE_TTL_SEC` | `"3600"` | Lifetime in seconds of an enrollment link created from Members; an auth request's link always lives 10 minutes ([Enrollment links](#enrollment-links)) |
 
 ### Subcharts
 
-You rarely touch these. The table lists the on/off switches and the values the chart pins; any other upstream key works the same way (`--set <subchart>.<path>`), with the full options in each dependency's own chart (Bitnami for Redis and NATS, plus Kyverno, metrics-server and Ollama).
+You rarely touch these. The table lists the on/off switches and the values the chart pins; any other upstream key works the same way (`--set <subchart>.<path>`), with the full options in each dependency's own chart (the official Valkey and NATS charts, plus Kyverno, metrics-server and Ollama). Under `nats`, a key of Bitnami's chart from 0.2.x, or any top-level key the official chart doesn't read, fails the render and is named, and so does any key left under `redis`, which `valkey` replaces ([0.3.0 notes](#upgrade-notes)).
 
 | Flag | Default | Description |
 |---|---|---|
@@ -349,12 +439,14 @@ You rarely touch these. The table lists the on/off switches and the values the c
 | `app.ollama.autoPull` | `true` | Let the analyzer pull a missing model; `false` for air-gapped installs |
 | `app.ollama.runtimeUrl` | `""` | Ollama-API endpoint you run yourself (URL only, no key); empty uses the bundled runtime |
 | `metrics-server.enabled` | `true` | Install metrics-server; `false` if the cluster already has one |
-| `redis.architecture` | `standalone` | `replication` for a replicated Redis |
-| `redis.image.digest` | pinned | Bitnami publishes only `bitnami/redis:latest`, so the chart pins one build by digest. For a newer build, resolve its digest (`docker buildx imagetools inspect bitnami/redis:latest`) and pass `--set redis.image.digest=sha256:<digest>` |
-| `redis.master.persistence.size` | `2Gi` | Redis PVC size; fixed once installed ([Upgrade](#upgrade)) |
-| `redis.master.resources.limits.memory` | `512Mi` | Redis memory limit (requests `100m` / `128Mi`); see the note below |
-| `redis.auth.existingSecret` | `<release>-redis-secret` | Secret with the Redis password (key `redis-password`), generated on install and read back on upgrade; name your own for cluster-less renders ([GitOps](#gitops-cluster-less-renders)). Redis always requires the password: `redis.auth.enabled=false` or `redis.auth.password` fails the render |
-| `nats.persistence.size` | `1Gi` | NATS JetStream PVC size; fixed once installed ([Upgrade](#upgrade)) |
+| `valkey.persistence.size` | `2Gi` | Valkey PVC size, kept on uninstall. Never shrinks ([Upgrade](#upgrade)) |
+| `valkey.resources.limits.memory` | `512Mi` | Valkey memory limit (requests `100m` / `128Mi`); see the note below |
+| `valkey.auth.usersExistingSecret` | `<release>-valkey-users` | Secret with one password per Valkey user (keys `default`, `auth`, `discovery`, `exporter`, `notifier`, `analyzer`), generated on install and read back on upgrade; name your own for cluster-less renders ([GitOps](#gitops-cluster-less-renders)). Valkey always requires them: `valkey.auth.enabled=false`, an inline `password` or `valkey.auth.aclConfig` fails the render |
+| `valkey.auth.aclUsers.<service>.permissions` | one user per service | What each service's Valkey user may run and on which keys ([Valkey users and TLS](#valkey-users-and-tls)) |
+| `valkey.tls.enabled` / `valkey.tls.existingSecret` | `false` / `""` | Serve Valkey over TLS from the Secret you name ([Valkey users and TLS](#valkey-users-and-tls)) |
+| `app.security.valkeyTLS.certManager.enabled` | `false` | Have cert-manager issue and renew that Secret ([Valkey users and TLS](#valkey-users-and-tls)) |
+| `app.upgrade.startValkeyEmpty` | `false` | `true` lets an upgrade from 0.2.x start Valkey empty instead of copying Redis' keys ([0.3.0 notes](#upgrade-notes)) |
+| `nats.config.jetstream.fileStore.pvc.size` | `1Gi` | NATS JetStream PVC size; fixed once installed ([Upgrade](#upgrade)) |
 | `nats.existingSecrets.publisher` / `consumer` | `""` | Secrets (keys `username`, `password`) you manage instead of the generated NATS users ([GitOps](#gitops-cluster-less-renders)) |
 | `kyverno.admissionController.replicas` | `2` | Kyverno admission replicas |
 | `kyverno.admissionController.container.extraArgs.clientRateLimitQPS` | `50` | Kyverno API QPS |
@@ -362,7 +454,7 @@ You rarely touch these. The table lists the on/off switches and the values the c
 | `metrics-server.args` | kubelet TLS verified | Add `--kubelet-insecure-tls` only where kubelet certificates are self-signed ([metrics-server kubelet TLS](#metrics-server-kubelet-tls)) |
 | `ollama.persistentVolume.size` | `6Gi` | Model storage (when enabled), kept on uninstall: the default model plus any one catalog model, since a model switch deletes the other catalog models. Never shrinks ([Upgrade](#upgrade)) |
 
-**Sizing Redis for large installs.** Redis keeps everything in memory and never evicts, so at its memory limit the pod is OOM-killed. The analyzer's documents are the largest part and grow with the number of applications, so raise the limit in proportion, for example `--set redis.master.resources.limits.memory=1Gi`. The chart sets `redis.master.resources`, so `redis.master.resourcesPreset` has no effect.
+**Sizing Valkey for large installs.** Valkey keeps everything in memory and never evicts, so at its memory limit the pod is OOM-killed. The analyzer's documents are the largest part and grow with the number of applications, so raise the limit in proportion, for example `--set valkey.resources.limits.memory=1Gi`.
 
 ## Analyzer runtime
 
@@ -415,7 +507,7 @@ Set the same keys under `app.serviceDefaults.autoscaling` to change the default 
 
 ## Self-monitoring
 
-By default, discovery skips the release namespace, so Telark's own components (the Telark services, Redis, NATS, Ollama, Kyverno and metrics-server) never show under Applications. To discover and show them like any application:
+By default, discovery skips the release namespace, so Telark's own components (the Telark services, Valkey, NATS, Ollama, Kyverno and metrics-server) never show under Applications. To discover and show them like any application:
 
 ```sh
 --set app.selfMonitoring.enabled=true
@@ -526,9 +618,9 @@ These settings have safe defaults. Read them before a production install.
 
 ### CRD write guard
 
-Telark's custom resources (users, roles, sessions, passkeys) are its authorization data. The guard (`app.security.crdGuard`, a ValidatingAdmissionPolicy, on and enforcing by default) rejects writes to every `telark.io` resource and subresource, in every namespace, from anything but the owning service accounts (discovery may write only `applications/status`). A second policy does the same for the OIDC trust Secret `telark-oidc-trust-secret`. Edit rights on another namespace therefore don't turn into Telark Admin. Rights on `telark` itself can: `helm upgrade`, `pods/exec`, Secret read and an allowlist entry each let their holder act as any Telark user ([Trust boundaries](security/README.md#trust-boundaries)).
+Telark's custom resources (users, roles, sessions, passkeys) are its authorization data. The guard (`app.security.crdGuard`, a ValidatingAdmissionPolicy, on and enforcing by default) rejects writes to every `telark.io` resource and subresource, in every namespace, from anything but the owning service accounts (discovery may write only `applications/status`). One write passes it: the create of an `AuthRequest`, which its own always-on policy rules ([AuthRequest objects](#authrequest-objects)). A second policy does the same for the OIDC trust Secret `telark-oidc-trust-secret`. Edit rights on another namespace therefore don't turn into Telark Admin. Rights on `telark` itself can: `helm upgrade`, `pods/exec`, Secret read and an allowlist entry each let their holder act as any Telark user ([Trust boundaries](security/README.md#trust-boundaries)).
 
-- Break-glass identities go in `app.security.crdGuard.extraAllowedUsers`, for example `--set 'app.security.crdGuard.extraAllowedUsers={system:serviceaccount:ops:breakglass}'`.
+- Emergency-access identities go in `app.security.crdGuard.extraAllowedUsers`, for example `--set 'app.security.crdGuard.extraAllowedUsers={system:serviceaccount:ops:emergency}'`.
 - `--set app.security.crdGuard.enforce=false` only audits (logs and allows).
 - `--set app.security.crdGuard.enabled=false` removes the guard; the install notes warn when it is off.
 
@@ -539,8 +631,8 @@ With `app.security.networkPolicy.enabled=true` (default) the chart renders ingre
 - A default deny for every Telark pod.
 - The exporter, discovery, auth, analyzer and notifier APIs accept traffic only from Telark pods of the same release.
 - The dashboard (`ui`) accepts traffic on its port from anywhere, because the ingress controller, Gateway or port-forward reaches it from outside the release.
-- NATS accepts clients only from discovery and notifier on 4222, and serves no monitoring port (the NATS Services still list 8222).
-- Redis and Ollama keep their own policies. Egress is not restricted: the services talk to the Kubernetes API, the OIDC issuer and each other.
+- NATS accepts clients only from discovery and notifier on 4222, and serves no monitoring port.
+- Valkey accepts clients only from pods labeled `telark-valkey-client` (the five services that use it), through its chart's own policy, and Ollama keeps its own too. Egress is not restricted: the services talk to the Kubernetes API, the OIDC issuer and each other.
 
 NetworkPolicies do nothing without a CNI that enforces them (Calico, Cilium, a cloud provider's policy add-on). Check yours before relying on them.
 
@@ -567,6 +659,34 @@ spec:
 YAML
 ```
 
+### Valkey users and TLS
+
+Valkey is the store the services share for locks, queues, caches, insights and notifications. The env vars that point the services at it keep their `REDIS_*` names, since the protocol is the same.
+
+**Users.** Each service signs in as its own Valkey user (`auth`, `discovery`, `exporter`, `notifier`, `analyzer`), and `valkey.auth.aclUsers.<service>.permissions` lists what it may do: every command except the `@admin` and `@dangerous` categories (so no `CONFIG`, `ACL`, `FLUSHALL` or `KEYS`), no pub/sub channel, and only the key prefixes that service owns. The user `default` can only answer the pod's probes. A service that reaches for another service's key gets `NOPERM`, and Valkey records it in its ACL log. No bundled user may read that log, so add one that can do nothing else, then read it:
+
+```sh
+--set-string 'valkey.auth.aclUsers.audit.permissions=resetchannels -@all +acl|log'
+```
+
+```sh
+kubectl exec -n telark deploy/telark-valkey -- valkey-cli --no-auth-warning --user audit \
+  --pass "$(kubectl get secret telark-valkey-users -n telark -o jsonpath='{.data.audit}' | base64 -d)" acl log
+```
+
+The chart adds the new user's password to its Secret. Valkey restarts to take a new user and keeps the log in memory only, so the log starts empty after it. The passwords live in the Secret `telark-valkey-users`, one key per user, and each service mounts only its own. A service you add under `services` with `useRedis` needs a user of the same name, or the render fails. The [security model](security/README.md#valkey) has the key map.
+
+**TLS** is off by default. Turn it on with a Secret that holds `tls.crt`, `tls.key` and `ca.crt`:
+
+```sh
+--set valkey.tls.enabled=true --set valkey.tls.existingSecret=telark-valkey-tls
+```
+
+- With cert-manager in the cluster, `--set app.security.valkeyTLS.certManager.enabled=true` fills that Secret: the chart renders a self-signed CA with a ten-year life and a server certificate renewed every 60 days (`duration` 2160h, `renewBefore` 720h). To sign with a CA of your own, name it: `--set app.security.valkeyTLS.certManager.issuerRef.name=<issuer> --set app.security.valkeyTLS.certManager.issuerRef.kind=ClusterIssuer`. The issuer has to put its CA in the Secret's `ca.crt`, which an ACME issuer doesn't.
+- With a Secret you fill yourself, the certificate must name the host the services dial, `telark-valkey`, and `localhost` for the pod's own probes.
+- Valkey then serves TLS only on 6379 and re-reads the files every hour (`tls-auto-reload-interval` in `valkey.extraConfig`), so a renewed certificate needs no restart. The services verify the server against `ca.crt`, mounted without the key, and read it once at start: after you replace the CA itself, restart them (`kubectl rollout restart deployment -n telark`).
+- Clients present no certificate: the user and password stay the sign-in.
+
 ### Policy engine fail-open
 
 `kyverno.features.forceFailurePolicyIgnore.enabled=true` (default) makes every Kyverno webhook `failurePolicy: Ignore`. While the admission controller is down, rolling out or timing out, the API server admits every request, including ones an `enforce` protection plan would reject. Workloads stay deployable when Kyverno is unhealthy, and enforcement is best-effort.
@@ -592,7 +712,7 @@ A Kyverno `MutatingPolicy` stamps `telark.io/last-modified-{by,at,operation}` on
 
 ### GitOps (cluster-less renders)
 
-The chart generates the service token, the two NATS users' passwords and the Redis password on install and reads them back on upgrade with `lookup`. Argo CD, Flux and other `helm template` pipelines render without a cluster, so `lookup` returns nothing and every sync would produce new values: pods that restart on the new token can no longer reach their peers. Create the Secrets yourself and point the chart at them:
+The chart generates the service token, the two NATS users' passwords and the six Valkey users' passwords on install and reads them back on upgrade with `lookup`. Argo CD, Flux and other `helm template` pipelines render without a cluster, so `lookup` returns nothing and every sync would produce new values: pods that restart on the new token can no longer reach their peers. Create the Secrets yourself and point the chart at them:
 
 ```sh
 kubectl create secret generic telark-service-token -n telark \
@@ -601,16 +721,20 @@ kubectl create secret generic telark-nats-publisher -n telark \
   --from-literal=username=publisher --from-literal=password="$(openssl rand -hex 24)"
 kubectl create secret generic telark-nats-consumer -n telark \
   --from-literal=username=consumer --from-literal=password="$(openssl rand -hex 24)"
-kubectl create secret generic telark-redis-password -n telark \
-  --from-literal=redis-password="$(openssl rand -hex 24)"
+kubectl create secret generic telark-valkey-users -n telark \
+  --from-literal=default="$(openssl rand -hex 24)" --from-literal=auth="$(openssl rand -hex 24)" \
+  --from-literal=discovery="$(openssl rand -hex 24)" --from-literal=exporter="$(openssl rand -hex 24)" \
+  --from-literal=notifier="$(openssl rand -hex 24)" --from-literal=analyzer="$(openssl rand -hex 24)"
 ```
 
 ```sh
 --set app.security.serviceToken.existingSecret=telark-service-token \
 --set nats.existingSecrets.publisher=telark-nats-publisher \
 --set nats.existingSecrets.consumer=telark-nats-consumer \
---set redis.auth.existingSecret=telark-redis-password
+--set valkey.auth.usersExistingSecret=telark-valkey-users
 ```
+
+The Valkey Secret holds one key per user of `valkey.auth.aclUsers`. A Secret of the default name `telark-valkey-users` needs no flag, but then the chart renders its own on top: give yours another name.
 
 The OIDC trust Secret (the optional Google JWK set, key `googleJwkJson`) is rendered the same way, so every sync would empty it. Create it yourself and point the chart at it. The exporter updates it when the bootstrap admin saves the JWK set in the dashboard (saving `googleJwkJson: ""` clears it), and the CRD write guard and the exporter's RBAC cover the name you pass:
 
@@ -623,6 +747,8 @@ kubectl create secret generic telark-oidc-trust -n telark --from-literal=googleJ
 ```
 
 The generated Secrets carry `helm.sh/resource-policy: keep`, so an uninstall never drops them.
+
+Argo CD runs Helm's pre-install and pre-upgrade hooks as PreSync hooks on every sync. With the bundled Kyverno, one of them is the Job `telark-kyverno-check-legacy-policies` (image `kyverno/kyverno-cli`), which fails the sync while any legacy `kyverno.io` policy exists ([0.3.0 notes](#upgrade-notes)). `--set kyverno.upgrade.legacyPolicyCheck.enabled=false` turns it off.
 
 ### metrics-server kubelet TLS
 
@@ -638,7 +764,7 @@ No API service sends CORS headers unless its `CORS_ALLOWED_ORIGINS` env var (`se
 
 ### Sign-in rate limits
 
-Auth limits the four sign-in starts anyone can call without a session: passkey sign-in, passkey registration, the break-glass approval and the Google sign-in nonce. In each one-minute window, a client gets `RATE_LIMIT_PER_CLIENT` starts on each of them (default 30), and all clients together `RATE_LIMIT_GLOBAL` (default 3000). Past either limit, auth answers 429 with `Retry-After: 60` and the message "too many attempts right now: wait a minute, then try again". The finishes, logout and every other route are not limited, and while Redis is down the starts go through.
+Auth limits the four sign-in starts anyone can call without a session: passkey sign-in, passkey registration, the auth request approval and the Google sign-in nonce. In each one-minute window, a client gets `RATE_LIMIT_PER_CLIENT` starts on each of them (default 30), and all clients together `RATE_LIMIT_GLOBAL` (default 3000). Past either limit, auth answers 429 with `Retry-After: 60` and the message "too many attempts right now: wait a minute, then try again". The finishes, logout and every other route are not limited, and while Redis is down the starts go through.
 
 Auth finds the client in `X-Forwarded-For`. The dashboard's nginx appends the address it got the request from, and every proxy in front of it appends one more, so auth takes the entry `RATE_LIMIT_TRUSTED_HOPS` from the right and ignores what the client wrote to the left of it; an IPv6 client counts per /64. The chart sets 1 with `ingress.enabled` or `gateway.enabled`, else 0. Set it yourself when your path differs:
 
@@ -672,7 +798,8 @@ Pass the same `--set` and `-f` flags you used at install: Helm does not remember
 
 - **CRDs.** The chart upgrades the CRDs with the app. CRDs managed out of band (`crds.enabled=false`): upgrade `telark-crds` before `telark` ([chart README](../charts/telark/README.md#upgrade-order)).
 - **Migrations.** Before it serves, the new exporter runs the migration steps the upgrade notes list and records the last one in the `TelarkConfig` status ([Migrations](CRDS.md#migrations)). A failed step stops the exporter, which retries it on every restart; its log names the step (`kubectl logs -n telark deploy/telark-exporter-service`). After an upgrade that ran a step, `helm rollback` to the previous release still works: its exporter lowers the record to its own last step and logs `lowered the record`, and the next upgrade runs the newer steps again. To go back further, restore the backup.
-- **Redis and NATS volume sizes.** Kubernetes cannot change a StatefulSet's volume size, so an upgrade that changes `redis.master.persistence.size` or `nats.persistence.size` stops and prints a command to run once, for example `kubectl delete statefulset -n telark telark-redis-master telark-nats --cascade=orphan`. The pods, claims and data stay, the claims keep their size, and the next upgrade re-creates the StatefulSets. To skip the step, keep the installed size on every upgrade. Cluster-less renders cannot check the live size, so run the command before the sync ([GitOps](#gitops-cluster-less-renders)).
+- **Rolling back to an install revision of 0.1.0 to 0.2.3.** Those charts created the exporter claims without a class, the API server filled in the default, and every upgrade since writes it into its revision. A rollback to such an install revision would remove the class, which Kubernetes forbids on a bound claim: it fails with `PersistentVolumeClaim "telark-exporter-snapshots-pvc" is invalid: spec: Forbidden: spec is immutable`, and the same for the reports claim. Everything else the install revision holds rolls back and no data is lost, but the release stays `failed`, and Helm deletes nothing a later revision added: after a rollback from 0.3.0, Valkey (the Deployment `telark-valkey`) and the NATS server StatefulSet (`telark-nats-server`) keep running, also through an upgrade back to the version you rolled back to. The next `telark upgrade` stops that Valkey before it copies the keys again. Roll back to a revision an upgrade made instead (`helm history telark -n telark` lists them), or upgrade again to the version you rolled back to, which ends `deployed`. Install revisions from 0.3.0 on name the class and roll back cleanly.
+- **NATS and Valkey volume sizes.** Kubernetes cannot change a StatefulSet's volume size, so an upgrade that changes `nats.config.jetstream.fileStore.pvc.size` stops and prints a command to run once, `kubectl delete statefulset -n telark telark-nats-server --cascade=orphan`. The pod, claim and data stay, the claim keeps its size, and the next upgrade re-creates the StatefulSet. To skip the step, keep the installed size on every upgrade. Valkey's claim can grow where its storage class allows it, and an upgrade that asks for less than the claim has (`valkey.persistence.size`) stops. Cluster-less renders cannot check the live size, so run the command before the sync ([GitOps](#gitops-cluster-less-renders)).
 - **Ollama volume size.** Kubernetes never shrinks a claim, so an upgrade that asks for a smaller `ollama.persistentVolume.size` stops and names the size to keep on every upgrade.
 - **Turning on `vpa.enabled` later.** Helm installs a subchart's CRDs only on `helm install`, so an upgrade that sets `vpa.enabled=true` starts the VPA operator without its CRDs, and no service gets a VerticalPodAutoscaler. Apply the CRDs of the bundled VPA chart (the `vpa` version in `charts/telark/Chart.yaml`) first; the upgrade then creates the VPAs too:
 
@@ -684,6 +811,183 @@ Pass the same `--set` and `-f` flags you used at install: Helm does not remember
 ### Upgrade notes
 
 Each minor version lists here the CRD schema changes and the exporter migration steps it brings ([schema rules](CRDS.md#schema-changes-across-releases)). A version not listed changes neither.
+
+- **0.3.0**: a new CRD, `AuthRequest` (`authrequests.telark.io`), and break-glass is now called auth everywhere. `TelarkConfig` gets `spec.authAlerts.notifyAdmins` in place of `spec.breakGlassAlerts.notifyAdmins`, and the optional `status.bootstrap.requests[].requestedBy`, the Kubernetes user who opened the request (empty on a request opened before the upgrade). No migration step.
+  - CRDs managed out of band (`crds.enabled=false`): upgrade `telark-crds` before `telark`, as always. Until the new CRD is there, `telark auth enroll` has nothing to create.
+  - The upgrade creates the ValidatingAdmissionPolicy `telark-auth-request` with its binding `telark-auth-request-binding`, the ClusterRole `telark-auth` and, once `app.auth.request.subjects` is set, the RoleBinding `telark-auth`. The exporter's Role gains `authrequests` and `authrequests/status`, the CRD guard lets the create of an `AuthRequest` through, and the exporter gets `AUTH_REQUEST_RETENTION_DAYS` (`"30"`), the age at which it deletes `AuthRequest` objects ([AuthRequest objects](#authrequest-objects)).
+  - `kubectl exec … ./main break-glass` is gone: `telark auth enroll` enrolls and recovers the bootstrap admin ([First admin](#2-first-admin)). Install the [CLI](CLI.md) and grant the permission (`app.auth.request.subjects`) before you need it. A cluster admin can run it without the grant.
+  - `./main backfill-finalizers` is gone from the auth image too, with `BACKFILL_BATCH_SIZE` and `BACKFILL_BATCH_PAUSE_MS`: auth's cleanup sweep restores a missing cleanup finalizer on users, groups and roles within a minute. The chart's uninstall hook that cleared those finalizers is gone too, with its two Jobs, ServiceAccount, Role and RoleBinding (`telark-uninstall-finalizers`, `telark-uninstall-stop-auth`): [`telark uninstall`](CLI.md#telark-uninstall) clears them once the release is removed, and a plain `helm uninstall` leaves them for the kubectl command under [Uninstall](#uninstall).
+  - The exporter image runs no subcommand anymore. `migrate-storage` and the init container that ran it are gone: when `app.persistence.storageClass` or the replica count moves the exporter to new claims, `telark upgrade` copies the data with a one-off Job before it upgrades, and a plain `helm upgrade` leaves the copy to you ([Exporter storage](#exporter-storage)). Let a storage move started on 0.2.x finish before this upgrade.
+  - A recovery or replacement request that is open at upgrade time survives the upgrade: `telark auth enroll` continues it.
+  - What the rename moved, and what to do:
+    - **Chart:** `app.security.breakGlass.waitHours` → `app.auth.request.waitHours`. `telark upgrade` moves the value a release still stores to the new key, drops the old block and says so, in `--dry-run` too ([CLI](CLI.md#telark-upgrade)). A values file that still sets the old key fails `helm upgrade`, and `telark upgrade -f`, with a schema error that names it, so move it first. An override of `services.auth.env.BREAK_GLASS_WAIT_HOURS` or `services.exporter.env.BREAK_GLASS_WAIT_HOURS` becomes `AUTH_REQUEST_WAIT_HOURS`.
+    - **TelarkConfig:** `spec.breakGlassAlerts.notifyAdmins` → `spec.authAlerts.notifyAdmins`. The setting doesn't carry over: the API server drops the old field with the 0.3.0 CRD, so the alerts are on again, the default. If you had turned them off, turn them off again in Settings → Authentication after the upgrade. A rollback to 0.2.3 resets it the same way.
+    - **API:** `/api/v1/auth/break-glass-alerts` → `/api/v1/auth/alerts`.
+    - **Dashboard:** the approval page moves from `/break-glass` to `/auth/request`, "Break-glass alerts" becomes "Auth alerts" and the "Break-glass requests" card "Auth requests". An approval link sent before the upgrade no longer opens: `telark auth enroll` continues the request and prints the new link.
+    - **Logs and notices:** they say "auth request" where they said "break-glass request", and the exporter's line for each request change and the "opened" notices now name the Kubernetes user who opened it.
+  - Telark now needs Kubernetes 1.34 or newer, the oldest release Kyverno 1.20 supports, where 0.2.x ran on 1.30 and newer. The chart's `kubeVersion` is `>=1.34.0-0`, so on 1.33 or older `telark upgrade` and `helm upgrade` stop with Helm's `chart requires kubeVersion` error, and `telark check --pre` fails. Upgrade the cluster to 1.34 first, while 0.2.x still runs (its Kyverno 1.19 supports 1.33 to 1.36). A cluster-less `helm template` checks the floor against the Kubernetes version its Helm binary was built with, so an older Helm refuses the chart: pass `--kube-version`.
+  - The bundled Kyverno moves from 1.19.2 to 1.20.0 (chart 3.10.0), which supports Kubernetes 1.34 to 1.37 (1.19 covered 1.33 to 1.36). Kyverno 1.20 no longer runs the legacy `kyverno.io` kinds (`ClusterPolicy`, `Policy`, `CleanupPolicy`, `ClusterCleanupPolicy`, `PolicyException`), and its chart refuses the install or upgrade while any of them exists, listing what it found. Telark has created none since 0.2.0, but an install that started on 0.1.x can still hold its old ones ([0.2.0 notes](#upgrade-notes)). From 0.1.x, upgrade to 0.2.3 first and wait until every active plan reads Healthy: on 0.1.x those policies are what enforces the plans, and its discovery recreates a deleted one within about a minute. Then delete them before the upgrade:
+
+    ```sh
+    kubectl delete policies.kyverno.io -A -l app.kubernetes.io/managed-by=telark
+    kubectl delete clusterpolicies.kyverno.io telark-inject-modifier --ignore-not-found
+    ```
+
+    - Legacy policies of your own stop enforcing under 1.20: migrate them to the `policies.kyverno.io` kinds first ([Kyverno's guide](https://kyverno.io/docs/guides/migration-to-cel/)), or accept that with `--set kyverno.upgrade.acknowledgeLegacyPoliciesNotEnforced=true`. Kyverno 1.20 also refuses to create or update them (reading, listing and deleting still work), so a GitOps app or script that still applies them fails after the upgrade.
+    - The chart checks twice: when it renders, which cluster-less renders skip, and in the pre-install and pre-upgrade hook Job `telark-kyverno-check-legacy-policies`. That Job runs `kyverno/kyverno-cli`, the image Kyverno's post-upgrade hook already ran, so air-gapped clusters need it for installs too.
+    - Plan reports name a decision's rule `validation`, the name Kyverno 1.20 gives every CEL validation, where 1.19 left it empty. A run that spans the upgrade counts each policy's decisions under both.
+    - An uninstall now leaves the five legacy `kyverno.io` CRDs in place ([Full teardown](#full-teardown)).
+  - NATS moves from Bitnami's chart to the official NATS chart (`nats` 2.15.3 from nats-io/k8s) and keeps its image, `docker.io/nats:2.12.15-scratch`, and its ServiceAccount `telark-nats`. Unless your values set keys of Bitnami's chart (below), nothing to do before the upgrade: it starts a new StatefulSet `telark-nats-server` on a new claim, `telark-nats-js-telark-nats-server-0`, and removes the old StatefulSet `telark-nats`. The new server starts with an empty stream: the notifier recreates the stream and its consumers as soon as it finds them missing, and discovery publishes every application again on its next cycles, a minute apart.
+    - Renamed values: an upgrade that still sets a key of Bitnami's chart stops and names it, since the official chart would ignore it. `telark upgrade` moves each one the release stores that has a direct new home and says so, in `--dry-run` too ([CLI](CLI.md#telark-upgrade)). For the others, and with a plain `helm upgrade`, move the value yourself and drop a key the release stores with `--set <key>=null`. Both charts have `nats.service` and `nats.serviceAccount`, so there null the key the guard names, never the whole block:
+
+      | 0.2.x (Bitnami) | 0.3.0 (official chart) | `telark upgrade` |
+      |---|---|---|
+      | `nats.persistence.size` | `nats.config.jetstream.fileStore.pvc.size` | moves it |
+      | `nats.persistence.storageClass` | `nats.config.jetstream.fileStore.pvc.storageClassName` | moves it, except `-` (no class): set `nats.config.jetstream.fileStore.pvc.merge.spec.storageClassName` to `""` |
+      | `nats.persistence.enabled` | `nats.config.jetstream.fileStore.pvc.enabled` | moves `true`. `false` has no equivalent: without its claim JetStream has nowhere to write |
+      | `nats.persistence.accessModes`, `.annotations`, `.selector` | `nats.config.jetstream.fileStore.pvc.merge`, as `spec.accessModes`, `metadata.annotations`, `spec.selector` | stops |
+      | `nats.persistence.path`, `.existingClaim`, `.labels`, `.dataSource` | none: Bitnami's chart never read them, so drop them | stops |
+      | `nats.image.registry`, `.repository`, `.tag`, `.digest`, `.pullPolicy` | `nats.container.image.*`, same names | moves it |
+      | `nats.image.pullSecrets` | `global.imagePullSecrets`, for every Telark pod | stops |
+      | `nats.image.debug` | none: drop it | stops |
+      | `nats.nodeSelector`, `.tolerations`, `.affinity`, `.topologySpreadConstraints`, `.priorityClassName`, `.schedulerName`, `.hostAliases`, `.automountServiceAccountToken` | `nats.podTemplate.merge.spec.*`, same names | moves it |
+      | `nats.podAnnotations`, `nats.podLabels` | `nats.podTemplate.merge.metadata.annotations`, `.labels` | moves it |
+      | `nats.updateStrategy`, `nats.podManagementPolicy` | `nats.statefulSet.merge.spec.*`, same names | moves it |
+      | `nats.pdb.create` | `nats.podDisruptionBudget.enabled` | moves it |
+      | `nats.pdb.maxUnavailable`, `.minAvailable` | `nats.podDisruptionBudget.merge.spec.maxUnavailable`. The chart sets `maxUnavailable: 1`, so `minAvailable` has no home | stops |
+      | `nats.serviceAccount.create` | `nats.serviceAccount.enabled` | moves it |
+      | `nats.serviceAccount.annotations`, `.automountServiceAccountToken` | `nats.serviceAccount.merge.metadata.annotations`, `nats.serviceAccount.merge.automountServiceAccountToken` | moves it |
+      | `nats.service.type`, `.annotations` | `nats.service.merge.spec.type`, `nats.service.merge.metadata.annotations` | moves it |
+      | `nats.service.clusterIP`, `.ports`, `.nodePorts` and the other `nats.service` keys | `nats.service.merge.spec`, as Service fields. The ports come from `nats.config` | stops |
+      | `nats.resources` | `nats.container.resources`, which merges into Telark's sizes: set requests and limits together | stops |
+      | `nats.resourcesPreset` | `nats.container.resources` | stops |
+      | `nats.podSecurityContext`, `nats.containerSecurityContext` | `nats.podTemplate.merge.spec.securityContext`, `nats.container.merge.securityContext`, without Bitnami's `enabled` | stops |
+      | `nats.persistentVolumeClaimRetentionPolicy` | `nats.statefulSet.merge.spec.persistentVolumeClaimRetentionPolicy`, without `enabled` | stops |
+      | `nats.livenessProbe`, `.readinessProbe`, `.startupProbe` and their `custom` forms | `nats.container.merge.livenessProbe`, `.readinessProbe`, `.startupProbe`, without `enabled` and on the port `nats` (Bitnami's was `client`). A handler other than Telark's `tcpSocket` needs `nats.container.patch` | stops |
+      | `nats.configuration`, `nats.auth`, `.tls`, `.cluster`, `.jetstream`, `.debug`, `.maxConnections`, `.maxControlLine`, `.maxPayload`, `.writeDeadline` | `nats.config`: the chart builds the server config from it, and `nats.config.merge` adds to it | stops |
+      | `nats.extraEnvVars`, `.extraEnvVarsCM`, `.extraEnvVarsSecret` | `nats.container.env`, a map from each name to its value or `valueFrom`, and `nats.container.merge.envFrom` | stops |
+      | `nats.extraVolumes`, `.extraVolumeMounts`, `.initContainers`, `.sidecars`, `.lifecycleHooks`, `.command`, `.args` | `nats.podTemplate.patch` and `nats.container.patch`, as JSON patches | stops |
+      | `nats.metrics` | `nats.promExporter`, which needs `nats.config.monitor`, off because the endpoint is unauthenticated | stops |
+      | `nats.replicaCount`, `nats.networkPolicy` and any other key | none: Telark runs one NATS server behind its own NetworkPolicy, so drop them | stops |
+    - Upgrade with `--reset-then-reuse-values` or your full `-f` and `--set` flags, never `--reuse-values`. That flag keeps 0.2.x's computed defaults, Bitnami's NATS keys among them, so the guard names keys you never set.
+    - The NATS Services list only the client port 4222 now.
+    - `helm rollback` recreates the Bitnami StatefulSet on its claim `data-telark-nats-0`. Its stream holds events up to 24 hours old, which the notifier applies again before discovery's fresh ones, and those upserts are idempotent. The new claim stays until you delete it.
+    - A failed `helm rollback` to a 0.2.3 install revision deletes nothing 0.3.0 added, so the StatefulSet `telark-nats-server` and its claim `telark-nats-js-telark-nats-server-0` stay behind. That server sits idle: 0.2.3's NATS Services target Bitnami's port names, which its pod doesn't expose, so no client reaches it. Delete both: `kubectl delete statefulset telark-nats-server -n telark` and `kubectl delete pvc telark-nats-js-telark-nats-server-0 -n telark`.
+    - When you no longer need `helm rollback`, delete the old claim: `kubectl delete pvc data-telark-nats-0 -n telark`.
+  - Valkey replaces Redis: the official `valkey` chart 1.0.0 (Valkey 9.1.3, BSD-3-Clause) takes the place of Bitnami's `redis` chart. The env vars keep their `REDIS_*` names. Valkey runs as the Deployment `telark-valkey` on a new claim of the same name, because it cannot read Redis' files: the keys are copied by commands before the upgrade.
+    - `telark upgrade` does the copy ([Moving the keys to Valkey](CLI.md#moving-the-keys-to-valkey)). It stops the five services that use Redis, so Telark's API is down from the copy until the upgrade is through.
+    - A plain `helm upgrade` is refused while the release still runs the StatefulSet `telark-redis-master`, until Valkey's claim says it was filled from that Redis. Run the copy first. Its second `kubectl scale` and `kubectl wait` stop a Valkey that a failed `helm rollback` left running on the claim, since two servers on one append-only file corrupt it. Without one, that `kubectl scale` reports `telark-valkey` not found, and the upgrade creates it:
+
+      ```sh
+      kubectl apply -n telark -f - <<'EOF'
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: telark-valkey
+        labels:
+          app.kubernetes.io/managed-by: Helm
+        annotations:
+          meta.helm.sh/release-name: telark
+          meta.helm.sh/release-namespace: telark
+          helm.sh/resource-policy: keep
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 2Gi
+      EOF
+      kubectl scale deployment -n telark --replicas=0 telark-auth-service telark-discovery-service \
+        telark-exporter-service telark-notifier-service telark-analyzer-service
+      kubectl wait -n telark --for=delete pod -l telark-redis-client=true --timeout=2m
+      kubectl scale deployment -n telark --replicas=0 telark-valkey
+      kubectl wait -n telark --for=delete pod -l app.kubernetes.io/name=valkey --timeout=2m
+      kubectl apply -n telark -f - <<'EOF'
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: telark-redis-copy
+      spec:
+        backoffLimit: 2
+        template:
+          metadata:
+            labels:
+              telark-redis-client: "true"
+          spec:
+            restartPolicy: Never
+            automountServiceAccountToken: false
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              runAsGroup: 1000
+              fsGroup: 1000
+              seccompProfile:
+                type: RuntimeDefault
+            initContainers:
+              - name: valkey
+                image: docker.io/valkey/valkey:9.1.3
+                restartPolicy: Always
+                command: [valkey-server]
+                args: [--dir, /data, --bind, 127.0.0.1, --appendonly, "yes", --save, ""]
+                startupProbe:
+                  exec:
+                    command: [valkey-cli, ping]
+                  periodSeconds: 1
+                  failureThreshold: 60
+                securityContext:
+                  allowPrivilegeEscalation: false
+                  readOnlyRootFilesystem: true
+                  capabilities:
+                    drop: [ALL]
+                volumeMounts:
+                  - name: valkey-data
+                    mountPath: /data
+            containers:
+              - name: copy
+                image: ghcr.io/telark/exporter:0.3.0
+                command: [/app/copy-keys]
+                args: ["telark-redis-master:6379", "127.0.0.1:6379"]
+                env:
+                  - name: REDIS_PASSWORD
+                    valueFrom:
+                      secretKeyRef:
+                        name: telark-redis-secret
+                        key: redis-password
+                securityContext:
+                  allowPrivilegeEscalation: false
+                  readOnlyRootFilesystem: true
+                  capabilities:
+                    drop: [ALL]
+            volumes:
+              - name: valkey-data
+                persistentVolumeClaim:
+                  claimName: telark-valkey
+      EOF
+      kubectl wait -n telark --for=condition=complete job/telark-redis-copy --timeout=30m
+      kubectl annotate pvc telark-valkey -n telark --overwrite \
+        telark.io/redis-copied-from="$(kubectl get statefulset telark-redis-master -n telark -o jsonpath='{.metadata.uid}')"
+      ```
+
+      Then upgrade, and start the services the upgrade leaves stopped (the autoscaled ones, whose replica count the chart doesn't render): `kubectl scale deployment -n telark --replicas=1 telark-auth-service telark-discovery-service telark-exporter-service telark-notifier-service telark-analyzer-service`. Use your own claim size and storage class where you set them, and the Secret and key of `redis.auth.existingSecret` where you named one. On a private registry, add your pull Secret to the Job's pod spec (`imagePullSecrets: [{name: <secret>}]`): the Job runs under the namespace's default ServiceAccount, and both images come from your registry. The Job's Valkey is a sidecar that serves the new claim to the pod alone and saves when the copy ends. The copy empties the claim first, so a second run is safe, and it stops on a key type it doesn't know and names the key. A key that expires during the copy is left out. Apply the Job only once no pod mounts the claim, the pod of an earlier copy that is still ending included: `kubectl describe pvc -n telark telark-valkey` shows `Used By: <none>`. `kubectl wait` doesn't end on a pull error: when the Job's pod (`kubectl get pods -n telark -l job-name=telark-redis-copy`) shows `ImagePullBackOff` or `ErrImagePull`, delete the Job, fix the image or its registry access, and apply it again.
+
+      If the services run on Redis again after the copy, for example because the upgrade stopped on a guard and you scaled them back up, remove the annotation and copy again before you upgrade: `kubectl annotate pvc telark-valkey -n telark telark.io/redis-copied-from-`. Otherwise the guard takes the old copy as current, and Valkey starts without what Redis got since. `telark upgrade` removes it itself when it starts the services on Redis again.
+    - To skip the copy and start empty: `--set app.upgrade.startValkeyEmpty=true`. That loses the analyzer's insight documents, bell notifications, pending invites and enrollment links, and queued webhooks. Locks, queues and caches rebuild on their own.
+    - A cluster-less render (Argo CD, Flux) cannot see the StatefulSet, so nothing refuses it: run the copy before the sync.
+    - Renamed values: any key still set under `redis` stops the upgrade and is named. `telark upgrade` moves the ones in the table that have a new home. With plain Helm, move them yourself and drop each old key with `--set <old key>=null`.
+
+      | 0.2.x (Bitnami) | 0.3.0 (Valkey chart) | `telark upgrade` |
+      |---|---|---|
+      | `redis.master.persistence.size` | `valkey.persistence.size` | moves |
+      | `redis.master.persistence.storageClass` | `valkey.persistence.storageClass` (`-` has no equivalent: drop it) | moves, except `-` |
+      | `redis.master.resources` | `valkey.resources` | moves |
+      | `redis.master.nodeSelector`, `.tolerations`, `.affinity`, `.topologySpreadConstraints`, `.priorityClassName` | the same names under `valkey` | moves |
+      | `redis.master.podAnnotations`, `.podLabels` | `valkey.podAnnotations`, `valkey.podLabels` | moves |
+      | `redis.auth.existingSecret` (key `redis-password`) | `valkey.auth.usersExistingSecret`, a Secret with one key per user ([GitOps](#gitops-cluster-less-renders)) | stops |
+      | `redis.image.*` | `valkey.image.*`, for a Valkey image: a Redis image doesn't work | stops |
+      | `redis.architecture`, `redis.master.disableCommands`, `redis.networkPolicy` and any other key | none: Telark runs one Valkey behind its users and its chart's NetworkPolicy, so drop them | stops |
+    - Each service now signs in to Valkey as its own user, limited to its own keys, and TLS is available ([Valkey users and TLS](#valkey-users-and-tls)). The password Secret is new: `telark-valkey-users`, one key per user.
+    - `global.imagePullSecrets` reaches Valkey through its ServiceAccount `telark-valkey`, which Telark renders, because the Valkey chart reads that list as plain names. With the `{name: ...}` form the Valkey pod also lists one name that matches no Secret, which the kubelet reports as a warning and skips. `telark upgrade`'s copy Job takes its pull secrets from the exporter's pod instead.
+    - `helm rollback` brings back the Bitnami StatefulSet on its untouched claim `redis-data-telark-redis-master-0` and its Secret `telark-redis-secret`, so Redis returns as it was at upgrade time. What 0.3.0 wrote stays in the claim `telark-valkey` and is not carried back. The next upgrade copies again: the rollback's StatefulSet has a new UID, which the claim's annotation no longer matches.
+    - When you no longer need `helm rollback`, delete the old claim and Secret: `kubectl delete pvc redis-data-telark-redis-master-0 -n telark` and `kubectl delete secret telark-redis-secret -n telark`.
 
 - **0.2.1**: the CRDs get length and count limits on the fields people type ([Input validation](security/README.md#input-validation)). No migration step. A stored object already past one of these limits fails its next write until the field is fixed, so before upgrading, shorten what exceeds them:
 
@@ -724,9 +1028,9 @@ Each minor version lists here the CRD schema changes and the exporter migration 
 
   - Everyone signs in once after the upgrade: the session moves from the dashboard's `localStorage` into an HttpOnly cookie (`__Host-telark_session` when every `app.auth.passkey.origin` entry is https, else `telark_session`), and the dashboard revokes the old token at its first load. Upgrade the dashboard and the services together (one chart release), since a new dashboard on an old backend gets no cookie. The passkey and Google sign-in answers no longer carry `sessionToken`; API clients keep sending `X-Session-Token`, and a change that relies on the cookie needs `X-Requested-With`.
   - Auth limits the public sign-in starts per client and per route, then answers 429 ([Sign-in rate limits](#sign-in-rate-limits)). With another proxy in front of your ingress or gateway, or with a NodePort or LoadBalancer, check `RATE_LIMIT_TRUSTED_HOPS` and the `ui` Service's `externalTrafficPolicy` there.
-  - Enrollment links issued before the upgrade stop working, because auth now signs the Redis entries behind them. Create new links from Members, and run break-glass again for the bootstrap admin. A passkey registration open during the upgrade starts again.
-  - `TelarkConfig` gets `status.bootstrap`, the pinned bootstrap account and its break-glass requests ([Recovery requests](#recovery-requests)). At each start, before it serves, the exporter pins the bootstrap account that has a passkey (the `app.auth.bootstrap.admin` one first, else the oldest) and clears `bootstrap` on every other account, which keeps its roles: check Members afterwards. On a pinned install, break-glass opens a request instead of acting, and a changed `app.auth.bootstrap.admin` no longer makes a second bootstrap account. A rollback to 0.1.x drops `status.bootstrap`, which its CRD doesn't keep, so the pin and any open break-glass request are gone, and the next upgrade pins again.
-  - `TelarkConfig` gets `spec.breakGlassAlerts.notifyAdmins`, the bootstrap account's [break-glass alerts](#recovery-requests) switch. The CRD defaults it to `true`, and the exporter reads a missing value as `true`, so Admins on `ALL` keep hearing of requests and no migration step is needed. A rollback to 0.1.x drops the field, so after the next upgrade the switch is on again until the bootstrap account turns it off.
+  - Enrollment links issued before the upgrade stop working, because auth now signs the Redis entries behind them. Create new links from Members, and ask for a new one for the bootstrap admin ([First admin](#2-first-admin)). A passkey registration open during the upgrade starts again.
+  - `TelarkConfig` gets `status.bootstrap`, the pinned bootstrap account and its auth requests ([Recovery requests](#recovery-requests)). At each start, before it serves, the exporter pins the bootstrap account that has a passkey (the `app.auth.bootstrap.admin` one first, else the oldest) and clears `bootstrap` on every other account, which keeps its roles: check Members afterward. On a pinned install, enrolling the bootstrap admin opens a request instead of acting, and a changed `app.auth.bootstrap.admin` no longer makes a second bootstrap account. A rollback to 0.1.x drops `status.bootstrap`, which its CRD doesn't keep, so the pin and any open auth request are gone, and the next upgrade pins again.
+  - `TelarkConfig` gets the bootstrap account's [auth alerts](#recovery-requests) switch (`spec.authAlerts.notifyAdmins` since 0.3.0). The CRD defaults it to `true`, and the exporter reads a missing value as `true`, so Admins on `ALL` keep hearing of requests and no migration step is needed. A rollback to 0.1.x drops the field, so after the next upgrade the switch is on again until the bootstrap account turns it off.
   - Administrators see the bootstrap account as "Bootstrap account", with no username, full name or email ([First admin](#2-first-admin)). Notices sent before the upgrade keep the names they were sent with.
   - The reports volume gets a `kept/` directory: a plan delete that keeps the plan's reports moves them there, with a `plan.json` holding the plan's name. Reports already stored stay under `plans/` and are not kept, so nothing migrates. A rollback to 0.1.x leaves `kept/` alone (its sweep reads only `plans/`) but cannot list or download those reports; they come back with the next upgrade. Kept reports are never swept, so they count against `app.persistence.reportsSize` until someone deletes them.
   - Plan policies move from Kyverno's deprecated `kyverno.io/v1` `Policy` to `policies.kyverno.io/v1` `NamespacedValidatingPolicy`, under the same names, so nothing migrates. Within a controller tick of the upgrade, discovery deploys each active plan's new policies; it no longer removes 0.1.x's `Policy` objects. The chart's last-modified policy becomes a `MutatingPolicy` ([Last-modified annotations](#last-modified-annotations)), and the upgrade also leaves 0.1.x's `ClusterPolicy` of the same name. Once every active plan reads Healthy, delete both:
@@ -753,12 +1057,21 @@ Each minor version lists here the CRD schema changes and the exporter migration 
 Let in-progress rollbacks finish.
 
 ```sh
-helm uninstall telark -n telark
+telark uninstall
 ```
 
-This removes every Telark service and the bundled policy engine with its webhooks and plan policies. The pre-delete hooks run `app.image.kubectl`, so air-gapped clusters must mirror it.
+This removes every Telark service and the bundled policy engine with its webhooks and plan policies, then the cleanup finalizers on users, groups and roles, so nothing hangs when you delete the CRDs or the namespace later ([CLI](CLI.md#telark-uninstall)). The policy engine's pre-delete hooks run `app.image.kubectl`, so air-gapped clusters must mirror it.
 
-Your data stays: the CRDs and custom resources (users, roles, plans and the rest), the service-token, NATS, Redis and OIDC Secrets, the exporter's snapshot and report volumes, the Redis and NATS volumes, and the Ollama model volume. A reinstall picks up where you left off.
+With Helm alone, clear the finalizers yourself once the release is gone. auth restores them while it runs, so wait for its pods first:
+
+```sh
+helm uninstall telark -n telark
+kubectl wait --for=delete pod -n telark -l app.kubernetes.io/component=auth-service --timeout=120s
+kubectl get users.telark.io,groups.telark.io,accessroles.telark.io -n telark -o name |
+  xargs -r -P 16 -I{} kubectl patch -n telark {} --type merge -p '{"metadata":{"finalizers":null}}'
+```
+
+Your data stays: the CRDs and custom resources (users, roles, plans and the rest), the service-token, NATS, Valkey and OIDC Secrets, the exporter's snapshot and report volumes, the Valkey and NATS volumes, and the Ollama model volume. A reinstall picks up where you left off.
 
 With an external policy engine (`kyverno.enabled=false`), also remove the plan policies, which would otherwise keep enforcing:
 
@@ -768,29 +1081,28 @@ kubectl delete namespacedvalidatingpolicies.policies.kyverno.io -A -l telark.io/
 
 ### Full teardown
 
-To also delete all Telark data, run after `helm uninstall` (about 15 seconds):
+To also delete all Telark data, run after the uninstall (about 15 seconds):
 
 ```sh
 kubectl delete crd -l app.kubernetes.io/part-of=telark
 kubectl delete namespace telark
 ```
 
-`helm uninstall` already cleared the cleanup finalizers on users, groups and roles; a reinstall that keeps the data restores them within a minute. If the uninstall ran with `--no-hooks`, the bundled policy engine's webhooks stay behind and keep intercepting API writes; delete them:
+`telark uninstall`, or the kubectl command above, already cleared the cleanup finalizers on users, groups and roles; a reinstall that keeps the data restores them within a minute. While they are still there, these deletions hang in `Terminating` until you clear them. If a `helm uninstall` ran with `--no-hooks`, the bundled policy engine's webhooks stay behind and keep intercepting API writes; delete them:
 
 ```sh
 kubectl delete validatingwebhookconfigurations,mutatingwebhookconfigurations -l webhook.kyverno.io/managed-by=kyverno
 ```
 
-A `--no-hooks` uninstall also leaves the finalizers, so deletions hang in `Terminating`; clear them by hand and they finish on their own:
+The bundled policy engine keeps its five legacy `kyverno.io` CRDs on uninstall (`helm.sh/resource-policy: keep`), still owned by the `telark` release. A reinstall with the same release name and namespace adopts them, but any other Helm release that installs Kyverno (Telark under another name or namespace, or a Kyverno of your own) fails with `cannot be imported into the current release` while they remain. With no other Kyverno in the cluster, delete them too:
 
 ```sh
-kubectl get users.telark.io,groups.telark.io,accessroles.telark.io -n telark -o name |
-  xargs -r -P 16 -I{} kubectl patch -n telark {} --type merge -p '{"metadata":{"finalizers":null}}'
+kubectl delete crd clusterpolicies.kyverno.io policies.kyverno.io cleanuppolicies.kyverno.io clustercleanuppolicies.kyverno.io policyexceptions.kyverno.io
 ```
 
 ## Known limitations
 
 - The API is `telark.io/v1alpha1` and may change before 1.0. Pin the chart version.
 - Single cluster per install.
-- By default the chart bundles Kyverno, Redis, NATS, metrics-server and Ollama. The bundled Kyverno can be turned off to use one you already run ([Install](#1-install)).
-- The bundled Kyverno stays on 1.19. Kyverno 1.20 is untested.
+- By default the chart bundles Kyverno, Valkey, NATS, metrics-server and Ollama. The bundled Kyverno can be turned off to use one you already run ([Install](#1-install)).
+- On a Kubernetes release newer than the range in the [compatibility table](../README.md#compatibility), the bundled Kyverno runs outside its tested range.

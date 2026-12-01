@@ -52,7 +52,7 @@ flowchart LR
 
 ## Responsibilities
 
-- Subscribe to the `telark.applications.*` JetStream (creates the streams on start).
+- Subscribe to the `telark.applications.*` JetStream (creates the streams on start, and again with the consumer when the server answers that they are missing, as a new NATS server on an empty volume does).
 - On **update**: patch the named `Application` via exporter (`PATCH applications/{name}`); on `404`, create it (`POST applications`, upsert).
 - On **delete**: reset the named application via discovery (`POST /api/v1/applications/{name}/reset`, authenticated with the service token). `200` and `404` (already gone) ack; a status the reset may later succeed on (`5xx`, `409`, no answer) is NAK'd for redelivery; any other refusal is acked and logged.
 - Ack with structured logging; malformed messages are acked and logged, not redelivered forever.
@@ -87,6 +87,10 @@ service-specific variables are `NOTIFIER_APPLY_WORKERS` (default `8`), the concu
 application always maps to the same worker, so its updates stay ordered), and `WEBHOOK_TARGETS_FILE`, where the
 mounted `app.webhooks` Secret is read. It inherits `app.shared.redis` and, when
 `useNatsCreds: true`, the NATS consumer credentials from `<app.name>-nats-consumer-secret` (`NATS_USER` / `NATS_PASSWORD`).
+
+The Redis client signs in to Valkey as `REDIS_USERNAME` (chart: `notifier`, a user limited to this service's key prefixes) with
+`REDIS_PASSWORD` (the key `notifier` of the `telark-valkey-users` Secret), and over TLS when `REDIS_TLS_ENABLED=true`, with
+`REDIS_TLS_CA_FILE` as the only trust root ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
 
 ## API
 

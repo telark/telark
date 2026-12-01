@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
 	"github.com/telark/telark/internal/data/messages"
 	"github.com/telark/telark/internal/rest/response"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
@@ -25,18 +24,8 @@ func GetSessionByToken(w http.ResponseWriter, token string) {
 		return
 	}
 
-	sessionMap, err := sharedutils.StructToSpecMap(session)
-	if err != nil {
-		responseutils.LogAndSendResponse(
-			w,
-			http.StatusInternalServerError,
-			response.OperationError,
-			string(dataerrors.ErrFilterRes),
-			nil,
-			err,
-		)
-		return
-	}
+	// A typed session always marshals to a JSON object and back.
+	sessionMap, _ := sharedutils.StructToSpecMap(session)
 
 	// The browser holds its session only in an HttpOnly cookie, so the name is how it knows which listed device is it.
 	sessionMap[constants.MetadataField] = map[string]any{constants.FieldName: resource.GetName()}

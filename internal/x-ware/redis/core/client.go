@@ -1,7 +1,10 @@
 package core
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"os"
 	"strconv"
 	"time"
 
@@ -49,8 +52,43 @@ func getBasicConfig() (*BasicConfig, error) {
 	return &BasicConfig{
 		Host:     host,
 		Port:     port,
+		Username: os.Getenv(EnvRedisUsername),
 		Password: password,
 		DB:       db,
+	}, nil
+}
+
+func getTLSConfig() (*TLSConfig, error) {
+	enabled, err := shared.GetEnvBool(shared.EnvConfig{
+		Key:          EnvRedisTLSEnabled,
+		DefaultValue: DefaultTLSEnabled,
+		Required:     false,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &TLSConfig{
+		Enabled: enabled,
+		CAFile:  os.Getenv(EnvRedisTLSCAFile),
+	}, nil
+}
+
+// The server name is left to go-redis, which takes it from the address: the certificate must name REDIS_HOST.
+func (c *TLSConfig) clientConfig() (*tls.Config, error) {
+	pem, err := os.ReadFile(c.CAFile)
+	if err != nil {
+		return nil, fmt.Errorf(string(ErrRedisTLSCAUnreadable), c.CAFile, err)
+	}
+
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf(string(ErrRedisTLSCAEmpty), c.CAFile)
+	}
+
+	return &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		RootCAs:    roots,
 	}, nil
 }
 
@@ -160,9 +198,24 @@ func InitClient() (*RedisClient, error) {
 		return nil, err
 	}
 
+	tlsConfig, err := getTLSConfig()
+	if err != nil {
+		return nil, err
+	}
+
+	var clientTLS *tls.Config
+	if tlsConfig.Enabled {
+		clientTLS, err = tlsConfig.clientConfig()
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	client := redis.NewClient(&redis.Options{
 		Addr:                  fmt.Sprintf("%s:%s", basicConfig.Host, basicConfig.Port),
+		Username:              basicConfig.Username,
 		Password:              basicConfig.Password,
+		TLSConfig:             clientTLS,
 		DB:                    basicConfig.DB,
 		ReadBufferSize:        bufferConfig.ReadBufferSize,
 		WriteBufferSize:       bufferConfig.WriteBufferSize,

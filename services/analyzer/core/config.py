@@ -63,6 +63,7 @@ from core.constants import (
     DEFAULT_REDIS_HOST,
     DEFAULT_REDIS_POOL_SIZE,
     DEFAULT_REDIS_PORT,
+    DEFAULT_REDIS_TLS_ENABLED,
     DEFAULT_SERVICE_TOKEN,
     ENV_ANALYZER_AUTO_COOLDOWN_SEC,
     ENV_ANALYZER_CHARS_PER_TOKEN,
@@ -90,10 +91,14 @@ from core.constants import (
     ENV_REDIS_PASSWORD,
     ENV_REDIS_POOL_SIZE,
     ENV_REDIS_PORT,
+    ENV_REDIS_TLS_CA_FILE,
+    ENV_REDIS_TLS_ENABLED,
     ENV_REDIS_URL,
+    ENV_REDIS_USERNAME,
     ENV_SERVICE_TOKEN,
     ENV_TRUE_VALUES,
     CONFIG_PATH,
+    REDIS_TLS_URL_TEMPLATE,
     REDIS_URL_TEMPLATE,
 )
 
@@ -112,11 +117,16 @@ def _bool(name: str, default: bool) -> bool:
     return os.environ.get(name, str(default)).strip().lower() in ENV_TRUE_VALUES
 
 
-# REDIS_URL overrides REDIS_HOST + REDIS_PORT when set.
+# REDIS_URL overrides REDIS_HOST + REDIS_PORT when set. TLS takes the rediss scheme.
 REDIS_HOST: str = os.environ.get(ENV_REDIS_HOST, DEFAULT_REDIS_HOST)
 REDIS_PORT: str = os.environ.get(ENV_REDIS_PORT, DEFAULT_REDIS_PORT)
-REDIS_URL: str = os.environ.get(ENV_REDIS_URL) or REDIS_URL_TEMPLATE.format(REDIS_HOST, REDIS_PORT)
+REDIS_TLS_ENABLED: bool = _bool(ENV_REDIS_TLS_ENABLED, DEFAULT_REDIS_TLS_ENABLED)
+REDIS_TLS_CA_FILE: str | None = os.environ.get(ENV_REDIS_TLS_CA_FILE) or None
+REDIS_URL: str = os.environ.get(ENV_REDIS_URL) or (
+    REDIS_TLS_URL_TEMPLATE if REDIS_TLS_ENABLED else REDIS_URL_TEMPLATE
+).format(REDIS_HOST, REDIS_PORT)
 REDIS_POOL_SIZE: int = _int(ENV_REDIS_POOL_SIZE, DEFAULT_REDIS_POOL_SIZE)
+REDIS_USERNAME: str | None = os.environ.get(ENV_REDIS_USERNAME) or None
 REDIS_PASSWORD: str | None = os.environ.get(ENV_REDIS_PASSWORD) or None
 
 OLLAMA_HOST: str = os.environ.get(ENV_OLLAMA_HOST, DEFAULT_OLLAMA_HOST)

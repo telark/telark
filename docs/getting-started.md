@@ -6,7 +6,7 @@ In this tutorial you install Telark, sign in as the first admin, watch a demo ap
 
 You need:
 
-- A Kubernetes cluster, version 1.30 or newer, and `kubectl` pointed at it.
+- A Kubernetes cluster, version 1.34 or newer, and `kubectl` pointed at it.
 - Helm 3.
 - A default StorageClass. Managed clusters, kind, minikube, k3d and Docker Desktop have one.
 - A browser that supports passkeys, and a way to create one: Touch ID, Windows Hello, a phone or a security key.
@@ -28,9 +28,9 @@ helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namesp
   --set kyverno.enabled=false
 ```
 
-Telark is tested with Kyverno v1.19.2, the version the chart bundles, and needs Kyverno 1.18 or later with the `policies.kyverno.io` CRDs ([Install](INSTALL.md#1-install)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
+Telark is tested with Kyverno v1.20.0, the version the chart bundles, and needs Kyverno 1.18 or later with the `policies.kyverno.io` CRDs ([Install](INSTALL.md#1-install)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
 
-By default the chart installs Telark's services together with Kyverno, Redis, NATS, metrics-server and Ollama. Wait until every pod is running:
+By default the chart installs Telark's services together with Kyverno, Valkey, NATS, metrics-server and Ollama. Wait until every pod is running:
 
 ```sh
 kubectl get pods -n telark -l app.kubernetes.io/instance=telark
@@ -40,13 +40,13 @@ You should see every pod `Running` and `READY`. The first start pulls several im
 
 ## 2. Sign in as the first admin
 
-Create a one-time enrollment link with the auth service's break-glass command, using the email you passed at install:
+Create a one-time enrollment link with the [telark CLI](CLI.md), using the email you passed at install:
 
 ```sh
-kubectl exec -n telark deploy/telark-auth-service -- ./main break-glass --email test@example.com --enroll
+telark auth enroll -n telark --email test@example.com
 ```
 
-It prints a link like `<dashboard-url>/register#enroll=<token>&email=test%40example.com`, valid for 10 minutes, and one step: open it in a browser that is not signed in to Telark, such as a private window.
+It prints a link like `<dashboard-url>/register#enroll=<token>&email=test%40example.com`, valid for 10 minutes: open it in a browser that is not signed in to Telark, such as a private window.
 
 Forward the dashboard to your machine and leave the command running:
 

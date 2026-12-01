@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/telark/telark/internal/data/errors"
 	"github.com/telark/telark/internal/rest/base"
@@ -46,8 +47,16 @@ func LogAndReturnResponse(
 
 func logMessage(message string, err error) {
 	if err != nil {
-		base.GetLogger().Error(fmt.Sprintf("%s: %v", message, err))
+		base.GetLogger().Error(WithCause(message, err))
 	}
+}
+
+// Most messages are built around their cause, which then must not print twice.
+func WithCause(message string, err error) string {
+	if strings.Contains(message, err.Error()) {
+		return message
+	}
+	return fmt.Sprintf("%s: %v", message, err)
 }
 
 func ReadAndParseGenericResponse(result *base.HTTPResult) *response.GenericResponse {

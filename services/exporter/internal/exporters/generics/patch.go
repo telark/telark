@@ -1,11 +1,8 @@
 package generics
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
-
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	globalerrors "github.com/telark/telark/internal/data/errors"
 	"github.com/telark/telark/internal/data/messages"
@@ -39,20 +36,7 @@ func GenericPatchCustomResource(w http.ResponseWriter, md metadata.Metadata, nam
 			return
 		}
 
-		resource, ok := result.Data.(*unstructured.Unstructured)
-		if !ok {
-			responseutils.LogAndSendResponse(
-				w,
-				http.StatusInternalServerError,
-				response.OperationError,
-				string(globalerrors.ErrGetRes),
-				nil,
-				errors.New(string(constants.ErrInvalidResourceTypeReturned)),
-			)
-			return
-		}
-
-		filterAndRespond(w, resource, messages.SuccessUpdateRes)
+		filterAndRespond(w, result.Data, name, md.Kind, messages.SuccessUpdateRes)
 	} else {
 		errorMsg := fmt.Sprintf(string(globalerrors.ErrUpdateRes), name, "resource not found")
 		responseutils.LogAndSendResponse(

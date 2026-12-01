@@ -1,0 +1,4 @@
+apiVersion: v2
+name: telark
+description: A stand-in for a Telark chart before 0.3.0, which still reads the keys 0.3.0 renamed
+version: 0.2.0

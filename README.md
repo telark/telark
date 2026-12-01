@@ -22,7 +22,7 @@
   <a href="https://codecov.io/gh/telark/telark"><img src="https://codecov.io/gh/telark/telark/graph/badge.svg" alt="Coverage"></a>
   <a href="https://github.com/telark/telark/releases"><img src="https://img.shields.io/github/v/release/telark/telark?sort=semver&color=2f6feb" alt="Release"></a>
   <a href="https://artifacthub.io/packages/search?repo=telark"><img src="https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/telark" alt="Artifact Hub"></a>
-  <img src="https://img.shields.io/badge/Kubernetes-%E2%89%A51.30-326ce5?logo=kubernetes&logoColor=white" alt="Kubernetes 1.30+">
+  <img src="https://img.shields.io/badge/Kubernetes-%E2%89%A51.34-326ce5?logo=kubernetes&logoColor=white" alt="Kubernetes 1.34+">
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-Elastic--2.0-2f6feb.svg" alt="License: Elastic-2.0"></a>
 </p>
 
@@ -78,7 +78,7 @@ How it stays trustworthy:
 
 ## Quick start
 
-You need Kubernetes 1.30+, Helm 3, and a default StorageClass (managed clusters and kind, minikube or k3d have one). Replace `test@example.com` with your email.
+You need Kubernetes 1.34+, Helm 3, and a default StorageClass (managed clusters and kind, minikube or k3d have one). Replace `test@example.com` with your email.
 
 ```sh
 helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
@@ -93,12 +93,12 @@ helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namesp
   --set kyverno.enabled=false
 ```
 
-Telark is tested with Kyverno v1.19.2, the version the chart bundles, and needs Kyverno 1.18 or later with the `policies.kyverno.io` CRDs ([Install](docs/INSTALL.md#1-install)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
+Telark is tested with Kyverno v1.20.0, the version the chart bundles, and needs Kyverno 1.18 or later with the `policies.kyverno.io` CRDs ([Install](docs/INSTALL.md#1-install)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
 
-When the pods are Running, enroll yourself as the first admin and open the dashboard:
+When the pods are Running, enroll yourself as the first admin with the [telark CLI](docs/CLI.md) (`brew install telark/tap/telark`, or `curl -sSfL https://telark.io/install.sh | sh`; [other ways](docs/CLI.md#installing-the-cli)) and open the dashboard:
 
 ```sh
-kubectl exec -n telark deploy/telark-auth-service -- ./main break-glass --email test@example.com --enroll
+telark auth enroll -n telark --email test@example.com
 kubectl port-forward -n telark svc/telark-ui-service 3000:8080
 # open the link printed above, with http://localhost:3000 in place of <dashboard-url>
 ```
@@ -119,17 +119,25 @@ Your applications appear on their own. Create a protection plan in audit mode to
 
 ## Compatibility
 
-Kubernetes 1.30 or newer; 1.33+ is the tested target. Only GA Kubernetes APIs are used. Runs on EKS, GKE, AKS and OpenShift. Tested with Kyverno v1.19.2, the version the chart bundles.
+Kubernetes 1.34 or newer. Only GA Kubernetes APIs are used. Runs on EKS, GKE, AKS and OpenShift. Tested with Kyverno v1.20.0, the version the chart bundles, which supports Kubernetes 1.34 to 1.37.
+
+| Telark | Kubernetes | Bundled Kyverno |
+|---|---|---|
+| 0.3.0 | 1.34 to 1.37 | v1.20.0 (chart 3.10.0) |
+| 0.2.x | 1.30 to 1.34 | v1.19.1 (chart 3.9.1), v1.19.2 (chart 3.9.2) from 0.2.3 |
+| 0.1.x | 1.30 to 1.34 | v1.19.1 (chart 3.9.1) |
+
+The lower bound is the chart's `kubeVersion`, which Helm enforces on install and upgrade. CI validates the rendered chart against the API schemas of every release in the range. A newer release installs but is untested.
 
 ## Known limitations
 
 - The API is `telark.io/v1alpha1` and may change before 1.0. Pin the chart version.
 - Single cluster per install.
-- By default the chart bundles Kyverno, Redis, NATS, metrics-server and Ollama. The bundled Kyverno can be turned off to use one you already run ([Quick start](#quick-start)), and the bundled metrics-server with `metrics-server.enabled=false`.
+- By default the chart bundles Kyverno, Valkey, NATS, metrics-server and Ollama. The bundled Kyverno can be turned off to use one you already run ([Quick start](#quick-start)), and the bundled metrics-server with `metrics-server.enabled=false`.
 
 ## Community
 
-Questions and ideas go to [Discussions](https://github.com/telark/telark/discussions), bugs to [Issues](https://github.com/telark/telark/issues). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md); the dashboard lives in [telark/dashboard-ui](https://github.com/telark/dashboard-ui). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+Questions and ideas go to [Discussions](https://github.com/telark/telark/discussions), bugs to [Issues](https://github.com/telark/telark/issues). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md); the dashboard lives in [`ui/`](ui/). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

@@ -1,6 +1,7 @@
 package shared
 
 import (
+	stderrors "errors"
 	"fmt"
 	"net/http"
 
@@ -22,7 +23,7 @@ func SendFilteredResourcesResponse(w http.ResponseWriter, resources []*unstructu
 				w,
 				http.StatusInternalServerError,
 				response.OperationError,
-				string(errors.ErrFilterRes),
+				fmt.Sprintf(string(errors.ErrFilterRes), err),
 				nil,
 				err,
 			)
@@ -56,7 +57,7 @@ func sendFilteredResource(w http.ResponseWriter, resource *unstructured.Unstruct
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
-			string(errors.ErrFilterRes),
+			fmt.Sprintf(string(errors.ErrFilterRes), err),
 			nil,
 			err,
 		)
@@ -65,4 +66,23 @@ func sendFilteredResource(w http.ResponseWriter, resource *unstructured.Unstruct
 
 	msg := fmt.Sprintf(string(success), resource.GetName(), resource.GetKind())
 	responseutils.SendResponse(w, http.StatusOK, response.OperationSuccess, msg, filtered)
+}
+
+// No CRD requires spec, so a record without one decodes to nil. It answers as one
+// that won't decode, with the same message on every route that reads it.
+func DecodeOrRespond[T any](
+	w http.ResponseWriter,
+	resource *unstructured.Unstructured,
+	decode func(*unstructured.Unstructured) (*T, error),
+) (*T, bool) {
+	record, err := decode(resource)
+	if err == nil && record == nil {
+		err = stderrors.New(string(constants.ErrSpecFieldNotFound))
+	}
+	if err != nil {
+		responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError,
+			fmt.Sprintf(string(errors.ErrRestUnmarshalResourceToJSON), err), nil, err)
+		return nil, false
+	}
+	return record, true
 }

@@ -94,7 +94,7 @@ func (c *SnapshotClient) createSnapshotCall(
 	err := circuitbreaker.ExecuteExporter(func() error {
 		resp := c.client.CreateSnapshot(payload)
 		if resp == nil {
-			return errors.New(string(constants.ErrFailedCreateSnapshot))
+			return errors.New(string(constants.ErrCreateSnapshotNoResponse))
 		}
 		if resp.Status != http.StatusOK {
 			return classifyStatus(resp.Status, fmt.Errorf(
@@ -165,7 +165,7 @@ func (c *SnapshotClient) DeleteSnapshot(
 			return classifyWrapped(err, fmt.Errorf(string(constants.ErrFailedDeleteSnapshot), err))
 		}
 		if resp == nil {
-			return errors.New(string(constants.ErrFailedDeleteSnapshot))
+			return errors.New(string(constants.ErrDeleteSnapshotNoResponse))
 		}
 		if resp.Status != http.StatusOK {
 			return classifyStatus(resp.Status, fmt.Errorf(

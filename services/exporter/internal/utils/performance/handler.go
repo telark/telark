@@ -13,6 +13,7 @@ import (
 
 	restconstants "github.com/telark/telark/internal/rest/constants"
 	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/rest/utils/request"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
@@ -78,9 +79,10 @@ func (clh *CachedListHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	requestID := generateRequestID()
 	ctx = context.WithValue(ctx, RequestIDCtxKey, requestID)
 	r = r.WithContext(ctx)
-	// A caller deriving the next generation from the stored copy asks for a
-	// fresh read: CRs are also written outside this service.
-	if r.Header.Get(restconstants.HeaderCacheControl) == restconstants.CacheControlNoCache {
+	// An untagged no-cache read is fresh, since CRs are also written outside this service.
+	// Browsers add no-cache to every request that sets If-None-Match: a tagged one revalidates.
+	if r.Header.Get(restconstants.HeaderCacheControl) == restconstants.CacheControlNoCache &&
+		r.Header.Get(constants.HeaderIfNoneMatch) == constants.EmptyString {
 		clh.handler(w, r)
 		return
 	}
@@ -88,7 +90,8 @@ func (clh *CachedListHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	if etag := clh.etag(cacheKey); etag != constants.EmptyString {
 		w.Header().Set(constants.HeaderETag, etag)
 		w.Header().Set(restconstants.HeaderCacheControl, restconstants.CacheControlNoCache)
-		if r.Header.Get(constants.HeaderIfNoneMatch) == etag {
+		// An expired blob is rebuilt: writes past this service never move the generation.
+		if request.MatchesIfNoneMatch(r.Header.Get(constants.HeaderIfNoneMatch), etag) && clh.blobCached(cacheKey) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -100,6 +103,13 @@ func (clh *CachedListHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 
 	lg.Info(fmt.Sprintf(string(constants.InfOptimizerCacheMiss), requestID, cacheKey))
 	clh.executeHandler(w, r, requestID, cacheKey)
+}
+
+func (clh *CachedListHandler) blobCached(cacheKey string) bool {
+	if _, ok := clh.localGet(cacheKey); ok {
+		return true
+	}
+	return clh.optimizer.Has(cacheKey)
 }
 
 func (clh *CachedListHandler) serveCached(w http.ResponseWriter, requestID string, cacheKey string) []byte {
@@ -145,15 +155,14 @@ func writeCachedEnvelope(w http.ResponseWriter, blob []byte) {
 	_, _ = w.Write(suffix)
 }
 
-// The key names the blob a client holds, so a poller still holding it is
-// answered before the blob is read. A single-resource key has no generation
-// and would never move. ponytail: a TTL rebuild under an unchanged generation
-// keeps the validator; a per-blob validator beside the blob would close that.
+// A single-resource key has no generation and would never move. The window retires a
+// tag that a write past this service left standing: a rebuild keeps the generation.
 func (clh *CachedListHandler) etag(cacheKey string) string {
 	if clh.operation != constants.OpList || cacheKey == constants.EmptyString {
 		return constants.EmptyString
 	}
-	return constants.WeakETagPrefix + strconv.Quote(cacheKey)
+	window := time.Now().Unix() / int64(constants.CacheTTL/time.Second)
+	return constants.WeakETagPrefix + strconv.Quote(fmt.Sprintf(constants.ETagWindowFormat, cacheKey, window))
 }
 
 func (clh *CachedListHandler) joinFlight(cacheKey string) (*listFlight, bool) {

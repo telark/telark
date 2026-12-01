@@ -31,20 +31,7 @@ body = """
 {% if pr %} ([#{{ pr }}]({{ repo_url }}/pull/{{ pr }})){% endif %} ([{{ commit.id | truncate(length=7, end="") }}]({{ repo_url }}/commit/{{ commit.id }}))
 {%- endfor %}
 {% endfor %}
-{%- set ui_notes = get_env(name="TELARK_UI_NOTES", default="") -%}
-{% if ui_notes %}
-### 🖥️ Dashboard UI
-
-{{ ui_notes }}
-{% endif %}
-{%- set contributors = github.contributors | filter(attribute="username") | map(attribute="username") -%}
-{#- The Dashboard UI's contributors (release-charts) join telark's, so the notes list each login once. -#}
-{%- set ui_contributors = get_env(name="TELARK_UI_CONTRIBUTORS", default="") | trim -%}
-{%- if ui_contributors -%}
-{%- set ui_list = ui_contributors | split(pat=" ") -%}
-{%- set contributors = contributors | concat(with=ui_list) -%}
-{%- endif -%}
-{%- set contributors = contributors | unique | sort -%}
+{%- set contributors = github.contributors | filter(attribute="username") | map(attribute="username") | unique | sort -%}
 {% if contributors | length > 0 %}
 ### Contributors
 {% for username in contributors %}{% if username is not ending_with("[bot]") and username != "actions-user" %}
@@ -70,8 +57,9 @@ commit_preprocessors = [
   { pattern = '^\s+', replace = "" },
   { pattern = '^([^\n]*)\n([^\n])', replace = "${1}\n\n${2}" },
   # git-cliff only links squash merges, so ask GitHub for the PR that brought the commit to main (or the
-  # release branch's open PR) and add it as the squash-style "(#123)" suffix the template links.
-  { pattern = '^', replace_command = '''pr=$(gh api "repos/telark/telark/commits/$COMMIT_SHA/pulls" --jq 'map(select(.base.ref == .base.repo.default_branch))[0].number // empty' 2>/dev/null </dev/null) || pr=; sed "1{/ (#[0-9][0-9]*)\$/!s/\$/${pr:+ (#$pr)}/;}"''' },
+  # release branch's open PR) and add it as the squash-style "(#123)" suffix the template links. A commit
+  # .cliffignore lists makes no call: hundreds of them would spend the token's hourly API quota.
+  { pattern = '^', replace_command = '''grep -qx "$COMMIT_SHA" .cliffignore && exec cat; pr=$(gh api "repos/telark/telark/commits/$COMMIT_SHA/pulls" --jq 'map(select(.base.ref == .base.repo.default_branch))[0].number // empty' 2>/dev/null </dev/null) || pr=; sed "1{/ (#[0-9][0-9]*)\$/!s/\$/${pr:+ (#$pr)}/;}"''' },
 ]
 # First match wins; the HTML comments only order the sections.
 commit_parsers = [

@@ -2,7 +2,6 @@ package generics
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -76,20 +75,7 @@ func runCreateFromTemplate(
 		return
 	}
 
-	created, ok := result.Data.(*unstructured.Unstructured)
-	if !ok {
-		responseutils.LogAndSendResponse(
-			w,
-			http.StatusInternalServerError,
-			response.OperationError,
-			string(globalerrors.ErrGetRes),
-			nil,
-			errors.New(string(constants.ErrInvalidResourceTypeReturned)),
-		)
-		return
-	}
-
-	filterAndRespond(w, created, messages.SuccessCreateRes)
+	filterAndRespond(w, result.Data, name, md.Kind, messages.SuccessCreateRes)
 }
 
 // The slot is released with defer: a panic between acquire and release would retire it for the

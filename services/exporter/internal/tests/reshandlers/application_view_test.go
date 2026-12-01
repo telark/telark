@@ -2,10 +2,13 @@ package reshandlers
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gorilla/mux"
 	"github.com/telark/telark/internal/kcore/shared"
@@ -187,6 +190,10 @@ func TestApplicationListRevalidatesByGeneration(t *testing.T) {
 	if again.Code != http.StatusNotModified || again.Body.Len() != constants.DefaultInitValue || again.Header().Get(constants.HeaderETag) != etag {
 		t.Fatalf("revalidation: code = %d, body = %d bytes, ETag = %q", again.Code, again.Body.Len(), again.Header().Get(constants.HeaderETag))
 	}
+	listed := serveView(handler, summary, `"other", `+strings.TrimPrefix(etag, constants.WeakETagPrefix))
+	if listed.Code != http.StatusNotModified {
+		t.Errorf("revalidation by a list holding the strong form: code = %d, want 304", listed.Code)
+	}
 
 	full := serveView(handler, applicationsPath, etag)
 	if full.Code != http.StatusOK || full.Header().Get(constants.HeaderETag) == etag {
@@ -223,6 +230,99 @@ func TestValidatorOnlyOnListSuccess(t *testing.T) {
 		if rec.Code != tc.code || rec.Header().Get(constants.HeaderETag) != constants.EmptyString {
 			t.Errorf("%s: code = %d, ETag = %q, want %d without a validator", tc.name, rec.Code, rec.Header().Get(constants.HeaderETag), tc.code)
 		}
+	}
+}
+
+func serveNoCache(t *testing.T, handler http.HandlerFunc, ifNoneMatch string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, summaryViewPath, nil)
+	req.Header.Set(restconstants.HeaderCacheControl, restconstants.CacheControlNoCache)
+	if ifNoneMatch != constants.EmptyString {
+		req.Header.Set(constants.HeaderIfNoneMatch, ifNoneMatch)
+	}
+	handler(rec, req)
+	return rec
+}
+
+// Browsers send no-cache with every If-None-Match: a tagged request revalidates
+// through the cache, and only an untagged one reads fresh, without a validator.
+func TestTaggedNoCacheReadRevalidates(t *testing.T) {
+	o := newOptimizer(t)
+	keyFunc := cache.NewViewListCacheKeyFunc(o, constants.ResourceApplication)
+	rendered := false
+	counted := func(w http.ResponseWriter, r *http.Request) {
+		rendered = true
+		applicationViewInner(w, r)
+	}
+	handler := performance.NewCachedListHandlerFunc(o, counted, keyFunc, constants.ResourceApplication, constants.OpList)
+	etag := serveView(handler, summaryViewPath, constants.EmptyString).Header().Get(constants.HeaderETag)
+
+	cases := []struct {
+		name, ifNoneMatch, etag string
+		code                    int
+		rendered                bool
+	}{
+		{"matching tag", etag, etag, http.StatusNotModified, false},
+		{"other tag", `"other"`, etag, http.StatusOK, false},
+		{"no tag", constants.EmptyString, constants.EmptyString, http.StatusOK, true},
+	}
+	for _, tc := range cases {
+		rendered = false
+		rec := serveNoCache(t, handler, tc.ifNoneMatch)
+		if rec.Code != tc.code || rendered != tc.rendered || rec.Header().Get(constants.HeaderETag) != tc.etag {
+			t.Errorf("%s: code = %d, rendered = %v, ETag = %q, want %d, %v, %q",
+				tc.name, rec.Code, rendered, rec.Header().Get(constants.HeaderETag), tc.code, tc.rendered, tc.etag)
+		}
+	}
+
+	failing := performance.NewCachedListHandlerFunc(newOptimizer(t), func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, r.URL.Path, http.StatusServiceUnavailable)
+	}, keyFunc, constants.ResourceApplication, constants.OpList)
+	rec := serveNoCache(t, failing, `"other"`)
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get(constants.HeaderETag) != constants.EmptyString {
+		t.Errorf("failed revalidation: code = %d, ETag = %q, want 503 without a validator", rec.Code, rec.Header().Get(constants.HeaderETag))
+	}
+}
+
+// A write past the exporter never moves the generation, so a tag stands only while
+// its blob is cached and its window lasts: after either, the list is read again.
+func TestConditionalReadIsBoundedByTheCache(t *testing.T) {
+	o := newOptimizer(t)
+	keyFunc := cache.NewViewListCacheKeyFunc(o, constants.ResourceApplication)
+	rendered := false
+	newHandler := func() http.HandlerFunc {
+		return performance.NewCachedListHandlerFunc(o, func(w http.ResponseWriter, r *http.Request) {
+			rendered = true
+			applicationViewInner(w, r)
+		}, keyFunc, constants.ResourceApplication, constants.OpList)
+	}
+	handler := newHandler()
+	etag := serveView(handler, summaryViewPath, constants.EmptyString).Header().Get(constants.HeaderETag)
+	key := keyFunc(httptest.NewRequestWithContext(t.Context(), http.MethodGet, summaryViewPath, nil))
+	window := time.Now().Unix() / int64(constants.CacheTTL/time.Second)
+	tagOf := func(window int64) string {
+		return constants.WeakETagPrefix + strconv.Quote(fmt.Sprintf(constants.ETagWindowFormat, key, window))
+	}
+	earlier := tagOf(window - 1)
+	if etag != tagOf(window) {
+		t.Fatalf("ETag = %q, want the key and its window, %q", etag, tagOf(window))
+	}
+
+	rendered = false
+	if rec := serveView(handler, summaryViewPath, etag); rec.Code != http.StatusNotModified || rendered {
+		t.Errorf("cached blob, current tag: code = %d, rendered = %v, want 304 unrendered", rec.Code, rendered)
+	}
+	if rec := serveView(handler, summaryViewPath, earlier); rec.Code != http.StatusOK || rec.Header().Get(constants.HeaderETag) != etag {
+		t.Errorf("earlier window: code = %d, ETag = %q, want 200 with %q", rec.Code, rec.Header().Get(constants.HeaderETag), etag)
+	}
+	o.Delete(key)
+	if rec := serveView(newHandler(), summaryViewPath, etag); rec.Code != http.StatusOK || !rendered {
+		t.Errorf("expired blob: code = %d, rendered = %v, want 200 rendered", rec.Code, rendered)
+	}
+	rendered = false
+	if rec := serveNoCache(t, newHandler(), etag); rec.Code != http.StatusNotModified || rendered {
+		t.Errorf("rebuilt blob, no-cache revalidation: code = %d, rendered = %v, want 304 unrendered", rec.Code, rendered)
 	}
 }
 

@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/telark/telark/internal/data/errors"
 	"github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/metrics/metricstypes"
 	"github.com/telark/telark/internal/kcore/resilience/circuitbreaker"
@@ -54,7 +53,7 @@ func InitMetricsClient() (*metricstypes.MetricsClient, error) {
 func createMetricsClient() (*metricsclientset.Clientset, error) {
 	config, err := rest.InClusterConfig()
 	if err != nil {
-		return nil, fmt.Errorf("%s %w", string(errors.ErrK8sCreateConfig), err)
+		return nil, fmt.Errorf(string(constants.ErrMetricsInClusterConfig), err)
 	}
 
 	client, err := metricsclientset.NewForConfig(config)

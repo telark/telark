@@ -54,22 +54,24 @@ func ListApplications() (*unstructured.UnstructuredList, bool) {
 	return list, true
 }
 
-func StartApplications(ctx context.Context) {
+func StartApplications(ctx context.Context, changed func()) {
 	dyn, err := k8sclient.InitDynamicClient()
 	if err != nil {
 		lg.Error(fmt.Sprintf(string(constants.ErrApplicationInformerStartFailed), err))
 		return
 	}
-	RunApplications(ctx, dyn)
+	RunApplications(ctx, dyn, changed)
 }
 
 // RunApplications watches the exporter's namespace, the one ListCustomResources
 // reads, until ctx is canceled. It returns once the store has synced or the sync
-// timeout passed; until then lists fall back to a LIST.
-func RunApplications(ctx context.Context, dyn dynamic.Interface) {
+// timeout passed; until then lists fall back to a LIST. changed runs on every
+// write the watch sees, since discovery and kubectl write past this service.
+func RunApplications(ctx context.Context, dyn dynamic.Interface, changed func()) {
 	runMirror(ctx, dyn, mirror{
 		md:        metadata.ApplicationMetadata,
 		install:   Use,
+		changed:   changed,
 		synced:    constants.InfApplicationInformerSynced,
 		notSynced: constants.WarnApplicationInformerNotSynced,
 	})
@@ -78,6 +80,7 @@ func RunApplications(ctx context.Context, dyn dynamic.Interface) {
 type mirror struct {
 	md        base.Metadata
 	install   func(k8scache.Store, k8scache.InformerSynced)
+	changed   func()
 	synced    messages.Message
 	notSynced messages.Message
 }
@@ -96,6 +99,17 @@ func runMirror(ctx context.Context, dyn dynamic.Interface, m mirror) {
 		}
 		return obj, nil
 	})
+	if m.changed != nil {
+		_, _ = informer.AddEventHandler(k8scache.ResourceEventHandlerDetailedFuncs{
+			AddFunc: func(_ any, isInInitialList bool) {
+				if !isInInitialList {
+					m.changed()
+				}
+			},
+			UpdateFunc: func(_, _ any) { m.changed() },
+			DeleteFunc: func(any) { m.changed() },
+		})
+	}
 	m.install(informer.GetStore(), informer.HasSynced)
 	factory.Start(ctx.Done())
 	start := time.Now()

@@ -75,7 +75,7 @@ func main() {
 	go snapshotexp.StartSnapshotGC(gcCtx)
 	go reportsexp.StartReportsGC(gcCtx)
 	go snaputil.StartStorageStatsRefresher(gcCtx)
-	go informers.StartApplications(gcCtx)
+	go informers.StartApplications(gcCtx, func() { optimizer.BumpListGeneration(constants.ResourceApplication) })
 	go informers.StartSessions(gcCtx)
 	go informers.StartAuthRequests(gcCtx)
 	go authrequests.StartCleanup(gcCtx)

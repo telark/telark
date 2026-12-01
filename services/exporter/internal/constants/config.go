@@ -1,6 +1,7 @@
 package constants
 
 import (
+	"math"
 	"time"
 
 	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
@@ -27,6 +28,7 @@ const (
 	HeaderETag              = "ETag"
 	HeaderIfNoneMatch       = "If-None-Match"
 	WeakETagPrefix          = "W/"
+	ETagWindowFormat        = "%s@%d"
 	NameParam               = "name"
 	IDParam                 = "id"
 	TypeParam               = "type"
@@ -114,6 +116,7 @@ const (
 	PrefixOptimizer                             = "Optimizer: "
 	PrefixMain                                  = "Main: "
 	PrefixCopyTree                              = "CopyTree: "
+	PrefixCopyKeys                              = "CopyKeys: "
 	PrefixStartup                               = "Startup: "
 	PrefixShared                                = "Shared: "
 	LogMessageWithError                         = "%s: %v"
@@ -266,6 +269,26 @@ const (
 	ReportsSweepMinAge             = time.Hour
 	ReportsGCLockKey               = "exporter:reports:gc"
 	CopyTreePairSize               = 2
+	CopyKeysAddresses              = 2
+	CopyKeysDatabases              = 16
+	CopyKeysScanCount              = 1000
+	RedisTypeNone                  = "none"
+	RedisTypeString                = "string"
+	RedisTypeHash                  = "hash"
+	RedisTypeSet                   = "set"
+	RedisTypeSortedSet             = "zset"
+	RedisTypeList                  = "list"
+	RedisTypeStream                = "stream"
+	RedisLastIndex                 = -1
+	RedisNoExpiry                  = -1
+	RedisKeyGone                   = -2
+	StreamRangeStart               = "-"
+	StreamRangeEnd                 = "+"
+	StreamIDSeparator              = "-"
+	StreamIDFormat                 = "%d-%d"
+	StreamMaxSequence              = math.MaxUint64
+	DecimalBase                    = 10
+	BitSize64                      = 64
 	LostFoundDir                   = "lost+found"
 	HeaderContentTypeOptions       = "X-Content-Type-Options"
 	ContentTypeOptionsNoSniff      = "nosniff"

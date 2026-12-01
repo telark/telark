@@ -2,7 +2,6 @@ package shared
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 
 	dataerrors "github.com/telark/telark/internal/data/errors"
@@ -76,7 +75,7 @@ func LogByStatusAndSend(
 	err error,
 ) {
 	if err != nil && status < http.StatusInternalServerError {
-		lg.Warn(fmt.Sprintf(constants.LogMessageWithError, message, err))
+		lg.Warn(responseutils.WithCause(message, err))
 		err = nil
 	}
 	responseutils.LogAndSendResponse(w, status, operation, message, data, err)
@@ -91,7 +90,7 @@ func LogDebugAndSend(
 	err error,
 ) {
 	if err != nil {
-		lg.Debug(fmt.Sprintf(constants.LogMessageWithError, message, err))
+		lg.Debug(responseutils.WithCause(message, err))
 	}
 	responseutils.LogAndSendResponse(w, status, operation, message, data, nil)
 }

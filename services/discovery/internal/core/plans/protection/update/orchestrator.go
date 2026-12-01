@@ -363,10 +363,7 @@ func applyPatch(
 	if !approvalTouched && !park && patch.Scope == nil {
 		return deps.Exporter.PatchOrError(userID, plan.ID, patch)
 	}
-	body, err := restmapper.MapToJSONPayload(patch)
-	if err != nil {
-		return err
-	}
+	body := restmapper.MapToJSONPayload(patch)
 	if scope, ok := body[protection.FieldScope].(map[string]any); ok && patch.Scope != nil {
 		scope[protection.FieldScopeExclusions] = protection.ExclusionsPatchValue(patch.Scope.Exclusions)
 	}

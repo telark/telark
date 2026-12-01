@@ -28,10 +28,7 @@ func NewClientWithConfig(cfg *shared.ClientConfig) *Client {
 }
 
 func (c *Client) Create(userID string, req eps.CreateProtectionPlanRequest) *response.GenericResponse {
-	mappedPayload, err := restmapper.MapToJSONPayload(req)
-	if err != nil {
-		return shared.CreateErrorResponse(string(constants.ErrFailedToCreateHTTPRequest), err)
-	}
+	mappedPayload := restmapper.MapToJSONPayload(req)
 	return shared.ExecuteRequestWithHeaders(
 		c.Client, base.Post, eps.CreateProtectionPlan, mappedPayload, headers(userID),
 	)
@@ -47,10 +44,7 @@ func (c *Client) List() ([]plans.ProtectionPlan, error) {
 }
 
 func (c *Client) Patch(userID, id string, req eps.PatchProtectionPlanRequest) *response.GenericResponse {
-	mappedPayload, err := restmapper.MapToJSONPayload(req)
-	if err != nil {
-		return shared.CreateErrorResponse(string(constants.ErrFailedToCreateHTTPRequest), err)
-	}
+	mappedPayload := restmapper.MapToJSONPayload(req)
 	byID := c.WithParams(map[string]string{constants.IDParam: id})
 	return shared.ExecuteRequestWithHeaders(
 		byID, base.Patch, eps.PatchProtectionPlanByID, mappedPayload, headers(userID),

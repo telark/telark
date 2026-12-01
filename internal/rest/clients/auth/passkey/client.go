@@ -2,7 +2,6 @@ package passkey
 
 import (
 	authdata "github.com/telark/telark/internal/data/auth"
-	"github.com/telark/telark/internal/data/errors"
 	"github.com/telark/telark/internal/rest/base"
 	"github.com/telark/telark/internal/rest/clients/shared"
 	"github.com/telark/telark/internal/rest/constants"
@@ -28,10 +27,7 @@ func (c *Client) withCredential(credentialID string) *shared.Client {
 }
 
 func (c *Client) CreatePasskeyByUser(userID string, passkey *authdata.Passkey) *response.GenericResponse {
-	mappedPayload, err := restmapper.MapToJSONPayload(passkey)
-	if err != nil {
-		return shared.CreateErrorResponse(string(errors.ErrRestMarshalPayload), err)
-	}
+	mappedPayload := restmapper.MapToJSONPayload(passkey)
 	return shared.ExecuteRequestWithHeaders(c.Client, base.Post,
 		eps.CreateInternalPasskeyByUser,
 		mappedPayload,

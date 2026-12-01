@@ -18,9 +18,8 @@ maintainers:
   - name: telark
     email: contact@telark.io
     url: https://github.com/telark
-# Floor = 1.30: ValidatingAdmissionPolicy is GA there, so the crdGuard needs no
-# fallback. 1.33+ is the supported tier, 1.30–1.32 best-effort (see README compat).
-kubeVersion: ">=1.30.0-0"
+# Floor = 1.34, the oldest release the bundled Kyverno 1.20 supports (see README compat).
+kubeVersion: ">=1.34.0-0"
 dependencies:
   # CRDs ship with the app so a single `helm install` covers everything. Kept as a
   # standalone versioned chart, pulled from OCI by exact version (local CRD edits
@@ -30,14 +29,14 @@ dependencies:
     version: "0.1.1"
     repository: "oci://ghcr.io/telark/charts"
     condition: crds.enabled
-  - name: redis
-    version: 23.0.10
-    repository: https://charts.bitnami.com/bitnami
+  - name: valkey
+    version: 1.0.0
+    repository: https://valkey.io/valkey-helm/
   - name: nats
-    version: 9.0.28
-    repository: https://charts.bitnami.com/bitnami
+    version: 2.15.3
+    repository: https://nats-io.github.io/k8s/helm/charts/
   - name: kyverno
-    version: 3.9.2
+    version: 3.10.0
     repository: https://kyverno.github.io/kyverno/
     # The first path set wins: the pre-0.2.0 key (unset by default) still applies until a later release drops it.
     condition: app.kyverno.enabled,kyverno.enabled

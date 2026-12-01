@@ -12,7 +12,7 @@ How Telark authenticates people and services, authorizes each request, and what 
 | Anyone → Telark CRDs directly | Kubernetes identity | CRD write guard (`app.security.crdGuard`), on and enforcing by default |
 | Operator → `AuthRequest` (`telark auth enroll`) | Kubernetes identity holding the `telark-auth` ClusterRole | Kubernetes RBAC and the admission policy `telark-auth-request`, always on, see [Kubernetes privileges](#kubernetes-privileges) |
 | Workload changes → cluster | Kubernetes identity | Kyverno policies rendered from active protection plans |
-| Services → Redis | password from a chart-generated Secret (`REDIS_PASSWORD`) | Redis itself (the chart refuses `redis.auth.enabled=false`) and its NetworkPolicy; still treated as untrusted: authorization cache entries, the auth entries that decide who registers a passkey, and the queued webhook events are HMAC-signed |
+| Services → Valkey | one ACL user per service (`REDIS_USERNAME`, `REDIS_PASSWORD` from a chart-generated Secret), over TLS when `valkey.tls.enabled` | Valkey itself: each user reaches only its service's keys ([Valkey](#valkey)), the chart refuses `valkey.auth.enabled=false`, and its NetworkPolicy admits the client pods only; still treated as untrusted: authorization cache entries, the auth entries that decide who registers a passkey, and the queued webhook events are HMAC-signed |
 | discovery, notifier → NATS | user and password from a chart-generated Secret | NATS server authorization in `charts/telark/values.yaml` (`nats:`) |
 | analyzer → Ollama | none | `templates/shared/ollama-networkpolicy.yaml`: only analyzer pods reach port 11434 |
 | auth → Google (optional) | none; Google's JWKS verifies ID tokens | only when `TelarkConfig.oidc.egressAllowed` is set |
@@ -194,9 +194,29 @@ No service can create RBAC objects, escalate, bind or impersonate. Discovery's w
   ```
 
   `Metadata` records who created each request and when. `RequestResponse` would add the object, where the link is still only ciphertext.
-- **Network** (`templates/shared/networkpolicy.yaml`, `app.security.networkPolicy.enabled`, on by default): ingress default deny for every Telark pod; the service APIs accept only Telark pods of the same release; ui accepts any source on its port; NATS accepts discovery and notifier on 4222 only (6222 between NATS pods) and runs no monitoring listener (the NATS Services still list 8222). Ollama's policy admits analyzer pods only (egress DNS, plus 443 when `app.ollama.autoPull` is on); the Redis subchart's admits clients labeled `<release>-redis-client`. None of it applies without a CNI that enforces NetworkPolicy.
+- **Network** (`templates/shared/networkpolicy.yaml`, `app.security.networkPolicy.enabled`, on by default): ingress default deny for every Telark pod; the service APIs accept only Telark pods of the same release; ui accepts any source on its port; NATS accepts discovery and notifier on 4222 only (6222 between NATS pods) and runs no monitoring listener. Ollama's policy admits analyzer pods only (egress DNS, plus 443 when `app.ollama.autoPull` is on); the Valkey subchart's admits clients labeled `<release>-valkey-client`. None of it applies without a CNI that enforces NetworkPolicy.
 - **NATS users**: discovery connects as the publisher (publish `telark.applications.*`, subscribe `_INBOX.>` for JetStream acks), notifier as the consumer (publish `$JS.API.>` and `$JS.ACK.>`, subscribe `telark.applications.*` and `_INBOX.>`), each from its own Secret.
-- **Chart-generated secrets** (service token, NATS users, Redis password) carry `helm.sh/resource-policy: keep`. A render without cluster access (GitOps) cannot `lookup` them and generates new values each time, so cluster-less renders use `app.security.serviceToken.existingSecret`, `nats.existingSecrets` and `redis.auth.existingSecret` ([INSTALL.md](../INSTALL.md#gitops-cluster-less-renders)).
+- **Chart-generated secrets** (service token, NATS users, Valkey users) carry `helm.sh/resource-policy: keep`. A render without cluster access (GitOps) cannot `lookup` them and generates new values each time, so cluster-less renders use `app.security.serviceToken.existingSecret`, `nats.existingSecrets` and `valkey.auth.usersExistingSecret` ([INSTALL.md](../INSTALL.md#gitops-cluster-less-renders)).
+
+## Valkey
+
+Valkey replaced Redis in 0.3.0. The env vars keep their `REDIS_*` names, and the Go and Python clients are the Redis ones.
+
+- **One user per service** (`valkey.auth.aclUsers` in `charts/telark/values.yaml`, written into Valkey's ACL file when its pod starts). Every service user has `+@all -@admin -@dangerous` and `resetchannels`: no `CONFIG`, `ACL`, `FLUSHALL`, `FLUSHDB`, `KEYS`, `INFO`, `DEBUG` or `MONITOR`, and no pub/sub channel. `SCAN` stays allowed and lists key names of every prefix, so a key name is never a secret. The user `default` is `-@all +ping`, for the pod's probes.
+
+  | User | Keys it may touch |
+  |---|---|
+  | `auth` | `auth:*` |
+  | `discovery` | `lock:*`, `ops:*`, `operation:*`, `dedup:*`, `replica:*`, `election:*`, `prewarm:*`, `reset:*`, `forcesync:*`, `force_sync:*`, `cleanup:*`, `incident:*`, `coalesce:*`, `history:*`, `snap:*`, `rollback:*`, `grace:*`, `streams:discovery:*`, `insights:*` (it queues `insights:jobs`) and `analyzer:*` (it reads the insights and deletes an application's on reset) |
+  | `exporter` | `exporter:*`, `notif:*` (it queues `notif:events`), `authz:*` and its response cache `cache:*`, `get:*`, `list:*` |
+  | `notifier` | `webhook:*` and the stream `notif:events` it consumes |
+  | `analyzer` | `analyzer:*` and the stream `insights:jobs` it consumes |
+
+  The four Go services also share `health_check` and `connectivity:service:*`, which hold no decision. A test checks every pattern against the keys the services build and refuses a pattern no key checks (`internal/x-ware/tests/redis/acl_users_test.go`): a new key prefix gets its pattern and its row there in the same change.
+- **Passwords** (`templates/shared/valkey-users-secret.yaml`): one Secret, `telark-valkey-users`, with a random password per user, read back on upgrade. Each pod gets only its own user's key as `REDIS_PASSWORD`. Valkey stores SHA-256 hashes, in a memory-backed file.
+- **Refusals leave a trace**: a denied command or key answers `NOPERM` and lands in Valkey's ACL log ([reading it](../INSTALL.md#valkey-users-and-tls)).
+- **TLS** (`valkey.tls.enabled`, off by default): Valkey serves TLS only, from a Secret you fill or cert-manager fills (`templates/shared/valkey-certificate.yaml`). The clients verify the certificate and its host name against `ca.crt` with TLS 1.2 or later (`internal/x-ware/redis/core/client.go`, the analyzer's `redis_options`), and a client whose CA file is missing or holds no certificate refuses to start. Client pods mount the CA alone, never the server's key. Clients present no certificate.
+- **The copy from Redis** (`services/exporter/internal/rediscopy`, run by `telark upgrade` or by hand): the Job's Valkey listens on the pod's loopback only and needs no password there. The Job reads Redis with the old shared password, which goes away with the old Secret.
 
 ## Invariants
 
@@ -208,7 +228,7 @@ Never bypass, weaken or work around these. A change that needs to is a design ch
 4. **Identity comes from the validated session or the service token, never from client headers.** The middleware strips `X-User-ID`, `X-Username`, `X-Email`; handlers take the user from the request context, not from the body or path.
 5. **The service token never leaves the cluster Secret**: not in logs, responses, Redis or the UI. It is full API access.
 6. **Session tokens are never stored or put in a URL**, and a session name is no credential: the session client hashes whatever is presented as a token (`internal/rest/clients/auth/session/client.go`). Only `session-<sha256>` names and `self` are stored or put in a URL (`data/auth/session.go`, `services/exporter/internal/utils/auth/session/name.go`).
-7. **Redis is untrusted.** Any Redis value that drives an authorization decision, the exporter's grants cache and auth's entries that decide who registers a passkey alike, and every webhook event the exporter queues for the notifier, is signed with the service token, bound to its key and verified (`x-ware/authz/signing.go`); an unsigned, mismatched or expired entry is a miss, never a grant. It holds a WebAuthn challenge only as its digest (`helpers/webauthn/challenge.go`).
+7. **Valkey is untrusted.** Its users keep a service out of another's keys, but any Valkey value that drives an authorization decision, the exporter's grants cache and auth's entries that decide who registers a passkey alike, and every webhook event the exporter queues for the notifier, is signed with the service token, bound to its key and verified (`x-ware/authz/signing.go`); an unsigned, mismatched or expired entry is a miss, never a grant. It holds a WebAuthn challenge only as its digest (`helpers/webauthn/challenge.go`).
 8. **An outage is not a denial and not a grant.** Resolver failures return 503 (`denialFor`); discovery never caches errors.
 9. **The exporter is the only writer of Telark CRDs** (discovery may patch `applications/status`, and people create `AuthRequest` objects, nothing else); other services go through the exporter's HTTP API with `rest` clients ([AGENTS.md](../../AGENTS.md#go-services)).
 10. **Guards run for user callers on every write path**: role levels you can grant are capped at your own, role protection flags hold for everyone, referenced ids must exist.
@@ -222,7 +242,8 @@ Never bypass, weaken or work around these. A change that needs to is a design ch
 Facts an operator or reviewer should not assume otherwise:
 
 - No login lockout, and no request rate limiting beyond auth's four public sign-in starts ([Sign-in rate limits](#sign-in-rate-limits)). A flood from many real addresses can hold a start at its per-route limit, so sign-in answers 429 to everyone while it lasts, and a wrong `RATE_LIMIT_TRUSTED_HOPS` weakens the per-client limit only.
-- Redis traffic is not encrypted (no TLS); it stays inside the release namespace, behind Redis's password and NetworkPolicy.
+- Valkey traffic is not encrypted unless you turn TLS on (`valkey.tls.enabled`, [Valkey](#valkey)); by default it stays inside the release namespace, behind Valkey's users and NetworkPolicy.
+- Valkey's users don't separate databases: auth uses database 1, and what keeps the other services out of it is the `auth:` prefix, not the database.
 - A cluster admin, or anyone who may delete ValidatingAdmissionPolicies, can remove the CRD write guard; no Telark ServiceAccount can.
 - The `AuthRequest` object doesn't close the service token yet. Anyone who may `kubectl exec` into a Telark service pod (all but ui), or read Secrets in the release namespace, can obtain the shared service token (full API access) and call the Internal bootstrap routes directly, with no `AuthRequest`, no `telark-auth` permission and no audit record of the request. The object makes the auth request a named, audited, grantable permission, and becomes the only way in once each service has its own identity. Until then, keep `pods/exec` and Secret reads there to cluster operators.
 - The bundled Kyverno fails open unless the operator sets `kyverno.features.forceFailurePolicyIgnore.enabled=false`: while its webhook is unavailable, admission lets requests through, plan policies in `Enforce` included ([INSTALL.md](../INSTALL.md#policy-engine-fail-open)).

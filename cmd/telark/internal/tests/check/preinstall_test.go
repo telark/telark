@@ -20,7 +20,7 @@ const (
 	oneGiB      = "1Gi"
 	bigMemory   = "16Gi"
 	snapshots   = "telark-exporter-snapshots-pvc"
-	freshOutput = `✔ Kubernetes v1.34.0 is 1.30 or newer
+	freshOutput = `✔ Kubernetes v1.34.0 is 1.34 or newer
 ✔ You can create the 20 kinds of objects the chart installs
 ✔ standard is the default StorageClass, for the volume claims
 ✔ No other Kyverno runs in the cluster
@@ -39,8 +39,12 @@ func TestCheckPrePassesOnAFreshCluster(t *testing.T) {
 func TestCheckPreAccess(t *testing.T) {
 	expect(t, map[string]checkCase{
 		"an old Kubernetes": {
-			cluster: testutil.Cluster{Objects: testutil.FreshCluster(), Version: "v1.29.3"},
-			lines:   []string{"× Kubernetes v1.29.3 is older than 1.30, the oldest release Telark supports\n"}, code: failed,
+			cluster: testutil.Cluster{Objects: testutil.FreshCluster(), Version: "v1.33.12"},
+			lines:   []string{"× Kubernetes v1.33.12 is older than 1.34, the oldest release Telark supports\n"}, code: failed,
+		},
+		"the oldest supported Kubernetes": {
+			cluster: testutil.Cluster{Objects: testutil.FreshCluster(), Version: "v1.34.0"},
+			lines:   []string{"✔ Kubernetes v1.34.0 is 1.34 or newer\n"},
 		},
 		"an unreadable server version": {
 			cluster: blocked("version"), lines: []string{"× Couldn't read the server version: "}, code: failed,

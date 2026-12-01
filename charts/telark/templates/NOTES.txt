@@ -9,7 +9,7 @@ Telark {{ .Chart.AppVersion }} is {{ ternary "installed" "upgraded" .Release.IsI
 {{- if ne $ns .Release.Namespace }}
 
 WARNING: the release is in namespace "{{ .Release.Namespace }}" but app.namespace is "{{ $ns }}".
-Redis and NATS follow the release, so the services cannot reach them.
+Valkey and NATS follow the release, so the services cannot reach them.
 Reinstall with -n {{ $ns }}, or set app.namespace={{ .Release.Namespace }}.
 {{- end }}
 

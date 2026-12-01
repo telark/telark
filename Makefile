@@ -69,7 +69,8 @@ helm-template: ## Render the app chart (override sizing with MODE=minimal|perfor
 	helm template t $(CHART_DIR) $(RENDER_SET) $(if $(MODE),--set app.mode=$(MODE),)
 
 deps: ## Fetch subchart dependencies into charts/*/charts (git-ignored; rebuilt on demand)
-	helm repo add bitnami        https://charts.bitnami.com/bitnami
+	helm repo add valkey         https://valkey.io/valkey-helm/
+	helm repo add nats           https://nats-io.github.io/k8s/helm/charts/
 	helm repo add kyverno        https://kyverno.github.io/kyverno/
 	helm repo add otwld          https://helm.otwld.com/
 	helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
@@ -78,7 +79,7 @@ deps: ## Fetch subchart dependencies into charts/*/charts (git-ignored; rebuilt 
 # Kubernetes versions to validate against: the chart's kubeVersion floor through
 # the newest supported release. Keep in step with Chart.yaml and the
 # helm-kubeconform-validate action, which fails if the floor goes untested.
-K8S_VERSIONS ?= 1.30.0 1.31.0 1.32.0 1.33.0 1.34.0
+K8S_VERSIONS ?= 1.34.0 1.35.0 1.36.0 1.37.0
 
 helm-validate: deps ## Schema-validate the rendered manifests for every mode and supported k8s version (kubeconform)
 	@mkdir -p /tmp/kubeconform-cache

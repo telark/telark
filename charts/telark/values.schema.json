@@ -152,7 +152,38 @@
           "properties": {
             "crdGuard": { "$ref": "#/definitions/crdGuard" },
             "networkPolicy": { "$ref": "#/definitions/networkPolicy" },
-            "serviceToken": { "$ref": "#/definitions/serviceToken" }
+            "serviceToken": { "$ref": "#/definitions/serviceToken" },
+            "valkeyTLS": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "certManager": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": { "type": "boolean" },
+                    "issuerRef": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": { "type": "string" },
+                        "kind": { "type": "string", "enum": ["Issuer", "ClusterIssuer"] },
+                        "group": { "type": "string" }
+                      }
+                    },
+                    "duration": { "type": "string" },
+                    "renewBefore": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "upgrade": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "startValkeyEmpty": { "type": "boolean" }
           }
         },
         "crdGuard": { "$ref": "#/definitions/crdGuard" },

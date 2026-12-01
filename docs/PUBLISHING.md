@@ -37,7 +37,8 @@ make publish-charts            # build deps, package both charts, push to $REGIS
 <details><summary>What that runs</summary>
 
 ```sh
-helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo add valkey https://valkey.io/valkey-helm/
+helm repo add nats https://nats-io.github.io/k8s/helm/charts/
 helm repo add kyverno https://kyverno.github.io/kyverno/
 helm repo add otwld https://helm.otwld.com/
 helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/

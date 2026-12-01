@@ -35,8 +35,8 @@ const (
 
 const (
 	MsgReadFailed        = "Couldn't read %s: %v"
-	MsgKubeVersionOK     = "Kubernetes %s is 1.30 or newer"
-	MsgKubeVersionOld    = "Kubernetes %s is older than 1.30, the oldest release Telark supports"
+	MsgKubeVersionOK     = "Kubernetes %s is 1.34 or newer"
+	MsgKubeVersionOld    = "Kubernetes %s is older than 1.34, the oldest release Telark supports"
 	MsgPermissionsOK     = "You can create the %d kinds of objects the chart installs"
 	MsgPermissionsDenied = "You can't create %s, which the chart installs"
 	MsgStorageClassOK    = "%s is the default StorageClass, for the volume claims"
@@ -108,7 +108,7 @@ const (
 )
 
 const (
-	MinKubernetesVersion = "1.30.0"
+	MinKubernetesVersion = "1.34.0"
 	VerbCreate           = "create"
 	ResourceNamespaces   = "namespaces"
 	GroupSeparator       = "."

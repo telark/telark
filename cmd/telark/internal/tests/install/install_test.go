@@ -13,7 +13,7 @@ import (
 
 const (
 	modeFlag  = "--mode"
-	preChecks = `✔ Kubernetes v1.34.0 is 1.30 or newer
+	preChecks = `✔ Kubernetes v1.34.0 is 1.34 or newer
 ✔ You can create the 20 kinds of objects the chart installs
 ✔ standard is the default StorageClass, for the volume claims
 ✔ No other Kyverno runs in the cluster

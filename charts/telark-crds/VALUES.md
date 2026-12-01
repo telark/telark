@@ -18,7 +18,7 @@ Custom resource definitions for Telark, a protection gate for Kubernetes applica
 
 ## Requirements
 
-Kubernetes: `>=1.30.0-0`
+Kubernetes: `>=1.34.0-0`
 
 ## Values
 

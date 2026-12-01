@@ -57,7 +57,7 @@ go test -race ./...
 golangci-lint run ./services/<svc>/...   # or ./internal/<pkg>/... or ./cmd/telark/...; uses the root .golangci.yml, never --no-config
 ```
 
-CI's test leg for a service (`./internal/<pkg>/...` for a shared package, `./cmd/telark/...` for the CLI), with the floor from the `go` job matrix (auth 80, discovery 50, exporter 70, notifier 80, data 95, rest 54, kcore 22, x-ware 47, cli 97); every test leg uploads its profile to Codecov:
+CI's test leg for a service (`./internal/<pkg>/...` for a shared package, `./cmd/telark/...` for the CLI), with the floor from the `go` job matrix (auth 83, discovery 66, exporter 80, notifier 84, data 97, rest 63, kcore 31, x-ware 63, cli 97); every test leg uploads its profile to Codecov:
 
 ```sh
 go test -race -gcflags=all=-dwarf=false -ldflags='-w -linkmode=internal' -coverpkg=./services/<svc>/... -coverprofile=coverage.out ./services/<svc>/...
@@ -77,7 +77,7 @@ From the repository root, with `kubeconform` on `PATH`:
 helm repo add vpa https://charts.fairwinds.com/stable   # make deps doesn't add this one; CI does
 make deps              # adds the other chart repos, then helm dependency build charts/telark
 make helm-lint         # telark-crds (with the app values) and telark
-make helm-validate     # renders minimal, standard and performance; kubeconform for Kubernetes 1.30-1.34
+make helm-validate     # renders minimal, standard and performance; kubeconform for Kubernetes 1.34-1.37
 make values-docs       # regenerates both VALUES.md; CI fails on drift, so check git diff afterwards
 ```
 
@@ -96,7 +96,7 @@ python3.15 -m venv "$VENV"
 "$VENV/bin/python" -m compileall -q .
 "$VENV/bin/python" -m pytest --cov=. --cov-report= tests/test_*_cov.py -q
 "$VENV/bin/python" -m pytest --cov=. --cov-append --cov-report= tests/test_authz.py tests/test_insights.py tests/test_exporter.py -q
-"$VENV/bin/python" -m coverage report --fail-under=95
+"$VENV/bin/python" -m coverage report --fail-under=98
 ```
 
 The stub-based `test_*_cov.py` suites run in their own process, apart from the real-dependency suites listed explicitly in `ci.yaml`. The split is historical: no suite replaces `sys.modules` entries, and one pytest process gives the same result. No Ollama, Redis or cluster is needed. The procedure: the `analyzer-ci-gate` skill.
@@ -113,7 +113,7 @@ make helm-validate
 
 ## Cluster validation
 
-This needs a Kubernetes cluster (≥ 1.30) with the chart installed. Installing and reaching the dashboard: [INSTALL.md](../INSTALL.md).
+This needs a Kubernetes cluster (≥ 1.34) with the chart installed. Installing and reaching the dashboard: [INSTALL.md](../INSTALL.md).
 
 ### Smoke test
 

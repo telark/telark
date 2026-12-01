@@ -82,6 +82,17 @@ app:
       envVar: "TELARK_SERVICE_TOKEN"
       value: ""
       existingSecret: ""
+    # Valkey's server certificate from cert-manager, into valkey.tls.existingSecret (needs valkey.tls.enabled).
+    valkeyTLS:
+      certManager:
+        enabled: false
+        issuerRef: {}             # empty: the chart renders a self-signed CA and its Issuer
+        duration: 2160h
+        renewBefore: 720h
+
+  # An upgrade from a release that runs Bitnami Redis is refused until its keys are copied (telark upgrade does it).
+  upgrade:
+    startValkeyEmpty: false       # true: skip the copy and lose what Redis holds
 
   # Exporter claims (snapshots, reports), kept on uninstall. With storageClass "" an upgrade keeps their class,
   # and a new class moves the exporter to new claims (telark upgrade copies the data first).
@@ -122,7 +133,7 @@ app:
 
   shared:
     redis:
-      REDIS_HOST: "{{ .Release.Name }}-redis-master"
+      REDIS_HOST: "{{ .Release.Name }}-valkey"
       REDIS_PORT: "6379"
     nats:
       NATS_HOST: "{{ .Release.Name }}-nats"
@@ -456,37 +467,61 @@ services:
       - name: tmp
         path: /tmp
 
-redis:
-  architecture: standalone
-  # Bitnami publishes only :latest for free, so the digest pins one build of it.
-  image:
-    digest: sha256:33a5a129cadcc5dfa294e5a1fe622efcbe3774a8b85c731ac14d0532877b7d16
+valkey:
   auth:
-    enabled: true  # required: the render fails without it
-    # Chart-generated (templates/shared/redis-secret.yaml) and read back on upgrade. GitOps: name
-    # a Secret you manage (key redis-password); the chart then generates none.
-    existingSecret: '{{ .Release.Name }}-redis-secret'
-  # Defense in depth behind the password: ingress only from pods labeled <release>-redis-client.
+    enabled: true
+    # Chart-generated (templates/shared/valkey-users-secret.yaml) and read back on upgrade. GitOps: name
+    # a Secret you manage, one key per user below; the chart then generates none.
+    usersExistingSecret: '{{ .Release.Name }}-valkey-users'
+    # One user per service, limited to its own keys. No user gets @admin or @dangerous (CONFIG, ACL, FLUSHALL, KEYS).
+    aclUsers:
+      default:
+        permissions: "resetchannels -@all +ping"   # the pod's probes only
+      auth:
+        permissions: "resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"
+      discovery:
+        permissions: "resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~forcesync:* ~force_sync:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~rollback:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~health_check ~connectivity:service:*"
+      exporter:
+        permissions: "resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"
+      notifier:
+        permissions: "resetchannels +@all -@admin -@dangerous ~webhook:* ~notif:events ~health_check ~connectivity:service:*"
+      analyzer:
+        permissions: "resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs"
+  # Opt in with a Secret you fill (keys tls.crt, tls.key, ca.crt) or with app.security.valkeyTLS.certManager.
+  tls:
+    enabled: false
+    existingSecret: ""
+    serverPublicKey: tls.crt
+    serverKey: tls.key
+    caPublicKey: ca.crt
+  # Defense in depth behind the users: ingress only from pods labeled <release>-valkey-client.
   networkPolicy:
     enabled: true
     allowExternal: false
-  master:
-    # Also CONFIG and ACL, so no client can turn the password off at runtime.
-    disableCommands: [FLUSHDB, FLUSHALL, CONFIG, ACL]
-    persistence:
-      enabled: true
-      size: 2Gi
-    # Replaces the nano preset (same requests). Redis never evicts, so the limit must hold every
-    # app's analyzer documents, which grow with the number of applications.
-    resources:
-      requests:
-        cpu: 100m
-        memory: 128Mi
-        ephemeral-storage: 50Mi
-      limits:
-        cpu: 500m
-        memory: 512Mi
-        ephemeral-storage: 2Gi
+  persistence:
+    enabled: true
+    size: 2Gi
+    keepOnUninstall: true
+  # The chart reads global.imagePullSecrets as names only, so telark renders the ServiceAccount, with the pull secrets on it.
+  serviceAccount:
+    create: false
+    name: telark-valkey
+  # The reload interval makes Valkey serve a renewed certificate without a restart.
+  extraConfig: |
+    appendonly yes
+    save ""
+    tls-auto-reload-interval 3600
+  # Valkey never evicts, so the limit must hold every app's analyzer documents, which grow with
+  # the number of applications.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+      ephemeral-storage: 50Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+      ephemeral-storage: 2Gi
 
 nats:
   enabled: true            # not a subchart switch: it only gates telark's NATS NetworkPolicy
@@ -494,86 +529,130 @@ nats:
   existingSecrets:
     publisher: ""
     consumer: ""
-  image:
-    registry: docker.io
-    repository: nats
-    tag: 2.12.15-scratch
-    pullPolicy: IfNotPresent
-  service:
-    type: ClusterIP
-  # Inlined, so no --set-file. Users come from their Secrets (extraEnvVars: rename them with app.name).
-  # No http_port: the monitoring endpoint is unauthenticated, so probes use the client port.
-  configuration: |
-    server_name: nats-server
-    port: 4222
-    jetstream {
-      store_dir: "/data"
-      max_mem: 1G
-      # Below the 1Gi volume, so JetStream refuses new messages before the disk fills.
-      max_file: 700M
-    }
-    authorization {
-      users = [
-        {
-          user: $NATS_PUBLISHER_USER,
-          password: $NATS_PUBLISHER_PASSWORD,
-          permissions: {
-            publish   = ["telark.applications.*"]
-            subscribe = ["_INBOX.>"]
-          }
-        },
-        {
-          user: $NATS_CONSUMER_USER,
-          password: $NATS_CONSUMER_PASSWORD,
-          permissions: {
-            publish   = ["$JS.API.>", "$JS.ACK.>"]
-            subscribe = ["telark.applications.*", "_INBOX.>"]
-          }
-        }
-      ]
-    }
-  extraEnvVars:
-    - name: NATS_PUBLISHER_USER
-      valueFrom:
-        secretKeyRef:
-          name: '{{ .Values.existingSecrets.publisher | default "telark-nats-publisher-secret" }}'
-          key: username
-    - name: NATS_PUBLISHER_PASSWORD
-      valueFrom:
-        secretKeyRef:
-          name: '{{ .Values.existingSecrets.publisher | default "telark-nats-publisher-secret" }}'
-          key: password
-    - name: NATS_CONSUMER_USER
-      valueFrom:
-        secretKeyRef:
-          name: '{{ .Values.existingSecrets.consumer | default "telark-nats-consumer-secret" }}'
-          key: username
-    - name: NATS_CONSUMER_PASSWORD
-      valueFrom:
-        secretKeyRef:
-          name: '{{ .Values.existingSecrets.consumer | default "telark-nats-consumer-secret" }}'
-          key: password
-  customLivenessProbe:
-    tcpSocket:
-      port: client
-    initialDelaySeconds: 30
-    periodSeconds: 10
-    timeoutSeconds: 5
-    failureThreshold: 6
-  customReadinessProbe:
-    tcpSocket:
-      port: client
-    initialDelaySeconds: 5
-    periodSeconds: 10
-    timeoutSeconds: 5
-    failureThreshold: 6
-  # The chart's own policy admits any pod (allowExternal); telark renders a narrower one.
-  networkPolicy:
-    enabled: false
-  persistence:
+  config:
+    jetstream:
+      enabled: true
+      fileStore:
+        maxSize: 700M          # below the volume, so JetStream refuses new messages before the disk fills
+        pvc:
+          size: 1Gi
+      memoryStore:
+        enabled: true
+        maxSize: 1G
+    # The monitoring endpoint is unauthenticated, so it stays off and the probes use the client port.
+    monitor:
+      enabled: false
+    # Users come from their Secrets through container.env (rename the defaults with app.name).
+    merge:
+      authorization:
+        users:
+          - user: << $NATS_PUBLISHER_USER >>
+            password: << $NATS_PUBLISHER_PASSWORD >>
+            permissions:
+              publish: ["telark.applications.*"]
+              subscribe: ["_INBOX.>"]
+          - user: << $NATS_CONSUMER_USER >>
+            password: << $NATS_CONSUMER_PASSWORD >>
+            permissions:
+              publish: ["$JS.API.>", "$JS.ACK.>"]
+              subscribe: ["telark.applications.*", "_INBOX.>"]
+  container:
+    image:
+      registry: docker.io
+      repository: nats
+      tag: 2.12.15-scratch
+      pullPolicy: IfNotPresent
+    env:
+      NATS_PUBLISHER_USER:
+        valueFrom:
+          secretKeyRef:
+            name:
+              $tplYaml: '{{ .Values.existingSecrets.publisher | default "telark-nats-publisher-secret" }}'
+            key: username
+      NATS_PUBLISHER_PASSWORD:
+        valueFrom:
+          secretKeyRef:
+            name:
+              $tplYaml: '{{ .Values.existingSecrets.publisher | default "telark-nats-publisher-secret" }}'
+            key: password
+      NATS_CONSUMER_USER:
+        valueFrom:
+          secretKeyRef:
+            name:
+              $tplYaml: '{{ .Values.existingSecrets.consumer | default "telark-nats-consumer-secret" }}'
+            key: username
+      NATS_CONSUMER_PASSWORD:
+        valueFrom:
+          secretKeyRef:
+            name:
+              $tplYaml: '{{ .Values.existingSecrets.consumer | default "telark-nats-consumer-secret" }}'
+            key: password
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+        ephemeral-storage: 50Mi
+      limits:
+        cpu: 150m
+        memory: 192Mi
+        ephemeral-storage: 2Gi
+    merge:
+      startupProbe:
+        tcpSocket:
+          port: nats
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 90
+      readinessProbe:
+        tcpSocket:
+          port: nats
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 6
+      livenessProbe:
+        tcpSocket:
+          port: nats
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 6
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+  podTemplate:
+    configChecksumAnnotation: true   # with the reloader off, a config change restarts the pod instead
+    merge:
+      spec:
+        automountServiceAccountToken: false
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1001
+          runAsGroup: 1001
+          fsGroup: 1001
+          seccompProfile:
+            type: RuntimeDefault
+        # The chart reads only global.image.pullSecretNames, so this hands it global.imagePullSecrets.
+        pullSecrets:
+          $tplYamlSpread: |-
+            {{- with .Values.global.imagePullSecrets }}
+            imagePullSecrets:
+            {{- range . }}
+              - name: {{ if kindIs "string" . }}{{ . }}{{ else }}{{ .name }}{{ end }}
+            {{- end }}
+            {{- end }}
+  # A new name: the Bitnami chart's StatefulSet has other selectors, which Kubernetes refuses to patch.
+  statefulSet:
+    name:
+      $tplYaml: '{{ include "nats.fullname" $ }}-server'
+  serviceAccount:
     enabled: true
-    path: /data
-    size: 1Gi
+    merge:
+      automountServiceAccountToken: false
+  reloader:
+    enabled: false
+  natsBox:
+    enabled: false
 
 kyverno:
   enabled: true            # false: telark uses a Kyverno you already run

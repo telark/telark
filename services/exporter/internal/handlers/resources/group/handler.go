@@ -133,6 +133,9 @@ func GetGroupByIDWithCacheInvalidation() func(http.ResponseWriter, *http.Request
 		if !ok {
 			return
 		}
+		if _, ok = resourcesutils.DecodeOrRespond(w, resource, grouputils.ExtractGroupFromUnstructured); !ok {
+			return
+		}
 
 		hidden, ok := hiddenMembers(w, r)
 		if !ok {

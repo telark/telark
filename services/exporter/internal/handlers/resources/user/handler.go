@@ -148,14 +148,8 @@ func GetUserByIDWithCacheInvalidation() func(http.ResponseWriter, *http.Request)
 // A restricted caller must not learn that an administrator exists: the record
 // answers 404 exactly like a missing one. A visible bootstrap account comes back masked.
 func visibleUser(w http.ResponseWriter, r *http.Request, resource *unstructured.Unstructured) bool {
-	user, err := userutils.ExtractUserFromUnstructured(resource)
-	if err != nil || user == nil {
-		responseutils.LogAndSendResponse(
-			w, http.StatusInternalServerError, response.OperationError, string(errors.ErrRestUnmarshalResourceToJSON), nil, err,
-		)
-		return false
-	}
-	if !authz.GuardHiddenUser(w, r, user) {
+	user, ok := resourcesshared.DecodeOrRespond(w, resource, userutils.ExtractUserFromUnstructured)
+	if !ok || !authz.GuardHiddenUser(w, r, user) {
 		return false
 	}
 	authz.MaskIdentity(r, resource)

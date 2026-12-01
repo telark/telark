@@ -122,6 +122,9 @@ func GetRoleByIDWithCacheInvalidation() func(http.ResponseWriter, *http.Request)
 		if !ok {
 			return
 		}
+		if _, ok = resourcesshared.DecodeOrRespond(w, resource, roleutils.ExtractRoleFromUnstructured); !ok {
+			return
+		}
 
 		resourcesshared.SendFilteredResourceResponse(w, resource)
 	}

@@ -127,7 +127,6 @@ const (
 	ErrRoleScopeChangesPrevented        errors.Error = "scope changes are prevented by protection flags"
 	ErrRoleNameLocked                   errors.Error = "the role name is locked by protection flags"
 	ErrRoleCategoryLocked               errors.Error = "the role category is locked by protection flags"
-	ErrRoleExtractData                  errors.Error = "failed to extract role data"
 	ErrRolePriorityExceedsLimit         errors.Error = "role priority must be less than the built-in role priority boost"
 	ErrRoleDenyRuleUnknown              errors.Error = "deny rule %q is not a known rule of scope %q: " +
 		"expected <scope>.<rule>.deny, such as applications.rollbackapplication.deny"
@@ -291,6 +290,14 @@ const (
 	InfCopyTreeCopied messages.Message = "copied %d file(s) from %s to %s"
 	ErrCopyTreeFailed errors.Error     = "copy from %s to %s failed: %v"
 	ErrCopyTreeUsage  errors.Error     = "usage: copy-tree <from> <to> [<from> <to>...]"
+
+	// Key copy.
+	InfCopyKeysCopied   messages.Message = "copied %d key(s) from %s to %s"
+	ErrCopyKeysFailed   errors.Error     = "copy from %s to %s failed: %v"
+	ErrCopyKeysUsage    errors.Error     = "usage: copy-keys <source host:port> <target host:port>, with the source's password in REDIS_PASSWORD"
+	ErrCopyKeysDatabase errors.Error     = "database %d: %w"
+	ErrCopyKeysKey      errors.Error     = "key %q: %w"
+	ErrCopyKeysType     errors.Error     = "type %q is not one this copy knows"
 
 	// Notifications.
 	WarnNotifStreamReadFailed   messages.Message = "notification change stream read failed, open streams refetch once it recovers: %v"

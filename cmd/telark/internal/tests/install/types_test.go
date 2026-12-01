@@ -44,6 +44,7 @@ type storageCase struct {
 }
 
 type stopCase struct {
+	objects  []runtime.Object
 	refused  string
 	change   string
 	stderr   string
@@ -56,6 +57,22 @@ type valuesCase struct {
 	args []string
 	line string
 	wait string
+}
+
+type natsCase struct {
+	nats    map[string]any
+	args    []string
+	lines   []string
+	volume  string
+	image   string
+	pod     string
+	refused string
+}
+
+type natsMove struct {
+	from  string
+	value string
+	to    string
 }
 
 type uninstallCase struct {

@@ -22,6 +22,8 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes"
+	batchclient "k8s.io/client-go/kubernetes/typed/batch/v1"
+	corev1client "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/yaml"
 )
@@ -178,9 +180,13 @@ func (s *storageCopy) run(ctx context.Context, stdout io.Writer) error {
 
 // Applied as Helm applies the release, under its field manager, so the upgrade meets no field another manager owns.
 func (s *storageCopy) apply(documents string) error {
-	targets, err := s.cfg.KubeClient.Build(strings.NewReader(documents), false)
+	return applyDocuments(s.cfg, s.namespace, s.force, documents)
+}
+
+func applyDocuments(cfg *action.Configuration, namespace string, force bool, documents string) error {
+	targets, err := cfg.KubeClient.Build(strings.NewReader(documents), false)
 	for _, target := range targets {
-		err = errors.Join(err, applyObject(target, s.namespace, s.force, false))
+		err = errors.Join(err, applyObject(target, namespace, force, false))
 	}
 	return err
 }
@@ -195,22 +201,32 @@ func stopped(exporter string) string {
 }
 
 func (s *storageCopy) copy(ctx context.Context) error {
-	pods := s.core.CoreV1().Pods(s.namespace)
+	return runCopyJob(ctx, s.core, s.namespace, s.selector, s.job)
+}
+
+// The Job starts once the pods the selector names are gone and no running pod mounts a claim it mounts, an earlier
+// copy's still ending included, so nothing writes while it copies.
+func runCopyJob(ctx context.Context, core kubernetes.Interface, namespace, selector string, copyJob *batchv1.Job) error {
+	pods := core.CoreV1().Pods(namespace)
 	err := wait.PollUntilContextTimeout(ctx, constants.StoragePollInterval, constants.StorageStopTimeout, true,
 		func(ctx context.Context) (bool, error) {
-			running, err := pods.List(ctx, metav1.ListOptions{LabelSelector: s.selector})
+			running, err := pods.List(ctx, metav1.ListOptions{LabelSelector: selector})
 			return err == nil && len(running.Items) == constants.DefaultInitValue, err
 		})
-	if err != nil {
-		return err
+	claims := claimsOf(copyJob.Spec.Template.Spec.Volumes)
+	if err == nil {
+		err = unmounted(ctx, pods, claims)
 	}
-	jobs := s.core.BatchV1().Jobs(s.namespace)
-	job, err := jobs.Create(ctx, s.job, metav1.CreateOptions{})
+	if err != nil {
+		return held(ctx, pods, claims, err)
+	}
+	jobs := core.BatchV1().Jobs(namespace)
+	job, err := jobs.Create(ctx, copyJob, metav1.CreateOptions{})
 	if err != nil {
 		return err
 	}
 	err = wait.PollUntilContextTimeout(ctx, constants.StoragePollInterval, constants.StorageCopyTimeout, true,
-		func(ctx context.Context) (bool, error) { return s.copied(ctx, job.Name) })
+		func(ctx context.Context) (bool, error) { return copied(ctx, jobs, pods, namespace, job.Name) })
 	if err != nil && !errors.Is(err, errCopyJobFailed) {
 		// A copy that may still run must end before the exporter starts again. A failed one stays for its logs.
 		_ = jobs.Delete(context.WithoutCancel(ctx), job.Name, metav1.DeleteOptions{PropagationPolicy: ptr.To(metav1.DeletePropagationBackground)})
@@ -218,17 +234,76 @@ func (s *storageCopy) copy(ctx context.Context) error {
 	return err
 }
 
-func (s *storageCopy) copied(ctx context.Context, name string) (bool, error) {
-	job, err := s.core.BatchV1().Jobs(s.namespace).Get(ctx, name, metav1.GetOptions{})
+// The Job's volumes are all claims.
+func claimsOf(volumes []corev1.Volume) []string {
+	claims := make([]string, constants.DefaultInitValue, len(volumes))
+	for _, volume := range volumes {
+		claims = append(claims, volume.PersistentVolumeClaim.ClaimName)
+	}
+	return claims
+}
+
+func unmounted(ctx context.Context, pods corev1client.PodInterface, claims []string) error {
+	return wait.PollUntilContextTimeout(ctx, constants.StoragePollInterval, constants.StorageStopTimeout, true,
+		func(ctx context.Context) (bool, error) {
+			listed, err := pods.List(ctx, metav1.ListOptions{})
+			return err == nil && !slices.ContainsFunc(listed.Items, func(pod corev1.Pod) bool { return mounts(pod, claims) }), err
+		})
+}
+
+// A wait that ends on its timeout alone names nothing to act on. A list that fails comes back empty.
+func held(ctx context.Context, pods corev1client.PodInterface, claims []string, cause error) error {
+	listed, _ := pods.List(context.WithoutCancel(ctx), metav1.ListOptions{})
+	var names []string
+	for _, pod := range listed.Items {
+		if mounts(pod, claims) {
+			names = append(names, pod.Name)
+		}
+	}
+	if len(names) == constants.DefaultInitValue {
+		return cause
+	}
+	return fmt.Errorf(constants.ErrCopyClaimsHeld, strings.Join(names, constants.ListSeparator), cause)
+}
+
+func mounts(pod corev1.Pod, claims []string) bool {
+	return pod.Status.Phase != corev1.PodSucceeded && pod.Status.Phase != corev1.PodFailed &&
+		slices.ContainsFunc(pod.Spec.Volumes, func(volume corev1.Volume) bool {
+			return volume.PersistentVolumeClaim != nil && slices.Contains(claims, volume.PersistentVolumeClaim.ClaimName)
+		})
+}
+
+func copied(ctx context.Context, jobs batchclient.JobInterface, pods corev1client.PodInterface, namespace, name string) (bool, error) {
+	job, err := jobs.Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
 		return false, err
 	}
 	if slices.ContainsFunc(job.Status.Conditions, func(condition batchv1.JobCondition) bool {
 		return condition.Type == batchv1.JobFailed && condition.Status == corev1.ConditionTrue
 	}) {
-		return false, fmt.Errorf(constants.ErrStorageJobLogs, errCopyJobFailed, s.namespace, name)
+		return false, fmt.Errorf(constants.ErrStorageJobLogs, errCopyJobFailed, namespace, name)
 	}
-	return job.Status.Succeeded > constants.DefaultInitValue, nil
+	if job.Status.Succeeded > constants.DefaultInitValue {
+		return true, nil
+	}
+	return false, pullFailure(ctx, pods, name)
+}
+
+// The kubelet retries a pull without end, so a pod that can't pull its image would wait out the whole copy timeout.
+func pullFailure(ctx context.Context, pods corev1client.PodInterface, job string) error {
+	listed, err := pods.List(ctx, metav1.ListOptions{LabelSelector: labels.Set{batchv1.JobNameLabel: job}.String()})
+	if err != nil {
+		return err
+	}
+	for _, pod := range listed.Items {
+		for _, status := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+			if waiting := status.State.Waiting; waiting != nil &&
+				slices.Contains([]string{constants.ReasonImagePullBackOff, constants.ReasonErrImagePull}, waiting.Reason) {
+				return fmt.Errorf(constants.ErrCopyJobPull, pod.Name, status.Name, waiting.Reason, waiting.Message)
+			}
+		}
+	}
+	return nil
 }
 
 // Helm can fail before it reaches the exporter, which would then stay stopped: it starts again on its old claims.

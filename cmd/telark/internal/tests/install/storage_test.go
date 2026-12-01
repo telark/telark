@@ -1,6 +1,7 @@
 package install
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -24,6 +25,7 @@ const (
 	claims          = "persistentvolumeclaims"
 	jobs            = "jobs"
 	copyJob         = "telark-storage-copy-00001"
+	earlierPod      = "telark-storage-copy-00000-k4p7z"
 	replicasLabel   = "exporter replicas"
 	claimLabel      = "mounted claim"
 	jobLabel        = "copy job kept"
@@ -220,4 +222,115 @@ func TestUpgradeRetryAfterAFailedUpgradeKeepsTheOldClaims(t *testing.T) {
 	testutil.Contains(t, stderrLabel, retry.Stderr, storageRetry)
 	testutil.Equal(t, replicasLabel, replicas(cluster), running)
 	testutil.Equal(t, claimLabel, mounted(cluster), oldClaim)
+}
+
+func jobPod(job string, init, containers []corev1.ContainerStatus) *corev1.Pod {
+	return &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: job + "-x7k2p", Namespace: namespace, Labels: map[string]string{"batch.kubernetes.io/job-name": job}},
+		Status:     corev1.PodStatus{Phase: corev1.PodPending, InitContainerStatuses: init, ContainerStatuses: containers},
+	}
+}
+
+func waiting(container, reason, message string) []corev1.ContainerStatus {
+	return []corev1.ContainerStatus{{Name: container, State: corev1.ContainerState{
+		Waiting: &corev1.ContainerStateWaiting{Reason: reason, Message: message}}}}
+}
+
+// The kubelet retries a pull without end: the copy ends on the first pull error and leaves no Job pulling.
+func TestUpgradeEndsACopyThatCantPull(t *testing.T) {
+	storage := func(t *testing.T) (*testutil.FakeCluster, <-chan testutil.Result) {
+		t.Helper()
+		cluster, kubeconfig := released(t, previous, setFlag, exporterEnabled)
+		return cluster, move(t, cluster, kubeconfig)
+	}
+	keys := func(t *testing.T) (*testutil.FakeCluster, <-chan testutil.Result) {
+		t.Helper()
+		cluster, kubeconfig := onRedis(t, setFlag, exporterEnabled)
+		var stdout testutil.Stream
+		return cluster, toValkey(t, cluster, kubeconfig, &stdout)
+	}
+	sidecar := []corev1.ContainerStatus{{Name: "valkey", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}}
+	cases := map[string]struct {
+		start   func(t *testing.T) (*testutil.FakeCluster, <-chan testutil.Result)
+		job     string
+		pod     *corev1.Pod
+		refused string
+		stderr  string
+	}{
+		"the exporter's copy in back-off": {
+			start: storage, job: copyJob,
+			pod: jobPod(copyJob, nil, waiting("telark-storage-copy", "ImagePullBackOff", `Back-off pulling image "ghcr.io/telark/exporter:0.2.1"`)),
+			stderr: storageRetry + "the pod " + copyJob + "-x7k2p can't pull the image of its container telark-storage-copy " +
+				`(ImagePullBackOff: Back-off pulling image "ghcr.io/telark/exporter:0.2.1"): ` +
+				"fix the image or its registry access, then run telark upgrade again\n",
+		},
+		"the key copy beside its Valkey": {
+			start: keys, job: keysJob,
+			pod: jobPod(keysJob, sidecar, waiting("telark-redis-copy", "ErrImagePull", "failed to pull image: 401 Unauthorized")),
+			stderr: keysRetry + "the pod " + keysJob + "-x7k2p can't pull the image of its container telark-redis-copy " +
+				"(ErrImagePull: failed to pull image: 401 Unauthorized): fix the image or its registry access, then run telark upgrade again\n",
+		},
+		"pods the copy can't list": {start: storage, job: copyJob, refused: "GET pods/", stderr: storageRetry},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			cluster, done := c.start(t)
+			if c.refused != "" {
+				cluster.Refuse(c.refused, http.StatusForbidden)
+			} else {
+				cluster.Add(t, c.pod)
+			}
+			result := testutil.Wait(t, done)
+			testutil.Contains(t, stderrLabel, result.Stderr, c.stderr)
+			testutil.Equal(t, codeLabel, result.Code, failed)
+			testutil.Equal(t, replicasLabel, replicas(cluster), running)
+			testutil.Equal(t, "Job left pulling", cluster.Find(jobs, c.job) == nil, true)
+		})
+	}
+}
+
+func earlierCopyPod() *corev1.Pod {
+	ending := metav1.Now()
+	return &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: earlierPod, Namespace: namespace, DeletionTimestamp: &ending},
+		Spec: corev1.PodSpec{Volumes: []corev1.Volume{{Name: "snapshots-storage", VolumeSource: corev1.VolumeSource{
+			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: newClaim}}}}},
+		Status: corev1.PodStatus{Phase: corev1.PodRunning},
+	}
+}
+
+// A pod of an earlier copy, still ending, writes to the claims as the exporter would.
+func TestUpgradeWaitsForAnEarlierCopyOnTheClaims(t *testing.T) {
+	cluster, kubeconfig := released(t, previous, setFlag, exporterEnabled)
+	earlier := earlierCopyPod()
+	cluster.Add(t, earlier)
+	var stdout testutil.Stream
+	done := testutil.Start(t, &stdout, upgradeCommand, kubeconfigFlag, kubeconfig, versionFlag, current, setFlag, movedClaim)
+	testutil.Eventually(t, "exporter stopped", func() bool { return replicas(cluster) == stopped })
+	testutil.Equal(t, "a copy while an earlier one ends", cluster.Find(jobs, copyJob) == nil, true)
+	cluster.Remove(t, pods, earlier.Name)
+	testutil.Equal(t, "job name", cluster.Created(t, jobs), copyJob)
+	cluster.SetStatus(t, jobs, copyJob, map[string]any{"succeeded": succeeded})
+	testutil.Equal(t, codeLabel, testutil.Wait(t, done).Code, passed)
+	testutil.Equal(t, claimLabel, mounted(cluster), newClaim)
+}
+
+// A wait that gives up says which pods keep the claims, whatever ends it: here the caller's Ctrl-C.
+func TestUpgradeNamesThePodsThatKeepTheClaims(t *testing.T) {
+	cluster, kubeconfig := released(t, previous, setFlag, exporterEnabled)
+	cluster.Add(t, earlierCopyPod())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var stdout testutil.Stream
+	done := testutil.StartUntil(ctx, &stdout, upgradeCommand, kubeconfigFlag, kubeconfig, versionFlag, current, setFlag, movedClaim)
+	testutil.Eventually(t, "exporter stopped", func() bool { return replicas(cluster) == stopped })
+	cancel()
+	result := testutil.Wait(t, done)
+	// The cause is the bare cancellation between two polls, and the request it cut short during one.
+	testutil.Contains(t, stderrLabel, result.Stderr, storageRetry+"these pods still mount a claim the copy uses: "+earlierPod+" (")
+	testutil.Contains(t, stderrLabel, result.Stderr,
+		"context canceled): delete each one that doesn't end by itself (kubectl delete pod), then run telark upgrade again\n")
+	testutil.Equal(t, codeLabel, result.Code, failed)
+	testutil.Equal(t, replicasLabel, replicas(cluster), running)
+	testutil.Equal(t, "a copy on held claims", cluster.Find(jobs, copyJob) == nil, true)
 }

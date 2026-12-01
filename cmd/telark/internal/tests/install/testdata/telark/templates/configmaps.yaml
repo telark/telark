@@ -1,3 +1,28 @@
+{{- define "holdsValue" -}}
+{{- if kindIs "map" . -}}
+{{- range $value := . }}{{ include "holdsValue" $value }}{{ end -}}
+{{- else if or (kindIs "bool" .) (not (empty .)) -}}
+true
+{{- end -}}
+{{- end -}}
+{{- range $key, $value := .Values.redis | default dict }}
+{{- if include "holdsValue" $value }}
+{{- fail (printf "redis.%s: a value of the Bitnami Redis chart" $key) }}
+{{- end }}
+{{- end }}
+{{- $natsKeys := dict
+  "nats" (list "enabled" "existingSecrets" "global" "nameOverride" "fullnameOverride" "namespaceOverride" "tlsCA" "config" "container" "reloader" "promExporter" "service" "statefulSet" "podTemplate" "headlessService" "configMap" "podDisruptionBudget" "serviceAccount" "natsBox" "extraResources")
+  "nats.service" (list "enabled" "ports" "merge" "patch" "name")
+  "nats.serviceAccount" (list "enabled" "merge" "patch" "name") }}
+{{- range $path, $known := $natsKeys }}
+{{- $block := $.Values }}
+{{- range splitList "." $path }}{{ $block = index ($block | default dict) . }}{{ end }}
+{{- range $key, $value := $block | default dict }}
+{{- if and $value (not (has $key $known)) }}
+{{- fail (printf "%s.%s: a value of the Bitnami NATS chart" $path $key) }}
+{{- end }}
+{{- end }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -7,6 +32,10 @@ data:
   admin: {{ .Values.app.auth.bootstrap.admin | quote }}
   chart: {{ .Chart.Version | quote }}
   wait: {{ .Values.app.auth.request.waitHours | quote }}
+  natsVolume: {{ .Values.nats.config.jetstream.fileStore.pvc | toJson | quote }}
+  natsImage: {{ .Values.nats.container.image | toJson | quote }}
+  natsPod: {{ pick .Values.nats "podTemplate" "statefulSet" "podDisruptionBudget" "serviceAccount" "service" | toJson | quote }}
+  valkeyKeys: {{ omit .Values.valkey "enabled" "auth" | toJson | quote }}
 {{- if .Values.extra.enabled }}
 ---
 apiVersion: v1

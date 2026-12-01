@@ -11,6 +11,7 @@ import (
 	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/cel"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -97,11 +98,31 @@ type storageCopy struct {
 	job       *batchv1.Job
 }
 
+// clients are the Deployments that use Redis, stopped while the Job copies and started again from a manifest.
+type keyCopy struct {
+	cfg       *action.Configuration
+	core      kubernetes.Interface
+	namespace string
+	force     bool
+	claim     string
+	valkey    string
+	clients   []string
+	installed string
+	source    types.UID
+	job       *batchv1.Job
+}
+
 type storageMove struct {
 	volume string
 	path   string
 	from   string
 	to     string
+}
+
+type valueMove struct {
+	from      string
+	to        string
+	unmovable any
 }
 
 type uninstallOptions struct {

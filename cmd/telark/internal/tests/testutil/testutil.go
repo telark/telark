@@ -2,6 +2,7 @@ package testutil
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"slices"
@@ -38,8 +39,12 @@ func RunTo(t *testing.T, stdout io.Writer, args ...string) Result {
 // RunInput gives the command what a person types.
 func RunInput(t *testing.T, input string, stdout io.Writer, args ...string) Result {
 	t.Helper()
+	return runUntil(t.Context(), input, stdout, args...)
+}
+
+func runUntil(ctx context.Context, input string, stdout io.Writer, args ...string) Result {
 	var stderr bytes.Buffer
-	code := root.Run(t.Context(), strings.NewReader(input), stdout, &stderr, append([]string{}, args...))
+	code := root.Run(ctx, strings.NewReader(input), stdout, &stderr, append([]string{}, args...))
 	result := Result{Stderr: stderr.String(), Code: code}
 	if buffer, ok := stdout.(*bytes.Buffer); ok {
 		result.Stdout = buffer.String()
@@ -52,6 +57,13 @@ func Start(t *testing.T, stdout io.Writer, args ...string) <-chan Result {
 	t.Helper()
 	done := make(chan Result, oneObject)
 	go func() { done <- RunTo(t, stdout, args...) }()
+	return done
+}
+
+// StartUntil runs like Start under a context the test cancels, as Ctrl-C does.
+func StartUntil(ctx context.Context, stdout io.Writer, args ...string) <-chan Result {
+	done := make(chan Result, oneObject)
+	go func() { done <- runUntil(ctx, noInput, stdout, args...) }()
 	return done
 }
 
@@ -71,7 +83,7 @@ func Wait(t *testing.T, done <-chan Result) Result {
 func (f *FakeCluster) Created(t *testing.T, resource string) string {
 	t.Helper()
 	var name string
-	eventually(t, resource, func() bool {
+	Eventually(t, resource, func() bool {
 		f.mutex.Lock()
 		defer f.mutex.Unlock()
 		if index := slices.IndexFunc(f.objects, func(object storedObject) bool { return object.resource == resource }); index != missingObject {
@@ -85,7 +97,7 @@ func (f *FakeCluster) Created(t *testing.T, resource string) string {
 // Watching waits for a watch on the resource, so the next change reaches the command as an event of its own.
 func (f *FakeCluster) Watching(t *testing.T, resource string) {
 	t.Helper()
-	eventually(t, resource, func() bool {
+	Eventually(t, resource, func() bool {
 		f.mutex.Lock()
 		defer f.mutex.Unlock()
 		return slices.ContainsFunc(f.watchers, func(subscriber *watcher) bool { return subscriber.path.resource == resource })
@@ -107,10 +119,10 @@ func (s *Stream) String() string {
 // Await waits until the command has printed part.
 func (s *Stream) Await(t *testing.T, part string) {
 	t.Helper()
-	eventually(t, part, func() bool { return strings.Contains(s.String(), part) })
+	Eventually(t, part, func() bool { return strings.Contains(s.String(), part) })
 }
 
-func eventually(t *testing.T, what string, done func() bool) {
+func Eventually(t *testing.T, what string, done func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(awaitTimeout); !done(); time.Sleep(awaitPoll) {
 		if time.Now().After(deadline) {

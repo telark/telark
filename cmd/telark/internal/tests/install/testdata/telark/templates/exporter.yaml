@@ -14,12 +14,18 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/component: exporter-service
+        {{- include "keysClient" . | nindent 8 }}
     spec:
       securityContext:
         runAsUser: 10001
+      {{- with .Values.pullSecret }}
+      imagePullSecrets:
+        - name: {{ . }}
+      {{- end }}
       containers:
         - name: exporter-service
           image: ghcr.io/telark/exporter:{{ .Chart.Version }}
+          {{- include "keysPassword" . | nindent 10 }}
           volumeMounts:
             - name: snapshots-storage
               mountPath: /data/snapshots

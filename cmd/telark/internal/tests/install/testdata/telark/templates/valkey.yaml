@@ -1,0 +1,114 @@
+{{/* A release before 0.3.0 runs its services on Redis, and valkey.enabled turns it into the 0.3.0 shape. */}}
+{{- define "keysClient" -}}
+{{- if .Values.redisClients }}
+telark-{{ ternary "valkey" "redis" .Values.valkey.enabled }}-client: "true"
+{{- end }}
+{{- end }}
+{{- define "keysPassword" -}}
+{{- if .Values.redisClients }}
+env:
+  - name: REDIS_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: telark-redis-secret
+        key: redis-password
+{{- end }}
+{{- end }}
+{{- if .Values.redisClients }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telark-auth-service
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: auth-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: auth-service
+        {{- include "keysClient" . | nindent 8 }}
+    spec:
+      containers:
+        - name: auth-service
+          image: ghcr.io/telark/auth:{{ .Chart.Version }}
+          {{- include "keysPassword" . | nindent 10 }}
+{{- if not .Values.valkey.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telark-retired-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: retired-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: retired-service
+        {{- include "keysClient" . | nindent 8 }}
+    spec:
+      containers:
+        - name: retired-service
+          image: ghcr.io/telark/retired:{{ .Chart.Version }}
+{{- end }}
+{{- end }}
+{{- if .Values.valkey.enabled }}
+{{- $redis := lookup "apps/v1" "StatefulSet" .Release.Namespace "telark-redis-master" }}
+{{- if and $redis (not .Values.app.upgrade.startValkeyEmpty) }}
+{{- $claim := lookup "v1" "PersistentVolumeClaim" .Release.Namespace "telark-valkey" }}
+{{- if ne (dig "metadata" "annotations" "telark.io/redis-copied-from" "" $claim) $redis.metadata.uid }}
+{{- fail "This release still runs Bitnami Redis" }}
+{{- end }}
+{{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: telark-valkey
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.valkey.persistence.size }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telark-valkey
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: valkey
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: valkey
+    spec:
+      securityContext:
+        runAsUser: 1000
+      {{- /* The Valkey chart prints each {name: ...} entry of global.imagePullSecrets as one name. */}}
+      {{- with .Values.pullSecret }}
+      imagePullSecrets:
+        - name: map[name:{{ . }}]
+      {{- end }}
+      containers:
+        - name: valkey
+          image: docker.io/valkey/valkey:9.1.3
+          volumeMounts:
+            - name: valkey-conf
+              mountPath: /valkey-conf
+            - name: valkey-data
+              mountPath: /data
+              subPath: keys
+      volumes:
+        - name: valkey-conf
+          emptyDir: {}
+        - name: valkey-data
+          persistentVolumeClaim:
+            claimName: telark-valkey
+{{- end }}

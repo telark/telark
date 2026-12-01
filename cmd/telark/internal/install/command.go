@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 
@@ -145,7 +146,7 @@ func (o *upgradeOptions) run(ctx context.Context, stdout, stderr io.Writer) erro
 	if err != nil {
 		return err
 	}
-	chart, storage, err := o.preflight(ctx, stdout, cfg, client, vals)
+	chart, storage, keys, err := o.preflight(ctx, stdout, cfg, client, vals)
 	if err != nil {
 		return err
 	}
@@ -153,12 +154,19 @@ func (o *upgradeOptions) run(ctx context.Context, stdout, stderr io.Writer) erro
 		_, err := fmt.Fprintf(stdout, constants.MsgDryRunUpgrade, chart.Metadata.Version)
 		return err
 	}
-	if err := storage.run(ctx, stdout); err != nil {
+	if err := keys.run(ctx, stdout); err != nil {
 		return err
 	}
+	if err := storage.run(ctx, stdout); err != nil {
+		return errors.Join(err, keys.restore(ctx))
+	}
 	upgrade := newUpgrade(cfg, o.kube.Namespace, o.resetValues, o.wait, false)
-	if _, err := upgrade.RunWithContext(ctx, constants.ReleaseName, chart, vals); err != nil {
-		return errors.Join(fmt.Errorf(constants.ErrUpgrade, err), storage.recover(ctx))
+	released, err := accessor(upgrade.RunWithContext(ctx, constants.ReleaseName, chart, vals))
+	if err != nil {
+		return errors.Join(fmt.Errorf(constants.ErrUpgrade, err), storage.recover(ctx), keys.restore(ctx))
+	}
+	if err := keys.start(ctx, released.Manifest()); err != nil {
+		return fmt.Errorf(constants.ErrKeysStart, err)
 	}
 	if _, err := fmt.Fprintf(stdout, constants.MsgUpgraded, chart.Metadata.Version, o.kube.Namespace); err != nil {
 		return err
@@ -169,38 +177,40 @@ func (o *upgradeOptions) run(ctx context.Context, stdout, stderr io.Writer) erro
 }
 
 func (o *upgradeOptions) preflight(ctx context.Context, stdout io.Writer, cfg *action.Configuration, client kubernetes.Interface,
-	vals map[string]any) (*chartv2.Chart, *storageCopy, error) {
+	vals map[string]any) (*chartv2.Chart, *storageCopy, *keyCopy, error) {
 	installed, err := installedRelease(cfg, o.kube.Namespace)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	registry, err := newRegistry()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	chart, signature, err := source{version: o.version, directory: o.chartDirectory, registry: registry}.chart(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	published := func() ([]string, error) { return registry.Tags(constants.ChartRepository) }
-	renamed := renamedValues(installed.Config, vals, o.resetValues)
-	server, manifest := o.serverChecks(ctx, cfg, client, installed, chart, vals)
-	if len(renamed) > constants.DefaultInitValue {
-		// Helm's dry run consumed the null that drops the old key, so the upgrade gets it again.
-		setValue(vals, nil, constants.KeyApp, constants.KeySecurity, constants.KeyBreakGlass)
-	}
+	renamed := renamedValues(installed.Config, vals, chart.Values, o.resetValues)
+	nats := movedValues(natsMoves, constants.NATSConfig, constants.ChartNATS, installed.Config, vals, chart.Values, o.resetValues)
+	valkey := movedValues(redisMoves, constants.ValkeyAuth, constants.ChartValkey, installed.Config, vals, chart.Values, o.resetValues)
+	redis := liveRedis(ctx, client, o.kube.Namespace)
+	server, manifest := o.serverChecks(ctx, cfg, client, installed, chart, probeValues(vals, chart.Values, redis))
+	keys, copies := planKeys(cfg, client, installed, manifest, redis, vals)
 	storage, moves := planStorage(ctx, cfg, client, installed, manifest)
 	report := check.NewReport(slices.Concat(
-		[]check.Result{signature, step(installed.Chart.Metadata.Version, chart.Metadata.Version, published)}, renamed, server, moves,
+		[]check.Result{signature, step(installed.Chart.Metadata.Version, chart.Metadata.Version, published)}, renamed, nats, valkey, server,
+		copies, moves,
 		[]check.Result{warnOnly(check.RecoveryRequest(ctx, client, o.kube.Namespace)), warnOnly(enforcePlans(ctx, client, o.kube.Namespace))}))
 	report.Print(stdout)
-	return chart, storage, report.Err()
+	return chart, storage, keys, report.Err()
 }
 
 // A client-side release never conflicts with another field manager, so its probe forces: a dry run persists nothing.
 func (o *upgradeOptions) serverChecks(ctx context.Context, cfg *action.Configuration, client kubernetes.Interface,
 	installed *releasev1.Release, chart *chartv2.Chart, vals map[string]any) (results []check.Result, manifest string) {
 	upgrade := newUpgrade(cfg, o.kube.Namespace, o.resetValues, o.wait, true)
+	// Helm deletes the nulls from the map it merges the stored values into, and the upgrade after needs them too: vals is a copy.
 	dryRun, err := accessor(upgrade.RunWithContext(ctx, constants.ReleaseName, chart, vals))
 	var targets helmkube.ResourceList
 	if err == nil {
@@ -217,21 +227,126 @@ func forced(installed *releasev1.Release) bool {
 	return installed.ApplyMethod != string(releasev1.ApplyMethodServerSideApply)
 }
 
-// 0.3.0 renamed the key with no alias, and the chart's schema refuses the old one a 0.2 release still stores.
-func renamedValues(stored, vals map[string]any, reset bool) []check.Result {
+// 0.3.0 renamed the key with no alias, and the chart's schema refuses the old one a 0.2 release still stores. A target
+// still reads the old key when its defaults lack the new one, whatever its version says (a checkout keeps the last one).
+func renamedValues(stored, vals, defaults map[string]any, reset bool) []check.Result {
 	old, held := valueAt(stored, constants.KeyApp, constants.KeySecurity, constants.KeyBreakGlass).(map[string]any)
-	if reset || !held {
+	renamed := []string{constants.KeyApp, constants.KeyAuth, constants.KeyRequest, constants.KeyWaitHours}
+	if reset || !held || valueAt(defaults, renamed...) == nil {
 		return nil
 	}
 	// A null drops the key from the values Helm reuses.
 	setValue(vals, nil, constants.KeyApp, constants.KeySecurity, constants.KeyBreakGlass)
-	renamed := []string{constants.KeyApp, constants.KeyAuth, constants.KeyRequest, constants.KeyWaitHours}
 	hours := old[constants.KeyWaitHours]
 	if hours == nil || valueAt(vals, renamed...) != nil || valueAt(stored, renamed...) != nil {
 		return []check.Result{check.Pass(constants.CheckRenamedValues, constants.MsgValueDropped)}
 	}
 	setValue(vals, hours, renamed...)
 	return []check.Result{check.Pass(constants.CheckRenamedValues, fmt.Sprintf(constants.MsgValueMoved, hours))}
+}
+
+// Bitnami's "-" (no class) and false (an emptyDir) mean something else in the official chart, and nats.resources replaced
+// Bitnami's preset where the new key merges into telark's sizes, so the chart's guard keeps them.
+var natsMoves = []valueMove{
+	{from: constants.NATSPersistenceSize, to: constants.NATSFileStoreSize},
+	{from: constants.NATSPersistenceClass, to: constants.NATSFileStoreClass, unmovable: constants.BitnamiNoStorageClass},
+	{from: constants.NATSPersistenceEnabled, to: constants.NATSFileStoreEnabled, unmovable: false},
+	{from: constants.NATSImageRegistry, to: constants.NATSContainerRegistry},
+	{from: constants.NATSImageRepository, to: constants.NATSContainerRepository},
+	{from: constants.NATSImageTag, to: constants.NATSContainerTag},
+	{from: constants.NATSImageDigest, to: constants.NATSContainerDigest},
+	{from: constants.NATSImagePullPolicy, to: constants.NATSContainerPullPolicy},
+	{from: constants.NATSNodeSelector, to: constants.NATSPodNodeSelector},
+	{from: constants.NATSTolerations, to: constants.NATSPodTolerations},
+	{from: constants.NATSAffinity, to: constants.NATSPodAffinity},
+	{from: constants.NATSTopologySpread, to: constants.NATSPodTopologySpread},
+	{from: constants.NATSPriorityClass, to: constants.NATSPodPriorityClass},
+	{from: constants.NATSScheduler, to: constants.NATSPodScheduler},
+	{from: constants.NATSHostAliases, to: constants.NATSPodHostAliases},
+	{from: constants.NATSAutomountToken, to: constants.NATSPodAutomountToken},
+	{from: constants.NATSPodAnnotations, to: constants.NATSPodMetaAnnotations},
+	{from: constants.NATSPodLabels, to: constants.NATSPodMetaLabels},
+	{from: constants.NATSUpdateStrategy, to: constants.NATSSetUpdateStrategy},
+	{from: constants.NATSPodManagement, to: constants.NATSSetPodManagement},
+	{from: constants.NATSBudgetCreate, to: constants.NATSBudgetEnabled},
+	{from: constants.NATSAccountCreate, to: constants.NATSAccountEnabled},
+	{from: constants.NATSAccountAnnotations, to: constants.NATSAccountMetaAnnots},
+	{from: constants.NATSAccountAutomount, to: constants.NATSAccountMergeMount},
+	{from: constants.NATSServiceType, to: constants.NATSServiceMergeType},
+	{from: constants.NATSServiceAnnotations, to: constants.NATSServiceMetaAnnots},
+}
+
+// Bitnami's "-" (no class) is a class name to the Valkey chart, so the chart's guard keeps it.
+var redisMoves = []valueMove{
+	{from: constants.RedisPersistenceSize, to: constants.ValkeyPersistenceSize},
+	{from: constants.RedisPersistenceClass, to: constants.ValkeyPersistenceClass, unmovable: constants.BitnamiNoStorageClass},
+	{from: constants.RedisResources, to: constants.ValkeyResources},
+	{from: constants.RedisNodeSelector, to: constants.ValkeyNodeSelector},
+	{from: constants.RedisTolerations, to: constants.ValkeyTolerations},
+	{from: constants.RedisAffinity, to: constants.ValkeyAffinity},
+	{from: constants.RedisTopologySpread, to: constants.ValkeyTopologySpread},
+	{from: constants.RedisPriorityClass, to: constants.ValkeyPriorityClass},
+	{from: constants.RedisPodAnnotations, to: constants.ValkeyPodAnnotations},
+	{from: constants.RedisPodLabels, to: constants.ValkeyPodLabels},
+}
+
+// 0.3.0 replaced Bitnami's NATS and Redis charts, whose keys the chart's guards refuse: each stored one with a direct
+// new home moves, once the target reads the new chart's keys (reads names one of them).
+func movedValues(moves []valueMove, reads, chart string, stored, vals, defaults map[string]any, reset bool) (results []check.Result) {
+	if reset || valueAt(defaults, strings.Split(reads, constants.ValueKeySeparator)...) == nil {
+		return nil
+	}
+	for _, move := range moves {
+		from, to := strings.Split(move.from, constants.ValueKeySeparator), strings.Split(move.to, constants.ValueKeySeparator)
+		old := valueAt(stored, from...)
+		if old == nil || old == move.unmovable || given(vals, from...) {
+			continue
+		}
+		setValue(vals, nil, from...)
+		if given(vals, to...) || valueAt(stored, to...) != nil {
+			results = append(results, check.Pass(constants.CheckRenamedValues, fmt.Sprintf(constants.MsgChartValueDropped, move.from, move.to)))
+			continue
+		}
+		setValue(vals, old, to...)
+		results = append(results, check.Pass(constants.CheckRenamedValues, movedLine(move, old, chart)))
+	}
+	return results
+}
+
+// A table or a list printed with %v reads as Go, not as values.
+func movedLine(move valueMove, old any, chart string) string {
+	switch old.(type) {
+	case map[string]any, []any:
+		return fmt.Sprintf(constants.MsgChartBlockMoved, move.from, move.to, chart)
+	}
+	return fmt.Sprintf(constants.MsgChartValueMoved, move.from, old, move.to, chart)
+}
+
+func cloneValues(vals map[string]any) map[string]any {
+	clone := maps.Clone(vals)
+	for key, value := range clone {
+		if table, ok := value.(map[string]any); ok {
+			clone[key] = cloneValues(table)
+		}
+	}
+	return clone
+}
+
+// A parent the command line sets to a non-table, null included, replaces the whole path.
+func given(vals map[string]any, path ...string) bool {
+	var value any = vals
+	for _, key := range path {
+		level, table := value.(map[string]any)
+		if !table {
+			return true
+		}
+		next, found := level[key]
+		if !found {
+			return false
+		}
+		value = next
+	}
+	return true
 }
 
 func setValue(vals map[string]any, value any, path ...string) {

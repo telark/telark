@@ -80,10 +80,14 @@ func (f *FakeCluster) keep(object storedObject, existing int, dryRun bool) map[s
 	return object.content
 }
 
-// A merge patch sets what it names, and the CLI sends none that removes a key. The stored content is never changed in place.
+// A merge patch sets what it names and removes what it sets to null. The stored content is never changed in place.
 func mergePatch(current, patch map[string]any) map[string]any {
 	merged := maps.Clone(current)
 	for key, value := range patch {
+		if value == nil {
+			delete(merged, key)
+			continue
+		}
 		nested, deeper := value.(map[string]any)
 		if existing, held := merged[key].(map[string]any); deeper && held {
 			value = mergePatch(existing, nested)

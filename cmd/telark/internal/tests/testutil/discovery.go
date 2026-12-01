@@ -27,6 +27,7 @@ var served = []servedResource{
 	{version: coreVersion, resource: "secrets", kind: "Secret", namespaced: true},
 	{version: coreVersion, resource: "persistentvolumeclaims", kind: "PersistentVolumeClaim", namespaced: true},
 	{group: "apps", version: coreVersion, resource: "deployments", kind: "Deployment", namespaced: true},
+	{group: "apps", version: coreVersion, resource: "statefulsets", kind: "StatefulSet", namespaced: true},
 	{group: crdGroup, version: coreVersion, resource: crdResource, kind: crdKind},
 	{group: base.Group, version: base.V1Alpha1, resource: "categories", kind: "Category", namespaced: true},
 	{group: base.Group, version: base.V1Alpha1, resource: "authrequests", kind: "AuthRequest", namespaced: true},

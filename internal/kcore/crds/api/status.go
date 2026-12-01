@@ -21,10 +21,7 @@ import (
 func PatchCustomResourceStatus(metadata base.Metadata, name string, payload map[string]any) shared.KubernetesAPIData {
 	patchBytes, err := json.Marshal(payload)
 	if err != nil {
-		return shared.CreateKubernetesAPIData(
-			shared.StatusInternalServerError,
-			string(errors.ErrRestMarshalPayload),
-			nil, err)
+		return errorEnvelopeNoName(errors.ErrRestMarshalPayload, err)
 	}
 	return performRetryingWrite(name, metadata, statusPatchFn(name, patchBytes))
 }
@@ -33,10 +30,7 @@ func PatchCustomResourceStatus(metadata base.Metadata, name string, payload map[
 func PatchCustomResourceStatusOnce(metadata base.Metadata, name string, payload map[string]any) shared.KubernetesAPIData {
 	patchBytes, err := json.Marshal(payload)
 	if err != nil {
-		return shared.CreateKubernetesAPIData(
-			shared.StatusInternalServerError,
-			string(errors.ErrRestMarshalPayload),
-			nil, err)
+		return errorEnvelopeNoName(errors.ErrRestMarshalPayload, err)
 	}
 	return performWrite(name, metadata, wait.Backoff{Steps: constants.SingleItem}, k8serrors.IsConflict,
 		statusPatchFn(name, patchBytes))

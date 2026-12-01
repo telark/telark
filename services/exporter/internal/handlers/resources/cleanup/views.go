@@ -1,6 +1,7 @@
 package cleanup
 
 import (
+	"fmt"
 	"net/http"
 
 	globalerrors "github.com/telark/telark/internal/data/errors"
@@ -33,7 +34,7 @@ func GetCleanupViewByID(w http.ResponseWriter, r *http.Request) {
 	obj, ok := result.Data.(*unstructured.Unstructured)
 	if !ok || obj == nil {
 		responseutils.LogAndSendResponse(w, http.StatusInternalServerError,
-			response.OperationError, string(globalerrors.ErrGetRes), nil, nil)
+			response.OperationError, fmt.Sprintf(string(globalerrors.ErrGetRes), id, constants.ErrInvalidResourceTypeReturned), nil, nil)
 		return
 	}
 	hidden, ok := hiddenUsers(w, r)
@@ -77,8 +78,8 @@ func ListCleanupViews(w http.ResponseWriter, r *http.Request) {
 	}
 	list, ok := result.Data.(*unstructured.UnstructuredList)
 	if !ok || list == nil {
-		responseutils.LogAndSendResponse(w, http.StatusInternalServerError,
-			response.OperationError, string(globalerrors.ErrGetRes), nil, nil)
+		msg := fmt.Sprintf(string(globalerrors.ErrGetRes), target.Metadata.Plural, constants.ErrInvalidResourceTypeReturned)
+		responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, msg, nil, nil)
 		return
 	}
 	hidden, ok := hiddenUsers(w, r)

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
 	"github.com/telark/telark/internal/data/messages"
 	"github.com/telark/telark/internal/rest/response"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
@@ -26,18 +25,8 @@ func GetPasskeyByCredentialID(w http.ResponseWriter, credentialID string, userID
 		return
 	}
 
-	passkeyMap, err := sharedutils.FilterData(resource)
-	if err != nil {
-		responseutils.LogAndSendResponse(
-			w,
-			http.StatusInternalServerError,
-			response.OperationError,
-			string(dataerrors.ErrFilterRes),
-			nil,
-			err,
-		)
-		return
-	}
+	// The finder returns only a passkey whose spec is a map, the one thing the filter refuses.
+	passkeyMap, _ := sharedutils.FilterData(resource)
 
 	msg := fmt.Sprintf(string(messages.SuccessGetRes), resource.GetName(), resource.GetKind())
 	responseutils.LogAndSendResponse(

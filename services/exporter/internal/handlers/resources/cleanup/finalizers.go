@@ -1,6 +1,7 @@
 package cleanup
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 
@@ -58,7 +59,7 @@ func mutateFinalizer(w http.ResponseWriter, r *http.Request, optimizer *performa
 	current, ok := extractFinalizers(getResult.Data)
 	if !ok {
 		responseutils.LogAndSendResponse(w, http.StatusInternalServerError,
-			response.OperationError, string(globalerrors.ErrGetRes), nil, nil)
+			response.OperationError, fmt.Sprintf(string(globalerrors.ErrGetRes), id, constants.ErrInvalidResourceTypeReturned), nil, nil)
 		return
 	}
 

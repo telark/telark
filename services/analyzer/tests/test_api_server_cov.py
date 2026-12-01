@@ -633,6 +633,29 @@ def test_session_cookie_name_follows_the_chart(monkeypatch):
     assert importlib.reload(config).SESSION_COOKIE == "telark_session"
 
 
+def test_redis_settings_follow_the_chart(monkeypatch):
+    from core import config
+
+    for name in ("REDIS_URL", "REDIS_USERNAME", "REDIS_TLS_ENABLED", "REDIS_TLS_CA_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("REDIS_HOST", "telark-valkey")
+    monkeypatch.setenv("REDIS_PORT", "6379")
+    plain = importlib.reload(config)
+    assert (plain.REDIS_URL, plain.REDIS_USERNAME, plain.REDIS_TLS_ENABLED, plain.REDIS_TLS_CA_FILE) == (
+        "redis://telark-valkey:6379", None, False, None)
+    monkeypatch.setenv("REDIS_USERNAME", "analyzer")
+    monkeypatch.setenv("REDIS_TLS_ENABLED", "true")
+    monkeypatch.setenv("REDIS_TLS_CA_FILE", "/etc/telark/redis-tls/ca.crt")
+    secured = importlib.reload(config)
+    assert (secured.REDIS_URL, secured.REDIS_USERNAME, secured.REDIS_TLS_ENABLED, secured.REDIS_TLS_CA_FILE) == (
+        "rediss://telark-valkey:6379", "analyzer", True, "/etc/telark/redis-tls/ca.crt")
+    monkeypatch.setenv("REDIS_URL", "rediss://valkey.example.com:6380")
+    assert importlib.reload(config).REDIS_URL == "rediss://valkey.example.com:6380"
+    for name in ("REDIS_URL", "REDIS_USERNAME", "REDIS_TLS_ENABLED", "REDIS_TLS_CA_FILE", "REDIS_HOST", "REDIS_PORT"):
+        monkeypatch.delenv(name)
+    importlib.reload(config)
+
+
 def test_cors_keeps_exact_origins_only(monkeypatch):
     from core import config
 

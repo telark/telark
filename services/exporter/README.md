@@ -53,7 +53,7 @@ flowchart LR
 - Store and serve **protection plan reports** (rendered by discovery) and each plan's report ledger on a second PersistentVolume. A reports GC goroutine (own Redis lock key, one replica per tick, shares `SNAPSHOT_GC_INTERVAL_SEC`) sweeps report directories whose plan CR is gone; reports a plan delete kept are outside its reach until a user deletes them.
 - Expose the REST surface every other service uses for CRD operations. At most 10 CRD creates run at once: a create that waits 20 seconds for its turn, or whose caller gives up first, answers 503 and creates nothing.
 - Store per-user in-app notifications in Redis. Every write that changes a user's list also adds that user's id to the capped stream `notif:changed`; each replica's hub reads it (one `XREAD` loop) and wakes that user's open streams (`GET notifications/events`, 8 per user, then 429). The first copy of a webhook event type, written or merged into an unread one, is queued once per 10 minutes on `notif:events` for the notifier, signed with the service token ([Webhooks](../../docs/INSTALL.md#webhooks)).
-- **No subcommands.** `./main` only serves: what an operator starts is a `telark` command ([CLI](../../docs/CLI.md)). The image also ships `/app/copy-tree <from> <to> [<from> <to>...]`, a separate binary (`cmd/copy-tree`) that copies each directory tree into the other (the newer copy of a file wins; temp files and `lost+found` are skipped). `telark upgrade` runs it in a one-off Job when the snapshot and report volumes move to another storage class ([Exporter storage](../../docs/INSTALL.md#exporter-storage)).
+- **No subcommands.** `./main` only serves: what an operator starts is a `telark` command ([CLI](../../docs/CLI.md)). The image also ships `/app/copy-tree <from> <to> [<from> <to>...]`, a separate binary (`cmd/copy-tree`) that copies each directory tree into the other (the newer copy of a file wins; temp files and `lost+found` are skipped). `telark upgrade` runs it in a one-off Job when the snapshot and report volumes move to another storage class ([Exporter storage](../../docs/INSTALL.md#exporter-storage)). `/app/copy-keys <source> <target>` (`cmd/copy-keys`) copies every key of one Redis-protocol server to another by commands, with its TTL, stream entry IDs and consumer groups; `telark upgrade` runs it in a one-off Job when a release moves from Bitnami Redis to Valkey ([Moving the keys to Valkey](../../docs/CLI.md#moving-the-keys-to-valkey)).
 
 ## Layout
 
@@ -68,6 +68,7 @@ flowchart LR
 | `internal/startup` | `SeedTelarkConfig`, `SeedBuiltins` and boot wiring |
 | `internal/migrations` | Startup data migrations (`Steps`, `Run`) and the downgrade guard |
 | `internal/storagecopy` | `Run`, what the `copy-tree` binary does with its arguments |
+| `internal/rediscopy` | `Run`, what the `copy-keys` binary does with its arguments |
 | `internal/bootstrap` · `internal/handlers/bootstrap` | The bootstrap pin, the one-marker rule and auth requests |
 | `internal/authrequests` · `internal/handlers/authrequests` | The `AuthRequest` objects: the pending list, the status write and the retention sweep |
 | `internal/managers/envs` | Env resolution |
@@ -99,6 +100,10 @@ Full reference: [chart README](../../charts/telark/README.md#servicesexporterenv
 | `AUTH_REQUEST_WAIT_HOURS` | `24` | Hours an auth request waits with no bootstrap sign-in before it completes on its own (`app.auth.request.waitHours`); anything but a whole number of hours, at least 1, stops the exporter at start |
 | `AUTH_REQUEST_RETENTION_DAYS` | `30` | Age in days at which an `AuthRequest` object is deleted; anything but a whole number of days, at least 1, stops the exporter at start |
 | `OIDC_TRUST_SECRET_NAME` | `telark-oidc-trust-secret` | Secret whose `googleJwkJson` key holds the Google JWK set (chart: `app.auth.oidc.existingSecret` or the chart-managed one) |
+
+The Redis client signs in to Valkey as `REDIS_USERNAME` (chart: `exporter`, a user limited to this service's key prefixes) with
+`REDIS_PASSWORD` (the key `exporter` of the `telark-valkey-users` Secret), and over TLS when `REDIS_TLS_ENABLED=true`, with
+`REDIS_TLS_CA_FILE` as the only trust root ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
 
 ## API
 

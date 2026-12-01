@@ -24,10 +24,11 @@ func PublishUpdate(
 	data := getDataBody(params.Scope, params.Data)
 	msg := natscore.NewMessage(topic, params.Name, string(params.Scope), params.ResType, data)
 
-	ack, err := PublishEvent(natsClient, topic, msg)
-	if err != nil || ack == nil {
-		lg.Error(fmt.Sprintf(string(errors.ErrNatsTopicPublish), topic, err))
-		return fmt.Errorf(string(errors.ErrNatsTopicPublish), topic, err)
+	_, err := PublishEvent(natsClient, topic, msg)
+	if err != nil {
+		err = fmt.Errorf(string(errors.ErrNatsTopicPublish), topic, err)
+		lg.Error(err.Error())
+		return err
 	}
 	return nil
 }

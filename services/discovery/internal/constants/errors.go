@@ -17,8 +17,7 @@ const (
 
 	// Error Messages.
 	ErrBootstrapPanicRecovered       errors.Error = "bootstrap panic recovered: %v"
-	ErrNatsClientNotConnected        errors.Error = "nats client not connected: %s"
-	ErrNatsTopicPublishAfterAttempts errors.Error = "%s %s after %d attempts"
+	ErrNatsTopicPublishAfterAttempts errors.Error = "gave up after %d attempts: %w"
 	ErrInternalServerError           errors.Error = "internal server error"
 
 	// API Errors.
@@ -69,11 +68,13 @@ const (
 
 	// Snapshot Errors.
 	ErrFailedCreateSnapshot           errors.Error = "failed to create snapshot: %v"
+	ErrCreateSnapshotNoResponse       errors.Error = "failed to create snapshot: no response"
 	ErrFailedCreateSnapshotWithStatus errors.Error = "failed to create snapshot: status=%v message=%v"
 	ErrFailedDeleteSnapshot           errors.Error = "failed to delete snapshot: %v"
+	ErrDeleteSnapshotNoResponse       errors.Error = "failed to delete snapshot: no response"
 	ErrFailedDeleteSnapshotWithStatus errors.Error = "failed to delete snapshot: status=%v message=%v"
 	ErrOrphanSnapshotNotRemoved       errors.Error = "unrecorded snapshot left: id=%s ns=%s gen=%d error=%v"
-	ErrFailedGetSnapshotPath          errors.Error = "failed to get snapshot path: %v"
+	ErrFailedGetSnapshotPath          errors.Error = "failed to get snapshot path: the response data has no path"
 
 	// Snapshot strict build errors.
 	ErrSnapshotCreateFuncNil        errors.Error = "snapshot createSnapshot func is nil"
@@ -81,7 +82,7 @@ const (
 	ErrSnapshotWriteFailedAbortCRD  errors.Error = "[snapshot] Failed to write snapshot for %s" +
 		" — aborting CRD update: %v"
 	ErrSnapshotBaselineCreateFailed errors.Error = "[snapshot] failed baseline snapshot for current gen: %v"
-	ErrFailedGetSnapshotDataMap     errors.Error = "failed to get snapshot data map: %v"
+	ErrFailedGetSnapshotDataMap     errors.Error = "failed to get snapshot data map: the response data is not an object"
 	ErrFailedGetSnapshotManifest    errors.Error = "failed to get snapshot manifest: snapshotID=%q err=%v"
 
 	// Application Errors.

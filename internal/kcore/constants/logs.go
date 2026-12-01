@@ -8,6 +8,7 @@ import (
 const (
 	ErrFailedToInitializeMetricsClient errors.Error     = "failed to initialize metrics client: %v"
 	ErrFailedToCreateMetricsClient     errors.Error     = "failed to create metrics client: %v"
+	ErrMetricsInClusterConfig          errors.Error     = "failed to create Kubernetes in-cluster config: %w"
 	ErrMetricsAPICheckFailed           errors.Error     = "metrics API check failed: %v"
 	ErrFailedToGetPodMetrics           errors.Error     = "failed to get pod metrics: %v"
 	ErrNoPodsFoundMatchingSelectors    errors.Error     = "no pods found matching selectors"

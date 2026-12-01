@@ -1,10 +1,12 @@
 package metrics
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/metrics/client"
+	"k8s.io/client-go/rest"
 )
 
 func TestInitMetricsClient(t *testing.T) {
@@ -12,6 +14,17 @@ func TestInitMetricsClient(t *testing.T) {
 	_, err := client.InitMetricsClient()
 	if err != nil {
 		t.Logf(ExpectedInitMetricsClientReturnedError, err)
+	}
+}
+
+func TestInitMetricsClientOutsideACluster(t *testing.T) {
+	t.Setenv(EnvServiceHost, TestEmptyString)
+	client.ResetClient()
+	t.Cleanup(client.ResetClient)
+	_, err := client.InitMetricsClient()
+	want := InClusterConfigPrefix + rest.ErrNotInCluster.Error()
+	if err == nil || err.Error() != want || !errors.Is(err, rest.ErrNotInCluster) {
+		t.Errorf(ExpectedInClusterConfigError, err, want)
 	}
 }
 

@@ -66,7 +66,7 @@ const (
 	ErrNatsClientNotAvailable                 Error = "nats client not available"
 	ErrNatsInvalidURL                         Error = "invalid nats server URL"
 	ErrNatsTopicNotFound                      Error = "topic %s was not found"
-	ErrNatsTopicPublish                       Error = "failed to publish to topic %s: %v"
+	ErrNatsTopicPublish                       Error = "failed to publish to topic %s: %w"
 	ErrNatsTopicSubscribe                     Error = "failed to subscribe to topic %s: %v"
 	ErrNatsSubscriberManager                  Error = "failed to start subscriber manager: %v"
 	ErrNatsClientClosed                       Error = "nats client closed"

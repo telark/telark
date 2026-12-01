@@ -24,6 +24,8 @@ const (
 	TestSelectorKey       = "app"
 	TestSelectorValue     = "test"
 	TestRateLimitInterval = time.Nanosecond
+	EnvServiceHost        = "KUBERNETES_SERVICE_HOST"
+	InClusterConfigPrefix = "failed to create Kubernetes in-cluster config: "
 
 	ExpectedFalseForNilMetricsClient              = "Expected false for nil MetricsClient"
 	ExpectedFalseForNilMetricsAdapter             = "Expected false for nil MetricsAdapter"
@@ -42,6 +44,7 @@ const (
 	ExpectedParseMemoryReturned                   = "ParseMemory(%q) = %d, want %d"
 	ExpectedInitMetricsClientReturnedError        = "InitMetricsClient returned error: %v"
 	ExpectedClientOrErrorAfterReset               = "InitMetricsClient returned no client and no error after ResetClient"
+	ExpectedInClusterConfigError                  = "InitMetricsClient outside a cluster = %v, want %q wrapping rest.ErrNotInCluster"
 	ExpectedConvertToPodMetrics                   = "ConvertToPodMetrics = %+v, want pod %q in namespace %q with no containers"
 )
 

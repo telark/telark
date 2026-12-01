@@ -1,0 +1,51 @@
+/* The popup's look is DATE_PICKER_THEME (panels.ts); these are what its tokens can't reach. */
+/* antd pads day cells by paddingXXS, which also spaces the time columns: rows stay 28px. */
+.ant-picker-dropdown.custom-date-picker-popup .ant-picker-cell {
+  padding: 0;
+}
+
+/* OK is an antd Button, sized by Button's small tokens rather than the picker's. Its own
+   variables keep it green; disabled, it keeps antd's gray look. */
+.ant-picker-dropdown.custom-date-picker-popup .ant-picker-ok button {
+  --ant-btn-border-color: var(--color-success);
+  --ant-btn-color-hover: var(--color-success-hover);
+  --ant-btn-border-color-hover: var(--color-success-hover);
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+/* antd fills the selected time with the range tint: it takes the selected day's green instead. */
+.ant-picker-dropdown.custom-date-picker-popup
+  .ant-picker-time-panel-column
+  > li.ant-picker-time-panel-cell.ant-picker-time-panel-cell-selected
+  .ant-picker-time-panel-cell-inner {
+  background: var(--color-success);
+  color: var(--color-pill-text);
+}
+
+/* Clear button */
+#root .custom-date-picker-wrapper .ant-picker-clear {
+  color: var(--color-text-on-surface-disabled);
+}
+
+#root .custom-date-picker-wrapper .ant-picker-clear:hover {
+  color: var(--color-text-on-surface-muted);
+}
+
+/* Suffix icon color */
+#root .custom-date-picker-wrapper .ant-picker-suffix {
+  color: var(--color-text-on-surface-disabled);
+}
+
+/* Hide scrollbar in time picker columns */
+.ant-picker-dropdown.custom-date-picker-popup .ant-picker-time-panel-column,
+.custom-date-picker-wrapper .ant-picker-time-panel-column {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE and Edge */
+}
+
+.ant-picker-dropdown.custom-date-picker-popup .ant-picker-time-panel-column::-webkit-scrollbar,
+.custom-date-picker-wrapper .ant-picker-time-picker-column::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Opera */
+}

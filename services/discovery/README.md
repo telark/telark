@@ -275,6 +275,10 @@ informer resync/coalescing, coordination TTLs, snapshot writer, protection-plan 
 force-sync, auto-cleanup, the insights row index (`INSIGHTS_INDEX_REFRESH_SEC`, default `15`; `INSIGHTS_INDEX_RESYNC_SEC`, default `300`; `INSIGHTS_STALE_AFTER_SEC`, default `86400`), and protection plan reports (`PROTECTION_PLAN_REPORT_MAX_VIOLATIONS`, default `5000`, bounds the per-plan ledger; `PROTECTION_PLAN_REPORT_CHECKPOINT_SEC`, default `900`, clamped to 60–1800). Per-cluster sizing comes from the
 [install mode](../../docs/INSTALL.md#sizing-modes) (`--set app.mode`), not this service's defaults.
 
+The Redis client signs in to Valkey as `REDIS_USERNAME` (chart: `discovery`, a user limited to this service's key prefixes) with
+`REDIS_PASSWORD` (the key `discovery` of the `telark-valkey-users` Secret), and over TLS when `REDIS_TLS_ENABLED=true`, with
+`REDIS_TLS_CA_FILE` as the only trust root ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
+
 ## API
 
 REST under `/api/v1/`: `cluster/namespaces` and `cluster/namespaces/{ns}/{workloads,resources}`,

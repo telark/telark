@@ -88,6 +88,10 @@ application always maps to the same worker, so its updates stay ordered), and `W
 mounted `app.webhooks` Secret is read. It inherits `app.shared.redis` and, when
 `useNatsCreds: true`, the NATS consumer credentials from `<app.name>-nats-consumer-secret` (`NATS_USER` / `NATS_PASSWORD`).
 
+The Redis client signs in to Valkey as `REDIS_USERNAME` (chart: `notifier`, a user limited to this service's key prefixes) with
+`REDIS_PASSWORD` (the key `notifier` of the `telark-valkey-users` Secret), and over TLS when `REDIS_TLS_ENABLED=true`, with
+`REDIS_TLS_CA_FILE` as the only trust root ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
+
 ## API
 
 No REST business API. The status server serves `/api/v1/status/{live,ready}`; readiness

@@ -89,6 +89,10 @@ Full reference: [chart README](../../charts/telark/README.md#servicesauthenv). K
 | `OIDC_TRUST_FILE` | `/etc/telark/oidc/googleJwkJson` | Pasted Google JWK set, mounted from the Secret `telark-oidc-trust-secret`; re-read when it changes |
 | `REDIS_DB` | `0` (chart: `1`) | Redis DB index |
 
+The Redis client signs in to Valkey as `REDIS_USERNAME` (chart: `auth`, a user limited to this service's key prefixes) with
+`REDIS_PASSWORD` (the key `auth` of the `telark-valkey-users` Secret), and over TLS when `REDIS_TLS_ENABLED=true`, with
+`REDIS_TLS_CA_FILE` as the only trust root ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
+
 The Google client id, the egress mode, self-registration and auth alerts are not env vars: they live in the TelarkConfig (`oidc`, `selfRegistration`, `authAlerts`), set through `PATCH auth/oidc/config` ([OIDC.md](OIDC.md)), `PATCH auth/self-registration` (`{"enabled": true}`) and `PATCH auth/alerts` (`{"notifyAdmins": false}`). The cleanup tunables (`RECONCILE_*`, `CLEANUP_*`) take positive integers; a malformed, zero or negative value falls back to its default with a warning.
 
 ## API

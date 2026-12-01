@@ -18,6 +18,7 @@ import (
 const (
 	testBackoffInitial = 100 * time.Millisecond
 	failedReadsToWatch = 4
+	stopDeadline       = 10 * time.Second
 )
 
 var errRedisDown = errors.New("redis down")
@@ -202,7 +203,11 @@ func TestLeaderLoopStartsManagers(t *testing.T) {
 
 	drained := waitForDLQ(rdb)
 	cancel()
-	<-done
+	select {
+	case <-done:
+	case <-time.After(stopDeadline):
+		t.Fatalf("leader loop still running %s after cancel", stopDeadline)
+	}
 
 	if !drained {
 		t.Fatal("leader loop did not start the manager (job never reached the DLQ)")

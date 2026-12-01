@@ -9,11 +9,15 @@ import (
 	"net/http"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"
 )
+
+// Deadline bounds every wait a test coordinates: a signal that never comes fails the test instead of hanging the package.
+const Deadline = 10 * time.Second
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
@@ -24,6 +28,24 @@ func Equal[T comparable](t *testing.T, name string, got, want T) {
 	t.Helper()
 	if got != want {
 		t.Fatalf("%s = %v, want %v", name, got, want)
+	}
+}
+
+// Within fails the test unless ch yields within Deadline.
+func Within(t *testing.T, what string, ch <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(Deadline):
+		t.Fatalf("no %s within %s", what, Deadline)
+	}
+}
+
+// Hold waits like Within on a goroutine that can't fail the test, giving up at Deadline.
+func Hold(ch <-chan struct{}) {
+	select {
+	case <-ch:
+	case <-time.After(Deadline):
 	}
 }
 

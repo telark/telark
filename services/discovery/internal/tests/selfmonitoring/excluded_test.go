@@ -80,7 +80,7 @@ func purgeStarted(t *testing.T, apps ...*appresource.Application) map[string]boo
 		time.Sleep(cycleInterval)
 	}
 	cancel()
-	<-done
+	testutil.Within(t, "detector stop", done)
 	started := make(map[string]bool, len(apps))
 	for _, app := range apps {
 		started[app.Name] = mr.Exists(constants.KeyPrefixAutoCleanupEmptyStreak + app.Name)

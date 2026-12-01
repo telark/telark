@@ -57,7 +57,8 @@ const (
 	two             = 2
 	three           = 3
 	// Ample time for a cancel that doesn't wait for the keep pass to finish.
-	cancelWait = 500 * time.Millisecond
+	cancelWait     = 500 * time.Millisecond
+	cancelDeadline = 10 * time.Second
 )
 
 func adminSession(id string) xauthz.Identity {
@@ -547,7 +548,11 @@ func TestAKeepPassRunsAlone(t *testing.T) {
 			}
 		}})
 		_, completeErr := bootstrap.Complete(optimizer, requestID, false, after)
-		<-canceled
+		select {
+		case <-canceled:
+		case <-time.After(cancelDeadline):
+			t.Fatalf("no cancel finished within %s of the completion", cancelDeadline)
+		}
 		equal(t, "passkeys", countOf(t, client, v1alpha1.PasskeyMetadata), one)
 		equal(t, "kept passkey", passkeyStored(t, client, after), true)
 		equal(t, "cancel done midway through the keep pass", midway, false)

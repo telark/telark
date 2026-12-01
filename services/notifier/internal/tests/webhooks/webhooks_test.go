@@ -234,7 +234,11 @@ func (e env) run(t *testing.T) {
 	}()
 	t.Cleanup(func() {
 		cancel()
-		<-done
+		select {
+		case <-done:
+		case <-time.After(waitFor):
+			t.Errorf("webhook service still running %s after cancel", waitFor)
+		}
 	})
 }
 

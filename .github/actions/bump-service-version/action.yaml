@@ -11,6 +11,10 @@ inputs:
     description: 'Path to the Helm values.yaml file'
     required: true
     default: './release/charts/telark/values.yaml'
+  version_file:
+    description: "package.json that holds the service's version: read in place of the values file's, then bumped with it"
+    required: false
+    default: ''
 
 outputs:
   service_name:
@@ -37,6 +41,7 @@ runs:
       env:
         SERVICE: ${{ inputs.service }}
         VALUES_FILE_PATH: ${{ inputs.values_file_path }}
+        VERSION_FILE: ${{ inputs.version_file }}
       run: |
         set -euo pipefail
         # Convert kebab-case to camelCase (e.g. "demo-demo" -> "demoDemo"); the Helm
@@ -46,9 +51,14 @@ runs:
         else
           service_name="$SERVICE"
         fi
+        if [ -n "$VERSION_FILE" ]; then
+          current=$(jq -r '.version' "$VERSION_FILE")
+        else
+          current=$(SERVICE_NAME="$service_name" yq '.services[strenv(SERVICE_NAME)].version' "$VALUES_FILE_PATH")
+        fi
         {
           echo "service_name=$service_name"
-          echo "service_current_version=$(SERVICE_NAME="$service_name" yq '.services[strenv(SERVICE_NAME)].version' "$VALUES_FILE_PATH")"
+          echo "service_current_version=$current"
         } >> "$GITHUB_OUTPUT"
 
     # A local `uses:` inside a composite action resolves against the workspace
@@ -73,3 +83,15 @@ runs:
         # action_path, not the workspace, so it resolves under any checkout path.
         SCRIPT_DIR: ${{ github.action_path }}/../../scripts
       run: bash "$SCRIPT_DIR/set-service-version.sh"
+
+    # Before the build: the UI bakes package.json's version into its bundle. No git tag: only
+    # Telark releases are tagged.
+    - name: Bump version file
+      if: ${{ inputs.version_file != '' }}
+      shell: bash
+      env:
+        VERSION_FILE: ${{ inputs.version_file }}
+        VERSION: ${{ steps.next.outputs.next_version }}
+      run: |
+        cd "$(dirname "$VERSION_FILE")"
+        npm version "$VERSION" --no-git-tag-version

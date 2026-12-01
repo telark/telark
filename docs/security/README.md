@@ -18,7 +18,7 @@ How Telark authenticates people and services, authorizes each request, and what 
 | auth → Google (optional) | none; Google's JWKS verifies ID tokens | only when `TelarkConfig.oidc.egressAllowed` is set |
 | notifier → webhook targets (optional) | an HMAC-SHA256 signature per delivery, keyed by the target's `whsec_` secret (Standard Webhooks) | the receiver's check; the notifier's dial-time address guard refuses loopback and link-local always, and private addresses unless the target sets `allowPrivate` ([INSTALL](../INSTALL.md#webhooks)) |
 
-The chart exposes only the UI through Ingress or HTTPRoute (`templates/shared/ingress.yaml`, `httproute.yaml`: path `/` to `services.ui`). How the UI reaches the service APIs is defined in the separate dashboard-ui repository.
+The chart exposes only the UI through Ingress or HTTPRoute (`templates/shared/ingress.yaml`, `httproute.yaml`: path `/` to `services.ui`). How the UI reaches the service APIs is defined in [`ui/`](../../ui/).
 
 **The release namespace is the outer boundary.** Anyone who holds any of these on it can act as any Telark user, and Telark cannot tell those actions from the user's own:
 

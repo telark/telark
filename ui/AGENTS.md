@@ -1,8 +1,8 @@
-# dashboard-ui agent guide
+# Dashboard UI agent guide
 
-Canonical instructions for coding agents in this repo (`CLAUDE.md` only imports it). Procedures for recurring work are plain Markdown in `.claude/skills/<name>/SKILL.md`, so any agent can open and follow them; the [skills index](#skills-index) says when each applies.
+Canonical instructions for coding agents in `ui/`, the dashboard folder of the telark repository (`CLAUDE.md` only imports it; telark's root `AGENTS.md` covers the rest of the repository). Procedures for recurring work are plain Markdown in `.claude/skills/<name>/SKILL.md`, so any agent can open and follow them; the [skills index](#skills-index) says when each applies.
 
-dashboard-ui is the operator-facing SPA for telark (React 19, TypeScript 7, Vite, Redux Toolkit, Ant Design 6), with no backend logic of its own. Backend services, dev ports and scripts are in `README.md`; branch, commit and PR conventions in the [Telark contribution guide](https://github.com/telark/telark/blob/main/CONTRIBUTING.md#branches-commits-and-pull-requests).
+The dashboard UI is the operator-facing SPA for telark (React 19, TypeScript 7, Vite, Redux Toolkit, Ant Design 6), with no backend logic of its own. Backend services, dev ports and scripts are in `README.md`; branch, commit and PR conventions in the [Telark contribution guide](../CONTRIBUTING.md#branches-commits-and-pull-requests).
 
 ## Repository map
 
@@ -23,7 +23,7 @@ dashboard-ui is the operator-facing SPA for telark (React 19, TypeScript 7, Vite
 | `src/test/` | Test harness: setup, `renderApp`, MSW helpers, antd interactions, shared contracts and factories |
 | `src/App.tsx` | Root `ConfigProvider`: the global antd theme tokens |
 | `scripts/generate-licenses.mjs` | Writes `public/licenses.json`; runs as part of every build script |
-| `Dockerfile`, `nginx/` | Production image; built by the telark repo's pipeline, not from here |
+| `Dockerfile`, `nginx/` | Production image, built from this folder by telark's `build-ui.yaml` |
 | `k6/` | Load-test scripts |
 
 ### Code navigation
@@ -77,7 +77,7 @@ A new rule that overlaps one already here replaces it or points to it, and a cha
 - Remove an unused parameter and update every caller instead of renaming it `_x`. Keep a placeholder only when a signature you don't own forces it, because padded parameters make readers guess whether the value is ignored on purpose.
 - A refactor keeps the behavior it moves, such as a refresh when a section opens, even when the new code makes it look redundant. Dropping one is a scope change: keep it and name the removal as a possible follow-up, because the user hasn't agreed to lose it.
 - Don't open browser windows or tabs (Playwright, browser extensions, or `npm run dev`, which opens the system's default browser through `--open`) unless the user asks, because it takes over their screen and a fresh profile is usually logged out anyway.
-- Commit messages are short, imperative, present tense, plain and human (`fix loading state across pages`), with no AI formatting and no agent references.
+- Commit messages follow Conventional Commits ([CONVENTIONS.md](../CONVENTIONS.md#commits-branches-prs)): a type, then a short, imperative, present-tense, plain subject (`fix: restore the loading state across pages`), with no AI formatting and no agent references. The release notes list only `feat`, `fix`, `perf`, `security` and `docs` commits, and a subject without a type is left out of them.
 
 ## Architecture & feature folders
 
@@ -293,7 +293,7 @@ SonarCloud scans this repo, and these rules fired on `main` and were fixed. Don'
 
 ## Verification & done criteria
 
-- After every change set, run `npm run check-all` (`tsc --noEmit`, then `eslint .`) and fix every error. Before handing off, run `npm run check-all-and-build`, which adds the tests with their coverage floor, the duplication check and the build, and is what CI (`.github/workflows/ci.yaml`, on every pull request) and the telark build pipeline run on this repo, through telark's shared `ui-gate` action. The `verify-ui-change` skill has the details.
+- After every change set, run `npm run check-all` (`tsc --noEmit`, then `eslint .`) and fix every error. Before handing off, run `npm run check-all-and-build`, which adds the tests with their coverage floor, the duplication check and the build, and is what CI (the `ui` job of telark's `.github/workflows/ci.yaml`, on every pull request that changes `ui/`) and `build-ui.yaml` run, through the shared `ui-gate` action. The `verify-ui-change` skill has the details.
 - Two toolchain shims stay until their plugins catch up. `tsc` is TypeScript 7 (`@typescript/native` in `package.json`), while `typescript` is the TS 6 compatibility package, because typescript-eslint can't load TS 7 yet. The `overrides` entry lets eslint-plugin-react 7.37 run on ESLint 10, and `eslint.config.mjs` pins its React version because `'detect'` uses an API ESLint 10 removed. When those plugins support the new majors, go back to a plain `typescript` and `'detect'` and drop the override. The `minimatch@^10` override lifts the minimatch of ESLint and typescript-eslint to 11 for GHSA-g3hv-75wg-m249 (they call only `minimatch()` and `Minimatch#match`), so drop it once both depend on minimatch 11.
 - Fix causes, not rules: no `eslint-disable` comments, and no CLI flags or config edits that bypass `eslint.config.mjs`, `tsconfig.json` or `.prettierrc`, because the checked-in configs are what CI runs. If output is unclear, read the config.
 - Don't add warnings. Fix the auto-fixable ones (prettier) in code you touched, and leave pre-existing warnings elsewhere alone.

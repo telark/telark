@@ -19,7 +19,7 @@ ignore:
   - "cmd/*/internal/tests/**"
   - "**/main.go"
 
-# One flag per CI test job (services, shared packages and the CLI); carryforward keeps a
+# One flag per CI test job (services, shared packages, the CLI and the UI); carryforward keeps a
 # flag's last coverage when a run didn't re-upload it (the matrix uploads separately).
 flag_management:
   default_rules:
@@ -46,6 +46,12 @@ flags:
     paths: [internal/x-ware]
   cli:
     paths: [cmd/telark]
+  ui:
+    paths: [ui]
+
+# vitest writes ui/'s lcov paths relative to ui/.
+fixes:
+  - "^src/::ui/src/"
 
 comment:
   layout: "reach, diff, flags"

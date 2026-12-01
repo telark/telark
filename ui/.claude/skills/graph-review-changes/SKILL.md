@@ -1,6 +1,6 @@
 ---
 name: graph-review-changes
-description: Use when reviewing a dashboard-ui diff, branch or PR for risk, blast radius and test coverage, when the code-review-graph MCP server is available and has this repo indexed.
+description: Use when reviewing a dashboard UI (`ui/`) diff, branch or PR for risk, blast radius and test coverage, when the code-review-graph MCP server is available and has this repo indexed.
 ---
 
 # Review changes with the graph

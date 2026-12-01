@@ -1,6 +1,6 @@
 ---
 name: graph-debug-issue
-description: Use when tracing a dashboard-ui bug through call chains, execution paths and recent changes, when the code-review-graph MCP server is available and has this repo indexed.
+description: Use when tracing a dashboard UI (`ui/`) bug through call chains, execution paths and recent changes, when the code-review-graph MCP server is available and has this repo indexed.
 ---
 
 # Debug an issue with the graph

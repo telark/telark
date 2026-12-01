@@ -1,6 +1,6 @@
 ---
 name: side-panels-and-forms
-description: Use when adding or changing a slide-out side panel, a filter panel, or the form fields inside a panel in dashboard-ui.
+description: Use when adding or changing a slide-out side panel, a filter panel, or the form fields inside a panel in the dashboard UI (`ui/`).
 ---
 
 # Side panels and forms

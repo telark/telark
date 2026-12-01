@@ -1,8 +1,8 @@
-# dashboard-ui
+# Telark dashboard UI
 
 The web dashboard of [Telark](https://github.com/telark/telark), a protection gate for your Kubernetes applications. It is where operators see their applications, run protection plans, read Insights, and manage access.
 
-This repository holds the dashboard SPA only. The services it calls, the Helm chart, the CRDs and the product docs live in [telark/telark](https://github.com/telark/telark), and the docs are published at [docs.telark.io](https://docs.telark.io). To run Telark, follow the [getting started guide](https://github.com/telark/telark/blob/main/docs/getting-started.md).
+This folder (`ui/` in [telark/telark](https://github.com/telark/telark)) holds the dashboard SPA. The services it calls, the Helm chart, the CRDs and the product docs live in the rest of the repository, and the docs are published at [docs.telark.io](https://docs.telark.io). To run Telark, follow the [getting started guide](https://github.com/telark/telark/blob/main/docs/getting-started.md).
 
 ## What is in the dashboard
 
@@ -33,7 +33,7 @@ The dashboard never talks to Kubernetes, Redis or NATS directly. It calls four T
 ```mermaid
 flowchart LR
 
-  Browser(["Operator's browser"]) -->|loads SPA| UI["dashboard-ui<br/>(this repo)"]
+  Browser(["Operator's browser"]) -->|loads SPA| UI["dashboard UI<br/>(ui/)"]
 
   UI -->|passkey / Google OIDC login,<br/>sessions, roles| AUTH(auth)
 
@@ -65,7 +65,7 @@ kubectl port-forward -n telark svc/telark-auth-service 8006:8080 &
 kubectl port-forward -n telark svc/telark-analyzer-service 8007:8080 &
 ```
 
-Then, in this repository:
+Then, in `ui/`:
 
 ```sh
 npm install
@@ -100,11 +100,11 @@ Open the dashboard at `http://localhost:3000`, not `127.0.0.1`: the session is a
 
 ## Build and release
 
-[`ci.yaml`](./.github/workflows/ci.yaml) runs on every pull request and push to `main`: `npm ci` and `npm run check-all-and-build`, through the [Telark](https://github.com/telark/telark) repository's shared [`ui-gate`](https://github.com/telark/telark/blob/main/.github/actions/ui-gate/action.yaml) action. Images and Helm charts are built and released from the Telark repository:
+The `ui` job of [`ci.yaml`](../.github/workflows/ci.yaml) runs on every pull request that changes `ui/` and every push to `main`: `npm ci --ignore-scripts` and `npm run check-all-and-build`, through the shared [`ui-gate`](../.github/actions/ui-gate/action.yaml) action, then it uploads the coverage to Codecov. Images and Helm charts are built and released by the repository's workflows:
 
-* [`build-ui.yaml`](https://github.com/telark/telark/blob/main/.github/workflows/build-ui.yaml) ("Build · UI Image") checks out this repository at a selected branch (default `main`) and runs the same `ui-gate` action in its `gate-ui` job. It then builds the image from this repository's [`Dockerfile`](./Dockerfile) (Node 26 build stage, nginx serving stage), versions it, signs it with cosign and pushes it.
-* [`release-charts.yaml`](https://github.com/telark/telark/blob/main/.github/workflows/release-charts.yaml) ("Release · Publish Charts") packages, signs and pushes the `telark` and `telark-crds` charts to `oci://ghcr.io/telark/charts`.
-* [`docs/PUBLISHING.md`](https://github.com/telark/telark/blob/main/docs/PUBLISHING.md) covers manual publishing for testing a chart or image release.
+* [`build-ui.yaml`](../.github/workflows/build-ui.yaml) ("Build · UI Image") runs the same `ui-gate` action on a selected branch (default `main`) in its `gate-ui` job. It then bumps the version in [`package.json`](./package.json), the UI's one version record (copied to the chart's `services.ui.version`; no git tag), builds the image from this folder's [`Dockerfile`](./Dockerfile) (Node 26 build stage, nginx serving stage), signs it with cosign and pushes it.
+* [`release-charts.yaml`](../.github/workflows/release-charts.yaml) ("Release · Publish Charts") packages, signs and pushes the `telark` and `telark-crds` charts to `oci://ghcr.io/telark/charts`, with release notes that list the dashboard's commits beside the rest.
+* [`docs/PUBLISHING.md`](../docs/PUBLISHING.md) covers manual publishing for testing a chart or image release.
 
 ## Security
 
@@ -114,9 +114,9 @@ nginx serves plain HTTP on port `8080`, so `Strict-Transport-Security` is not se
 
 ## Contributing
 
-Contributions follow the [Telark contribution guide](https://github.com/telark/telark/blob/main/CONTRIBUTING.md#branches-commits-and-pull-requests): branch names, Conventional Commits, and pull requests against `main`. Dashboard code, copy, the nginx config and the Dockerfile change here. Services, APIs, charts, CRDs and product docs change in [telark/telark](https://github.com/telark/telark).
+Contributions follow the [Telark contribution guide](../CONTRIBUTING.md#branches-commits-and-pull-requests): branch names, Conventional Commits, and pull requests against `main`. Dashboard code, copy, the nginx config and the Dockerfile change in `ui/`, and services, APIs, charts, CRDs and product docs in the rest of the repository.
 
-The `gate-ui` job above runs only when an image is built, so before opening a PR, check that:
+CI runs the same gate on every pull request that changes `ui/`. Before opening one, check that:
 
 * [ ] `npm run check-all` passes (type-check and lint)
 * [ ] `npm run check-all-and-build` passes

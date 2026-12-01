@@ -14,7 +14,7 @@ FROM nginx:1.31.10-alpine3.24-slim
 
 LABEL org.opencontainers.image.title="telark-ui" \
       org.opencontainers.image.licenses="Elastic-2.0" \
-      org.opencontainers.image.source="https://github.com/telark/dashboard-ui"
+      org.opencontainers.image.source="https://github.com/telark/telark"
 
 # The base image predates Alpine's zlib 1.4 fix.
 RUN apk upgrade --no-cache zlib \

@@ -1,8 +1,8 @@
 name: 'UI Gate'
-description: 'Type-check, lint and build a dashboard-ui checkout. Shared by build-ui.yaml and the dashboard-ui CI.'
+description: 'Type-check, lint, test and build the dashboard UI. Shared by build-ui.yaml and ci.yaml.'
 inputs:
   working-directory:
-    description: 'Path of the dashboard-ui checkout'
+    description: 'Path of the dashboard UI (ui/ in the telark checkout)'
     required: false
     default: '.'
 

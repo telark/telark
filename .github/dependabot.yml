@@ -17,6 +17,11 @@ updates:
       python-dependencies:
         patterns: ["*"]
 
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: weekly
+
   - package-ecosystem: docker
     directories:
       - /services/auth
@@ -24,6 +29,7 @@ updates:
       - /services/exporter
       - /services/notifier
       - /services/analyzer
+      - /ui
     schedule:
       interval: weekly
 

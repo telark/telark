@@ -137,7 +137,7 @@ The lower bound is the chart's `kubeVersion`, which Helm enforces on install and
 
 ## Community
 
-Questions and ideas go to [Discussions](https://github.com/telark/telark/discussions), bugs to [Issues](https://github.com/telark/telark/issues). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md); the dashboard lives in [telark/dashboard-ui](https://github.com/telark/dashboard-ui). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+Questions and ideas go to [Discussions](https://github.com/telark/telark/discussions), bugs to [Issues](https://github.com/telark/telark/issues). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md); the dashboard lives in [`ui/`](ui/). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

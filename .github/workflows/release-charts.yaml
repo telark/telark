@@ -7,8 +7,8 @@
 # signs it, so the signature names the tag (telark install and upgrade check it), then
 # publishes the release. Release tags come only from that bump run, so a pushed tag
 # starts nothing. A version already in the registry fails the run before anything is
-# pushed. Release notes and CHANGELOG.md come from cliff.toml, with a Dashboard UI part
-# taken from telark/dashboard-ui's CHANGELOG.md. telark-crds is never tagged/released.
+# pushed. Release notes and CHANGELOG.md come from cliff.toml over this repository's commits,
+# the dashboard UI's (ui/) included. telark-crds is never tagged/released.
 name: Release · Publish Charts
 run-name: Publish charts (${{ github.event.inputs.chart || 'both' }} · ${{ github.ref_type == 'tag' && github.ref_name || format('bump {0}', github.event.inputs.bump || 'current') }})
 
@@ -209,50 +209,6 @@ jobs:
               echo "telark_version=${version}" >> "$GITHUB_OUTPUT"
             fi
           done
-
-      # The UI ships from telark/dashboard-ui (build-ui.yaml), whose CHANGELOG.md has a section per
-      # UI version: carry the ones since the previous release's UI version into cliff.toml's body.
-      - name: Collect dashboard UI changes
-        if: ${{ env.BUMP_RUN == 'true' && steps.telark_semver.outputs.next_version != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          UI_REPO: telark/dashboard-ui
-        run: |
-          set -euo pipefail
-          # By version, not ancestry: a released tag can sit outside main's history.
-          prev_tag=$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')
-          if [ -z "$prev_tag" ]; then echo "no previous release"; exit 0; fi
-          ui_prev=$(git show "${prev_tag}:${CHART_DIR}/values.yaml" | yq e '.services.ui.version' -)
-          ui_now=$(yq e '.services.ui.version' "$CHART_DIR/values.yaml")
-          if [ "$ui_prev" = "$ui_now" ]; then echo "dashboard UI unchanged (${ui_now})"; exit 0; fi
-          gh api -H "Accept: application/vnd.github.raw" \
-            "repos/${UI_REPO}/contents/CHANGELOG.md?ref=v${ui_now}" > "$RUNNER_TEMP/ui-changelog.md" || true
-          # The UI sections newer than ui_prev, headings two levels down. Their Contributors blocks
-          # are left out: cliff.toml lists those logins in the release's one Contributors block.
-          : > "$RUNNER_TEMP/ui-contributors"
-          awk -v now="## [${ui_now}]" -v prev="## [${ui_prev}]" -v who="$RUNNER_TEMP/ui-contributors" '
-            index($0, now) == 1 { on = 1 }
-            index($0, prev) == 1 { on = 0 }
-            !on { next }
-            /^#+ Contributors *$/ { skip = 1; next }
-            skip && /^#/ { skip = 0; print "" }
-            skip {
-              if (index($0, "(https://github.com/")) {
-                u = $0; sub(/.*\(https:\/\/github\.com\//, "", u); sub(/\).*/, "", u); print u > who
-              }
-              next
-            }
-            { sub(/^##/, "####"); print }
-          ' "$RUNNER_TEMP/ui-changelog.md" > "$RUNNER_TEMP/ui-notes.md"
-          delim="UI_NOTES_$(openssl rand -hex 16)"
-          {
-            echo "TELARK_UI_NOTES<<${delim}"
-            echo "v${ui_prev} → [v${ui_now}](https://github.com/${UI_REPO}/releases/tag/v${ui_now})"
-            echo
-            cat "$RUNNER_TEMP/ui-notes.md"
-            echo "${delim}"
-            echo "TELARK_UI_CONTRIBUTORS=$(sort -u "$RUNNER_TEMP/ui-contributors" | tr '\n' ' ')"
-          } >> "$GITHUB_ENV"
 
       # Prepend the new version's section to CHANGELOG.md (git-cliff, Conventional
       # Commits); older sections are kept as written. --tag labels the just-bumped

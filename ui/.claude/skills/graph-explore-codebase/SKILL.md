@@ -1,6 +1,6 @@
 ---
 name: graph-explore-codebase
-description: Use to understand how dashboard-ui is structured (where a feature lives, what a module depends on, how data flows) when the code-review-graph MCP server is available and has this repo indexed.
+description: Use to understand how the dashboard UI (`ui/`) is structured (where a feature lives, what a module depends on, how data flows) when the code-review-graph MCP server is available and has this repo indexed.
 ---
 
 # Explore the codebase with the graph

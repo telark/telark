@@ -1,11 +1,11 @@
 ---
 name: verify-ui-change
-description: Use before reporting any dashboard-ui change as done, or when type-check, lint or the build fails. Runs the repo's checks and covers what they miss.
+description: Use before reporting any dashboard UI (`ui/`) change as done, or when type-check, lint or the build fails. Runs the repo's checks and covers what they miss.
 ---
 
 # Verify a UI change
 
-Goal: the change passes the same gate the telark build pipeline runs on this repo, and anything the checks can't see is either verified another way or named as still open.
+Goal: the change passes the same gate telark's CI and UI build run on `ui/`, and anything the checks can't see is either verified another way or named as still open.
 
 ## Commands
 

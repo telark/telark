@@ -49,13 +49,8 @@ on:
         default: false
       ui:
         type: boolean
-        description: ui (dashboard-ui)
+        description: ui
         default: false
-      ui_branch:
-        required: false
-        type: string
-        description: dashboard-ui branch to build the UI from (blank = main)
-        default: ""
 
 concurrency:
   group: build-images
@@ -134,7 +129,6 @@ jobs:
     uses: ./.github/workflows/build-ui.yaml
     with:
       branch: ${{ inputs.branch }}
-      ui_branch: ${{ inputs.ui_branch }}
       build_type: ${{ inputs.build_type }}
       image_scan: ${{ inputs.image_scan }}
     secrets: inherit

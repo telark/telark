@@ -8,7 +8,7 @@ Telark's own code is licensed under the [Elastic License 2.0](LICENSE.md). Telar
 |---|---|
 | `ghcr.io/telark/auth`, `discovery`, `exporter`, `notifier` | `/licenses/go-modules.txt` in the image: every Go module linked into the binary, with its license, NOTICE and patent files, generated at build time by [`scripts/third-party-notices.sh`](scripts/third-party-notices.sh). `/licenses/` also holds this file and `LICENSE.md`. |
 | `ghcr.io/telark/analyzer` | [`services/analyzer/THIRD-PARTY-NOTICES.md`](services/analyzer/THIRD-PARTY-NOTICES.md), at `/app/THIRD-PARTY-NOTICES.md` in the image |
-| `ghcr.io/telark/ui` | the `THIRD-PARTY-NOTICES.md` of [telark/dashboard-ui](https://github.com/telark/dashboard-ui), at `/licenses/` in the image. The dashboard links the bundled packages' notices from Settings > About. |
+| `ghcr.io/telark/ui` | [`ui/THIRD-PARTY-NOTICES.md`](ui/THIRD-PARTY-NOTICES.md), at `/licenses/` in the image. The dashboard links the bundled packages' notices from Settings > About. |
 | Helm chart `telark` | [`charts/telark/THIRD-PARTY-NOTICES.md`](charts/telark/THIRD-PARTY-NOTICES.md), packaged with the chart |
 | `telark` CLI archives (GitHub Release, Homebrew) | `licenses/go-modules.txt` in each archive: every Go module linked into that target's binary, generated at release time by the same script. The archive also holds this file and `LICENSE.md`. |
 

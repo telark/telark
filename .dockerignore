@@ -12,6 +12,9 @@
 !LICENSE.md
 !THIRD-PARTY-NOTICES.md
 
+# The dashboard UI builds from ui/ with its own .dockerignore
+ui/
+
 # Tests, coverage and build artifacts
 **/tests/
 **/testdata/

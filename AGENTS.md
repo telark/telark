@@ -12,6 +12,7 @@ Rules and workflows for coding agents (Claude Code, Codex, Cursor, Copilot, Gemi
 | `services/analyzer` | The analyzer: a Python/FastAPI service that runs local open-weight models through Ollama |
 | `charts/telark` | Application chart: services, subcharts (Valkey, NATS JetStream, Kyverno, metrics-server, optional VPA, Ollama), sizing presets in `modes/`, and `values.dev.yaml` (local port-forward settings that Helm never loads) |
 | `charts/telark-crds` | CRDs, a standalone chart published to OCI; `charts/telark` depends on it by exact version (re-pinned by `release-charts` on `chart=both`) |
+| `ui/` | The dashboard SPA (React, TypeScript, Vite) with its own `package.json`, rules in [`ui/AGENTS.md`](ui/AGENTS.md) and skills in `ui/.claude/skills/`; its version is `ui/package.json`'s |
 | `docs/` | `INSTALL.md`, `CLI.md` (the `telark` commands), `DEVELOPMENT.md` (every make target), `PUBLISHING.md`, `CRDS.md`, ADRs; `architecture/`, `security/` and `testing/` for agents and contributors |
 | `.github/` | CI (`workflows/ci.yaml`), build and release workflows, composite actions in `actions/` and their scripts in `scripts/` |
 | `.claude/` | Agent skills (`skills/`) |
@@ -35,7 +36,7 @@ A control plane for **protection plans** over Kubernetes workloads. It groups wo
 | `auth` | Go | Passkey (WebAuthn) and Google OIDC login, sessions, user/group/role deletion cleanup | `services/auth/README.md`, `OIDC.md` |
 | `notifier` | Go | Consumes the `telark.applications.update` JetStream events discovery publishes and upserts `Application` through the exporter. Nothing publishes deletes: application deletes go through discovery's reset. Also delivers webhooks: the events the exporter queues on the Redis stream `notif:events` go, signed, to the `app.webhooks` targets | `services/notifier/README.md` |
 | `analyzer` | Python/FastAPI | Local incident analysis with an open-weight model (Ollama) over read-only cluster tools; insights in Redis; SSE to the UI | `services/analyzer/README.md`, `ARCHITECTURE.md` |
-| `ui` | (separate repo) | Dashboard SPA, `telark/dashboard-ui` (stable branch `main`); this repo ships only its image reference (`services.ui`) | none |
+| `ui` | TypeScript/React | Dashboard SPA in `ui/`, served by nginx; the chart runs its image (`services.ui`) | `ui/AGENTS.md` |
 
 Service relationships and flows: [docs/architecture/](docs/architecture/README.md).
 
@@ -67,7 +68,7 @@ Phases `draft`, `pending_approval`, `scheduled`, `active`, `terminated`, `cancel
 
 ### Build, test, validate
 
-All Go code is one module with one root `go.mod`, and every Go command runs from the repository root. Don't add a `go.work`, a nested `go.mod` or `replace` directives, so every machine and CI build the same way.
+All Go code is one module with one root `go.mod`, and every Go command runs from the repository root. Don't add a `go.work`, a nested `go.mod` or `replace` directives, so every machine and CI build the same way. `go.mod`'s `ignore ./ui` keeps `./...` out of the UI, whose `node_modules` ships a `.go` file.
 
 ```sh
 go build ./... && go vet ./... && go test -race ./... && golangci-lint run ./services/<svc>/...   # lint one service or ./internal/<pkg>/... or ./cmd/telark/... at a time
@@ -224,6 +225,7 @@ The analyzer is `services/analyzer` (chart key `services.analyzer`, image `analy
 
 - Each service `Dockerfile` copies its files root-owned and read-only (`COPY` without `--chown`) and runs as a non-root `USER`, and the analyzer's `pip install` reads only the hash lock (`--require-hashes`). SonarCloud rates a copied file the runtime user can write (docker:S6504) and an install without hashes (S8544) as vulnerabilities.
 - A change of an image's base or of what it links sweeps the docs that list its contents in the same change: the image's `THIRD-PARTY-NOTICES.md`, the source-image and notices sections of `docs/PUBLISHING.md`, and the service lists and coverage floors in `docs/testing/README.md`.
+- The Go service images build from the repository root, so its `.dockerignore` decides what every build sends. A new top-level folder those images don't compile (`ui/`) gets its line there in the same change.
 
 ## Docs
 
@@ -236,7 +238,7 @@ The analyzer is `services/analyzer` (chart key `services.analyzer`, image `analy
 
 ## CI and GitHub Actions
 
-- `.github/workflows/ci.yaml` is the merge gate: per Go service, shared package and the CLI, a `test` leg (`go test -race` with a coverage floor, its profile uploaded to Codecov) and a `lint` leg, both run from the module root; the `analyzer` job (syntax check, pytest, coverage floor); the Helm job (dependency build, lint of both charts, `VALUES.md` drift check, kubeconform across modes); and the CLI's release build, every target archived as `.goreleaser.yaml` releases it. Build and release workflows run on demand (`workflow_dispatch`; chart publishing starts its own run on the release tag it creates, which also releases the CLI).
+- `.github/workflows/ci.yaml` is the merge gate: per Go service, shared package and the CLI, a `test` leg (`go test -race` with a coverage floor, its profile uploaded to Codecov) and a `lint` leg, both run from the module root; the `analyzer` job (syntax check, pytest, coverage floor); the Helm job (dependency build, lint of both charts, `VALUES.md` drift check, kubeconform across modes); the CLI's release build, every target archived as `.goreleaser.yaml` releases it; and the `ui` job (the `ui-gate` action, coverage uploaded under the `ui` flag). A pull request that changes only `ui/` skips the Go, analyzer, Helm and CLI work, and one that leaves `ui/` alone skips `ui`; the Go legs are required checks, so they skip their steps, never the job. Build and release workflows run on demand (`workflow_dispatch`; chart publishing starts its own run on the release tag it creates, which also releases the CLI).
 - Coverage floors are a ratchet: raise them as coverage improves, never lower them. After a round that raises coverage, set each floor to its leg's measured total minus 1, rounded down, and update every file that repeats it (`build-service.yaml`, `docs/testing/README.md`, the analyzer README).
 - Any edit under `.github/`, or to a pinned tool version, follows the `github-actions-edit` skill: pin every action to its latest released tag and audit all `uses:` lines, not only the ones you touched. Stale action majors run on deprecated Node runtimes and fill every run with warnings.
 
@@ -244,7 +246,7 @@ The analyzer is `services/analyzer` (chart key `services.analyzer`, image `analy
 
 - `main` is the stable trunk, and PRs target it. Check the current branch before editing or building: an old feature branch can lag main's version bumps, so a build from it pushes to a stale tag while the cluster keeps running the newer one, and the deploy silently does nothing. If you're not on `main` and the task doesn't say which branch to use, ask. Don't merge, rebase or switch branches on the user's behalf.
 - Humans own git: don't commit, push or tag unless asked.
-- Don't edit `services.<svc>.version` in `charts/telark/values.yaml` or the versions in `Chart.yaml`; the build and release workflows bump them. Don't build or push images, publish charts or apply changes to a cluster unless asked: "fix the bug" means code, chart values and docs. When a change needs a new image to take effect, or live verification you weren't asked to deploy for, say so in your report.
+- Don't edit `services.<svc>.version` in `charts/telark/values.yaml`, the `ui/package.json` version or the versions in `Chart.yaml`; the build and release workflows bump them. Builds create no git tag: only a Telark release is tagged (`v<version>`). Don't build or push images, publish charts or apply changes to a cluster unless asked: "fix the bug" means code, chart values and docs. When a change needs a new image to take effect, or live verification you weren't asked to deploy for, say so in your report.
 - Third-party dependency updates (for example `go-redis` or `nats.go`) are ordinary work when the user asks for them.
 - Commit messages follow Conventional Commits ([CONVENTIONS.md](CONVENTIONS.md#commits-branches-prs)).
 

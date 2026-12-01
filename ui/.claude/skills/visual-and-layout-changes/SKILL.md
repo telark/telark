@@ -1,6 +1,6 @@
 ---
 name: visual-and-layout-changes
-description: Use when a request or bug report in dashboard-ui is about how the UI looks or moves, such as colors, invisible or wrong-colored text, fonts, control sizes, spacing, alignment, compact or responsive behavior, flashes, or content that shifts.
+description: Use when a request or bug report in the dashboard UI (`ui/`) is about how the UI looks or moves, such as colors, invisible or wrong-colored text, fonts, control sizes, spacing, alignment, compact or responsive behavior, flashes, or content that shifts.
 ---
 
 # Visual, color and layout changes

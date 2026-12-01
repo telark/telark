@@ -1,6 +1,6 @@
 ---
 name: graph-refactor-safely
-description: Use when planning or executing a dashboard-ui refactor such as renaming a symbol, removing dead code or moving functions between modules, when the code-review-graph MCP server is available and has this repo indexed.
+description: Use when planning or executing a dashboard UI (`ui/`) refactor such as renaming a symbol, removing dead code or moving functions between modules, when the code-review-graph MCP server is available and has this repo indexed.
 ---
 
 # Refactor safely with the graph

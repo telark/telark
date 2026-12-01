@@ -10,9 +10,10 @@ How to build, test and validate Telark from a fresh clone, locally or in CI. `.g
 | `golangci-lint` (per service and shared package) | golangci-lint | yes | `go`, lint leg |
 | Helm lint, `VALUES.md` drift, kubeconform | Helm, Go (for helm-docs), kubeconform, network access to chart repos and schemas | yes | `helm` |
 | Analyzer syntax check, pytest, coverage | Python 3.15 | yes | `analyzer` |
+| UI type-check, lint, tests with coverage, duplication check, build (`ui/`) | Node.js 26 | yes | `ui` |
 | Pod readiness, API calls, UI flows, admission behavior | a cluster with the chart installed | no | none |
 
-Every row except the last runs without a cluster; the last row is manual work on a cluster (see [Cluster validation](#cluster-validation)).
+Every row except the last runs without a cluster; the last row is manual work on a cluster (see [Cluster validation](#cluster-validation)). A pull request that changes only `ui/` skips the Go, Helm and analyzer work, and one that leaves `ui/` alone skips the `ui` job.
 
 ## Fresh environment
 
@@ -151,4 +152,4 @@ Other flows follow the same pattern: applications land in `applications.telark.i
 
 ### Dashboard UI
 
-The UI is the separate `telark/dashboard-ui` repository (stable branch `main`); this repository only references its image (`services.ui` in `charts/telark/values.yaml`). UI checks run in that repository.
+The UI lives in `ui/`, with its own rules in [`ui/AGENTS.md`](../../ui/AGENTS.md). Its gate is `npm ci --ignore-scripts && npm run check-all-and-build` in `ui/`, the same `ui-gate` action CI's `ui` job and `build-ui.yaml` run.

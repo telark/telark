@@ -1,6 +1,6 @@
 ---
 name: list-and-table-pages
-description: Use when building or changing a list page or table in dashboard-ui, including columns, sorting, grouping, filters, the list toolbar and its counts, row actions, pills or status chips.
+description: Use when building or changing a list page or table in the dashboard UI (`ui/`), including columns, sorting, grouping, filters, the list toolbar and its counts, row actions, pills or status chips.
 ---
 
 # List and table pages

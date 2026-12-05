@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { App as AntdApp, Button, Input, Progress, Select, Space } from 'antd';
 import { CloseCircleFilled, CopyOutlined } from '@ant-design/icons';
@@ -128,14 +128,18 @@ const RuntimeStatus: React.FC<{ runtime: AnalyzerRuntime | null }> = ({ runtime 
   );
 };
 
-const runtimeDetailsOf = (runtime: AnalyzerRuntime | null, isLoading: boolean): SettingsDetail[] =>
+const runtimeDetailsOf = (
+  runtime: AnalyzerRuntime | null,
+  isLoading: boolean,
+  activeModel: string | undefined,
+): SettingsDetail[] =>
   isLoading
     ? []
     : [
         { label: C.LABELS.RUNTIME_STATUS_TITLE, value: <RuntimeStatus runtime={runtime} /> },
         ...(runtime
           ? [
-              { label: C.LABELS.ACTIVE_MODEL_LABEL, value: runtime.model },
+              { label: C.LABELS.ACTIVE_MODEL_LABEL, value: activeModel },
               { label: C.LABELS.RUNTIME_MODE_TITLE, value: C.LABELS.MODE_LABELS[runtime.mode] },
             ]
           : []),
@@ -167,8 +171,30 @@ interface RuntimeNotesProps {
   pullPercent: number;
   modelMissing: boolean;
   airGapped: boolean;
-  onCopyHelmCommand: () => void;
+  onCopyCommand: (command: string) => void;
 }
+
+interface CommandHintProps {
+  text: string;
+  command: string;
+  onCopy: (command: string) => void;
+}
+
+const CommandHint: React.FC<CommandHintProps> = ({ text, command, onCopy }) => (
+  <div style={{ display: 'flex', flexDirection: 'column', gap: FORM_LABEL_GAP }}>
+    <div style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>{text}</div>
+    <Space.Compact style={{ width: '100%' }}>
+      <Input readOnly aria-label={text} value={command} />
+      <Button
+        icon={<CopyOutlined />}
+        aria-label={`${C.LABELS.COPY_BUTTON} ${command}`}
+        onClick={() => onCopy(command)}
+      >
+        {C.LABELS.COPY_BUTTON}
+      </Button>
+    </Space.Compact>
+  </div>
+);
 
 // What the runtime and the last check need the admin to know, under the details.
 const RuntimeNotes: React.FC<RuntimeNotesProps> = ({
@@ -180,18 +206,21 @@ const RuntimeNotes: React.FC<RuntimeNotesProps> = ({
   pullPercent,
   modelMissing,
   airGapped,
-  onCopyHelmCommand,
+  onCopyCommand,
 }) => (
   <>
     {absent && !isLoading ? (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: FORM_LABEL_GAP }}>
-        <div style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>{C.LABELS.HELM_HINT_TEXT}</div>
-        <Space.Compact style={{ width: '100%' }}>
-          <Input readOnly value={C.LABELS.HELM_HINT_COMMAND} />
-          <Button icon={<CopyOutlined />} onClick={onCopyHelmCommand}>
-            {C.LABELS.COPY_BUTTON}
-          </Button>
-        </Space.Compact>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: SPACING.MD }}>
+        <CommandHint
+          text={C.LABELS.CLI_HINT_TEXT}
+          command={C.LABELS.CLI_HINT_COMMAND}
+          onCopy={onCopyCommand}
+        />
+        <CommandHint
+          text={C.LABELS.HELM_HINT_TEXT}
+          command={C.LABELS.HELM_HINT_COMMAND}
+          onCopy={onCopyCommand}
+        />
       </div>
     ) : null}
 
@@ -238,6 +267,8 @@ const AIInsightsSection: React.FC = memo(() => {
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The model whose pull this page started, until that pull ends.
+  const installRef = useRef<string | null>(null);
 
   // Re-seeds the form when a new config arrives, while rendering (React's derived-state pattern).
   const [seededFrom, setSeededFrom] = useState<unknown>(null);
@@ -255,6 +286,7 @@ const AIInsightsSection: React.FC = memo(() => {
 
   const runtimeState = runtime?.state ?? 'unreachable';
   const ready = runtimeState === 'ready';
+  const pulling = runtimeState === 'pulling';
   const modelValid = C.MODELS.NAME_PATTERN.test(form.model);
   const currentCheck = check?.model === form.model ? check : null;
   const researchLicensed =
@@ -290,12 +322,15 @@ const AIInsightsSection: React.FC = memo(() => {
     setForm((prev) => ({ ...prev, model }));
   }, []);
 
-  const copyHelmCommand = useCallback(() => {
-    globalThis.navigator.clipboard.writeText(C.LABELS.HELM_HINT_COMMAND).then(
-      () => message.success(C.MESSAGES.COPIED),
-      () => message.error(C.MESSAGES.COPY_FAILED),
-    );
-  }, [message]);
+  const copyCommand = useCallback(
+    (command: string) => {
+      globalThis.navigator.clipboard.writeText(command).then(
+        () => message.success(C.MESSAGES.COPIED),
+        () => message.error(C.MESSAGES.COPY_FAILED),
+      );
+    },
+    [message],
+  );
 
   const checkModel = useCallback(async () => {
     const { model } = form;
@@ -333,6 +368,9 @@ const AIInsightsSection: React.FC = memo(() => {
       await pullAnalyzerModel(form.model);
       setCheck(null);
       message.success(C.MESSAGES.PULL_STARTED);
+      installRef.current = form.model;
+      // Shows the pull at once, without waiting for the stream's next event.
+      await refreshRuntime();
     } catch (error: unknown) {
       logger.error(C.MESSAGES.PULL_FAILED, error);
       const code = apiErrorCode(error);
@@ -340,29 +378,43 @@ const AIInsightsSection: React.FC = memo(() => {
     } finally {
       setInstalling(false);
     }
-  }, [form.model, message]);
+  }, [form.model, message, refreshRuntime]);
 
-  const save = useCallback(async () => {
-    setSaving(true);
-    try {
+  // Handles its own failure and returns nothing, so the effect below can call it too.
+  const saveAi = useCallback(
+    (ai: AiForm) => {
+      setSaving(true);
       const { path, method } = Endpoints.GLOBALCONFIG.PATCH;
-      await Client<ResourceDetailsResponse<unknown>>(exporterApiClient, path, {
-        method,
-        data: { ai: form },
-      });
-      message.success(C.MESSAGES.SAVE_SUCCESS);
-      setInitialAi(form);
-      dispatch(fetchGlobalConfigThunk());
-      void refreshRuntime();
-    } catch (error: unknown) {
-      logger.error(C.MESSAGES.SAVE_FAILED, error);
-      // A 4xx names the invalid fields; network and 5xx keep the generic text.
-      const meta = (error as ExtendedAxiosError).normalized;
-      message.error(meta?.isClient ? meta.message : C.MESSAGES.SAVE_FAILED);
-    } finally {
-      setSaving(false);
+      Client<ResourceDetailsResponse<unknown>>(exporterApiClient, path, { method, data: { ai } })
+        .then(() => {
+          message.success(C.MESSAGES.SAVE_SUCCESS);
+          setInitialAi(ai);
+          dispatch(fetchGlobalConfigThunk());
+          return refreshRuntime();
+        })
+        .finally(() => setSaving(false))
+        .catch((error: unknown) => {
+          logger.error(C.MESSAGES.SAVE_FAILED, error);
+          // A 4xx names the invalid fields; network and 5xx keep the generic text.
+          const meta = (error as ExtendedAxiosError).normalized;
+          message.error(meta?.isClient ? meta.message : C.MESSAGES.SAVE_FAILED);
+        });
+    },
+    [dispatch, message, refreshRuntime],
+  );
+
+  const save = useCallback(() => saveAi(form), [saveAi, form]);
+
+  // The analyzer prunes a model that is neither saved nor the default, so the one this page
+  // installed is saved once ready. A pull that ends any other way saves nothing.
+  useEffect(() => {
+    const model = installRef.current;
+    if (!model || runtime?.state === 'pulling') return;
+    installRef.current = null;
+    if (runtime?.state === 'ready' && runtime.model === model && initialAi?.model !== model) {
+      saveAi({ ...form, model });
     }
-  }, [dispatch, form, message, refreshRuntime]);
+  }, [runtime, form, initialAi, saveAi]);
 
   const deniedTooltip = canControlAiInsights
     ? undefined
@@ -380,7 +432,7 @@ const AIInsightsSection: React.FC = memo(() => {
           label: C.LABELS.VALIDATE_BUTTON,
           variant: 'default',
           loading: checking,
-          disabled: !modelValid || !canControlAiInsights || selectedReady,
+          disabled: !modelValid || !canControlAiInsights || selectedReady || pulling,
           tooltip: deniedTooltip ?? (selectedReady ? C.LABELS.MODEL_READY_TOOLTIP : undefined),
           onClick: checkModel,
         },
@@ -402,6 +454,7 @@ const AIInsightsSection: React.FC = memo(() => {
       modelValid,
       canControlAiInsights,
       selectedReady,
+      pulling,
       deniedTooltip,
       checkModel,
       canInstall,
@@ -418,13 +471,13 @@ const AIInsightsSection: React.FC = memo(() => {
           label: C.LABELS.SAVE_BUTTON,
           variant: 'primary',
           loading: saving,
-          disabled: !hasChanges || !modelValid || !canControlAiInsights,
-          tooltip: deniedTooltip,
+          disabled: !hasChanges || !modelValid || !canControlAiInsights || pulling,
+          tooltip: deniedTooltip ?? (pulling ? C.LABELS.SAVE_PULLING_TOOLTIP : undefined),
           onClick: save,
         },
       ],
     }),
-    [saving, hasChanges, modelValid, canControlAiInsights, deniedTooltip, save],
+    [saving, hasChanges, modelValid, canControlAiInsights, pulling, deniedTooltip, save],
   );
 
   // Turning the analyzer on needs a ready runtime; turning it off never does.
@@ -434,8 +487,10 @@ const AIInsightsSection: React.FC = memo(() => {
       ? C.LABELS.ENABLE_BLOCKED_HINT_MODEL
       : C.LABELS.ENABLE_BLOCKED_HINT;
 
+  // A pull reports the model it downloads, while the analyzer still runs the saved one.
+  const activeModel = pulling ? initialAi?.model : runtime?.model;
   // The runtime's state and the picked model's facts read as one list under the picker.
-  const runtimeDetails = runtimeDetailsOf(runtime, isLoading);
+  const runtimeDetails = runtimeDetailsOf(runtime, isLoading, activeModel);
   const modelDetails = modelDetailsOf(selectedInfo);
   const modelRow: SettingsDetail = {
     label: C.LABELS.MODEL_LABEL,
@@ -448,7 +503,7 @@ const AIInsightsSection: React.FC = memo(() => {
         options={modelOptions}
         onChange={onModelChange}
         allowClear={false}
-        disabled={!canControlAiInsights}
+        disabled={!canControlAiInsights || pulling}
         style={{ width: '100%' }}
       />
     ),
@@ -500,7 +555,7 @@ const AIInsightsSection: React.FC = memo(() => {
             pullPercent={pullPercent}
             modelMissing={modelMissing}
             airGapped={airGapped}
-            onCopyHelmCommand={copyHelmCommand}
+            onCopyCommand={copyCommand}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
             <Toolbar config={modelToolbarConfig} />

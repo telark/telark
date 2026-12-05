@@ -37,6 +37,7 @@ const handleOrphanedPasskeyCleanup = async (
       params.credential,
       params.deviceName,
       params.deviceType,
+      params.coSign,
       params.email,
     );
     return mapResponseToPasskey(retryResponse);
@@ -78,6 +79,7 @@ export const createPasskeyThunk = createAsyncThunk(
         params.credential,
         params.deviceName,
         params.deviceType,
+        params.coSign,
         params.email,
       );
       return mapResponseToPasskey(response);

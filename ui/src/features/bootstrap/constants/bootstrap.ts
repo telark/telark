@@ -5,7 +5,7 @@ export const BOOTSTRAP_CONSTANTS = {
   // telark auth enroll prints /auth/request#request=<id>&kind=<recover|replace>.
   FRAGMENT_REQUEST: 'request',
   FRAGMENT_KIND: 'kind',
-  ACTION: { APPROVE: 'approve', DENY: 'deny' },
+  ACTION: { APPROVE: 'approve', DENY: 'deny', ADD_PASSKEY: 'add-passkey' },
   STATE: { PENDING: 'pending', APPROVED: 'approved' },
   KIND_RECOVER: 'recover',
   KIND_REPLACE: 'replace',
@@ -84,6 +84,12 @@ export const BOOTSTRAP_TEXTS = {
   CANCELED_AT: (at: string) => `Ended ${at}`,
   COMPLETED_AT: (at: string) => `Completed ${at}`,
   READ_ONLY: 'Only the bootstrap account decides a request',
+  CO_SIGN_TITLE: 'Confirm with a passkey you already have',
+  CO_SIGN_MESSAGE:
+    'This account is the bootstrap account, so a new passkey is saved only once a passkey it already has confirms it. On another device, choose your phone or a security key that holds one.',
+  CO_SIGN_CONFIRM: 'Confirm with passkey',
+  CO_SIGN_CANCELED: 'You canceled the confirmation',
+  CO_SIGN_FAILED: (reason: string) => `Passkey not added. ${reason}`,
   LOAD_FAILED: 'Could not load the bootstrap account',
   LOAD_FAILED_LOG: 'bootstrap status load failed',
 } as const;

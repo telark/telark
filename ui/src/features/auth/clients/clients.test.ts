@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Endpoints, HTTP_HEADERS, REQUEST_CONFIG } from '../../../constants';
 import { describeClients, mockEndpoint } from '../../../test';
 import {
@@ -121,7 +121,7 @@ describeClients('auth', [
     name: 'createPasskey',
     service: 'auth',
     endpoint: Endpoints.AUTH.PASSKEYS.CREATE,
-    call: () => createPasskey(credential, 'laptop', 'platform', EMAIL),
+    call: () => createPasskey(credential, 'laptop', 'platform', vi.fn(), EMAIL),
     response: { id: 'passkey-1' },
     body: credential,
   },

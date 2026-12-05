@@ -1,5 +1,8 @@
 export type BootstrapAction = 'approve' | 'deny';
 
+// What the pinned account signs for with no sign-in: a decision on its request, or its new passkey.
+export type AssertionAction = BootstrapAction | 'add-passkey';
+
 export type BootstrapRequestState = 'pending' | 'approved' | 'canceled' | 'completed';
 
 // The exporter keeps these in TelarkConfig, newest first, and no account can delete one.

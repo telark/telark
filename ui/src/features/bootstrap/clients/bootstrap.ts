@@ -2,7 +2,7 @@ import { Client, authApiClient, exporterApiClient } from '../../../api';
 import { Endpoints } from '../../../constants';
 import type { ResourceDetailsResponse } from '../../../interfaces/http';
 import type { LoginStartResponse, PublicKeyCredential } from '../../auth/models';
-import type { BootstrapAction, BootstrapRequestResult, BootstrapStatus } from '../models/bootstrap';
+import type { AssertionAction, BootstrapStatus } from '../models/bootstrap';
 
 export const getBootstrapStatus = async (): Promise<BootstrapStatus> => {
   const { path, method } = Endpoints.BOOTSTRAP.GET;
@@ -20,19 +20,19 @@ export const setAuthAlerts = async (notifyAdmins: boolean): Promise<void> => {
 // Shaped like login/start: the options carry the challenge, bound to this request and this action.
 export const startAssertion = async (
   requestId: string,
-  action: BootstrapAction,
+  action: AssertionAction,
 ): Promise<LoginStartResponse> => {
   const { path, method } = Endpoints.BOOTSTRAP.ASSERT_START(requestId);
   return await Client<LoginStartResponse>(authApiClient, path, { method, data: { action } });
 };
 
-export const finishAssertion = async (
+export const finishAssertion = async <T>(
   requestId: string,
-  action: BootstrapAction,
+  action: AssertionAction,
   credential: PublicKeyCredential,
-): Promise<BootstrapRequestResult> => {
+): Promise<T> => {
   const { path, method } = Endpoints.BOOTSTRAP.ASSERT_FINISH(requestId);
-  return await Client<BootstrapRequestResult>(authApiClient, path, {
+  return await Client<T>(authApiClient, path, {
     method,
     data: { ...credential, action },
   });

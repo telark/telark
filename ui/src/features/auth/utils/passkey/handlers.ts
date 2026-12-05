@@ -29,6 +29,7 @@ const failureMessage = (error: unknown, fallback: string): string => {
 
 export const handleCreatePasskey = async ({
   deviceName,
+  coSign,
   dispatch,
   setSubmitting,
   message,
@@ -59,7 +60,9 @@ export const handleCreatePasskey = async ({
     });
 
     const deviceType: PasskeyDeviceType = PPC.VALUES.DEVICE_TYPE_PLATFORM;
-    const result = await dispatch(createPasskeyThunk({ credential, deviceName, deviceType }));
+    const result = await dispatch(
+      createPasskeyThunk({ credential, deviceName, deviceType, coSign }),
+    );
 
     if (createPasskeyThunk.fulfilled.match(result)) {
       message.success(PPC.LABELS.MESSAGES.CREATED(deviceName));

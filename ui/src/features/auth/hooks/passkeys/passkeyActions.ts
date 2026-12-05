@@ -6,10 +6,11 @@ import { isDevelopment } from '../../../../utils/helpers/env';
 import logger from '../../../../logging';
 import { AppDispatch } from '../../../../store';
 import { handleCreatePasskey, handleUpdatePasskey, handleDeletePasskey } from '../../utils';
-import type { Passkey, PasskeyActionsReturn } from '../../models/passkeys';
+import type { CoSignPasskey, Passkey, PasskeyActionsReturn } from '../../models/passkeys';
 
 export const usePasskeyActions = (
   openEditModal: (passkey: Passkey) => void,
+  coSign: CoSignPasskey,
 ): PasskeyActionsReturn => {
   const dispatch: AppDispatch = useDispatch();
   const { message } = AntdApp.useApp();
@@ -44,12 +45,13 @@ export const usePasskeyActions = (
     async (values: Record<string, unknown>) => {
       await handleCreatePasskey({
         deviceName: values.deviceName as string,
+        coSign,
         dispatch,
         setSubmitting,
         message,
       });
     },
-    [dispatch, message],
+    [coSign, dispatch, message],
   );
 
   const handleUpdate = useCallback(

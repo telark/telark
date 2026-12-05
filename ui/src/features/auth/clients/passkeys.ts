@@ -1,7 +1,8 @@
 import { Client, authApiClient } from '../../../api/index';
-import { Endpoints, HTTP_HEADERS } from '../../../constants';
+import { Endpoints, HTTP_HEADERS, HTTP_STATUS } from '../../../constants';
 import type {
   Passkey,
+  CoSignPasskey,
   CreatePasskeyResponse,
   UpdatePasskeyRequest,
   UpdatePasskeyResponse,
@@ -30,6 +31,7 @@ export const createPasskey = async (
   credential: PublicKeyCredential,
   deviceName: string,
   deviceType: PasskeyDeviceType,
+  coSign: CoSignPasskey,
   email?: string,
 ): Promise<CreatePasskeyResponse> => {
   const { path, method } = Endpoints.AUTH.PASSKEYS.CREATE;
@@ -42,11 +44,14 @@ export const createPasskey = async (
     headers[HTTP_HEADERS.CUSTOM.EMAIL] = email;
   }
 
-  return await Client<CreatePasskeyResponse>(authApiClient, path, {
+  const { status, data } = await authApiClient.request<CreatePasskeyResponse>({
+    url: path,
     method,
     data: credential,
     headers,
   });
+  // 202: nothing is saved yet, and the body names only the passkey auth holds for the co-sign.
+  return status === HTTP_STATUS.ACCEPTED ? await coSign(data.credentialId) : data;
 };
 
 export const createEnrollLink = async (): Promise<EnrollLinkResponse> => {

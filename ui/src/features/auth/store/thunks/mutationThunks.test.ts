@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Endpoints } from '../../../../constants';
 import {
   mockEmptyEndpoint,
@@ -22,6 +22,7 @@ const params = {
   },
   deviceName: 'work_laptop',
   deviceType: 'platform' as const,
+  coSign: vi.fn(),
 };
 
 const mockNameConflict = () => {

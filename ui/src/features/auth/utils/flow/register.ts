@@ -8,6 +8,7 @@ import { APP_CONFIGS, APP_ROUTES } from '../../../../constants';
 import { isDevelopment } from '../../../../utils/helpers/env';
 import logger from '../../../../logging';
 import type {
+  CoSignPasskey,
   EnrollLink,
   RegisterStartResponse,
   PublicKeyCredentialCreationOptions,
@@ -118,6 +119,7 @@ export const performRegister = async (
   email: string,
   deviceName: string,
   messageApi: MessageInstance,
+  coSign: CoSignPasskey,
   onSuccess?: () => void,
   enrollToken?: string,
 ): Promise<void> => {
@@ -143,7 +145,7 @@ export const performRegister = async (
   });
 
   const deviceType: PasskeyDeviceType = 'platform';
-  await createPasskey(credential, deviceName, deviceType, email);
+  await createPasskey(credential, deviceName, deviceType, coSign, email);
   // Auth spends the link only here, so a failed ceremony can retry with it, even after a reload.
   clearEnrollToken();
 

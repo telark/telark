@@ -23,6 +23,8 @@ export const REGISTER_CONSTANTS = {
     BACK_TO_DASHBOARD: 'Back to the dashboard',
     ENROLL_LINK_INVALID:
       'This enrollment link is invalid, expired or already used. Ask an administrator for a new one.',
+    ENROLL_CO_SIGN_FAILED: (reason: string) =>
+      `${reason}. This link is now used up. Create a new one where you are signed in.`,
     ENROLL_RETRY:
       'Your passkey was not saved. Select Register Passkey to try again. This link works until a passkey is saved with it or it expires.',
   },

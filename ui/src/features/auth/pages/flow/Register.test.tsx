@@ -1,17 +1,26 @@
 import { screen, waitFor } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
+import type { JsonBodyType } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { APP_ROUTES, AUTH_REFUSAL_CODES, Endpoints, HTTP_HEADERS } from '../../../../constants';
+import {
+  APP_ROUTES,
+  AUTH_REFUSAL_CODES,
+  BUTTON_TEXTS,
+  Endpoints,
+  HTTP_HEADERS,
+} from '../../../../constants';
 import { STORAGE_KEYS } from '../../../../constants/store/store';
 import {
   clickButton,
+  findDialog,
   mockEmptyEndpoint,
   mockEndpoint,
   renderApp,
   currentLocation,
 } from '../../../../test';
 import { buildRegisterStart } from '../../../../test/factories/auth';
-import { mockAuthConfig } from '../../../../test/helpers/authApi';
+import { mockAuthConfig, mockCoSign } from '../../../../test/helpers/authApi';
+import { clickInDialog } from '../../../../test/helpers/dialogs';
 import { signIn } from '../../../../test/helpers/session';
 import {
   findButtonBelowPasskeyWarning,
@@ -20,6 +29,7 @@ import {
   webAuthnError,
   type WebAuthnMock,
 } from '../../../../test/helpers/webauthn';
+import { BOOTSTRAP_TEXTS } from '../../../bootstrap';
 import { AUTH_ERROR_MESSAGES, AUTH_SUCCESS_MESSAGES } from '../../constants';
 import { LOGIN_CONSTANTS } from '../../constants/login';
 import { REGISTER_CONSTANTS } from '../../constants/register';
@@ -162,6 +172,38 @@ describe('register page', () => {
 
       expect(await screen.findByText(UI.ENROLL_RETRY)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: new RegExp(UI.BUTTON_TEXT) })).toBeEnabled();
+    });
+
+    describe('of the bootstrap account', () => {
+      const submitHeld = async (answer: JsonBodyType) => {
+        mockRegister();
+        const coSign = mockCoSign(answer);
+        const { user } = renderRegister(enrollRoute);
+        await screen.findByText(UI.ENROLL_TITLE);
+        await submitDevice(user, ENROLL_FIELDS);
+        await findDialog(BOOTSTRAP_TEXTS.CO_SIGN_TITLE);
+        return { user, ...coSign };
+      };
+
+      it('enrolls once a passkey the account has confirms the new one', async () => {
+        const { user, finish } = await submitHeld({ id: 'passkey-1' });
+
+        await clickInDialog(user, BOOTSTRAP_TEXTS.CO_SIGN_CONFIRM);
+
+        await waitFor(() => expect(currentLocation()).toBe(APP_ROUTES.LOGIN));
+        expect(finish.calls).toHaveLength(1);
+      });
+
+      it('explains that a canceled confirmation used up the link', async () => {
+        const { user } = await submitHeld({});
+
+        await clickInDialog(user, BUTTON_TEXTS.CANCEL);
+
+        const canceled = BOOTSTRAP_TEXTS.CO_SIGN_FAILED(BOOTSTRAP_TEXTS.CO_SIGN_CANCELED);
+        expect(await screen.findByText(UI.ENROLL_CO_SIGN_FAILED(canceled))).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: new RegExp(UI.BUTTON_TEXT) })).toBeDisabled();
+        expect(sessionStorage.getItem(REGISTER_CONSTANTS.ENROLL_STORAGE_KEY)).toBeNull();
+      });
     });
 
     it('asks a signed-in user to sign out first', async () => {

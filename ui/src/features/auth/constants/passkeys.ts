@@ -71,7 +71,7 @@ export const PASSKEYS_CONSTANTS = {
     INITIAL_VALUES: {
       deviceName: '',
     },
-    MODAL_WIDTH: 300,
+    PANEL_WIDTH: 380,
   },
   ERRORS: {
     DEVICE_NAME_REQUIRED: 'Device name is required',

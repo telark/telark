@@ -23,6 +23,9 @@ export interface CreatePasskeyResponse {
   creationTimestamp: string;
 }
 
+// Saves the passkey auth holds (a 202) for the pinned bootstrap account, once one it already has co-signs it.
+export type CoSignPasskey = (credentialId: string) => Promise<CreatePasskeyResponse>;
+
 export interface EnrollLinkResponse {
   token: string;
   expiresAt: string;
@@ -57,6 +60,7 @@ export interface CreatePasskeyParams {
   credential: PublicKeyCredential;
   deviceName: string;
   deviceType: PasskeyDeviceType;
+  coSign: CoSignPasskey;
   email?: string;
 }
 
@@ -75,6 +79,7 @@ export interface PasskeyMessageApi {
 
 export interface CreatePasskeyHandlerParams {
   deviceName: string;
+  coSign: CoSignPasskey;
   dispatch: AppDispatch;
   setSubmitting: (value: boolean) => void;
   message: PasskeyMessageApi;

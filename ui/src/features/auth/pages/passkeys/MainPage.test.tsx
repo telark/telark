@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
+import type { JsonBodyType } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BUTTON_TEXTS, Endpoints } from '../../../../constants';
 import {
@@ -15,6 +16,7 @@ import {
   mockServerError,
 } from '../../../../test';
 import { buildPasskey, buildRegisterStart } from '../../../../test/factories/auth';
+import { mockCoSign } from '../../../../test/helpers/authApi';
 import { clickInDialog } from '../../../../test/helpers/dialogs';
 import { findPanel, waitForPanelClose } from '../../../../test/helpers/panel';
 import { signIn } from '../../../../test/helpers/session';
@@ -22,7 +24,9 @@ import {
   findButtonBelowPasskeyWarning,
   installWebAuthn,
   removeWebAuthn,
+  type WebAuthnMock,
 } from '../../../../test/helpers/webauthn';
+import { BOOTSTRAP_CONSTANTS, BOOTSTRAP_TEXTS } from '../../../bootstrap';
 import { PASSKEYS_CONSTANTS as PPC } from '../../constants/passkeys';
 import type { Passkey } from '../../models';
 import MainPage from './MainPage';
@@ -56,8 +60,10 @@ describeListPage<Passkey>({
 });
 
 describe('passkeys page', () => {
+  let webauthn: WebAuthnMock;
+
   beforeEach(() => {
-    installWebAuthn();
+    webauthn = installWebAuthn();
     signIn();
   });
 
@@ -119,6 +125,57 @@ describe('passkeys page', () => {
     await clickButton(user, FORM.BUTTON_TEXT);
 
     expect(await screen.findByText('quota exceeded')).toBeInTheDocument();
+  });
+
+  describe('as the bootstrap account', () => {
+    const NEW_DEVICE = 'new_device';
+
+    const createHeld = async (answer: JsonBodyType, status?: number) => {
+      const { user } = await setUp();
+      mockEndpoint('auth', Endpoints.AUTH.REGISTER.START, buildRegisterStart());
+      const coSign = mockCoSign(answer, status);
+      await fillNewPasskey(user, NEW_DEVICE);
+      await clickButton(user, FORM.BUTTON_TEXT);
+      await findDialog(BOOTSTRAP_TEXTS.CO_SIGN_TITLE);
+      return { user, ...coSign };
+    };
+
+    it('saves a new passkey once one the account has confirms it', async () => {
+      const { user, finish } = await createHeld(buildPasskey({ deviceName: NEW_DEVICE }));
+
+      await clickInDialog(user, BOOTSTRAP_TEXTS.CO_SIGN_CONFIRM);
+
+      expect(await screen.findByText(LABELS.MESSAGES.CREATED(NEW_DEVICE))).toBeInTheDocument();
+      expect(finish.calls[0].body.action).toBe(BOOTSTRAP_CONSTANTS.ACTION.ADD_PASSKEY);
+      expect(webauthn.get).toHaveBeenCalledOnce();
+      await waitForPanelClose();
+      expect(screen.getByText(NEW_DEVICE)).toBeInTheDocument();
+    });
+
+    it('adds nothing when the confirmation is canceled, and says so', async () => {
+      const { user, start } = await createHeld({});
+
+      await clickInDialog(user, BUTTON_TEXTS.CANCEL);
+
+      expect(
+        await screen.findByText(BOOTSTRAP_TEXTS.CO_SIGN_FAILED(BOOTSTRAP_TEXTS.CO_SIGN_CANCELED)),
+      ).toBeInTheDocument();
+      expect(start.calls).toHaveLength(0);
+      expect(webauthn.get).not.toHaveBeenCalled();
+      expect(await findPanel()).toBeInTheDocument();
+    });
+
+    // A 409 of the co-sign is the exporter's refusal, never a name conflict to clean up.
+    it('shows why the co-sign was refused', async () => {
+      const { user } = await createHeld({ message: 'the anchor is full' }, 409);
+
+      await clickInDialog(user, BOOTSTRAP_TEXTS.CO_SIGN_CONFIRM);
+
+      expect(
+        await screen.findByText(BOOTSTRAP_TEXTS.CO_SIGN_FAILED('The anchor is full')),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(NEW_DEVICE)).not.toBeInTheDocument();
+    });
   });
 
   it('renames a passkey', async () => {

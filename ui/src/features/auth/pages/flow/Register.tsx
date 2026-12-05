@@ -26,13 +26,30 @@ import {
   InsecureContextAlert,
 } from '../../components';
 import { ensureAuthConfigThunk, selectSelfRegistrationEnabled } from '../../store';
+import { CoSignError, useCoSignPasskey } from '../../../bootstrap';
 import type { AppDispatch } from '../../../../store';
+
+interface EnrollFailure {
+  text: string;
+  final: boolean;
+}
+
+// Auth spends the link on a passkey it holds for a co-sign, so a failed co-sign can't retry either.
+const enrollFailureOf = (error: unknown): EnrollFailure => {
+  if (error instanceof CoSignError) {
+    return { text: REGISTER_CONSTANTS.UI.ENROLL_CO_SIGN_FAILED(error.message), final: true };
+  }
+  if (isEnrollLinkRefused(error)) {
+    return { text: REGISTER_CONSTANTS.UI.ENROLL_LINK_INVALID, final: true };
+  }
+  return { text: REGISTER_CONSTANTS.UI.ENROLL_RETRY, final: false };
+};
 
 const Register: React.FC = () => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
-  // An enrollment failure stays in the card: a refused link can't be retried, anything else can.
-  const [enrollFailure, setEnrollFailure] = useState<'retry' | 'refused' | null>(null);
+  // An enrollment failure stays in the card: a refused or spent link can't be retried.
+  const [enrollFailure, setEnrollFailure] = useState<EnrollFailure | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   // Read once and kept in state: the link leaves the address bar and history right away.
@@ -45,6 +62,7 @@ const Register: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const selfRegEnabled = useSelector(selectSelfRegistrationEnabled);
   const passkeysAvailable = isWebAuthnSupported();
+  const { coSign, modal: coSignModal } = useCoSignPasskey();
 
   useEffect(() => {
     dispatch(ensureAuthConfigThunk());
@@ -70,16 +88,17 @@ const Register: React.FC = () => {
         values.email.trim(),
         values.deviceName.trim(),
         message,
+        coSign,
         () => navigate(APP_ROUTES.LOGIN),
         enrollToken,
       );
     } catch (error) {
       if (enrolling) {
         logger.warn(LOGIN_CONSTANTS.LOGS.AUTH_ERROR, error);
-        const refused = isEnrollLinkRefused(error);
-        // A refused link never works again: the tab forgets it, and the page state keeps the alert.
-        if (refused) clearEnrollToken();
-        setEnrollFailure(refused ? 'refused' : 'retry');
+        const failure = enrollFailureOf(error);
+        // A link that can't work again: the tab forgets it, and the page state keeps the alert.
+        if (failure.final) clearEnrollToken();
+        setEnrollFailure(failure);
       } else {
         handleAuthError(error, message);
       }
@@ -132,21 +151,15 @@ const Register: React.FC = () => {
             form={form}
             loading={loading}
             onFinish={handleRegister}
-            disabled={!passkeysAvailable || enrollFailure === 'refused'}
+            disabled={!passkeysAvailable || enrollFailure?.final === true}
             lockedEmail={enrollEmail}
           />
           {enrollFailure && (
             <div style={{ marginTop: SPACING.SM }}>
-              <FieldError
-                warning={enrollFailure !== 'refused'}
-                message={
-                  enrollFailure === 'refused'
-                    ? REGISTER_CONSTANTS.UI.ENROLL_LINK_INVALID
-                    : REGISTER_CONSTANTS.UI.ENROLL_RETRY
-                }
-              />
+              <FieldError warning={!enrollFailure.final} message={enrollFailure.text} />
             </div>
           )}
+          {coSignModal}
           <AuthFooter
             text={REGISTER_CONSTANTS.UI.FOOTER_TEXT}
             linkText={REGISTER_CONSTANTS.UI.FOOTER_LINK}

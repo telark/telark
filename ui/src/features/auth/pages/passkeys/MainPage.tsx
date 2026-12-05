@@ -18,6 +18,7 @@ import PasskeysListPage from './PasskeysListPage';
 import { PasskeyPanel, EnrollLinkModal } from '../../components';
 import { ActionConfirmModal } from '../../../../components/display/modal';
 import FullPageLoader from '../../../../components/display/views/FullPageLoader';
+import { useCoSignPasskey } from '../../../bootstrap';
 
 const MainPage: React.FC = () => {
   const dispatch: AppDispatch = useDispatch();
@@ -40,7 +41,11 @@ const MainPage: React.FC = () => {
     form,
   } = usePasskeyPanelState();
 
-  const { submitting, handleDelete, handleCreate, handleUpdate } = usePasskeyActions(openEditPanel);
+  const { coSign, modal: coSignModal } = useCoSignPasskey(PPC.FORM.PANEL_WIDTH);
+  const { submitting, handleDelete, handleCreate, handleUpdate } = usePasskeyActions(
+    openEditPanel,
+    coSign,
+  );
   const { enrollUrl, enrollLoading, createLink, clearLink } = useEnrollLink();
 
   // Before paint, so the pending clears a previous visit's error ahead of the loader.
@@ -119,6 +124,7 @@ const MainPage: React.FC = () => {
             form={form}
           />
         )}
+        {coSignModal}
       </>
     );
   }
@@ -166,6 +172,7 @@ const MainPage: React.FC = () => {
         loading={deleting}
         getContainer={() => document.body}
       />
+      {coSignModal}
     </>
   );
 };

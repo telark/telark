@@ -137,7 +137,7 @@ const PasskeyPanel: React.FC<PasskeyPanelProps> = ({
       initialValues={initialValues}
       onValuesChange={onValuesChange}
       onFieldsChange={onFieldsChange}
-      width={PPC.FORM.MODAL_WIDTH + 80}
+      width={PPC.FORM.PANEL_WIDTH}
     />
   );
 };

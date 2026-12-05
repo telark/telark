@@ -15,6 +15,7 @@ import (
 	"github.com/telark/telark/internal/rest/clients/groups"
 	"github.com/telark/telark/internal/rest/clients/notifications"
 	"github.com/telark/telark/internal/rest/clients/plans/protection"
+	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
 )
 
 const (
@@ -28,6 +29,9 @@ const (
 	finalizerName    = "telark.io/group-cleanup"
 	notificationID   = "n-1"
 	planID           = "plan-1"
+	planPath         = "/api/v1/protectionplans/" + planID
+	planName         = "freeze-orders"
+	deviceName       = "laptop"
 	secretToken      = "raw-token"
 	okBody           = `{"status":200,"data":{"items":[]}}`
 )
@@ -113,17 +117,38 @@ func routeCases() []routeCase {
 			c := protection.NewClient()
 			c.GetHTTPClient().Transport = rt
 			c.Delete(planID, false)
-		}, http.MethodDelete, "/api/v1/protectionplans/" + planID, none, none},
+		}, http.MethodDelete, planPath, none, none},
 		{"plan delete keeping reports", func(rt http.RoundTripper) {
 			c := protection.NewClient()
 			c.GetHTTPClient().Transport = rt
 			c.Delete(planID, true)
-		}, http.MethodDelete, "/api/v1/protectionplans/" + planID, "keepReports=true", none},
+		}, http.MethodDelete, planPath, "keepReports=true", none},
+	}
+}
+
+func bodyCases() []routeCase {
+	return []routeCase{
+		{"passkey create sends the passkey", func(rt http.RoundTripper) {
+			c := passkey.NewClient()
+			c.GetHTTPClient().Transport = rt
+			c.CreatePasskeyByUser(userID, &authdata.Passkey{UserID: userID, DeviceName: deviceName}, authdata.Stamp{})
+		}, http.MethodPost, "/api/v1/internal/auth/passkeys", none, `"deviceName":"` + deviceName + `"`},
+		{"plan create sends the plan", func(rt http.RoundTripper) {
+			c := protection.NewClient()
+			c.GetHTTPClient().Transport = rt
+			c.Create(userID, planseps.CreateProtectionPlanRequest{ID: planID, Name: planName})
+		}, http.MethodPost, "/api/v1/protectionplans", none, `"name":"` + planName + `"`},
+		{"plan patch sends only what changes", func(rt http.RoundTripper) {
+			c := protection.NewClient()
+			c.GetHTTPClient().Transport = rt
+			name := planName
+			c.Patch(userID, planID, planseps.PatchProtectionPlanRequest{Name: &name})
+		}, http.MethodPatch, planPath, none, `{"name":"` + planName + `"}`},
 	}
 }
 
 func TestClientsAddressResources(t *testing.T) {
-	for _, tc := range routeCases() {
+	for _, tc := range append(routeCases(), bodyCases()...) {
 		t.Run(tc.name, func(t *testing.T) {
 			var got request
 			tc.invoke(capture(&got))

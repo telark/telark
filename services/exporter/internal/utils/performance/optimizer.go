@@ -28,6 +28,11 @@ func (o *Optimizer) Get(key string) (any, bool) {
 	return val, true
 }
 
+func (o *Optimizer) Has(key string) bool {
+	found, err := o.cache.Client.Exists(context.Background(), key).Result()
+	return err == nil && found > int64(constants.DefaultInitValue)
+}
+
 func (o *Optimizer) Set(key string, value any) {
 	if !cache.ValidateCacheKey(key) {
 		return

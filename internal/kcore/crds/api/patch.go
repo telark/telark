@@ -16,10 +16,7 @@ import (
 func PatchCustomResource(metadata base.Metadata, name string, payload map[string]any) shared.KubernetesAPIData {
 	patchBytes, err := json.Marshal(payload)
 	if err != nil {
-		return shared.CreateKubernetesAPIData(
-			shared.StatusInternalServerError,
-			string(errors.ErrRestMarshalPayload),
-			nil, err)
+		return errorEnvelopeNoName(errors.ErrRestMarshalPayload, err)
 	}
 
 	return performRetryingWrite(name, metadata,

@@ -1,0 +1,78 @@
+/* The brand dark, in both themes: the same color as the dark PAGE_BG. */
+.auth-root {
+  --color-primary: var(--color-text-on-surface);
+}
+
+/* Auth fills the viewport exactly and never scrolls, so any rubber-band bounce
+   only exposes the dark document background behind these light surfaces. The
+   viewport takes overscroll-behavior from the root element, not from body. */
+html:has(.auth-root) {
+  overscroll-behavior: none;
+}
+
+/* The bounce still paints the document background on some platforms, so give it
+   the auth surface to paint instead of the dark page default. */
+html:has(.auth-root[data-theme='light']),
+html:has(.auth-root[data-theme='light']) body {
+  background-color: var(--color-auth-light-bg);
+}
+
+.auth-root[data-theme='light'] {
+  --auth-right-bg: var(--color-auth-light-bg);
+  --auth-card-bg: var(--color-auth-light-card-bg);
+  --auth-card-border: var(--color-auth-light-border);
+  --auth-text-primary: var(--color-auth-light-text);
+  --auth-text-muted: var(--color-auth-light-text-muted);
+  --auth-divider: var(--color-auth-light-divider);
+  --auth-input-bg: var(--color-auth-light-card-bg);
+  --color-border: var(--color-auth-light-border);
+}
+
+/* The panel outlives navigation between login and register, so this reveal runs
+   once on arrival rather than on every route change. */
+.auth-brand > * {
+  opacity: 0;
+  animation: authFadeUp 0.5s ease forwards;
+}
+
+.auth-brand > *:nth-child(1) {
+  animation-delay: 0.05s;
+}
+
+.auth-brand > *:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.auth-brand > *:nth-child(3) {
+  animation-delay: 0.25s;
+}
+
+.auth-brand > *:nth-child(4) {
+  animation-delay: 0.35s;
+}
+
+@keyframes authFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Below md the bar keeps the logo only; the tagline would swamp it. CSS can't read
+   SIDEBAR_LAYOUT.FORCE_COLLAPSE_QUERY, so its value is repeated here. */
+@media (max-width: 767px) {
+  .auth-banner-note {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-brand > * {
+    animation: none;
+    opacity: 1;
+  }
+}

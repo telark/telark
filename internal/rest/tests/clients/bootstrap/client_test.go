@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -17,8 +18,10 @@ import (
 
 const (
 	testServiceToken = "test-service-token"
+	tokenFileMode    = 0o600
 	requestID        = "br-1"
 	email            = "test@example.com"
+	authRequest      = "enroll-1"
 	reason           = "not me"
 	keepCredential   = "cred-1"
 	refusal          = "request is not open"
@@ -27,20 +30,16 @@ const (
 	approvePath      = "/api/v1/bootstrap/requests/br-1/approve"
 	cancelPath       = "/api/v1/bootstrap/requests/br-1/cancel"
 	completePath     = "/api/v1/bootstrap/requests/br-1/complete"
+	resetPath        = "/api/v1/bootstrap/reset"
 	okBody           = `{"status":200,"operation":"Success"}`
 	statusBody       = `{"status":200,"data":{"email":"test@example.com","requests":[{"id":"br-1","kind":"recovery","state":"open"}]}}`
-	openBody         = `{"email":"test@example.com"}`
+	openBody         = `{"email":"test@example.com","authRequest":"enroll-1"}`
+	approveAssertion = `{"id":"cred-1"}`
+	approveBody      = `{"assertion":{"id":"cred-1"}}`
 	cancelBody       = `{"reason":"not me"}`
 	completeBody     = `{"revoke":true,"keep":"cred-1"}`
+	resetBody        = `{"authRequest":"enroll-1"}`
 )
-
-// The token is read once per process, so it must be set before any test in
-// this binary sends its first request.
-func init() {
-	if err := os.Setenv(dataconstants.EnvServiceToken, testServiceToken); err != nil {
-		panic(err)
-	}
-}
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
@@ -52,6 +51,12 @@ type captured struct {
 
 func serve(t *testing.T, reply string) (*bootstrapclient.Client, *captured) {
 	t.Helper()
+	// The client reads the token file on each call, as a pod reads the one the kubelet rotates.
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(tokenFile, []byte(testServiceToken), tokenFileMode); err != nil {
+		t.Fatalf("write the token file: %v", err)
+	}
+	t.Setenv(dataconstants.EnvServiceTokenFile, tokenFile)
 	got := &captured{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
@@ -99,14 +104,17 @@ func TestRequestCallsPostTheirBodyToTheirRoute(t *testing.T) {
 		wantPath string
 		wantBody string
 	}{
-		{"open", func(c *bootstrapclient.Client) *response.GenericResponse { return c.Open(email) }, openPath, openBody},
+		{"open", func(c *bootstrapclient.Client) *response.GenericResponse {
+			return c.Open(email, authRequest)
+		}, openPath, openBody},
 		{"approve", func(c *bootstrapclient.Client) *response.GenericResponse {
-			return c.Approve(requestID)
-		}, approvePath, dataconstants.EmptyString},
+			return c.Approve(requestID, []byte(approveAssertion))
+		}, approvePath, approveBody},
 		{"cancel", func(c *bootstrapclient.Client) *response.GenericResponse { return c.Cancel(requestID, reason) }, cancelPath, cancelBody},
 		{"complete", func(c *bootstrapclient.Client) *response.GenericResponse {
 			return c.Complete(requestID, eps.CompleteBody{Revoke: true, Keep: keepCredential})
 		}, completePath, completeBody},
+		{"reset", func(c *bootstrapclient.Client) *response.GenericResponse { return c.Reset(authRequest) }, resetPath, resetBody},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

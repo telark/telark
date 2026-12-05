@@ -1,31 +1,32 @@
 package shared
 
 import (
+	"cmp"
 	"net/http"
 	"os"
 	"strings"
-	"sync"
 
 	dataconstants "github.com/telark/telark/internal/data/constants"
 	"github.com/telark/telark/internal/rest/constants"
 )
 
-var (
-	serviceTokenOnce  sync.Once
-	serviceTokenValue string
-)
+// Read on every call: the kubelet replaces the file before the token expires.
+func ServiceToken() string {
+	raw, err := os.ReadFile(serviceTokenFile())
+	if err != nil {
+		return constants.EmptyString
+	}
+	return strings.TrimSpace(string(raw))
+}
 
-func serviceToken() string {
-	serviceTokenOnce.Do(func() {
-		serviceTokenValue = strings.TrimSpace(os.Getenv(dataconstants.EnvServiceToken))
-	})
-	return serviceTokenValue
+func serviceTokenFile() string {
+	return cmp.Or(os.Getenv(dataconstants.EnvServiceTokenFile), dataconstants.DefaultServiceTokenFile)
 }
 
 // The receiver authorizes the caller by this token, not by network position;
 // without one the request goes out unidentified and is refused there, on purpose.
 func applyServiceToken(req *http.Request) {
-	token := serviceToken()
+	token := ServiceToken()
 	if token == constants.EmptyString {
 		return
 	}

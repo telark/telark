@@ -122,7 +122,9 @@ for an hour with nothing pending.
 `main.py` is the only module at the root. The others sit in domain packages: `api/` (the HTTP surface),
 `analysis/` (incident runs, the setup review and the insight document), `core/` (what every package
 shares), `providers/` (the model runtime), `prompts/` and `tools/`. The Dockerfile copies each package
-folder, and `tests/test_dockerfile_cov.py` fails when one is missing from it.
+folder, and `tests/test_dockerfile_cov.py` fails when one is missing from it. The image has no shell
+or `apk` (its final stage drops busybox and apk-tools), so debug a pod with `kubectl debug`, which needs
+your username in `app.security.exec.allowedUsers`.
 
 | Module | Role |
 |---|---|
@@ -176,7 +178,10 @@ and caps. Full reference:
 |---|---|---|
 | `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | Redis address |
 | `REDIS_URL` | unset | Overrides host and port when set |
-| `REDIS_PASSWORD` | unset | Redis password (chart: from the Redis Secret); unset sends none |
+| `REDIS_USERNAME` | unset | The Valkey ACL user (chart: `analyzer`, limited to `analyzer:*` and `insights:jobs`); unset uses the default user |
+| `REDIS_PASSWORD` | unset | That user's password (chart: the key `analyzer` of the `telark-valkey-users` Secret); unset connects without one |
+| `REDIS_TLS_ENABLED` | `false` | `true` connects over TLS (`rediss://`) and verifies the server's certificate and host name |
+| `REDIS_TLS_CA_FILE` | unset | The CA that signed the server's certificate (chart: `/etc/telark/redis-tls/ca.crt` when `valkey.tls.enabled`), the only one trusted. With TLS on, the analyzer stops at start when it is unset, unreadable or holds no certificate, as the Go services do |
 | `REDIS_POOL_SIZE` | `10` | Redis connection pool size |
 | `OLLAMA_HOST` | `http://localhost:11434` | Model runtime endpoint (chart: the subchart, or `app.ollama.runtimeUrl`) |
 | `OLLAMA_AUTO_PULL` | `true` | Pull a missing model after start and when a job needs it (`false` for air-gapped installs) |
@@ -185,7 +190,7 @@ and caps. Full reference:
 | `API_PORT` | `8080` | HTTP port |
 | `AUTH_SERVICE_URL` | `http://telark-auth-service:8080` | auth-service base URL |
 | `EXPORTER_SERVICE_URL` | `http://telark-exporter-service:8080` | exporter base URL |
-| `TELARK_SERVICE_TOKEN` | unset | Service token sent to exporter |
+| `TELARK_SERVICE_TOKEN_FILE` | `/var/run/secrets/telark.io/serviceaccount/token` | The pod's projected ServiceAccount token (audience `telark`), read on each call and sent to the exporter |
 | `SESSION_COOKIE_HOST_PREFIX` | unset (`false`) | Set by the chart, `true` when every passkey origin is https: the session cookie is then `__Host-telark_session` |
 | `CORS_ALLOWED_ORIGINS` | unset | Comma-separated exact origins that get CORS headers (local dev only, e.g. `http://localhost:3000`; behind nginx the UI is same-origin); empty adds none |
 | `ANALYZER_MODE` | `fast` | `fast` (rules + one narration) or `deep` (tool loop); anything else fails startup |
@@ -251,7 +256,7 @@ pip install --require-hashes -r requirements-test.txt
 python main.py                       # API + worker on one event loop; needs Redis (fast mode runs without a model)
 python -m pytest --cov=. --cov-report= tests/test_*_cov.py -q
 python -m pytest --cov=. --cov-append --cov-report= tests/test_authz.py tests/test_insights.py tests/test_exporter.py -q
-python -m coverage report --fail-under=95
+python -m coverage report --fail-under=98
 docker build -t ghcr.io/telark/analyzer:<version> .
 ```
 

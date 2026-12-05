@@ -10,26 +10,27 @@ How to build, test and validate Telark from a fresh clone, locally or in CI. `.g
 | `golangci-lint` (per service and shared package) | golangci-lint | yes | `go`, lint leg |
 | Helm lint, `VALUES.md` drift, kubeconform | Helm, Go (for helm-docs), kubeconform, network access to chart repos and schemas | yes | `helm` |
 | Analyzer syntax check, pytest, coverage | Python 3.15 | yes | `analyzer` |
+| UI type-check, lint, tests with coverage, duplication check, build (`ui/`) | Node.js 26 | yes | `ui` |
 | Pod readiness, API calls, UI flows, admission behavior | a cluster with the chart installed | no | none |
 
-Every row except the last runs without a cluster; the last row is manual work on a cluster (see [Cluster validation](#cluster-validation)).
+Every row except the last runs without a cluster; the last row is manual work on a cluster (see [Cluster validation](#cluster-validation)). A pull request that changes only `ui/` skips the Go, Helm and analyzer work, and one that leaves `ui/` alone skips the `ui` job.
 
 ## Fresh environment
 
 | Tool | Version | Pinned in |
 |---|---|---|
-| Go | 1.27.3 | the `go` line of the root `go.mod` (CI: `setup-go` with `go-version-file`) |
+| Go | 1.27.4 | the `go` line of the root `go.mod` (CI: `setup-go` with `go-version-file`) |
 | golangci-lint | v2.14.0 | `.github/actions/go-ci/action.yaml` |
 | kubeconform | v0.8.0 | `.github/actions/helm-kubeconform-validate/action.yaml` |
 | helm-docs | v1.14.2 | `Makefile` (`HELM_DOCS`, run with `go run`; nothing to install) |
 | Helm | not pinned; CI installs the latest release (`azure/setup-helm`) | any Helm ≥ 3 with OCI support; checked with v4.3.0 |
-| Python | 3.13 | the `analyzer` job in `ci.yaml` |
+| Python | 3.15 | the `analyzer` job in `ci.yaml` |
 
 Linux x86-64:
 
 ```sh
 # Go. A Go >= 1.21 already on PATH also works: it downloads the go.mod toolchain unless GOTOOLCHAIN=local.
-curl -fsSL https://go.dev/dl/go1.27.3.linux-amd64.tar.gz | sudo tar -C /usr/local -xz
+curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz | sudo tar -C /usr/local -xz
 export PATH=/usr/local/go/bin:$HOME/go/bin:$PATH
 
 # golangci-lint, the version CI pins
@@ -54,13 +55,13 @@ All Go code is one module (the root `go.mod`, no `go.work`, no `replace`), so Go
 go build ./...
 go vet ./...
 go test -race ./...
-golangci-lint run ./services/<svc>/...   # or ./internal/<pkg>/...; uses the root .golangci.yml, never --no-config
+golangci-lint run ./services/<svc>/...   # or ./internal/<pkg>/... or ./cmd/telark/...; uses the root .golangci.yml, never --no-config
 ```
 
-CI's test leg for a service (`./internal/<pkg>/...` for a shared package), with the floor from the `go` job matrix (auth 80, discovery 50, exporter 70, notifier 80, data 95, rest 54, kcore 22, x-ware 47); every test leg uploads its profile to Codecov:
+CI's test leg for a service (`./internal/<pkg>/...` for a shared package, `./cmd/telark/...` for the CLI), with the floor from the `go` job matrix (auth 83, discovery 66, exporter 80, notifier 84, data 97, rest 63, kcore 31, x-ware 63, cli 97); every test leg uploads its profile to Codecov:
 
 ```sh
-go test -race -gcflags=all=-dwarf=false -ldflags=-w -coverpkg=./services/<svc>/... -coverprofile=coverage.out ./services/<svc>/...
+go test -race -gcflags=all=-dwarf=false -ldflags='-w -linkmode=internal' -coverpkg=./services/<svc>/... -coverprofile=coverage.out ./services/<svc>/...
 go tool cover -func=coverage.out | tail -1
 ```
 
@@ -77,7 +78,7 @@ From the repository root, with `kubeconform` on `PATH`:
 helm repo add vpa https://charts.fairwinds.com/stable   # make deps doesn't add this one; CI does
 make deps              # adds the other chart repos, then helm dependency build charts/telark
 make helm-lint         # telark-crds (with the app values) and telark
-make helm-validate     # renders minimal, standard and performance; kubeconform for Kubernetes 1.30-1.34
+make helm-validate     # renders minimal, standard and performance; kubeconform for Kubernetes 1.34-1.37
 make values-docs       # regenerates both VALUES.md; CI fails on drift, so check git diff afterwards
 ```
 
@@ -96,7 +97,7 @@ python3.15 -m venv "$VENV"
 "$VENV/bin/python" -m compileall -q .
 "$VENV/bin/python" -m pytest --cov=. --cov-report= tests/test_*_cov.py -q
 "$VENV/bin/python" -m pytest --cov=. --cov-append --cov-report= tests/test_authz.py tests/test_insights.py tests/test_exporter.py -q
-"$VENV/bin/python" -m coverage report --fail-under=95
+"$VENV/bin/python" -m coverage report --fail-under=98
 ```
 
 The stub-based `test_*_cov.py` suites run in their own process, apart from the real-dependency suites listed explicitly in `ci.yaml`. The split is historical: no suite replaces `sys.modules` entries, and one pytest process gives the same result. No Ollama, Redis or cluster is needed. The procedure: the `analyzer-ci-gate` skill.
@@ -113,7 +114,7 @@ make helm-validate
 
 ## Cluster validation
 
-This needs a Kubernetes cluster (≥ 1.30) with the chart installed. Installing and reaching the dashboard: [INSTALL.md](../INSTALL.md).
+This needs a Kubernetes cluster (≥ 1.34) with the chart installed. Installing and reaching the dashboard: [INSTALL.md](../INSTALL.md).
 
 ### Smoke test
 
@@ -151,4 +152,4 @@ Other flows follow the same pattern: applications land in `applications.telark.i
 
 ### Dashboard UI
 
-The UI is the separate `telark/dashboard-ui` repository (stable branch `main`); this repository only references its image (`services.ui` in `charts/telark/values.yaml`). UI checks run in that repository.
+The UI lives in `ui/`, with its own rules in [`ui/AGENTS.md`](../../ui/AGENTS.md). Its gate is `npm ci --ignore-scripts && npm run check-all-and-build` in `ui/`, the same `ui-gate` action CI's `ui` job and `build-ui.yaml` run.

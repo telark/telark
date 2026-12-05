@@ -76,7 +76,7 @@ const (
 	// Configuration Errors.
 	ErrMissingEnvVar             errors.Error = "missing required environment variable: %s"
 	ErrInvalidEnvVarValue        errors.Error = "invalid value for environment variable %s: %s"
-	ErrBreakGlassWaitInvalid     errors.Error = "%s must be a whole number of hours, at least 1, not %q"
+	ErrAuthRequestWaitInvalid    errors.Error = "%s must be a whole number of hours, at least 1, not %q"
 	ErrFailedLoadConfig          errors.Error = "failed to load configuration: %v"
 	ErrFailedLoadBootstrapConfig errors.Error = "failed to load bootstrap configuration: %v"
 	WarnTelarkConfigReadFailed   errors.Error = "failed to read the TelarkConfig, keeping the last value: %v"
@@ -85,11 +85,11 @@ const (
 	ErrBootstrapAdminRequired     errors.Error = "bootstrap config must set the admin email (BOOTSTRAP_ADMIN)"
 	ErrSelfRegistrationDisabled   errors.Error = "self-registration is disabled. contact your administrator"
 	ErrSelfRegistrationSaveFailed errors.Error = "failed to save self-registration: status %d"
-	ErrBreakGlassAlertsSaveFailed errors.Error = "failed to save break-glass alerts: status %d"
+	ErrAuthAlertsSaveFailed       errors.Error = "failed to save auth alerts: status %d"
 
 	// Enrollment Link Errors.
 	ErrEnrollLinkSelf       errors.Error = "enrollment links are not for your own account. use Add on another device"
-	ErrEnrollLinkBootstrap  errors.Error = "the bootstrap administrator is enrolled only with the break-glass command"
+	ErrEnrollLinkBootstrap  errors.Error = "the bootstrap administrator is enrolled only with telark auth enroll"
 	ErrEnrollLinkDeleting   errors.Error = "this user is being deleted"
 	ErrEnrollLinkSuspended  errors.Error = "this user is suspended. reactivate the account first"
 	ErrEnrollLinkAboveLevel errors.Error = "this user holds %s on %s, above your own level on that scope"
@@ -113,8 +113,6 @@ const (
 	ErrInvalidResponseStructure     errors.Error = "invalid response structure"
 	ErrMissingClientDataJSON        errors.Error = "missing clientDataJSON"
 	ErrMissingCredentialID          errors.Error = "missing credential id"
-	ErrMissingUserID                errors.Error = "missing user id"
-	ErrFailedUnmarshalCBOR          errors.Error = "failed to unmarshal CBOR: %v"
 	ErrAuthDataTooShort             errors.Error = "authData too short"
 	ErrFailedDecodeCredentialID     errors.Error = "failed to decode credential ID: %v"
 	ErrFailedDecodeClientDataJSON   errors.Error = "failed to decode clientDataJSON: %v"
@@ -144,7 +142,6 @@ const (
 	ErrOIDCNonceStoreFailed      errors.Error = "failed to store OIDC nonce: %v"
 	ErrOIDCIdentityLookupFailed  errors.Error = "user identity lookup failed for identityHash=%s: %v"
 	ErrOIDCEmailLookupFailed     errors.Error = "email lookup failed for identityHash=%s: %v"
-	ErrOIDCBuildUsernameFailed   errors.Error = "failed to build username: %w"
 	ErrOIDCCreateUserStatus      errors.Error = "CreateUser returned unexpected status %d: %s"
 	ErrOIDCPostCreateLookup      errors.Error = "post-create identity lookup failed: %w"
 	ErrOIDCNonceConsumeFailed    errors.Error = "OIDC nonce is invalid or has already been used: %v"
@@ -159,7 +156,7 @@ const (
 
 	// Redis Errors.
 	ErrRedisClientUnavailable errors.Error = "redis client is not available — check REDIS_HOST and REDIS_PORT"
-	ErrRedisEntryUnsigned     errors.Error = "cannot sign the redis entry: TELARK_SERVICE_TOKEN is not set"
+	ErrRedisEntryUnsigned     errors.Error = "cannot sign the redis entry: TELARK_AUTH_SIGNING_KEY is not set"
 
 	// Async Worker Warnings.
 	WarnAsyncWorkerFull         errors.Error = "async worker pool full, dropping housekeeping op"
@@ -170,21 +167,23 @@ const (
 	WarnEnrollNoticeFailed errors.Error = "enrollment link notice not delivered to identityHash=%s"
 	WarnInviteCloseFailed  errors.Error = "failed to close the enrollment invite of identityHash=%s: %v"
 
-	// Break-glass Request Errors.
-	ErrAccountRecovering        errors.Error = "this account is being recovered with break-glass: try again shortly"
-	ErrRecoveryFreezeLost       errors.Error = "the run stalled too long to stay safe: run this command again"
-	ErrBootstrapActionInvalid   errors.Error = "action must be approve or deny"
-	ErrBootstrapRequestNotOpen  errors.Error = "this break-glass request can't be approved or denied: it isn't the bootstrap account's open request"
+	// Auth Request Errors.
+	ErrAccountRecovering        errors.Error = "this account is being recovered by an auth request: try again shortly"
+	ErrRecoveryFreezeLost       errors.Error = "the run stalled too long to stay safe: run telark auth enroll again"
+	ErrBootstrapActionInvalid   errors.Error = "action must be approve, deny or add-passkey"
+	ErrBootstrapNotHeld         errors.Error = "no passkey of the bootstrap account waits for this co-sign: register it again"
+	ErrHeldPasskeyFailed        errors.Error = "holding a passkey of the bootstrap account for its co-sign failed: %v"
+	ErrBootstrapRequestNotOpen  errors.Error = "this auth request can't be approved or denied: it isn't the bootstrap account's open request"
 	ErrBootstrapNoPasskey       errors.Error = "the bootstrap account has no passkey to approve with"
 	ErrBootstrapStatusFailed    errors.Error = "failed to read the bootstrap status: %v"
 	ErrFailedDropEnrollTokens   errors.Error = "dropping the account's enrollment links failed: %v"
 	WarnBootstrapSignInCancel   errors.Error = "a sign-in by the bootstrap account did not cancel request %s: status %d: %s"
 	WarnBootstrapSignInNoStatus errors.Error = "a sign-in by the bootstrap account could not read its requests: %v"
-	ErrRecoveryPasskey          errors.Error = "this passkey comes from a break-glass recovery that didn't finish: run break-glass again"
-	ErrBreakGlassRunLost        errors.Error = "another run took over: let it finish"
-	// 15 minutes: a run's hold, its link's window and its lock's TTL, rounded up.
-	ErrBreakGlassRunBusy       errors.Error = "another run is in progress: try again within 15 minutes"
-	ErrBootstrapDenyRecovering errors.Error = "break-glass is recovering this account right now: deny the request once " +
+	ErrRecoveryPasskey          errors.Error = "this passkey comes from an auth request recovery that didn't finish: run telark auth enroll again"
+	ErrAuthRequestRunLost       errors.Error = "another run took over: let it finish"
+	// 15 minutes: a run's link window and its lock's TTL, rounded up.
+	ErrAuthRequestRunBusy      errors.Error = "another run is in progress: try again within 15 minutes"
+	ErrBootstrapDenyRecovering errors.Error = "an auth request is recovering this account right now: deny the request once " +
 		"that run has ended, within 15 minutes"
 	ErrBootstrapApproveRecover errors.Error = "a recovery can't be approved: it completes %d hours after it opened " +
 		"unless the bootstrap account signs in or denies it"

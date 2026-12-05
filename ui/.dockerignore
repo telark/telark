@@ -1,0 +1,41 @@
+# scripts/ stays: build:cluster runs scripts/generate-licenses.mjs.
+node_modules/
+dist/
+.git/
+.github/
+.gitignore
+.dockerignore
+Dockerfile
+.env
+.env.*
+*.log
+
+# Docs (the license and notices ship in the image under /licenses)
+**/*.md
+!LICENSE.md
+!THIRD-PARTY-NOTICES.md
+
+# Lint/format config (not used by vite build)
+eslint.config.mjs
+.prettierrc
+
+# Tests and coverage
+tests/
+**/__tests__/
+coverage/
+
+# IDE and editor files
+.idea/
+.vscode/
+.cursor/
+.claude/
+.code-review-graph/
+.DS_Store
+
+# Tests (the image only needs what vite build imports)
+coverage/
+src/test/
+**/*.test.ts
+**/*.test.tsx
+vitest.config.ts
+.jscpd.json

@@ -16,7 +16,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/fxamacker/cbor/v2"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
@@ -166,7 +165,7 @@ func ConvertPasskeysToCredentials(passkeys []*authdata.Passkey) []webauthn.Crede
 
 		pubKey, err := base64.StdEncoding.DecodeString(pk.PublicKey)
 		if err == nil {
-			pubKey, err = coseKeyOnly(pubKey)
+			pubKey, err = authdata.COSEKeyOnly(pubKey)
 		}
 		if err != nil {
 			lg.Error(fmt.Sprintf(string(constants.ErrFailedDecodePublicKey), err))
@@ -180,16 +179,6 @@ func ConvertPasskeysToCredentials(passkeys []*authdata.Passkey) []webauthn.Crede
 		})
 	}
 	return credentials
-}
-
-// Passkeys stored before 0.1.2 can carry the extension outputs that followed the key in
-// authData; the library rejects trailing bytes, so only the key is kept.
-func coseKeyOnly(data []byte) ([]byte, error) {
-	var key cbor.RawMessage
-	if _, err := cbor.UnmarshalFirst(data, &key); err != nil {
-		return nil, fmt.Errorf(string(constants.ErrFailedUnmarshalCBOR), err)
-	}
-	return key, nil
 }
 
 func CreateUser(userID, username, fullname string, credentials []webauthn.Credential) *User {
@@ -256,22 +245,22 @@ func StartRegistration(
 func FinishRegistration(
 	userID, username, fullname, enrollDigest string,
 	r *http.Request,
-) (credential *webauthn.Credential, backupEligible, backupState bool, err error) {
+) (credential *webauthn.Credential, generation string, err error) {
 	wa, err := GetWebAuthnFor(r)
 	if err != nil {
-		return nil, false, false, err
+		return nil, constants.EmptyString, err
 	}
 
 	bodyBytes, err := sharedhelper.ReadRequestBody(r)
 	if err != nil {
-		return nil, false, false, err
+		return nil, constants.EmptyString, err
 	}
 	if err := authhelper.RefuseFrozen(userID, enrollDigest); err != nil {
-		return nil, false, false, err
+		return nil, constants.EmptyString, err
 	}
 	challenge, err := ConsumeChallengeAt(constants.RedisKeyPrefixChallenge+userID, bodyBytes)
 	if err != nil {
-		return nil, false, false, errors.New(string(constants.ErrChallengeNotFound))
+		return nil, constants.EmptyString, errors.New(string(constants.ErrChallengeNotFound))
 	}
 
 	// The credential parameters StartRegistration offered (the library's defaults); without
@@ -286,11 +275,11 @@ func FinishRegistration(
 	r.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
 	credential, err = wa.FinishRegistration(webAuthnUser, sessionData, r)
 	if err != nil {
-		return nil, false, false, fmt.Errorf(string(constants.ErrCredentialVerificationFailed), err)
+		return nil, constants.EmptyString, fmt.Errorf(string(constants.ErrCredentialVerificationFailed), err)
 	}
 
 	cleanupRegistrationChallengeOwner(challenge.Challenge)
 	lg.Info(fmt.Sprintf(string(constants.LogRegistrationVerifiedSuccessfully),
 		sharedhelper.IdentityHash(userID)))
-	return credential, credential.Flags.BackupEligible, credential.Flags.BackupState, nil
+	return credential, challenge.Generation, nil
 }

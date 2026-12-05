@@ -16,6 +16,5 @@ type (
 	}
 	DeletePasskeyRequest struct {
 		ForceLastDelete bool `json:"forceLastDelete,omitempty"`
-		CleanupOrphaned bool `json:"cleanupOrphaned,omitempty"`
 	}
 )

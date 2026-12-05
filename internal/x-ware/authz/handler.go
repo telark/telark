@@ -1,8 +1,8 @@
 package authz
 
 import (
-	"crypto/subtle"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 
@@ -39,8 +39,6 @@ func validate(config Config) error {
 		return errors.New(errNilRequirements)
 	case config.RouteKey == nil:
 		return errors.New(errNilRouteKey)
-	case config.ServiceToken == dataconstants.EmptyString:
-		return errors.New(errEmptyServiceAuth)
 	default:
 		return nil
 	}
@@ -49,6 +47,7 @@ func validate(config Config) error {
 func (m *middleware) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		claimedUserID := r.Header.Get(dataconstants.HeaderUserID)
+		stamp := ceremonyStamp(r)
 		stripSpoofableHeaders(r)
 		refusal, duplicate := sessionFromCookie(r, m.sessionCookie)
 		if refusal != nil {
@@ -56,7 +55,8 @@ func (m *middleware) wrap(next http.Handler) http.Handler {
 			return
 		}
 
-		requirement, found := m.config.Requirements[m.config.RouteKey(r)]
+		route := m.config.RouteKey(r)
+		requirement, found := m.config.Requirements[route]
 		if !found {
 			reject(w, denial{status: http.StatusForbidden, message: string(dataerrors.ErrAuthzForbidden)})
 			return
@@ -72,20 +72,20 @@ func (m *middleware) wrap(next http.Handler) http.Handler {
 			return
 		}
 
-		identity, rejection := m.identify(r, requirement, claimedUserID)
+		identity, rejection := m.identify(r, route, requirement, claimedUserID)
 		if rejection != nil {
 			reject(w, *rejection)
 			return
 		}
 
-		next.ServeHTTP(w, applyIdentity(r, identity))
+		next.ServeHTTP(w, applyIdentity(r, identity, stamp))
 	})
 }
 
-func (m *middleware) identify(r *http.Request, req Requirement, claimedUserID string) (Identity, *denial) {
+func (m *middleware) identify(r *http.Request, route string, req Requirement, claimedUserID string) (Identity, *denial) {
 	if serviceToken := r.Header.Get(dataconstants.HeaderServiceToken); serviceToken != dataconstants.EmptyString {
-		if !m.serviceTokenMatches(serviceToken) {
-			return Identity{}, &denial{status: http.StatusUnauthorized, message: string(dataerrors.ErrAuthzInvalidServiceToken)}
+		if rejection := m.identifyService(r, route, serviceToken); rejection != nil {
+			return Identity{}, rejection
 		}
 		return Identity{UserID: claimedUserID, Internal: true}, nil
 	}
@@ -152,8 +152,32 @@ func denialFor(err error, status int, message dataerrors.Error) *denial {
 	return &denial{status: status, message: string(message)}
 }
 
-func (m *middleware) serviceTokenMatches(candidate string) bool {
-	return subtle.ConstantTimeCompare([]byte(candidate), []byte(m.config.ServiceToken)) == constantTimeEq
+// A service is Internal, with the user it names, only on the routes that list it as a caller.
+func (m *middleware) identifyService(r *http.Request, route, token string) *denial {
+	invalid := &denial{status: http.StatusUnauthorized, message: string(dataerrors.ErrAuthzInvalidServiceToken)}
+	if m.config.Services == nil {
+		return invalid
+	}
+	service, err := m.config.Services.ServiceForToken(r.Context(), token)
+	switch {
+	case errors.Is(err, ErrServiceTokenInvalid):
+		return invalid
+	case err != nil:
+		return &denial{status: http.StatusServiceUnavailable, message: string(dataerrors.ErrAuthzResolverUnavailable)}
+	case !slices.Contains(m.config.Callers[route], service):
+		return &denial{status: http.StatusForbidden, message: string(dataerrors.ErrAuthzForbidden)}
+	}
+	return nil
+}
+
+func ceremonyStamp(r *http.Request) http.Header {
+	stamp := http.Header{}
+	for _, header := range stampHeaders {
+		if value := r.Header.Get(header); value != dataconstants.EmptyString {
+			stamp.Set(header, value)
+		}
+	}
+	return stamp
 }
 
 func stripSpoofableHeaders(r *http.Request) {
@@ -185,9 +209,12 @@ func sessionFromCookie(r *http.Request, name string) (refusal *denial, duplicate
 	return nil, false
 }
 
-func applyIdentity(r *http.Request, identity Identity) *http.Request {
+func applyIdentity(r *http.Request, identity Identity, stamp http.Header) *http.Request {
 	if identity.UserID != dataconstants.EmptyString {
 		r.Header.Set(dataconstants.HeaderUserID, identity.UserID)
+	}
+	if identity.Internal {
+		maps.Copy(r.Header, stamp)
 	}
 	return r.WithContext(WithIdentity(r.Context(), identity))
 }

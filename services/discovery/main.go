@@ -75,7 +75,7 @@ func main() {
 	}
 	// A misconfigured authz layer must never degrade into an open API, so this
 	// stops the process rather than serving without it.
-	mw, err := xauthz.NewFromEnv(discoveryauthz.NewResolver(), discoveryauthz.Requirements())
+	mw, err := newAuthzMiddleware()
 	if err != nil {
 		lg.Error(fmt.Sprintf(string(dataerrors.ErrAuthzInitFailed), err))
 		os.Exit(constants.ExitCodeFatal)
@@ -112,6 +112,19 @@ func main() {
 		lg.Error(string(constants.ErrFailedSendShutdownSignal))
 		lg.Error(string(constants.ErrGracefulShutdownFailed))
 	}
+}
+
+func newAuthzMiddleware() (func(http.Handler) http.Handler, error) {
+	kube, err := k8sclient.InitKubernetesClient()
+	if err != nil {
+		return nil, err
+	}
+	// Another replica forwards a reset to the leader with its ServiceAccount token, which the API server judges.
+	services, err := xauthz.NewServiceVerifierFromEnv(kube.AuthenticationV1().TokenReviews())
+	if err != nil {
+		return nil, err
+	}
+	return xauthz.NewFromEnv(discoveryauthz.NewResolver(), discoveryauthz.Requirements(), services, discoveryauthz.Callers())
 }
 
 func startMainService() {

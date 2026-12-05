@@ -38,7 +38,7 @@ func (c *Client) executeRequest(
 ) *response.GenericResponse {
 	jsonPayload, err := marshalToJSON(payload)
 	if err != nil {
-		return CreateErrorResponse(string(errors.ErrRestMarshalPayload), err)
+		return CreateErrorResponse(err.Error(), err)
 	}
 
 	result, err := executeHTTPRequest(c, method, endpoint, jsonPayload)
@@ -78,11 +78,7 @@ func (c *Client) executeRequestWithError(
 }
 
 func (c *Client) Create(endpoint base.Endpoint, resource any) *response.GenericResponse {
-	mappedPayload, err := restmapper.MapToJSONPayload(resource)
-	if err != nil {
-		return CreateErrorResponse(string(errors.ErrRestMarshalPayload), err)
-	}
-
+	mappedPayload := restmapper.MapToJSONPayload(resource)
 	return c.executeRequest(base.Post, endpoint, mappedPayload)
 }
 

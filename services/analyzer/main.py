@@ -56,7 +56,10 @@ from core.config import (
     OLLAMA_HOST,
     REDIS_PASSWORD,
     REDIS_POOL_SIZE,
+    REDIS_TLS_CA_FILE,
+    REDIS_TLS_ENABLED,
     REDIS_URL,
+    REDIS_USERNAME,
 )
 from core.constants import (
     API_ERROR_INVALID_APP,
@@ -72,6 +75,7 @@ from core.constants import (
     CONSUMER_FIELD_PENDING,
     CONSUMER_GROUP,
     CONSUMER_MAX_IDLE_MS,
+    ENV_REDIS_TLS_CA_FILE,
     EVENT_ANALYSIS_FAILED,
     EVENT_ANALYSIS_FINISHED,
     EVENT_ANALYSIS_STARTED,
@@ -107,6 +111,7 @@ from core.constants import (
     READ_BLOCK_MS,
     READ_COUNT,
     REDIS_BUSYGROUP,
+    REDIS_TLS_CERT_REQUIRED,
     REVIEW_FAMILIES,
     REVIEW_ID_PREFIX,
     REVIEW_ID_TEMPLATE,
@@ -673,10 +678,30 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await state.redis.aclose()
 
 
+def redis_options() -> dict:
+    options = {
+        "username": REDIS_USERNAME,
+        "password": REDIS_PASSWORD,
+        "max_connections": REDIS_POOL_SIZE,
+        "decode_responses": True,
+    }
+    if REDIS_TLS_ENABLED:
+        # The CA file is the only trust root, and the certificate must name the host the URL dials. As in the Go
+        # services, a missing file or one without a certificate stops the start: redis-py would trust the system store.
+        if not REDIS_TLS_CA_FILE:
+            raise ValueError(ENV_REDIS_TLS_CA_FILE)
+        ssl.create_default_context(cafile=REDIS_TLS_CA_FILE)
+        options |= {
+            "ssl_ca_certs": REDIS_TLS_CA_FILE,
+            "ssl_cert_reqs": REDIS_TLS_CERT_REQUIRED,
+            "ssl_check_hostname": True,
+            "ssl_min_version": ssl.TLSVersion.TLSv1_2,
+        }
+    return options
+
+
 async def serve() -> None:
-    r = aioredis.Redis.from_url(
-        REDIS_URL, password=REDIS_PASSWORD, max_connections=REDIS_POOL_SIZE, decode_responses=True
-    )
+    r = aioredis.Redis.from_url(REDIS_URL, **redis_options())
     app = create_app(r, lifespan)
     config = uvicorn.Config(
         app,

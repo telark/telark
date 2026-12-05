@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
 	"github.com/telark/telark/internal/data/messages"
 	"github.com/telark/telark/internal/rest/response"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sessionutils "github.com/telark/telark/services/exporter/internal/utils/auth/session"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
@@ -25,18 +25,14 @@ func GetSessionByToken(w http.ResponseWriter, token string) {
 		return
 	}
 
-	sessionMap, err := sharedutils.StructToSpecMap(session)
-	if err != nil {
-		responseutils.LogAndSendResponse(
-			w,
-			http.StatusInternalServerError,
-			response.OperationError,
-			string(dataerrors.ErrFilterRes),
-			nil,
-			err,
-		)
+	// Gone, like an expired one: every service reads that as the session's end, not as an outage.
+	if err := bootstrap.ProveSession(resource.GetName(), session); err != nil {
+		refuseUnproven(w, err, http.StatusGone)
 		return
 	}
+
+	// A typed session always marshals to a JSON object and back.
+	sessionMap, _ := sharedutils.StructToSpecMap(session)
 
 	// The browser holds its session only in an HttpOnly cookie, so the name is how it knows which listed device is it.
 	sessionMap[constants.MetadataField] = map[string]any{constants.FieldName: resource.GetName()}

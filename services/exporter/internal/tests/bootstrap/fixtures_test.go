@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/telark/telark/internal/data/metadata/base"
 	"github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/data/resources/authrequest"
 	roledata "github.com/telark/telark/internal/data/resources/role"
 	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	userdata "github.com/telark/telark/internal/data/resources/user"
@@ -50,6 +53,9 @@ const (
 	suspendedID  = "u-00005-0000-0005"
 	pinnedEmail  = "admin@example.com"
 	otherEmail   = "test@example.com"
+	requester    = "system:serviceaccount:telark:ops-admin"
+	openBody     = `{"email":"%s","authRequest":"%s"}`
+	enrollName   = "enroll-%d"
 	adminRoleID  = "r-00000-0000-0001"
 	readerRoleID = "r-00000-0000-0004"
 	listSuffix   = "List"
@@ -75,6 +81,7 @@ var (
 	internal  = xauthz.Identity{Internal: true}
 	errStale  = errors.New("the object has been modified")
 	errDown   = errors.New("the API server is unavailable")
+	asked     atomic.Int64
 )
 
 func gvrOf(md base.Metadata) schema.GroupVersionResource {
@@ -237,7 +244,7 @@ func configWith(t *testing.T, status *telarkconfig.BootstrapStatus) seed {
 
 func alertsOff(t *testing.T, config seed) seed {
 	t.Helper()
-	path := []string{constants.SpecField, telarkconfig.FieldBreakGlassAlerts, telarkconfig.FieldNotifyAdmins}
+	path := []string{constants.SpecField, telarkconfig.FieldAuthAlerts, telarkconfig.FieldNotifyAdmins}
 	if err := unstructured.SetNestedField(config.obj.Object, false, path...); err != nil {
 		t.Fatal(err)
 	}
@@ -532,13 +539,18 @@ func newOptimizer(t *testing.T) *performance.Optimizer {
 // Auth's registration finish saves a passkey through this route, naming the account in a header.
 func addPasskey(t *testing.T, userID string) {
 	t.Helper()
+	if w := postPasskey(t, userID); w.Code != http.StatusOK {
+		t.Fatalf("passkey for %s = %d %s", userID, w.Code, w.Body.String())
+	}
+}
+
+func postPasskey(t *testing.T, userID string) *httptest.ResponseRecorder {
+	t.Helper()
 	body := `{"credentialId":"cred-` + userID + `-` + strconv.FormatInt(time.Now().UnixNano(), base36) +
 		`","publicKey":"AQID","deviceName":"laptop","deviceType":"platform"}`
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, passkeysPath, strings.NewReader(body))
 	r.Header.Set(constants.HeaderUserID, userID)
-	if w := serve(t, r.WithContext(xauthz.WithIdentity(r.Context(), internal))); w.Code != http.StatusOK {
-		t.Fatalf("passkey for %s = %d %s", userID, w.Code, w.Body.String())
-	}
+	return serve(t, r.WithContext(xauthz.WithIdentity(r.Context(), internal)))
 }
 
 func create(t *testing.T, client *dynamicfake.FakeDynamicClient, s seed) {
@@ -572,7 +584,30 @@ func call(t *testing.T, path, body string, want int) result {
 
 func open(t *testing.T, email string, want int) result {
 	t.Helper()
-	return call(t, requestsPath, `{"email":"`+email+`"}`, want)
+	return call(t, requestsPath, fmt.Sprintf(openBody, email, askFor(t, email, constants.EmptyString)), want)
+}
+
+// An AuthRequest for the email, as telark auth enroll creates it, at the phase a run left it (none before any run).
+func askFor(t *testing.T, email, phase string) string {
+	t.Helper()
+	return ask(t, authrequest.Spec{Email: email, RequestedBy: requester}, phase)
+}
+
+func ask(t *testing.T, spec authrequest.Spec, phase string) string {
+	t.Helper()
+	name := fmt.Sprintf(enrollName, asked.Add(one))
+	s := cr(t, v1alpha1.AuthRequestMetadata, name, spec)
+	if phase != constants.EmptyString {
+		s.obj.Object[constants.FieldStatus] = map[string]any{v1alpha1.StatusPhase: phase}
+	}
+	resource, err := k8sclient.CreateCustomResourceClient(v1alpha1.AuthRequestMetadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resource.Create(t.Context(), s.obj, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	return name
 }
 
 func act(t *testing.T, id, action, body string, want int) result {

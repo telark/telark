@@ -10,9 +10,12 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	authdata "github.com/telark/telark/internal/data/auth"
 	"github.com/telark/telark/internal/data/messages"
 	userresource "github.com/telark/telark/internal/data/resources/user"
+	bootstrapclient "github.com/telark/telark/internal/rest/clients/bootstrap"
 	notificationsclient "github.com/telark/telark/internal/rest/clients/notifications"
+	"github.com/telark/telark/internal/rest/response"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 	redishelper "github.com/telark/telark/services/auth/internal/helpers/redis"
@@ -27,7 +30,7 @@ var (
 	extendRunScript        = redis.NewScript(constants.ScriptExtendRun)
 	releaseRunScript       = redis.NewScript(constants.ScriptReleaseRun)
 
-	errRunBusy = errors.New(string(constants.ErrBreakGlassRunBusy))
+	ErrRunBusy = errors.New(string(constants.ErrAuthRequestRunBusy))
 )
 
 // Redis is untrusted, so it holds only the digest: a key read from it opens no registration.
@@ -59,7 +62,7 @@ func CreateEnrollToken(userID string) (token string, expiresAt time.Time, err er
 	ctx, cancel := context.WithTimeout(context.Background(), constants.RedisChallengeOpTimeout)
 	defer cancel()
 
-	// Indexed by user, so a break-glass recovery can drop the links a session minted (DropLinks).
+	// Indexed by user, so an auth request recovery can drop the links a session minted (DropLinks).
 	ownedBy := constants.RedisKeyPrefixEnrollTokensOf + userID
 	_, err = rdb.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 		pipe.Set(ctx, key, entry, ttl)
@@ -73,7 +76,7 @@ func CreateEnrollToken(userID string) (token string, expiresAt time.Time, err er
 	return token, time.Now().UTC().Add(ttl), nil
 }
 
-// Every link of the account: the invite (break-glass's) and the links its own sessions minted.
+// Every link of the account: the invite (an auth request's) and the links its own sessions minted.
 func DropLinks(userID string) error {
 	if err := DropInviteKeys(userID); err != nil {
 		return err
@@ -92,7 +95,7 @@ func DropLinks(userID string) error {
 	return nil
 }
 
-// An invite is an enrollment token another user, or break-glass, issues for targetID. Each
+// An invite is an enrollment token another user, or an auth request, issues for targetID. Each
 // user has at most one live link, so issuing replaces the previous one in the same step.
 func IssueInvite(targetID, issuerID string, ttl time.Duration) (token string, expiresAt time.Time, err error) {
 	rdb := redishelper.GetClient()
@@ -146,75 +149,75 @@ func closeInvite(targetID, acceptedAt string) error {
 	return setInvite(targetID, nil, acceptedAt)
 }
 
-// While break-glass recovers an account, nothing starts or finishes a sign-in or a registration for it (but the one its
-// link opens, FreezeForLink), no session mints a link, and no passkey, identity or session is written for it (auth
-// checks right before each write). It lapses on its own if break-glass stops halfway.
-func Freeze(userID string) error {
-	return frozenKey(userID, func(ctx context.Context, rdb *redis.Client, key string) error {
-		return rdb.Set(ctx, key, constants.RedisChallengeEntry, time.Duration(constants.RedisTTLRecoveryFreeze)*time.Second).Err()
-	})
+// The exporter holds the pinned account frozen while an auth request recovers it, and writes no passkey, identity or
+// session for it but through the run's link. The generation names the freeze, which lapses if the run stops halfway.
+func Freeze(requestID string) (int64, error) {
+	frozen, err := bootstrapclient.FreezeResult(clients.GetBootstrapClient().Freeze(requestID))
+	if err != nil {
+		return constants.DefaultInitValue, err
+	}
+	return frozen.Generation, nil
 }
 
-// Extends the freeze, and fails if it lapsed: a recovery whose freeze had a gap can't promise what it revoked.
-func Refreeze(userID string) error {
-	return frozenKey(userID, func(ctx context.Context, rdb *redis.Client, key string) error {
-		kept, err := rdb.Expire(ctx, key, time.Duration(constants.RedisTTLRecoveryFreeze)*time.Second).Result()
-		if err == nil && !kept {
-			err = errors.New(string(constants.ErrRecoveryFreezeLost))
-		}
-		return err
-	})
+// Extends the freeze, and fails if it lapsed or another replaced it: a recovery whose freeze had a gap can't promise
+// what it revoked.
+func Refreeze(generation int64) error {
+	return kept(clients.GetBootstrapClient().ExtendFreeze(generation, constants.EmptyString, constants.DefaultInitValue))
 }
 
-func Unfreeze(userID string) error {
-	return frozenKey(userID, func(ctx context.Context, rdb *redis.Client, key string) error {
-		return rdb.Del(ctx, key).Err()
-	})
+// The exporter leaves a freeze that is no longer this one alone, so a run that lost its turn thaws nothing.
+func Unfreeze(generation int64) error {
+	_, err := bootstrapclient.FreezeResult(clients.GetBootstrapClient().Thaw(generation))
+	return err
 }
 
 // While a recovery waits for its link, the freeze holds that link's digest for the link's window, and only the
 // registration the link opened gets past it. Fails if the freeze lapsed, like Refreeze.
-func FreezeForLink(userID, token string, window time.Duration) error {
-	return frozenKey(userID, func(ctx context.Context, rdb *redis.Client, key string) error {
-		kept, err := rdb.SetXX(ctx, key, tokenDigest(token), window).Result()
-		if err == nil && !kept {
-			err = errors.New(string(constants.ErrRecoveryFreezeLost))
-		}
-		return err
-	})
+func FreezeForLink(generation int64, token string, window time.Duration) error {
+	return kept(clients.GetBootstrapClient().ExtendFreeze(generation, tokenDigest(token), window))
+}
+
+func kept(resp *response.GenericResponse) error {
+	if resp.Status == http.StatusConflict {
+		return errors.New(string(constants.ErrRecoveryFreezeLost))
+	}
+	_, err := bootstrapclient.FreezeResult(resp)
+	return err
 }
 
 // False once the link's window ended: the freeze lapsed, or holds something else.
 func FrozenForLink(userID, token string) (bool, error) {
-	held := false
-	err := frozenKey(userID, func(ctx context.Context, rdb *redis.Client, key string) error {
-		value, err := rdb.Get(ctx, key).Result()
-		if errors.Is(err, redis.Nil) {
-			return nil
-		}
-		held = value == tokenDigest(token)
-		return err
-	})
-	return held, err
+	status, err := clients.GetBootstrapClient().Status()
+	if err != nil {
+		return false, fmt.Errorf(string(constants.ErrBootstrapStatusFailed), err)
+	}
+	return status.UserID == userID && status.FrozenFor(time.Now(), tokenDigest(token)), nil
 }
 
-// A Redis that can't answer refuses too. enrollDigest names the link a registration was opened with, if any.
+// enrollDigest names the link a registration was opened with, if any.
 func RefuseFrozen(userID, enrollDigest string) error {
-	return frozenKey(userID, func(ctx context.Context, rdb *redis.Client, key string) error {
-		value, err := rdb.Get(ctx, key).Result()
-		switch {
-		case errors.Is(err, redis.Nil):
-			return nil
-		case err != nil:
-			return err
-		case enrollDigest != constants.EmptyString && value == enrollDigest:
-			return nil
-		}
-		return errors.New(string(constants.ErrAccountRecovering))
-	})
+	_, err := Stamp(userID, enrollDigest)
+	return err
 }
 
-// One break-glass run at a time: another run's thaw would cut this one's freeze. The value is the run's own, so a run
+// What each passkey, session or identity write of a ceremony beginning now carries. Only the pinned account is fenced,
+// so any other gets no stamp, and an exporter that can't answer refuses every account.
+func Stamp(userID, enrollDigest string) (authdata.Stamp, error) {
+	status, err := clients.GetBootstrapClient().Status()
+	if err != nil {
+		lg.Error(fmt.Sprintf(string(constants.ErrBootstrapStatusFailed), err))
+		return authdata.Stamp{}, shared.ErrBackendUnavailable
+	}
+	if !status.Pinned() || status.UserID != userID {
+		return authdata.Stamp{}, nil
+	}
+	if at := time.Now(); status.Frozen(at) && !status.FrozenFor(at, enrollDigest) {
+		return authdata.Stamp{}, errors.New(string(constants.ErrAccountRecovering))
+	}
+	return authdata.Stamp{Generation: status.Stamp(), Link: enrollDigest}, nil
+}
+
+// One auth request run at a time: another run's freeze would replace this one's. The value is the run's own, so a run
 // whose lock lapsed neither extends nor releases the next one's.
 func LockRun() (string, error) {
 	rdb := redishelper.GetClient()
@@ -227,9 +230,9 @@ func LockRun() (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), constants.RedisChallengeOpTimeout)
 	defer cancel()
-	taken, err := rdb.SetNX(ctx, constants.RedisKeyBreakGlassRun, lock, time.Duration(constants.RedisTTLBreakGlassRun)*time.Second).Result()
+	taken, err := rdb.SetNX(ctx, constants.RedisKeyAuthRequestRun, lock, time.Duration(constants.RedisTTLAuthRequestRun)*time.Second).Result()
 	if err == nil && !taken {
-		err = errRunBusy
+		err = ErrRunBusy
 	}
 	return lock, err
 }
@@ -238,7 +241,7 @@ func LockRun() (string, error) {
 func ExtendRun(lock string) error {
 	kept, err := runScript(extendRunScript, lock)
 	if err == nil && kept == constants.DefaultInitValue {
-		err = errors.New(string(constants.ErrBreakGlassRunLost))
+		err = errors.New(string(constants.ErrAuthRequestRunLost))
 	}
 	return err
 }
@@ -255,17 +258,7 @@ func runScript(script *redis.Script, lock string) (int, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), constants.RedisChallengeOpTimeout)
 	defer cancel()
-	return script.Run(ctx, rdb, []string{constants.RedisKeyBreakGlassRun}, lock, constants.RedisTTLBreakGlassRun).Int()
-}
-
-func frozenKey(userID string, op func(context.Context, *redis.Client, string) error) error {
-	rdb := redishelper.GetClient()
-	if rdb == nil {
-		return errors.New(string(constants.ErrRedisClientUnavailable))
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), constants.RedisChallengeOpTimeout)
-	defer cancel()
-	return op(ctx, rdb, constants.RedisKeyPrefixFrozen+userID)
+	return script.Run(ctx, rdb, []string{constants.RedisKeyAuthRequestRun}, lock, constants.RedisTTLAuthRequestRun).Int()
 }
 
 // The link alone, without the record: a user being deleted keeps no invite to clear.
@@ -394,9 +387,9 @@ func notifyTarget(userID, notificationType string, title messages.Message, messa
 
 // Only the bootstrap account itself reads its own name.
 func issuerName(issuerID, targetID string) string {
-	// Break-glass passes no issuer: an operator ran it, not a user.
+	// An auth request passes no issuer: an operator ran it, not a user.
 	if issuerID == constants.EmptyString {
-		return string(constants.NoticeIssuerBreakGlass)
+		return string(constants.NoticeIssuerAuthRequest)
 	}
 	issuer, err := clients.GetUserClient().GetUserByID(issuerID)
 	switch {

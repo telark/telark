@@ -62,7 +62,7 @@ flowchart TB
    resolves to it, by its email or by a Google identity bound to it before it was
    promoted, is refused (403, `the bootstrap administrator signs in with a passkey`).
    A created user always gets the ReadOnly role, even with the bootstrap email:
-   SSO never grants Admin or the `bootstrap` marker (only `break-glass` does).
+   SSO never grants Admin or the `bootstrap` marker (only an auth request does).
    A user being deleted or whose account is not active gets no session (403;
    a suspended account is told `user account is suspended`).
    Otherwise auth-service creates a Telark session and the user is logged in.
@@ -102,5 +102,5 @@ setting picks the mode:
   and the `settings.editoidcconfig.deny` rule; `POST /auth/oidc/google/callback` handles the
   token from step 3.
 - auth-service validates the settings and writes them with `PATCH /api/v1/config`
-  on exporter-service using a service token. The exporter takes the `oidc` block from a
+  on exporter-service with its ServiceAccount token. The exporter takes the `oidc` block from a
   service only, so auth's bootstrap check is what enforces authorization.

@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/telark/telark/internal/data/plans"
 	appresource "github.com/telark/telark/internal/data/resources/application"
+	globalshared "github.com/telark/telark/internal/data/shared"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -80,7 +81,7 @@ func purgeStarted(t *testing.T, apps ...*appresource.Application) map[string]boo
 		time.Sleep(cycleInterval)
 	}
 	cancel()
-	<-done
+	testutil.Within(t, "detector stop", done)
 	started := make(map[string]bool, len(apps))
 	for _, app := range apps {
 		started[app.Name] = mr.Exists(constants.KeyPrefixAutoCleanupEmptyStreak + app.Name)
@@ -92,7 +93,7 @@ func purgeStarted(t *testing.T, apps ...*appresource.Application) map[string]boo
 // Telark's own services, redis, nats and policy engine were discovered as applications; they
 // stay hidden unless the operator opts into self-monitoring, and plans never target them.
 func TestReleaseNamespaceHiddenUnlessSelfMonitoring(t *testing.T) {
-	t.Setenv(constants.EnvPodNamespace, ownNS)
+	t.Setenv(globalshared.EnvPodNamespace, ownNS)
 	testutil.ExcludedNamespaces(t, kubeSystem)
 	ctx := context.Background()
 	reserved := validation.PlatformNamespaces([]string{ownNS}, ownNS).Error()
@@ -124,6 +125,13 @@ func TestReleaseNamespaceHiddenUnlessSelfMonitoring(t *testing.T) {
 			testutil.Equal(t, "reserved message", err.Error(), reserved)
 			testutil.Equal(t, "plan on app namespace",
 				validation.NamespaceScope(ctx, plans.ScopeTypeNamespaces, []string{appNS}, nil), nil)
+
+			ignored, err := validation.IgnoredNamespaces(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testutil.Equal(t, "policy engine skips the release namespace",
+				slices.Contains(ignored, kubeSystem) && slices.Contains(ignored, ownNS), true)
 		})
 	}
 }

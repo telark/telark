@@ -2,17 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 
 	// The image is FROM scratch, and repeating plans name IANA zones: the zone data ships in the binary.
 	_ "time/tzdata"
 
 	goredis "github.com/redis/go-redis/v9"
 	dataerrors "github.com/telark/telark/internal/data/errors"
+	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/internal/rest/connectivity"
 	"github.com/telark/telark/internal/rest/router"
 	restserver "github.com/telark/telark/internal/rest/server"
@@ -21,6 +22,7 @@ import (
 	"github.com/telark/telark/internal/x-ware/cors"
 	rediscore "github.com/telark/telark/internal/x-ware/redis/core"
 	redisinit "github.com/telark/telark/internal/x-ware/redis/init"
+	"github.com/telark/telark/services/exporter/internal/authrequests"
 	exporterauthz "github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/config"
@@ -35,7 +37,6 @@ import (
 	notifstorage "github.com/telark/telark/services/exporter/internal/redis/notifications"
 	"github.com/telark/telark/services/exporter/internal/routes"
 	"github.com/telark/telark/services/exporter/internal/startup"
-	"github.com/telark/telark/services/exporter/internal/utils/artifact"
 	"github.com/telark/telark/services/exporter/internal/utils/performance"
 	snaputil "github.com/telark/telark/services/exporter/internal/utils/snapshot"
 )
@@ -48,16 +49,12 @@ var (
 )
 
 func main() {
-	// The chart's init container when the exporter's claims move (templates/_storage.tpl).
-	if len(os.Args) > constants.DefaultIncrementValue && os.Args[constants.DefaultIncrementValue] == constants.SubcommandMigrateStorage {
-		os.Exit(migrateStorage(os.Args[constants.DefaultIncrementValue+constants.DefaultIncrementValue:]))
-	}
 	config.ApplyKubernetesRESTRateLimit()
 	initSnapshotsConfig()
 	initReportsConfig()
 	lg.Info(fmt.Sprintf(string(constants.InfListRenderConcurrencyConfigured), envmanager.InitListRenderConcurrency()))
 	envmanager.InitBootstrapAdmin()
-	if err := envmanager.InitBreakGlassWait(); err != nil {
+	if err := errors.Join(envmanager.InitAuthRequestWait(), envmanager.InitAuthRequestRetention(), envmanager.InitDeviceBoundOnly()); err != nil {
 		lg.Error(err.Error())
 		os.Exit(constants.ExitCodeFailure)
 	}
@@ -73,19 +70,22 @@ func main() {
 	if err := bootstrap.PinEnrolled(optimizer); err != nil {
 		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapReconcileFailed), err))
 	}
+	if err := bootstrap.SeedAnchor(); err != nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapAnchorFailed), err))
+	}
 	startup.SeedBuiltins()
 	async.Init()
 	gcCtx, stopGC := context.WithCancel(context.Background())
 	go snapshotexp.StartSnapshotGC(gcCtx)
 	go reportsexp.StartReportsGC(gcCtx)
 	go snaputil.StartStorageStatsRefresher(gcCtx)
-	go informers.StartApplications(gcCtx)
-	go informers.StartSessions(gcCtx)
+	startInformers(gcCtx, optimizer)
+	go authrequests.StartCleanup(gcCtx)
 	notifHub := notifstorage.NewHub(exprdb.Get())
 	go notifHub.Run(gcCtx)
 	go membership.Reconcile(gcCtx, optimizer)
 
-	authzMiddleware, err := xauthz.NewFromEnv(exporterauthz.NewResolver(), exporterauthz.Requirements())
+	authzMiddleware, err := newAuthzMiddleware()
 	if err != nil {
 		lg.Error(fmt.Sprintf(string(dataerrors.ErrAuthzInitFailed), err))
 		os.Exit(constants.ExitCodeFailure)
@@ -96,6 +96,27 @@ func main() {
 	async.Drain()
 	optimizer.Close()
 	lg.Warn(string(constants.InfServerExitedGracefully))
+}
+
+// The watch-fed mirrors the exporter answers from: until one synced, its readers ask the apiserver.
+func startInformers(ctx context.Context, optimizer *performance.Optimizer) {
+	go informers.StartApplications(ctx, func() { optimizer.BumpListGeneration(constants.ResourceApplication) })
+	go informers.StartSessions(ctx)
+	go informers.StartAuthRequests(ctx)
+	go informers.StartTelarkConfig(ctx)
+}
+
+func newAuthzMiddleware() (func(http.Handler) http.Handler, error) {
+	kube, err := k8sclient.InitKubernetesClient()
+	if err != nil {
+		return nil, err
+	}
+	// The verdict on a caller's ServiceAccount token is the API server's, asked through TokenReview.
+	services, err := xauthz.NewServiceVerifierFromEnv(kube.AuthenticationV1().TokenReviews())
+	if err != nil {
+		return nil, err
+	}
+	return xauthz.NewFromEnv(exporterauthz.NewResolver(), exporterauthz.Requirements(), services, exporterauthz.Callers())
 }
 
 func initSnapshotsConfig() {
@@ -115,23 +136,6 @@ func initSnapshotsConfig() {
 		envmanager.GetSnapshotsPVCNamespace(),
 		envmanager.GetSnapshotsPVCName(),
 	))
-}
-
-func migrateStorage(pairs []string) int {
-	if len(pairs) == constants.DefaultInitValue || len(pairs)%constants.MigrateStoragePairSize != constants.DefaultInitValue {
-		lg.Error(string(constants.ErrMigrateStorageUsage))
-		return constants.ExitCodeFailure
-	}
-	for pair := range slices.Chunk(pairs, constants.MigrateStoragePairSize) {
-		from, to := pair[constants.DefaultInitValue], pair[constants.DefaultIncrementValue]
-		copied, err := artifact.CopyTree(from, to)
-		if err != nil {
-			lg.Error(fmt.Sprintf(string(constants.ErrMigrateStorageFailed), from, to, err))
-			return constants.ExitCodeFailure
-		}
-		lg.Info(fmt.Sprintf(string(constants.InfMigrateStorageCopied), copied, from, to))
-	}
-	return constants.DefaultInitValue
 }
 
 func initReportsConfig() {

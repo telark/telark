@@ -84,7 +84,7 @@ flowchart LR
   re-discovered app also starts from a clean state). `POST applications/{name}/reset` and `POST applications/{name}/sync` answer 404 for an
   application the store does not hold. A non-leader replica forwards a reset to the leader only after
   the Kubernetes API confirms the address advertised in Redis is the leader pod's IP and that pod
-  carries its own component label. The forward carries this replica's service token and the verified
+  carries its own component label. The forward carries this replica's own ServiceAccount token and the verified
   `X-User-ID`, never the caller's headers, and only the status, `Content-Type` and body come back.
 - **Trigger:** on an authored incident/recovery change-log entry, XADD a job to `insights:jobs`
   (best effort, off the publish path, once the exporter serves that generation, at most 5 s later).
@@ -274,6 +274,10 @@ The full env reference is in the
 informer resync/coalescing, coordination TTLs, snapshot writer, protection-plan tick,
 force-sync, auto-cleanup, the insights row index (`INSIGHTS_INDEX_REFRESH_SEC`, default `15`; `INSIGHTS_INDEX_RESYNC_SEC`, default `300`; `INSIGHTS_STALE_AFTER_SEC`, default `86400`), and protection plan reports (`PROTECTION_PLAN_REPORT_MAX_VIOLATIONS`, default `5000`, bounds the per-plan ledger; `PROTECTION_PLAN_REPORT_CHECKPOINT_SEC`, default `900`, clamped to 60–1800). Per-cluster sizing comes from the
 [install mode](../../docs/INSTALL.md#sizing-modes) (`--set app.mode`), not this service's defaults.
+
+The Redis client signs in to Valkey as `REDIS_USERNAME` (chart: `discovery`, a user limited to this service's key prefixes) with
+`REDIS_PASSWORD` (the key `discovery` of the `telark-valkey-users` Secret), and over TLS when `REDIS_TLS_ENABLED=true`, with
+`REDIS_TLS_CA_FILE` as the only trust root ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
 
 ## API
 

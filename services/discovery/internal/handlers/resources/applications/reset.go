@@ -2,19 +2,18 @@ package applications
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 
 	"github.com/redis/go-redis/v9"
 	dataconstants "github.com/telark/telark/internal/data/constants"
 	insightsdata "github.com/telark/telark/internal/data/insights"
 	kcorek8s "github.com/telark/telark/internal/kcore/k8sclient"
+	restshared "github.com/telark/telark/internal/rest/clients/shared"
 	"github.com/telark/telark/internal/rest/response"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
@@ -157,16 +156,12 @@ func proxyResetRequestToLeader(
 }
 
 func verifiedLeaderAddress(ctx context.Context, rdb *redis.Client, leaderID string) (string, error) {
-	namespace := tcfghelper.OwnNamespace()
-	if namespace == constants.EmptyString {
-		return constants.EmptyString, errors.New(string(constants.ErrLeaderNamespaceUnknown))
-	}
 	kube, err := kcorek8s.InitKubernetesClient()
 	if err != nil {
 		return constants.EmptyString, err
 	}
 	_, selfID := getCoordinationBundle()
-	return coordination.VerifiedReplicaAddress(ctx, rdb, kube.CoreV1().Pods(namespace), selfID, leaderID)
+	return coordination.VerifiedReplicaAddress(ctx, rdb, kube.CoreV1().Pods(tcfghelper.OwnNamespace()), selfID, leaderID)
 }
 
 // Never the inbound headers: the caller's session or service token must not travel to an address
@@ -176,7 +171,7 @@ func BuildLeaderResetRequest(ctx context.Context, r *http.Request, targetURL str
 	if err != nil {
 		return nil, err
 	}
-	if token := strings.TrimSpace(os.Getenv(dataconstants.EnvServiceToken)); token != constants.EmptyString {
+	if token := restshared.ServiceToken(); token != constants.EmptyString {
 		req.Header.Set(dataconstants.HeaderServiceToken, token)
 	}
 	if identity, ok := xauthz.FromContext(r.Context()); ok && identity.UserID != constants.EmptyString {

@@ -10,6 +10,7 @@ import (
 	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/constants"
+	"github.com/telark/telark/services/exporter/internal/informers"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -48,9 +49,24 @@ func NotifyAdmins() bool {
 
 // A config stored before the switch existed has no value, which reads as the default: on.
 func alertsOn(config *unstructured.Unstructured) bool {
-	on, found, err := unstructured.NestedBool(config.Object, constants.SpecField, telarkconfig.FieldBreakGlassAlerts,
+	on, found, err := unstructured.NestedBool(config.Object, constants.SpecField, telarkconfig.FieldAuthAlerts,
 		telarkconfig.FieldNotifyAdmins)
 	return on || !found || err != nil
+}
+
+// Runs prove on the mirrored status, which costs no apiserver call. The mirror may trail a write, the one that anchored
+// the key included, so a refusal is confirmed once against the apiserver.
+func Proved(prove func(*telarkconfig.BootstrapStatus) error) error {
+	if config, found := informers.GetTelarkConfig(); found {
+		if status, err := decode(config); err == nil && prove(status) == nil {
+			return nil
+		}
+	}
+	status, err := Status()
+	if err != nil {
+		return err
+	}
+	return prove(status)
 }
 
 // The resourceVersion returned is the one a write must carry.

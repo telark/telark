@@ -148,14 +148,8 @@ func GetUserByIDWithCacheInvalidation() func(http.ResponseWriter, *http.Request)
 // A restricted caller must not learn that an administrator exists: the record
 // answers 404 exactly like a missing one. A visible bootstrap account comes back masked.
 func visibleUser(w http.ResponseWriter, r *http.Request, resource *unstructured.Unstructured) bool {
-	user, err := userutils.ExtractUserFromUnstructured(resource)
-	if err != nil || user == nil {
-		responseutils.LogAndSendResponse(
-			w, http.StatusInternalServerError, response.OperationError, string(errors.ErrRestUnmarshalResourceToJSON), nil, err,
-		)
-		return false
-	}
-	if !authz.GuardHiddenUser(w, r, user) {
+	user, ok := resourcesshared.DecodeOrRespond(w, resource, userutils.ExtractUserFromUnstructured)
+	if !ok || !authz.GuardHiddenUser(w, r, user) {
 		return false
 	}
 	authz.MaskIdentity(r, resource)
@@ -289,6 +283,12 @@ func PatchUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(h
 			return
 		}
 
+		release, ok := fenceIdentities(w, r, userID, body)
+		if !ok {
+			return
+		}
+		defer release()
+
 		_, rolesPatched := body[constants.FieldRoleRefs]
 		oldRoles := existingUser.RoleRefs
 
@@ -309,6 +309,16 @@ func PatchUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(h
 			bootstrap.MarkerSet(optimizer, userID)
 		}
 	}
+}
+
+// Only a patch that writes identities passes the bootstrap account's fence.
+func fenceIdentities(w http.ResponseWriter, r *http.Request, userID string, body map[string]any) (release func(), ok bool) {
+	if _, identities := body[constants.FieldIdentities]; !identities {
+		return func() {
+			// No fence was taken.
+		}, true
+	}
+	return authz.GuardFence(w, r, userID)
 }
 
 func guardUserPatch(
@@ -348,7 +358,7 @@ func patchUserResource(w http.ResponseWriter, r *http.Request, userID string, bo
 	lock.Lock()
 	defer lock.Unlock()
 	// After the wait: written for a caller that gave up (or past the route's deadline), it could land after the last
-	// purge of a break-glass recovery, which waits out only a bounded write.
+	// purge of an auth request recovery, which waits out only a bounded write.
 	if r.Context().Err() != nil {
 		responseutils.SendResponse(w, http.StatusServiceUnavailable, response.OperationUnavailable, string(constants.ErrUserPatchBusy), nil)
 		return false

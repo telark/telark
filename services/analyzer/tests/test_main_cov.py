@@ -13,6 +13,7 @@ Run: python -m pytest tests/test_main_cov.py
 import asyncio
 import hashlib
 import os
+import ssl
 import sys
 from types import SimpleNamespace
 
@@ -681,6 +682,7 @@ def test_serve_builds_app_and_graceful_config(monkeypatch):
 
     monkeypatch.setattr(main.aioredis.Redis, "from_url", from_url)
     monkeypatch.setattr(main.uvicorn, "Server", Server)
+    monkeypatch.setattr(main, "REDIS_USERNAME", "analyzer")
     monkeypatch.setattr(main, "REDIS_PASSWORD", "test-password")
     asyncio.run(main.serve())
 
@@ -690,10 +692,38 @@ def test_serve_builds_app_and_graceful_config(monkeypatch):
     assert config.app.state.redis is fake
     assert config.app.router.lifespan_context is not None
     assert seen["redis"][1] == {
+        "username": "analyzer",
         "password": "test-password",
         "max_connections": main.REDIS_POOL_SIZE,
         "decode_responses": True,
     }
+
+
+def test_redis_options_verify_the_server_only_with_tls(monkeypatch):
+    assert not any(option.startswith("ssl") for option in main.redis_options())
+
+    monkeypatch.setattr(main, "REDIS_TLS_ENABLED", True)
+    monkeypatch.setattr(main, "REDIS_TLS_CA_FILE", certifi.where())
+    options = main.redis_options()
+    assert options["ssl_ca_certs"] == certifi.where()
+    assert options["ssl_cert_reqs"] == "required"
+    assert options["ssl_check_hostname"] is True
+    assert options["ssl_min_version"] is ssl.TLSVersion.TLSv1_2
+    # redis-py takes every one of them on a rediss URL, so a renamed option fails here and not at startup.
+    client = main.aioredis.Redis.from_url("rediss://telark-valkey:6379", **options)
+    assert client.connection_pool.connection_kwargs["ssl_check_hostname"] is True
+
+
+@pytest.mark.parametrize("ca_file", ["unset", "missing", "empty"])
+def test_redis_options_refuse_tls_without_a_ca_certificate(monkeypatch, tmp_path, ca_file):
+    # The Go services refuse to start the same way: TLS never falls back to the system trust store.
+    empty = tmp_path / "empty.crt"
+    empty.write_text("")
+    paths = {"unset": None, "missing": str(tmp_path / "missing.crt"), "empty": str(empty)}
+    monkeypatch.setattr(main, "REDIS_TLS_ENABLED", True)
+    monkeypatch.setattr(main, "REDIS_TLS_CA_FILE", paths[ca_file])
+    with pytest.raises((ValueError, OSError)):
+        main.redis_options()
 
 
 def test_run_configures_logging_then_serves(monkeypatch):

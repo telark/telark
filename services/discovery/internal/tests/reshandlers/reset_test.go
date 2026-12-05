@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -261,9 +262,14 @@ func TestVerifiedReplicaAddress(t *testing.T) {
 func TestBuildLeaderResetRequestDropsInboundHeaders(t *testing.T) {
 	const (
 		serviceToken = "replica-service-token"
+		tokenMode    = 0o600
 		callerID     = "u-verified"
 	)
-	t.Setenv(dataconstants.EnvServiceToken, serviceToken)
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(tokenFile, []byte(serviceToken), tokenMode); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(dataconstants.EnvServiceTokenFile, tokenFile)
 	inbound := httptest.NewRequestWithContext(t.Context(), http.MethodPost, forwardPath, http.NoBody)
 	inbound.Header.Set(dataconstants.HeaderSessionToken, "user-session")
 	inbound.Header.Set(dataconstants.HeaderServiceToken, "caller-service-token")

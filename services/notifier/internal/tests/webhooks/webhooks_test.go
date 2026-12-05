@@ -42,7 +42,7 @@ const (
 	// 23 bytes, 31 base64 characters: one short of the minimum; 24 bytes is the minimum.
 	secret31Chars = "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRY="
 	secret32Chars = "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYX"
-	serviceToken  = "svc-token"
+	signingKey    = "events-key"
 	consumer      = "test-replica"
 	groupPrefix   = "webhook:"
 	approval      = notifclient.TypePlanApprovalRequested
@@ -193,7 +193,7 @@ func always(status int) func(int, http.ResponseWriter) int {
 
 func newEnv(t *testing.T) env {
 	t.Helper()
-	t.Setenv(dataconstants.EnvServiceToken, serviceToken)
+	t.Setenv(dataconstants.EnvEventsSigningKey, signingKey)
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
@@ -234,7 +234,11 @@ func (e env) run(t *testing.T) {
 	}()
 	t.Cleanup(func() {
 		cancel()
-		<-done
+		select {
+		case <-done:
+		case <-time.After(waitFor):
+			t.Errorf("webhook service still running %s after cancel", waitFor)
+		}
 	})
 }
 
@@ -271,7 +275,7 @@ func (e env) publish(t *testing.T, eventType string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry, ok := xauthz.SignRedisEntry(notifclient.EventsStream, string(payload))
+	entry, ok := xauthz.SignRedisEntry(signingKey, notifclient.EventsStream, string(payload))
 	if !ok {
 		t.Fatal("no service token to sign with")
 	}
@@ -649,8 +653,8 @@ func TestUnsignedEntriesAreDropped(t *testing.T) {
 	e := newEnv(t)
 	recv := e.serve(t, always(http.StatusOK))
 	e.publishRaw(t, `{"type":"`+approval+`","timestamp":1,"title":"forged"}`)
-	signed, ok := xauthz.SignRedisEntry(notifclient.EventsStream, `{"type":"`+approval+`","timestamp":1,"title":"real"}`)
-	garbled, garbledOK := xauthz.SignRedisEntry(notifclient.EventsStream, notJSON)
+	signed, ok := xauthz.SignRedisEntry(signingKey, notifclient.EventsStream, `{"type":"`+approval+`","timestamp":1,"title":"real"}`)
+	garbled, garbledOK := xauthz.SignRedisEntry(signingKey, notifclient.EventsStream, notJSON)
 	if !ok || !garbledOK {
 		t.Fatal("no service token to sign with")
 	}

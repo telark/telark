@@ -62,12 +62,15 @@ const (
 	WarnOptimizerRenderRefused            messages.Message = "⚠️ [RENDER REFUSED] RequestID: %s, Cache Key: %s"
 	InfListRenderConcurrencyConfigured    messages.Message = "EXPORTER_LIST_RENDER_CONCURRENCY configured: %d"
 	// Informers.
-	InfApplicationInformerSynced      messages.Message = "application informer synced: %d applications in %s"
-	WarnApplicationInformerNotSynced  messages.Message = "application informer not synced after %s: lists fall back to the apiserver"
-	ErrApplicationInformerStartFailed errors.Error     = "application informer start failed: %v"
-	InfSessionInformerSynced          messages.Message = "session informer synced: %d sessions in %s"
-	WarnSessionInformerNotSynced      messages.Message = "session informer not synced after %s: identities resolve against the apiserver"
-	ErrSessionInformerStartFailed     errors.Error     = "session informer start failed: %v"
+	InfApplicationInformerSynced       messages.Message = "application informer synced: %d applications in %s"
+	WarnApplicationInformerNotSynced   messages.Message = "application informer not synced after %s: lists fall back to the apiserver"
+	ErrApplicationInformerStartFailed  errors.Error     = "application informer start failed: %v"
+	InfSessionInformerSynced           messages.Message = "session informer synced: %d sessions in %s"
+	WarnSessionInformerNotSynced       messages.Message = "session informer not synced after %s: identities resolve against the apiserver"
+	ErrSessionInformerStartFailed      errors.Error     = "session informer start failed: %v"
+	InfTelarkConfigInformerSynced      messages.Message = "TelarkConfig informer synced: %d objects in %s"
+	WarnTelarkConfigInformerNotSynced  messages.Message = "TelarkConfig informer not synced after %s: bootstrap proofs read the apiserver"
+	ErrTelarkConfigInformerStartFailed errors.Error     = "TelarkConfig informer start failed: %v"
 	// Readiness.
 	InfNotReadyStatusMessage messages.Message = "service is not ready"
 
@@ -112,10 +115,12 @@ const (
 	// Group.
 	ErrGroupNotFound          errors.Error = "group not found"
 	ErrGroupNameCannotBeEmpty errors.Error = "group name cannot be empty"
+	ErrGroupNameAlreadyExists errors.Error = "a group with this name already exists"
 
 	// Role.
 	ErrRoleNotFound                     errors.Error = "role not found"
 	ErrRoleNameCannotBeEmpty            errors.Error = "role name cannot be empty"
+	ErrRoleNameAlreadyExists            errors.Error = "a role with this name already exists"
 	ErrRoleDescriptionRequired          errors.Error = "description is required"
 	ErrRoleCategoryRefRequired          errors.Error = "catID is required"
 	ErrRoleScopesAndPermissionsRequired errors.Error = "scopesAndPermissions is required"
@@ -125,7 +130,6 @@ const (
 	ErrRoleScopeChangesPrevented        errors.Error = "scope changes are prevented by protection flags"
 	ErrRoleNameLocked                   errors.Error = "the role name is locked by protection flags"
 	ErrRoleCategoryLocked               errors.Error = "the role category is locked by protection flags"
-	ErrRoleExtractData                  errors.Error = "failed to extract role data"
 	ErrRolePriorityExceedsLimit         errors.Error = "role priority must be less than the built-in role priority boost"
 	ErrRoleDenyRuleUnknown              errors.Error = "deny rule %q is not a known rule of scope %q: " +
 		"expected <scope>.<rule>.deny, such as applications.rollbackapplication.deny"
@@ -285,13 +289,21 @@ const (
 	WarnReportsStorageWalk     messages.Message = "reports storage walk failed path=%s error=%v"
 	WarnReportsPVCGetFailed    messages.Message = "reports pvc get failed name=%s namespace=%s error=%v"
 
-	// Storage migration.
-	InfMigrateStorageCopied messages.Message = "[migrate-storage] copied %d file(s) from %s to %s"
-	ErrMigrateStorageFailed errors.Error     = "[migrate-storage] copy from %s to %s failed: %v"
-	ErrMigrateStorageUsage  errors.Error     = "[migrate-storage] usage: migrate-storage <from> <to> [<from> <to>...]"
+	// Storage copy.
+	InfCopyTreeCopied messages.Message = "copied %d file(s) from %s to %s"
+	ErrCopyTreeFailed errors.Error     = "copy from %s to %s failed: %v"
+	ErrCopyTreeUsage  errors.Error     = "usage: copy-tree <from> <to> [<from> <to>...]"
+
+	// Key copy.
+	InfCopyKeysCopied   messages.Message = "copied %d key(s) from %s to %s"
+	ErrCopyKeysFailed   errors.Error     = "copy from %s to %s failed: %v"
+	ErrCopyKeysUsage    errors.Error     = "usage: copy-keys <source host:port> <target host:port>, with the source's password in REDIS_PASSWORD"
+	ErrCopyKeysDatabase errors.Error     = "database %d: %w"
+	ErrCopyKeysKey      errors.Error     = "key %q: %w"
+	ErrCopyKeysType     errors.Error     = "type %q is not one this copy knows"
 
 	// Notifications.
 	WarnNotifStreamReadFailed   messages.Message = "notification change stream read failed, open streams refetch once it recovers: %v"
 	WarnWebhookEventQueueFailed messages.Message = "failed to queue %s for webhooks: %v"
-	ErrWebhookEventUnsigned     errors.Error     = "no service token to sign the webhook event with"
+	ErrWebhookEventUnsigned     errors.Error     = "no TELARK_EVENTS_SIGNING_KEY to sign the webhook event with"
 )

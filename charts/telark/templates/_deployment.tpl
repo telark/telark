@@ -9,6 +9,7 @@
 {{- $includeHealthCheck := dig "includeHealthCheck" true $serviceConfig -}}
 {{- $includeSecurity := dig "includeSecurity" true $serviceConfig -}}
 {{- $useRedis := dig "useRedis" true $serviceConfig -}}
+{{- $redisTLS := and $useRedis $root.Values.valkey.tls.enabled -}}
 {{- $useNatsCreds := dig "useNatsCreds" false $serviceConfig -}}
 {{- $serviceToken := dig "serviceToken" true $serviceConfig -}}
 {{- $replicas := default $serviceDefaults.replicas $serviceConfig.replicas | default 1 -}}
@@ -63,7 +64,7 @@ spec:
         app.kubernetes.io/component: {{ $serviceConfig.name }}
         {{ printf "%s.io/category" (include "telark.name" $root) }}: {{ $serviceConfig.category }}
 {{- if $useRedis }}
-        {{ printf "%s-redis-client" $root.Release.Name }}: "true"
+        {{ printf "%s-valkey-client" $root.Release.Name }}: "true"
 {{- end }}
     spec:
       terminationGracePeriodSeconds: {{ $tgps }}
@@ -131,20 +132,32 @@ spec:
               name: http
           env:
 {{- if $serviceToken }}
-            - name: {{ $values.app.security.serviceToken.envVar }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "telark.serviceTokenSecretName" $root }}
-                  key: token
+            - name: TELARK_SERVICE_TOKEN_FILE
+              value: /var/run/secrets/telark.io/serviceaccount/token
             - name: SESSION_COOKIE_HOST_PREFIX
               value: {{ include "telark.sessionCookieHostPrefix" $root | quote }}
 {{- end }}
+{{- with $serviceConfig.signingKey }}
+            - name: TELARK_{{ upper . }}_SIGNING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "telark.signingKeySecretName" (dict "root" $root "key" .) }}
+                  key: key
+{{- end }}
 {{- if $useRedis }}
+            - name: REDIS_USERNAME
+              value: {{ $service | quote }}
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "telark.redisSecretName" $root }}
-                  key: {{ $root.Values.redis.auth.existingSecretPasswordKey | default "redis-password" }}
+                  name: {{ include "telark.valkeyUsersSecretName" $root }}
+                  key: {{ $service }}
+{{- end }}
+{{- if $redisTLS }}
+            - name: REDIS_TLS_ENABLED
+              value: "true"
+            - name: REDIS_TLS_CA_FILE
+              value: /etc/telark/redis-tls/ca.crt
 {{- end }}
             - name: POD_IP
               valueFrom:
@@ -233,8 +246,18 @@ spec:
               {{- toYaml . | nindent 14 }}
             {{- end }}
 {{- end }}
-{{- if $serviceConfig.volumeMounts }}
+{{- if or $serviceConfig.volumeMounts $redisTLS $serviceToken }}
           volumeMounts:
+{{- if $serviceToken }}
+            - name: service-token
+              mountPath: /var/run/secrets/telark.io/serviceaccount
+              readOnly: true
+{{- end }}
+{{- if $redisTLS }}
+            - name: redis-tls-ca
+              mountPath: /etc/telark/redis-tls
+              readOnly: true
+{{- end }}
 {{- range $mount := $serviceConfig.volumeMounts }}
             - name: {{ $mount.name }}
               mountPath: {{ $mount.path }}
@@ -243,8 +266,27 @@ spec:
               {{- end }}
 {{- end }}
 {{- end }}
-{{- if $serviceConfig.volumes }}
+{{- if or $serviceConfig.volumes $redisTLS $serviceToken }}
       volumes:
+{{- if $serviceToken }}
+        # The pod's own identity toward the other services: short-lived, for this audience only, rotated by the kubelet.
+        - name: service-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: telark
+                  expirationSeconds: 600
+                  path: token
+{{- end }}
+{{- if $redisTLS }}
+        # Only the CA: the server's key stays out of the client pods.
+        - name: redis-tls-ca
+          secret:
+            secretName: {{ tpl $root.Values.valkey.tls.existingSecret $root }}
+            items:
+              - key: {{ $root.Values.valkey.tls.caPublicKey }}
+                path: ca.crt
+{{- end }}
 {{- range $volume := $serviceConfig.volumes }}
         - name: {{ $volume.name }}
           {{- if $volume.configMap }}

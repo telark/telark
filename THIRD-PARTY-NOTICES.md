@@ -1,6 +1,6 @@
 # Third-party notices
 
-Telark's own code is licensed under the [Elastic License 2.0](LICENSE.md). Telark's container images and Helm chart also contain third-party software, and each component stays under its own license. Nothing in the Elastic License 2.0 limits the rights those licenses give you.
+Telark's own code is licensed under the [Elastic License 2.0](LICENSE.md). Telark's container images, Helm chart and `telark` CLI also contain third-party software, and each component stays under its own license. Nothing in the Elastic License 2.0 limits the rights those licenses give you.
 
 ## Where the notices are
 
@@ -8,8 +8,9 @@ Telark's own code is licensed under the [Elastic License 2.0](LICENSE.md). Telar
 |---|---|
 | `ghcr.io/telark/auth`, `discovery`, `exporter`, `notifier` | `/licenses/go-modules.txt` in the image: every Go module linked into the binary, with its license, NOTICE and patent files, generated at build time by [`scripts/third-party-notices.sh`](scripts/third-party-notices.sh). `/licenses/` also holds this file and `LICENSE.md`. |
 | `ghcr.io/telark/analyzer` | [`services/analyzer/THIRD-PARTY-NOTICES.md`](services/analyzer/THIRD-PARTY-NOTICES.md), at `/app/THIRD-PARTY-NOTICES.md` in the image |
-| `ghcr.io/telark/ui` | the `THIRD-PARTY-NOTICES.md` of [telark/dashboard-ui](https://github.com/telark/dashboard-ui), at `/licenses/` in the image. The dashboard links the bundled packages' notices from Settings > About. |
+| `ghcr.io/telark/ui` | [`ui/THIRD-PARTY-NOTICES.md`](ui/THIRD-PARTY-NOTICES.md), at `/licenses/` in the image. The dashboard links the bundled packages' notices from Settings > About. |
 | Helm chart `telark` | [`charts/telark/THIRD-PARTY-NOTICES.md`](charts/telark/THIRD-PARTY-NOTICES.md), packaged with the chart |
+| `telark` CLI archives (GitHub Release, Homebrew) | `licenses/go-modules.txt` in each archive: every Go module linked into that target's binary, generated at release time by the same script. The archive also holds this file and `LICENSE.md`. |
 
 ## CA certificates in the auth and notifier images
 
@@ -25,15 +26,13 @@ Telark does not copy or host these. Your cluster pulls them from their publisher
 
 | Component | Pulled from | License |
 |---|---|---|
-| Redis 8, with the modules it bundles | Bitnami image `docker.io/bitnami/redis`, pinned by digest in `charts/telark/values.yaml` | your choice of RSALv2, SSPLv1 or AGPLv3 (Redis 8.0 and later). The Bitnami packaging is under Broadcom's terms. |
+| Valkey | `docker.io/valkey/valkey` | BSD-3-Clause |
 | NATS | `docker.io/nats` | Apache-2.0 |
 | Kyverno | the Kyverno chart's images | Apache-2.0 |
 | metrics-server, and the Vertical Pod Autoscaler (off by default) | `registry.k8s.io` | Apache-2.0 |
 | Ollama | `ollama/ollama` | MIT. The image also carries NVIDIA CUDA libraries under NVIDIA's terms. |
 | kubectl, used by the uninstall hooks | `registry.k8s.io/kubectl` | Apache-2.0 |
 | Analyzer models | the Ollama registry, at runtime | The catalog models (`granite4`, `qwen3`, `qwen2.5:7b`) are Apache-2.0. A tag you type can carry other terms, and the analyzer warns about non-commercial ones such as `qwen2.5:3b`. |
-
-Bitnami states that its free images "are intended for development" and that production users should subscribe to Bitnami Secure Images ([announcement](https://github.com/bitnami/containers/issues/83267)). The chart's `redis.image` values select the Redis image.
 
 ## License texts
 

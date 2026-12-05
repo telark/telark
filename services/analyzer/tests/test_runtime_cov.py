@@ -319,7 +319,7 @@ def test_validate_research_license_warning_kept():
 
     resp, _, _ = _run(fake, scenario, mode="fast")
     assert (resp.ok, resp.license) == (True, "Qwen Research (non-commercial)") and resp.warning
-    for model in ("granite4:350m", "qwen3:1.7b", "qwen3:4b", "qwen2.5:7b"):
+    for model in ("granite4:350m", "qwen3:1.7b", "qwen3:4b-instruct", "qwen3:4b", "qwen2.5:7b"):
         assert R.LICENSES[model] == ("Apache-2.0", "")
 
 

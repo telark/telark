@@ -51,6 +51,10 @@ spec:
                 ipAddress:
                   type: string
                   description: IP address from which the session was created (optional)
+                proof:
+                  type: string
+                  maxLength: 8192
+                  description: The sign-in's WebAuthn assertion as JSON, for the pinned bootstrap account only. The exporter takes the session as that account's while one of its anchored passkeys signed for the session's name, createdTimestamp and expiresTimestamp
                 deviceMetadata:
                   type: object
                   description: Optional browser/device context provided by the UI

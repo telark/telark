@@ -8,12 +8,7 @@ Thanks for contributing to Telark. Start with these three documents:
 
 ## Repositories
 
-| Repository | Contents |
-|---|---|
-| [`telark/telark`](https://github.com/telark/telark) (this one) | Services, Helm charts, CRDs and docs |
-| [`telark/dashboard-ui`](https://github.com/telark/dashboard-ui) | The operator dashboard SPA |
-
-Dashboard-specific issues and pull requests go to `telark/dashboard-ui`. The branch, commit and pull request rules below apply to every Telark repository.
+Everything lives in [`telark/telark`](https://github.com/telark/telark): the services, Helm charts, CRDs and docs, and the operator dashboard SPA in [`ui/`](ui/), whose own rules are in [`ui/AGENTS.md`](ui/AGENTS.md). Dashboard issues and pull requests go here too, and the branch, commit and pull request rules below apply to all of it.
 
 ## Repository layout
 
@@ -23,9 +18,12 @@ services/
   analyzer                              Python / FastAPI service
 internal/
   data  rest  kcore  x-ware             shared Go packages
+cmd/
+  telark                                the telark CLI
 charts/
   telark        application chart
   telark-crds   custom resource definitions (bundled as a subchart of telark)
+ui/             the dashboard SPA (React, TypeScript, Vite)
 .github/        CI and release workflows
 docs/           user guides, reference, architecture, security, testing, ADRs
 ```
@@ -34,7 +32,7 @@ All Go code is one module, `github.com/telark/telark` (the root `go.mod`): the s
 
 ## Prerequisites
 
-Go (the version on the `go` line of the root `go.mod`), `golangci-lint`, `helm` 3, Python 3.15 with `venv` for the analyzer, and Docker plus a Kubernetes cluster for end-to-end work. Pinned versions and install commands: [docs/testing](docs/testing/README.md#fresh-environment).
+Go (the version on the `go` line of the root `go.mod`), `golangci-lint`, `helm` 3, Python 3.15 with `venv` for the analyzer, Node.js 26 for the dashboard, and Docker plus a Kubernetes cluster for end-to-end work. Pinned versions and install commands: [docs/testing](docs/testing/README.md#fresh-environment).
 
 ## Build, lint, test
 

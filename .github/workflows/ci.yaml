@@ -21,8 +21,45 @@ env:
   CRDS_DIR: charts/telark-crds
 
 jobs:
+  # A pull request that changes only ui/ skips the Go, Python and Helm gates, and one that leaves ui/
+  # alone skips the UI gate. The Go legs are required checks, so they skip their steps, not the job: a
+  # skipped matrix job reports under its unexpanded name, and the required names would never report.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.paths.outputs.backend }}
+      ui: ${{ steps.paths.outputs.ui }}
+    steps:
+      - name: Checkout
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2   # the merge commit and its first parent, the base branch's tip
+
+      - name: Classify changed paths
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ]; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only HEAD^1 HEAD)
+          backend=false
+          ui=false
+          if grep -qv '^ui/' <<< "$files"; then backend=true; fi
+          if grep -qE '^(ui/|\.github/actions/ui-gate/|\.github/workflows/ci\.yaml$)' <<< "$files"; then ui=true; fi
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "ui=$ui" >> "$GITHUB_OUTPUT"
+
   go:
     name: Go · ${{ matrix.service }} · ${{ matrix.task }}
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -32,22 +69,25 @@ jobs:
       # test and lint run as parallel legs: -race builds are not reusable by lint,
       # so one job paid both compiles back to back (discovery: 483 s + 353 s).
       matrix:
-        service: [auth, discovery, exporter, notifier, data, rest, kcore, x-ware]
+        service: [auth, discovery, exporter, notifier, data, rest, kcore, x-ware, cli]
         task: [test, lint]
         include:
-          - { service: auth, path: services/auth, coverage: 80 }
-          - { service: discovery, path: services/discovery, coverage: 50 }
-          - { service: exporter, path: services/exporter, coverage: 70 }
-          - { service: notifier, path: services/notifier, coverage: 80 }
-          - { service: data, path: internal/data, coverage: 95 }
-          - { service: rest, path: internal/rest, coverage: 54 }
-          - { service: kcore, path: internal/kcore, coverage: 22 }
-          - { service: x-ware, path: internal/x-ware, coverage: 47 }
+          - { service: auth, path: services/auth, coverage: 83 }
+          - { service: discovery, path: services/discovery, coverage: 66 }
+          - { service: exporter, path: services/exporter, coverage: 80 }
+          - { service: notifier, path: services/notifier, coverage: 84 }
+          - { service: data, path: internal/data, coverage: 97 }
+          - { service: rest, path: internal/rest, coverage: 63 }
+          - { service: kcore, path: internal/kcore, coverage: 31 }
+          - { service: x-ware, path: internal/x-ware, coverage: 63 }
+          - { service: cli, path: cmd/telark, coverage: 97 }
     steps:
       - name: Checkout
+        if: ${{ needs.changes.outputs.backend == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Go CI
+        if: ${{ needs.changes.outputs.backend == 'true' }}
         uses: ./.github/actions/go-ci
         with:
           packages: ./${{ matrix.path }}/...
@@ -57,7 +97,7 @@ jobs:
           lint: ${{ matrix.task == 'lint' }}
 
       - name: Upload coverage to Codecov
-        if: ${{ matrix.task == 'test' }}
+        if: ${{ needs.changes.outputs.backend == 'true' && matrix.task == 'test' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -66,8 +106,33 @@ jobs:
           slug: telark/telark
           fail_ci_if_error: false
 
+  # Every release target of the CLI, built and archived as the release does (.goreleaser.yaml), so a
+  # Windows-only break or a broken release config shows up here rather than on the release tag.
+  cli-release-build:
+    name: CLI · release build
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build every target
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.3
+          args: release --snapshot --clean --skip=sign,sbom
+
   analyzer:
     name: Python · analyzer
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -92,13 +157,13 @@ jobs:
 
       # The split is historical: no suite replaces sys.modules entries, and one
       # pytest process gives the same result. --cov-append across the two
-      # processes, then one combined gate. 95 is the ratchet floor (current ~99%);
+      # processes, then one combined gate. 98 is the ratchet floor (current ~99.7%);
       # raise as coverage improves, never lower.
       - name: Test
         run: |
           python -m pytest --cov=. --cov-report= tests/test_*_cov.py -q
           python -m pytest --cov=. --cov-append --cov-report= tests/test_authz.py tests/test_insights.py tests/test_exporter.py -q
-          python -m coverage report --fail-under=95
+          python -m coverage report --fail-under=98
           python -m coverage xml
 
       - name: Upload coverage to Codecov
@@ -112,6 +177,8 @@ jobs:
 
   helm:
     name: Helm · lint + validate
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -149,3 +216,27 @@ jobs:
         uses: ./.github/actions/helm-kubeconform-validate
         with:
           chart-dir: ${{ env.CHART_DIR }}
+
+  ui:
+    name: UI · gate
+    needs: changes
+    if: ${{ needs.changes.outputs.ui == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Type-check, lint and build
+        uses: ./.github/actions/ui-gate
+        with:
+          working-directory: ui
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ui/coverage/lcov.info
+          flags: ui
+          slug: telark/telark
+          fail_ci_if_error: false

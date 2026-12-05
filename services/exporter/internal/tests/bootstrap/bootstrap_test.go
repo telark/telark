@@ -28,6 +28,7 @@ import (
 	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
 
@@ -57,7 +58,8 @@ const (
 	two             = 2
 	three           = 3
 	// Ample time for a cancel that doesn't wait for the keep pass to finish.
-	cancelWait = 500 * time.Millisecond
+	cancelWait     = 500 * time.Millisecond
+	cancelDeadline = 10 * time.Second
 )
 
 func adminSession(id string) xauthz.Identity {
@@ -82,14 +84,14 @@ func signedInAt(at time.Time) *string {
 }
 
 // A directory whose bootstrap account is pinned, with these requests.
-func pinnedDirectory(t *testing.T, requests ...telarkconfig.BootstrapRequest) {
+func pinnedDirectory(t *testing.T, requests ...telarkconfig.BootstrapRequest) *dynamicfake.FakeDynamicClient {
 	t.Helper()
-	installFake(t, append(directory(t), configWith(t, pinned(requests...)), active(pinnedID, pinnedEmail, true).seed(t))...)
+	return installFake(t, append(directory(t), configWith(t, pinned(requests...)), active(pinnedID, pinnedEmail, true).seed(t))...)
 }
 
 // One bootstrap account. Once one is pinned, no caller, the service included, marks another account or unmarks the
 // pinned one, and a session still may not touch the field. Before the pin the marker moves to the account just
-// marked, so a second break-glass run fixes a mistyped email.
+// marked, so a second auth request fixes a mistyped email.
 func TestMarkerFollowsThePin(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -166,8 +168,8 @@ func TestAPrunedStatusFails(t *testing.T) {
 	})
 }
 
-// The first passkey of a bootstrap account pins it and takes the marker off every other account; a second passkey
-// leaves the pin alone, and so does a passkey of an account without the marker.
+// The first passkey of a bootstrap account pins it and takes the marker off every other account; a second passkey,
+// which nothing co-signed, is refused and leaves the pin alone, and so does a passkey of an account without the marker.
 func TestFirstPasskeyPins(t *testing.T) {
 	client := installFake(t, append(directory(t), configWith(t, nil),
 		active(pinnedID, pinnedEmail, true, adminRoleID).seed(t), active(otherID, otherEmail, true).seed(t))...)
@@ -181,7 +183,7 @@ func TestFirstPasskeyPins(t *testing.T) {
 	}
 	equal(t, "other account marked", storedUser(t, client, otherID).Bootstrap, false)
 	addPasskey(t, otherID)
-	addPasskey(t, pinnedID)
+	equal(t, "a second passkey with no co-sign", postPasskey(t, pinnedID).Code, http.StatusConflict)
 	if again := storedStatus(t, client); again.UserID != pinnedID || again.PinnedAt != first.PinnedAt {
 		t.Errorf("status after more passkeys = %+v, want the first pin %+v", again, first)
 	}
@@ -292,10 +294,11 @@ func TestConcurrentRunsOpenOneRequest(t *testing.T) {
 	k8sclient.SetDynamicClient(writeHook{Interface: client, resource: configGVR, before: func() { patches.Add(1) }})
 	outcomes := make([]*bootstrap.Outcome, runs)
 	optimizer := newOptimizer(t)
+	name := askFor(t, pinnedEmail, constants.EmptyString)
 	var wg sync.WaitGroup
 	for i := range outcomes {
 		wg.Go(func() {
-			outcome, err := bootstrap.Open(optimizer, pinnedEmail)
+			outcome, err := bootstrap.Open(optimizer, pinnedEmail, name)
 			if err != nil {
 				t.Errorf("open = %v", err)
 			}
@@ -384,7 +387,7 @@ func TestKeepRefusesAnyOtherPasskey(t *testing.T) {
 	}
 }
 
-// Break-glass's passes before its link end the account's sessions and leave its passkeys and the request as they are;
+// An auth request's passes before its link end the account's sessions and leave its passkeys and the request as they are;
 // the last one (revoke) also deletes the passkeys saved after the mark, which a stopped run's link saved, and the
 // pinned account and every Admin on ALL hear a link was issued.
 func TestRevokeDropsWhatALinkSavedAfterTheMark(t *testing.T) {
@@ -405,7 +408,7 @@ func TestRevokeDropsWhatALinkSavedAfterTheMark(t *testing.T) {
 	expectIssuing(t, pinnedID)
 }
 
-// Sent before break-glass prints the link, which a failure can still stop, so no notice says the link was issued.
+// Sent before an auth request prints the link, which a failure can still stop, so no notice says the link was issued.
 func expectIssuing(t *testing.T, userID string) {
 	t.Helper()
 	for _, notice := range notices(t, userID) {
@@ -547,7 +550,11 @@ func TestAKeepPassRunsAlone(t *testing.T) {
 			}
 		}})
 		_, completeErr := bootstrap.Complete(optimizer, requestID, false, after)
-		<-canceled
+		select {
+		case <-canceled:
+		case <-time.After(cancelDeadline):
+			t.Fatalf("no cancel finished within %s of the completion", cancelDeadline)
+		}
 		equal(t, "passkeys", countOf(t, client, v1alpha1.PasskeyMetadata), one)
 		equal(t, "kept passkey", passkeyStored(t, client, after), true)
 		equal(t, "cancel done midway through the keep pass", midway, false)
@@ -592,7 +599,7 @@ func TestARecoveryEndKeepsTheLastPasskey(t *testing.T) {
 func TestARecoveryIsNeverApproved(t *testing.T) {
 	client := installFake(t, append(directory(t), configWith(t, pinned(pending(time.Now().Add(-time.Hour)))),
 		active(pinnedID, pinnedEmail, true).seed(t))...)
-	equal(t, "eligible", act(t, requestID, approve, constants.EmptyString, http.StatusConflict).Eligible, false)
+	equal(t, "eligible", approveSigned(t, client, requestID, http.StatusConflict).Eligible, false)
 	equal(t, "request after the refusal", storedStatus(t, client).Newest().State, telarkconfig.BootstrapStatePending)
 }
 
@@ -694,17 +701,17 @@ func TestCancelRules(t *testing.T) {
 	t.Run("an approval survives a sign-in and can still be denied", func(t *testing.T) {
 		replace := pending(time.Now().Add(-time.Hour))
 		replace.Kind, replace.TargetEmail = telarkconfig.BootstrapKindReplace, otherEmail
-		pinnedDirectory(t, replace)
-		act(t, requestID, approve, constants.EmptyString, http.StatusOK)
+		client := pinnedDirectory(t, replace)
+		approveSigned(t, client, requestID, http.StatusOK)
 		act(t, requestID, cancel, signedInBody, http.StatusConflict)
-		act(t, requestID, approve, constants.EmptyString, http.StatusConflict)
+		approveSigned(t, client, requestID, http.StatusConflict)
 		if r := act(t, requestID, cancel, deniedBody, http.StatusOK).Request; r.Reason != telarkconfig.BootstrapReasonDenied {
 			t.Fatalf("request = %+v, want denied", r)
 		}
 	})
 	t.Run("a sign-in cancels a pending request", func(t *testing.T) {
-		pinnedDirectory(t, pending(time.Now().Add(-time.Hour)))
-		act(t, unknownRequest, approve, constants.EmptyString, http.StatusNotFound)
+		client := pinnedDirectory(t, pending(time.Now().Add(-time.Hour)))
+		approveSigned(t, client, unknownRequest, http.StatusNotFound)
 		act(t, requestID, cancel, expiredBody, http.StatusBadRequest)
 		r := act(t, requestID, cancel, signedInBody, http.StatusOK).Request
 		if r.State != telarkconfig.BootstrapStateCanceled || r.Reason != telarkconfig.BootstrapReasonSignedIn {
@@ -796,7 +803,7 @@ func TestReplacementMovesThePin(t *testing.T) {
 	if opened.Request.Kind != telarkconfig.BootstrapKindReplace || opened.Request.TargetEmail != otherEmail {
 		t.Fatalf("opened %+v, want a replacement naming %s", opened.Request, otherEmail)
 	}
-	act(t, opened.Request.ID, approve, constants.EmptyString, http.StatusOK)
+	approveSigned(t, client, opened.Request.ID, http.StatusOK)
 	act(t, opened.Request.ID, complete, completeOnce, http.StatusConflict)
 
 	create(t, client, active(otherID, otherEmail, false, adminRoleID).seed(t))
@@ -839,7 +846,7 @@ func TestStatusMasksTheBootstrapIdentity(t *testing.T) {
 
 // The bootstrap account's switch: off, a request's notices and record are its own and the services', and a config
 // stored before the switch existed reads it on.
-func TestBreakGlassAlertsSwitch(t *testing.T) {
+func TestAuthAlertsSwitch(t *testing.T) {
 	for _, off := range []bool{false, true} {
 		t.Run(map[bool]string{false: "unset", true: "off"}[off], func(t *testing.T) {
 			withNotices(t)

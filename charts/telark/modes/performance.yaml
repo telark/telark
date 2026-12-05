@@ -2,7 +2,7 @@
 # rate: three replicas per service, disruption budgets that keep a quorum through a drain, and
 # client rate limits raised so the services keep up when thousands of resources move at once.
 # Costs about ten times minimal: pick it for a genuinely large cluster, not to be safe. Sizes
-# telark's own services only (redis, nats and kyverno keep the chart's production defaults in every
+# telark's own services only (valkey, nats and kyverno keep the chart's production defaults in every
 # mode) and says nothing about security (app.security.crdGuard is separate).
 
 app:

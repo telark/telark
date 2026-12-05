@@ -18,11 +18,11 @@ const (
 	FieldAIModel            = "model"
 	FieldAIAutoAnalyze      = "autoAnalyze"
 	FieldBootstrap          = "bootstrap"
-	FieldBreakGlassAlerts   = "breakGlassAlerts"
+	FieldAuthAlerts         = "authAlerts"
 	FieldNotifyAdmins       = "notifyAdmins"
 )
 
-// A completed break-glass request re-issues its token for 24 hours while no passkey was enrolled: never a setting.
+// A completed auth request re-issues its token for 24 hours while no passkey was enrolled: never a setting.
 const BootstrapReissueWindow = 24 * time.Hour
 
 const (
@@ -35,6 +35,11 @@ const (
 	BootstrapReasonSignedIn = "signed-in"
 	BootstrapReasonDenied   = "denied"
 	BootstrapReasonExpired  = "expired"
+	// What anchored a passkey when no auth request did: the exporter copied in the passkeys the account had, or an
+	// anchored passkey signed for it.
+	BootstrapAddedBySeed   = "seed"
+	BootstrapAddedByCoSign = "co-sign"
+	generationBase         = 10
 )
 
 type TelarkConfig struct {
@@ -44,7 +49,7 @@ type TelarkConfig struct {
 	Snapshots          SnapshotsConfig        `json:"snapshots"`
 	OIDC               OIDCConfig             `json:"oidc"`
 	SelfRegistration   SelfRegistrationConfig `json:"selfRegistration"`
-	BreakGlassAlerts   BreakGlassAlertsConfig `json:"breakGlassAlerts"`
+	AuthAlerts         AuthAlertsConfig       `json:"authAlerts"`
 }
 
 type AIConfig struct {
@@ -74,22 +79,46 @@ type SelfRegistrationConfig struct {
 	Enabled bool `json:"enabled"`
 }
 
-type BreakGlassAlertsConfig struct {
+type AuthAlertsConfig struct {
 	NotifyAdmins bool `json:"notifyAdmins"`
 }
 
 // Status only, outside TelarkConfig: the config PATCH refuses the key from every caller, and GET config never shows it.
 type BootstrapStatus struct {
-	UserID   string             `json:"userID,omitempty"`
-	Email    string             `json:"email,omitempty"`
-	PinnedAt string             `json:"pinnedAt,omitempty"`
+	UserID   string `json:"userID,omitempty"`
+	Email    string `json:"email,omitempty"`
+	PinnedAt string `json:"pinnedAt,omitempty"`
+	// Raised by each freeze and each completed recovery: a write stamped with an older value is refused for good.
+	Generation int64 `json:"generation,omitempty"`
+	// The anchor: the passkeys the exporter trusts for the pinned account. Always sent: the status is written as a
+	// merge patch, which empties a list only when the patch names it.
+	Passkeys []BootstrapPasskey `json:"passkeys"`
+	Freeze   *BootstrapFreeze   `json:"freeze,omitempty"`
 	Requests []BootstrapRequest `json:"requests,omitempty"`
+}
+
+type BootstrapPasskey struct {
+	CredentialID   string `json:"credentialId"`
+	PublicKey      string `json:"publicKey"`
+	AddedAt        string `json:"addedAt"`
+	AddedBy        string `json:"addedBy,omitempty"`
+	BackupEligible bool   `json:"backupEligible"`
+}
+
+// The last freeze of the pinned account, kept once it ended: ExpiresAt says until when it holds.
+type BootstrapFreeze struct {
+	RequestID string `json:"requestId,omitempty"`
+	// Always sent, like Passkeys: the next freeze names no link, and a merge patch would keep the last one's.
+	LinkDigest string `json:"linkDigest"`
+	StartedAt  string `json:"startedAt"`
+	ExpiresAt  string `json:"expiresAt"`
 }
 
 type BootstrapRequest struct {
 	ID          string `json:"id"`
 	Kind        string `json:"kind"`
 	TargetEmail string `json:"targetEmail,omitempty"`
+	RequestedBy string `json:"requestedBy,omitempty"`
 	State       string `json:"state"`
 	Reason      string `json:"reason,omitempty"`
 	OpenedAt    string `json:"openedAt"`

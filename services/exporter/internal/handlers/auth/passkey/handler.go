@@ -3,6 +3,7 @@ package passkey
 import (
 	"net/http"
 
+	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	passkeyexp "github.com/telark/telark/services/exporter/internal/exporters/auth/passkey"
@@ -24,6 +25,12 @@ func CreatePasskeyByUserWithCacheInvalidation(optimizer *performance.Optimizer) 
 			return
 		}
 
+		backupEligible, isBool := body[constants.FieldBackupEligible].(bool)
+		release, ok := authz.GuardUnsignedPasskey(w, r, userID, isBool && backupEligible)
+		if !ok {
+			return
+		}
+		defer release()
 		rc := sharedutils.NewResponseCapture(w)
 		passkeyexp.CreatePasskeyByUser(r.Context(), rc, body, userID)
 		authutils.InvalidateResourceCaches(optimizer, constants.ResourceUserPasskey, string(constants.OpCreate), constants.EmptyString)
@@ -84,7 +91,11 @@ func DeletePasskeyByUserAndCredentialIDWithCacheInvalidation(optimizer *performa
 			forceLastDelete = forceLastDeleteVal
 		}
 
-		passkeyexp.DeletePasskeyByCredentialID(w, credentialID, userID, forceLastDelete)
+		rc := sharedutils.NewResponseCapture(w)
+		passkeyexp.DeletePasskeyByCredentialID(rc, credentialID, userID, forceLastDelete)
 		authutils.InvalidateResourceCaches(optimizer, constants.ResourceUserPasskey, string(constants.OpDelete), constants.EmptyString)
+		if rc.Status() == http.StatusOK {
+			bootstrap.Unanchor(userID, credentialID)
+		}
 	}
 }

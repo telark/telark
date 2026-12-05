@@ -64,8 +64,8 @@ const (
 	EnvChallengeTimeout         = "CHALLENGE_TIMEOUT"
 	EnvSessionExpiry            = "SESSION_EXPIRY"
 	EnvBootstrapAdmin           = "BOOTSTRAP_ADMIN"
-	EnvBreakGlassWaitHours      = "BREAK_GLASS_WAIT_HOURS"
-	DefaultBreakGlassWaitHours  = 24
+	EnvAuthRequestWaitHours     = "AUTH_REQUEST_WAIT_HOURS"
+	DefaultAuthRequestWaitHours = 24
 	EnvReplicaID                = "HOSTNAME"
 	EnvOIDCTrustFile            = "OIDC_TRUST_FILE"
 	DefaultOIDCTrustFile        = "/etc/telark/oidc/googleJwkJson"
@@ -110,36 +110,32 @@ const (
 	RedisKeyPrefixPendingUser       = "auth:webauthn:pending-user:"
 	RedisKeyPrefixNonce             = "auth:oidc:nonce:"
 	RedisKeyPrefixBootstrapAssert   = "auth:bootstrap:assert:"
-	RedisKeyPrefixFrozen            = "auth:webauthn:frozen:"
+	RedisKeyPrefixHeldPasskey       = "auth:bootstrap:passkey:"
 	RedisKeyPrefixRateLimit         = "auth:ratelimit:"
-	RedisKeyBreakGlassRun           = "auth:breakglass:run"
+	RedisKeyAuthRequestRun          = "auth:request:run"
 	CookiePath                      = "/"
 	CookieMaxAgeDelete              = -1 // net/http's way of sending Max-Age=0
-	RedisChallengeEntry             = "1"
+	CookieSignIn                    = "telark_signin"
 	RedisMatchAll                   = "*"
 	RedisScanCount                  = 1000
 
 	// Redis TTLs.
 	RedisTTLChallenge      = 60  // seconds — matches WebAuthn ceremony timeout
 	RedisTTLNonce          = 300 // seconds — 5 minutes for OIDC flow
-	RedisTTLEnrollToken    = 600 // seconds — 10 minutes to open a user's own link on the other host, or break-glass's
-	RedisTTLRecoveryFreeze = 120 // seconds, extended before each step of a recovery, so it outlives RecoveryHold
-	RedisTTLBreakGlassRun  = 120 // seconds, the run lock's, extended like the freeze
-	// A create auth sent before the freeze lands by 42.2 s: no exporter attempt starts after its 30 s call (+0.2 s retry delay), one lasts 12 s.
-	// An identity PATCH lands by 45 s: none starts after its route's 20 s deadline, then the exporter reads (10 s) and writes (15 s).
-	RecoveryHold             = 45 * time.Second
+	RedisTTLEnrollToken    = 600 // seconds — 10 minutes to open a user's own link on the other host, or an auth request's
+	RedisTTLAuthRequestRun = 120 // seconds, the run lock's, extended before each step of a recovery
+	// Seconds a passkey waits for its co-sign: one ceremony to start it and one to finish, well inside the exporter's bound.
+	RedisTTLHeldPasskey      = 2 * RedisTTLChallenge
 	OIDCNonceByteLen         = 32
 	RedisAsyncWorkerPoolSize = 32
 	RedisAsyncWorkerTimeout  = 5 * time.Second
 	RedisAsyncDrainTimeout   = 5 * time.Second
 	RedisChallengeOpTimeout  = 3 * time.Second
 	RedisScanTimeout         = 30 * time.Second
-	// The link's life, a ceremony it opened and the write bound: nothing the link started lands after its window.
-	RecoveryLinkWindow   = time.Duration(RedisTTLEnrollToken+RedisTTLChallenge)*time.Second + RecoveryHold
+	// The link's life and a ceremony it opened: the exporter writes nothing the link started after its window.
+	RecoveryLinkWindow   = time.Duration(RedisTTLEnrollToken+RedisTTLChallenge) * time.Second
 	RecoveryPollInterval = 2 * time.Second
-	// Output keeps kubectl exec alive: AWS's API load balancer cuts a connection idle for about 350 s.
-	RecoveryKeepAlive = 2 * time.Minute
-	// A passkey that landed during the hold must not slip past one failed read.
+	// A passkey that landed before the last freeze must not slip past one failed read.
 	RecoveryLastLookAttempts = 3
 
 	// KEYS: invite-of:<user>, invite:<digest>. ARGV: invite prefix, signed entry naming the user, digest, TTL seconds.
@@ -163,16 +159,11 @@ entry = redis.call('GETDEL', KEYS[2])
 if not entry then return false end
 if redis.call('GET', ARGV[1] .. ARGV[3]) == ARGV[2] then redis.call('DEL', ARGV[1] .. ARGV[3]) end
 return {entry, KEYS[2]}`
-	// KEYS: the break-glass run lock. ARGV: the run's own value, TTL seconds. Returns 1 when it was the run's.
+	// KEYS: the auth request run lock. ARGV: the run's own value, TTL seconds. Returns 1 when it was the run's.
 	ScriptExtendRun = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('EXPIRE', KEYS[1], ARGV[2]) end
 return 0`
 	ScriptReleaseRun = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
 return 0`
-
-	// The approval challenge: random bytes, then the SHA-256 of the label, the request id and the action, NUL-joined.
-	BootstrapChallengeRandomBytes = 32
-	BootstrapChallengeLabel       = "telark-bootstrap-request-v1"
-	BootstrapChallengeSeparator   = "\x00"
 
 	// Username generation (CRD regex: ^[a-zA-Z0-9_-]+$).
 	UsernameMaxLocalLen  = 43
@@ -209,8 +200,6 @@ return 0`
 	EnvCleanupMaxConcurrentPatches   = "CLEANUP_MAX_CONCURRENT_PATCHES"
 	EnvCleanupBackoffInitialSeconds  = "RECONCILE_BACKOFF_INITIAL_SECONDS"
 	EnvCleanupBackoffMaxSeconds      = "RECONCILE_BACKOFF_MAX_SECONDS"
-	EnvBackfillBatchSize             = "BACKFILL_BATCH_SIZE"
-	EnvBackfillBatchPauseMS          = "BACKFILL_BATCH_PAUSE_MS"
 
 	DefaultReconcileTickSeconds                = 5
 	DefaultReconcilePassDeadlineSeconds        = 30
@@ -226,8 +215,6 @@ return 0`
 	DefaultCleanupMaxConcurrentPatches         = 4
 	DefaultCleanupBackoffInitialSeconds        = 5
 	DefaultCleanupBackoffMaxSeconds            = 300
-	DefaultBackfillBatchSize                   = 10
-	DefaultBackfillBatchPauseMS                = 100
 	CleanupDLQMaxLen                     int64 = 1000
 
 	CleanupStreamPrefix    = "auth:cleanup:"

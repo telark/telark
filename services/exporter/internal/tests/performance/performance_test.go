@@ -35,6 +35,7 @@ const (
 	// Callers queued on one key finish well inside it only by sharing one render;
 	// re-rendering one after another at renderTime each outlasts it.
 	listDeadline     = time.Second
+	waitDeadline     = 10 * time.Second
 	userAdmin        = "u-admin"
 	userPlain        = "u-plain"
 	oversizedCallers = 8
@@ -68,19 +69,38 @@ func listBody(w http.ResponseWriter, r *http.Request) {
 	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, listedMessage, map[string]any{"path": r.URL.Path}, nil)
 }
 
+func heldRender(started chan<- struct{}, release <-chan struct{}) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// Each wait gives up at waitDeadline: a render the test never releases must not hang the package.
+		select {
+		case started <- struct{}{}:
+		case <-time.After(waitDeadline):
+		}
+		select {
+		case <-release:
+		case <-time.After(waitDeadline):
+		}
+		listBody(w, r)
+	}
+}
+
+func within(t *testing.T, what string, ch <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(waitDeadline):
+		t.Fatalf("no %s within %s", what, waitDeadline)
+	}
+}
+
 // Two renders may run at once by default; a third, on its own key, waits for a
 // slot until its own deadline and only then is refused with Retry-After.
 func TestCachedListHandlerBoundsConcurrentRenders(t *testing.T) {
 	o := newOptimizer(t)
 	started := make(chan struct{}, constants.DefaultListRenderConcurrency)
 	release := make(chan struct{})
-	blocking := func(w http.ResponseWriter, r *http.Request) {
-		started <- struct{}{}
-		<-release
-		listBody(w, r)
-	}
 	keyByPath := func(r *http.Request) string { return "list:test" + r.URL.Path }
-	handler := performance.NewCachedListHandlerFunc(o, blocking, keyByPath, constants.ResourceApplication, constants.OpList)
+	handler := performance.NewCachedListHandlerFunc(o, heldRender(started, release), keyByPath, constants.ResourceApplication, constants.OpList)
 
 	var wg sync.WaitGroup
 	codes := make([]int, constants.DefaultListRenderConcurrency)
@@ -90,7 +110,7 @@ func TestCachedListHandlerBoundsConcurrentRenders(t *testing.T) {
 		})
 	}
 	for range codes {
-		<-started
+		within(t, "render start", started)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), shortTimeout)
@@ -357,26 +377,19 @@ func checkListWave(t *testing.T, routes []http.HandlerFunc, n int, promoted []st
 func TestCoalescedWaiterHonorsDeadline(t *testing.T) {
 	o := newOptimizer(t)
 	started, release := make(chan struct{}), make(chan struct{})
-	unblock := sync.OnceFunc(func() { close(release) })
-	time.AfterFunc(2*listDeadline, unblock)
-	blocking := func(w http.ResponseWriter, r *http.Request) {
-		close(started)
-		<-release
-		listBody(w, r)
-	}
 	shared := func(*http.Request) string { return "list:test:shared" }
-	handler := performance.NewCachedListHandlerFunc(o, blocking, shared, constants.ResourceApplication, constants.OpList)
+	handler := performance.NewCachedListHandlerFunc(o, heldRender(started, release), shared, constants.ResourceApplication, constants.OpList)
 
 	var wg sync.WaitGroup
 	wg.Go(func() { serveList(handler, applicationsPath) })
-	<-started
+	within(t, "render start", started)
 	ctx, cancel := context.WithTimeout(context.Background(), shortTimeout)
 	defer cancel()
 	waiter := httptest.NewRecorder()
 	begin := time.Now()
 	handler(waiter, httptest.NewRequestWithContext(ctx, http.MethodGet, applicationsPath, nil))
 	took := time.Since(begin)
-	unblock()
+	close(release)
 	wg.Wait()
 	if waiter.Code != http.StatusServiceUnavailable || waiter.Header().Get(constants.HeaderRetryAfter) != constants.ListRenderRetryAfter ||
 		took >= listDeadline {

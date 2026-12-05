@@ -20,8 +20,6 @@ import (
 )
 
 const (
-	testServiceToken = "service-token-for-tests"
-
 	subjectUserID = "u-10000-0000-0001"
 
 	sessionOfSubject  = "session-subject"
@@ -73,7 +71,7 @@ func sentinel(w http.ResponseWriter, r *http.Request) {
 
 // The real requirement table over stand-in handlers: the verdict under test is
 // the middleware's, not whatever the production handler would go on to do.
-func guardedRouter(endpoints ...base.Endpoint) (http.Handler, error) {
+func guardedRouter(services xauthz.ServiceVerifier, endpoints ...base.Endpoint) (http.Handler, error) {
 	routes := make([]router.Route, constants.DefaultInitValue, len(endpoints))
 	for _, endpoint := range endpoints {
 		routes = append(routes, router.CreateRoute(base.Get, endpoint, sentinel))
@@ -83,7 +81,8 @@ func guardedRouter(endpoints ...base.Endpoint) (http.Handler, error) {
 		Resolver:     stubResolver{},
 		Requirements: authz.Requirements(),
 		RouteKey:     router.KeyFromRequest,
-		ServiceToken: testServiceToken,
+		Services:     services,
+		Callers:      authz.Callers(),
 	})
 	if err != nil {
 		return nil, err
@@ -107,7 +106,7 @@ func TestPerSubjectListRoutesRefuseForeignCallers(t *testing.T) {
 		authendpoints.GetAllInternalPasskeysByUser,
 	}
 
-	handler, err := guardedRouter(subjectEndpoints...)
+	handler, err := guardedRouter(serviceVerifier(t), subjectEndpoints...)
 	if err != nil {
 		t.Fatalf("building guarded router: %v", err)
 	}
@@ -149,7 +148,7 @@ func TestPerSubjectListRoutesRefuseForeignCallers(t *testing.T) {
 // safe because the middleware drops a caller-supplied one and rewrites it from
 // the session. A shared-package bump that stopped stripping would leak silently.
 func TestCallerSuppliedUserIDHeaderIsReplaced(t *testing.T) {
-	handler, err := guardedRouter(notificationsendpoints.List)
+	handler, err := guardedRouter(nil, notificationsendpoints.List)
 	if err != nil {
 		t.Fatalf("building guarded router: %v", err)
 	}

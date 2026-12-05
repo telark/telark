@@ -69,7 +69,6 @@ func stubDirectory(t *testing.T) {
 type caller struct {
 	userID    string
 	level     roledata.PermissionLevel
-	internal  bool
 	anonymous bool
 	scope     string
 }
@@ -83,12 +82,12 @@ func (c caller) ctx() context.Context {
 		scope = c.scope
 	}
 	grants := xauthz.Grants{Levels: map[string]roledata.PermissionLevel{scope: c.level}}
-	return xauthz.WithIdentity(context.Background(), xauthz.Identity{UserID: c.userID, Internal: c.internal, Grants: grants})
+	return xauthz.WithIdentity(context.Background(), xauthz.Identity{UserID: c.userID, Grants: grants})
 }
 
 // Bootstrap users are never deleted through the API, any Admin on ALL may delete
 // another administrator, and a caller below Admin is not told one exists. A
-// suspended administrator is still one. Internal callers are not gated.
+// suspended administrator is still one.
 func TestGuardUserDelete(t *testing.T) {
 	stubDirectory(t)
 	owner := caller{userID: ownerID, level: roledata.PermissionLevelOwner}
@@ -106,7 +105,6 @@ func TestGuardUserDelete(t *testing.T) {
 		{"admin deletes admin", caller{userID: plainID, level: roledata.PermissionLevelAdmin}, adminID, http.StatusOK},
 		{"bootstrap deletes admin", caller{userID: bootstrapID, level: roledata.PermissionLevelAdmin}, adminID, http.StatusOK},
 		{"missing target", owner, "u-none", http.StatusNotFound},
-		{"internal", caller{internal: true}, bootstrapID, http.StatusOK},
 		{"no identity", caller{anonymous: true}, plainID, http.StatusUnauthorized},
 	}
 	for _, c := range cases {
@@ -167,7 +165,6 @@ func TestGuardRoleAndGroupDelete(t *testing.T) {
 	appsOwner := caller{userID: plainID, level: roledata.PermissionLevelOwner, scope: roledata.ScopeApplications}
 	appsContributor := caller{userID: plainID, level: roledata.PermissionLevelContributor, scope: roledata.ScopeApplications}
 	appsReader := caller{userID: plainID, level: roledata.PermissionLevelReadOnly, scope: roledata.ScopeApplications}
-	internal := caller{internal: true}
 	anonymous := caller{anonymous: true}
 	cases := []struct {
 		name       string
@@ -183,14 +180,12 @@ func TestGuardRoleAndGroupDelete(t *testing.T) {
 		{"owner on ALL deletes an apps owner role", authz.GuardRoleDelete, ownerOnAll, appsOwnerRole, http.StatusOK},
 		{"missing role", authz.GuardRoleDelete, ownerOnAll, missingID, http.StatusOK},
 		{"role lookup down", authz.GuardRoleDelete, ownerOnAll, downRole, http.StatusServiceUnavailable},
-		{"internal deletes the Admin role", authz.GuardRoleDelete, internal, adminRoleID, http.StatusOK},
 		{"no identity", authz.GuardRoleDelete, anonymous, appsReadRole, http.StatusUnauthorized},
 		{"owner on ALL deletes a group holding Admin", authz.GuardGroupDelete, ownerOnAll, adminGroup, http.StatusForbidden},
 		{"admin deletes a group holding Admin", authz.GuardGroupDelete, admin, adminGroup, http.StatusOK},
 		{"apps reader deletes a group with a missing role", authz.GuardGroupDelete, appsReader, appsGroup, http.StatusOK},
 		{"missing group", authz.GuardGroupDelete, ownerOnAll, missingID, http.StatusOK},
 		{"group role lookup down", authz.GuardGroupDelete, ownerOnAll, downGroup, http.StatusServiceUnavailable},
-		{"internal deletes a group holding Admin", authz.GuardGroupDelete, internal, adminGroup, http.StatusOK},
 		{"no identity on group", authz.GuardGroupDelete, anonymous, appsGroup, http.StatusUnauthorized},
 	}
 	for _, c := range cases {
@@ -268,7 +263,6 @@ func TestGuardEnrollLink(t *testing.T) {
 		{"enrolled target, users owner", usersOwner, enrolledID, http.StatusForbidden, http.StatusForbidden},
 		{"enrolled target, admin on ALL", admin, enrolledID, http.StatusOK, http.StatusOK},
 		{"enrolled target, bootstrap account", bootstrapOwner, enrolledID, http.StatusOK, http.StatusOK},
-		{"service token", caller{internal: true}, bootstrapID, http.StatusOK, http.StatusOK},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -293,7 +287,6 @@ func TestGuardBootstrapCaller(t *testing.T) {
 	}{
 		{"bootstrap account", caller{userID: bootstrapID, level: roledata.PermissionLevelAdmin}, false, http.StatusOK},
 		{"admin on ALL", caller{userID: adminID, level: roledata.PermissionLevelAdmin}, false, http.StatusForbidden},
-		{"service token", caller{internal: true}, false, http.StatusOK},
 		{"anonymous caller", caller{anonymous: true}, false, http.StatusUnauthorized},
 		{"caller record unreadable", caller{userID: bootstrapID, level: roledata.PermissionLevelAdmin}, true, http.StatusServiceUnavailable},
 	}

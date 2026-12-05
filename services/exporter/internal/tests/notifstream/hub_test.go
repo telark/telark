@@ -50,7 +50,7 @@ func TestHubWakesEveryStreamAfterAnOutage(t *testing.T) {
 	t.Cleanup(func() {
 		cancel()
 		_ = client.Close()
-		<-done
+		awaitStopped(t, done)
 	})
 
 	time.Sleep(quietFor)

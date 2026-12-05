@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/go-webauthn/webauthn/protocol"
@@ -25,7 +26,6 @@ import (
 	dataconstants "github.com/telark/telark/internal/data/constants"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
-	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
 	redishelper "github.com/telark/telark/services/auth/internal/helpers/redis"
 	webauthnhelper "github.com/telark/telark/services/auth/internal/helpers/webauthn"
 	"github.com/telark/telark/services/auth/internal/tests/testutil"
@@ -60,8 +60,9 @@ const (
 	backupFlagBits       = 0x08 | 0x10
 	userPresentBit       = 0x01
 	testRPID             = "localhost"
-	testServiceToken     = "test-service-token"
+	testSigningKey       = "test-signing-key"
 	testOrigin           = "http://localhost:3000"
+	foreignOrigin        = "https://evil.example.org"
 	testSignCount        = 5
 	minimalCOSEKey       = 0xA0
 	// A CBOR map header that promises one entry and holds none.
@@ -78,6 +79,12 @@ var pinnedRelyingParty = config.WebAuthnConfig{
 // A single embedded Redis + one WebAuthn init serve the whole package: the redis
 // helper caches its client globally, so a per-test server would leave the cache
 // pointing at a torn-down instance.
+// The exporter pins no account, so no ceremony is fenced.
+func unpinned(t *testing.T) {
+	t.Helper()
+	testutil.StubBackend(t, &testutil.FakeExporter{})
+}
+
 func TestMain(m *testing.M) {
 	mr, err := miniredis.Run()
 	if err != nil {
@@ -90,7 +97,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	// Ceremony entries are signed with it.
-	if err := os.Setenv(dataconstants.EnvServiceToken, testServiceToken); err != nil {
+	if err := os.Setenv(dataconstants.EnvAuthSigningKey, testSigningKey); err != nil {
 		panic(err)
 	}
 	redishelper.NewRedisClientWithRetry(context.Background())
@@ -273,6 +280,7 @@ func echoing(t *testing.T, challenge string) []byte {
 // the first ceremony open, a stray finish spends nothing, a finish spends the ceremony its challenge names once, and
 // an unknown user has none.
 func TestChallengeLifecycle(t *testing.T) {
+	unpinned(t)
 	store := func(challenge string) {
 		t.Helper()
 		if err := webauthnhelper.StoreChallenge(testChalUser, challenge, constants.EmptyString); err != nil {
@@ -288,9 +296,9 @@ func TestChallengeLifecycle(t *testing.T) {
 	}
 
 	store(registrationChallengeB64)
-	if stored, err := redishelper.GetClient().Get(context.Background(), key(registrationChallengeB64)).Result(); err != nil ||
-		stored != constants.RedisChallengeEntry {
-		t.Fatalf("stored %q (%v), want an entry named by the challenge's digest", stored, err)
+	stored, err := redishelper.GetClient().Get(context.Background(), key(registrationChallengeB64)).Result()
+	if _, signed := redishelper.VerifyEntry(key(registrationChallengeB64), stored); err != nil || !signed {
+		t.Fatalf("stored %q (%v), want a signed entry named by the challenge's digest", stored, err)
 	}
 	got, err := webauthnhelper.ValidateAndGetChallenge(testChalUser, echoing(t, registrationChallengeB64))
 	if err != nil {
@@ -323,6 +331,7 @@ func TestChallengeLifecycle(t *testing.T) {
 // StartRegistration issues creation options and persists the challenge for the
 // finish step.
 func TestStartRegistration(t *testing.T) {
+	unpinned(t)
 	opts, challenge, err := webauthnhelper.StartRegistration(
 		"regUser", testName, "full", constants.EmptyString, nil, httptest.NewRequestWithContext(t.Context(), http.MethodPost, testPath, nil))
 	if err != nil {
@@ -336,6 +345,7 @@ func TestStartRegistration(t *testing.T) {
 // FinishRegistration hands the body to the library and returns the credential with
 // the backup flags and the bare key it verified; a body without a response fails.
 func TestFinishRegistration(t *testing.T) {
+	unpinned(t)
 	reg := validRegistration(t, testutil.NewP256Key(t), flagUP|flagUV|flagAT|flagBE|flagBS|flagED)
 	passkey, err := finish(t, "finUser", reg)
 	if err != nil {
@@ -362,7 +372,7 @@ func TestFinishRegistration(t *testing.T) {
 		t.Fatalf(storeChallengeFailed, err)
 	}
 	missing := httptest.NewRequestWithContext(t.Context(), http.MethodPost, testPath, strings.NewReader(`{"id":"x"}`))
-	if _, _, _, err := webauthnhelper.FinishRegistration("finUser2", testShortName, testShortFull, constants.EmptyString, missing); err == nil {
+	if _, _, err := webauthnhelper.FinishRegistration("finUser2", testShortName, testShortFull, constants.EmptyString, missing); err == nil {
 		t.Fatal("registration body without response should fail")
 	}
 }
@@ -382,6 +392,7 @@ func (b *retryOnRead) Read(p []byte) (int, error) {
 // The finish consumes its own challenge; its later cleanup, keyed by the user alone,
 // wiped the challenge a quick retry had just started with.
 func TestFinishKeepsTheChallengeOfARetry(t *testing.T) {
+	unpinned(t)
 	if err := webauthnhelper.StoreChallenge(retryUser, registrationChallengeB64, constants.EmptyString); err != nil {
 		t.Fatalf(storeChallengeFailed, err)
 	}
@@ -393,7 +404,7 @@ func TestFinishKeepsTheChallengeOfARetry(t *testing.T) {
 	}}
 
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, testPath, reader)
-	if _, _, _, err := webauthnhelper.FinishRegistration(retryUser, testName, testShortFull, constants.EmptyString, r); err != nil {
+	if _, _, err := webauthnhelper.FinishRegistration(retryUser, testName, testShortFull, constants.EmptyString, r); err != nil {
 		t.Fatalf("FinishRegistration = %v", err)
 	}
 	got, err := webauthnhelper.ValidateAndGetChallenge(retryUser, echoing(t, retryChallenge))
@@ -441,7 +452,7 @@ func TestVerifyCredentialMalformed(t *testing.T) {
 }
 
 // A finish body or a challenge that doesn't decode names no ceremony and stores none, and a registration finish for
-// an account break-glass froze is refused before its challenge is read.
+// an account an auth request froze is refused before its challenge is read.
 func TestUndecodableCeremoniesAreRefused(t *testing.T) {
 	key := constants.RedisKeyPrefixChallenge + testChalUser
 	consume := func(body []byte) func() error {
@@ -462,11 +473,10 @@ func TestUndecodableCeremoniesAreRefused(t *testing.T) {
 			return webauthnhelper.StoreRegistrationChallengeOwner(badBase64Input, testChalUser)
 		}, constants.EmptyString},
 		{"registration of a frozen account", func() error {
-			if err := authhelper.Freeze(testChalUser); err != nil {
-				return err
-			}
-			defer func() { _ = authhelper.Unfreeze(testChalUser) }()
-			_, _, _, err := webauthnhelper.FinishRegistration(testChalUser, testShortName, testShortFull, constants.EmptyString,
+			fake := &testutil.FakeExporter{}
+			fake.FreezeAccount(testChalUser, constants.EmptyString)
+			testutil.StubBackend(t, fake)
+			_, _, err := webauthnhelper.FinishRegistration(testChalUser, testShortName, testShortFull, constants.EmptyString,
 				httptest.NewRequestWithContext(t.Context(), http.MethodPost, testPath, strings.NewReader(testPayload)))
 			return err
 		}, string(constants.ErrAccountRecovering)},
@@ -478,5 +488,30 @@ func TestUndecodableCeremoniesAreRefused(t *testing.T) {
 				t.Fatalf("err = %v, want %q", err, c.want)
 			}
 		})
+	}
+}
+
+// A finish from an origin the relying party doesn't allow, or whose body can't be read, ends before its challenge is
+// consumed, and a ceremony whose entry can't be signed doesn't start: an unsigned entry would carry no generation.
+func TestCeremonyEndsBeforeItsChallenge(t *testing.T) {
+	unpinned(t)
+	finish := func(r *http.Request) error {
+		_, _, err := webauthnhelper.FinishRegistration(testChalUser, testShortName, testShortFull, constants.EmptyString, r)
+		return err
+	}
+	foreign := httptest.NewRequestWithContext(t.Context(), http.MethodPost, testPath, strings.NewReader(testPayload))
+	foreign.Header.Set(constants.HeaderOrigin, foreignOrigin)
+	if err := finish(foreign); err == nil || err.Error() != string(constants.ErrOriginNotAllowed) {
+		t.Fatalf("a foreign origin = %v, want %q", err, constants.ErrOriginNotAllowed)
+	}
+	cut := httptest.NewRequestWithContext(t.Context(), http.MethodPost, testPath, iotest.ErrReader(io.ErrUnexpectedEOF))
+	unread := fmt.Sprintf(string(constants.ErrFailedReadRequestBody), io.ErrUnexpectedEOF)
+	if err := finish(cut); err == nil || err.Error() != unread {
+		t.Fatalf("a body that can't be read = %v, want %q", err, unread)
+	}
+	t.Setenv(dataconstants.EnvAuthSigningKey, constants.EmptyString)
+	err := webauthnhelper.StoreChallenge(testChalUser, registrationChallengeB64, constants.EmptyString)
+	if err == nil || err.Error() != string(constants.ErrRedisEntryUnsigned) {
+		t.Fatalf("an unsigned entry = %v, want %q", err, constants.ErrRedisEntryUnsigned)
 	}
 }

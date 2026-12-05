@@ -188,12 +188,12 @@ func TestInviteLinkStoresOnlyTheDigest(t *testing.T) {
 	}
 }
 
-// Redis holds neither the raw token nor the service token that signs its entries.
+// Redis holds neither the raw token nor the key that signs its entries.
 func expectNoRawToken(t *testing.T, token string) {
 	t.Helper()
 	for _, key := range redisServer.Keys() {
 		value, _ := redisServer.Get(key)
-		for _, secret := range []string{token, testServiceToken} {
+		for _, secret := range []string{token, testSigningKey} {
 			if strings.Contains(key, secret) || strings.Contains(value, secret) {
 				t.Fatalf("secret stored in Redis under %q", key)
 			}

@@ -4,7 +4,7 @@ default deny selects every telark pod, the allows below open only what each
 needs. The dashboard is the one entry point from outside the release (Ingress,
 Gateway or port-forward); the APIs take traffic from telark pods only. Egress
 stays open: the services reach the API server, the OIDC issuer and each other.
-Redis and Ollama carry their own policies (redis subchart, ollama-networkpolicy).
+Valkey and Ollama carry their own policies (valkey subchart, ollama-networkpolicy).
 */}}
 {{- if (include "telark.modeValues" . | fromYaml).app.security.networkPolicy.enabled }}
 {{- $selector := include "telark.selectorLabels" (dict "root" .) }}

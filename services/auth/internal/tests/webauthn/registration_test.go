@@ -113,15 +113,16 @@ func (reg registration) body(t *testing.T) []byte {
 // Starts the ceremony the way StartRegistration leaves it, then finishes it with the body.
 func finish(t *testing.T, userID string, reg registration) (*authdata.Passkey, error) {
 	t.Helper()
+	unpinned(t)
 	if err := webauthnhelper.StoreChallenge(userID, registrationChallengeB64, constants.EmptyString); err != nil {
 		t.Fatalf(storeChallengeFailed, err)
 	}
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, testPath, bytes.NewReader(reg.body(t)))
-	cred, elig, state, err := webauthnhelper.FinishRegistration(userID, testName, testDisplay, constants.EmptyString, r)
+	cred, _, err := webauthnhelper.FinishRegistration(userID, testName, testDisplay, constants.EmptyString, r)
 	if err != nil {
 		return nil, err
 	}
-	return authhelper.CreatePasskeyFromCredential(userID, cred, testName, testName, elig, state), nil
+	return authhelper.CreatePasskeyFromCredential(userID, cred, testName, testName, cred.Flags.BackupEligible, cred.Flags.BackupState), nil
 }
 
 // The library decides every registration; each of these was a credential it refused

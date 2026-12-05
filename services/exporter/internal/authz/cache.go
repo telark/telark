@@ -2,6 +2,7 @@ package authz
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -16,6 +17,10 @@ import (
 )
 
 var generationFloor atomic.Int64
+
+// Only this process signs and reads the grants cache, so its key lives in no Secret: a restart
+// drops the cache, and no Secret reader can forge an entry.
+var grantsSigningKey = rand.Text()
 
 func grantsBinding(generation, userID string) string {
 	return rediscache.BuildKey(constants.AuthzKeyGrants, generation, userID)
@@ -42,7 +47,7 @@ func cachedGrants(ctx context.Context, gen, userID string) (authz.Grants, bool) 
 
 	// An entry that is not ours decides nothing: it is dropped, and the grants
 	// are recomputed from the resources that actually own them.
-	payload, ok := authz.VerifyRedisEntry(grantsBinding(gen, userID), raw)
+	payload, ok := authz.VerifyRedisEntry(grantsSigningKey, grantsBinding(gen, userID), raw)
 	if !ok {
 		lg.Warn(fmtLog(constants.LogAuthzGrantsCacheUnsigned, userID))
 		return authz.Grants{}, false
@@ -68,7 +73,7 @@ func SignGrantsEntry(gen, userID string, grants authz.Grants, issuedAt time.Time
 		lg.Warn(fmtLog(constants.LogAuthzGrantsCacheWriteFailed, err))
 		return constants.EmptyString, false
 	}
-	return authz.SignRedisEntry(grantsBinding(gen, userID), string(raw))
+	return authz.SignRedisEntry(grantsSigningKey, grantsBinding(gen, userID), string(raw))
 }
 
 func storeGrants(ctx context.Context, gen, userID string, grants authz.Grants) {

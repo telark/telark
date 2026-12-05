@@ -17,7 +17,7 @@ Callers: {{- $values := include "telark.modeValues" $ | fromYaml -}}
 {{- /* Keys moved in 0.2.0: only a user file, --set or --reuse-values can still hold the old path, so it wins. A later release drops it. */ -}}
 {{- $security := $v.app.security | default dict -}}
 {{- $_ := set $v.app "security" $security -}}
-{{- range $key := list "crdGuard" "networkPolicy" "serviceToken" -}}
+{{- range $key := list "crdGuard" "networkPolicy" -}}
 {{- with index $v.app $key }}{{ $_ := set $security $key (mergeOverwrite (index $security $key | default dict) .) }}{{ end -}}
 {{- end -}}
 {{- with $v.app.kubectlImage }}{{ $_ := set $v.app.image "kubectl" . }}{{ end -}}

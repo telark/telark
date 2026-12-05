@@ -109,75 +109,95 @@ func truncateMetadata(meta authdata.DeviceMetadata) authdata.DeviceMetadata {
 	return meta
 }
 
-// Every login path ends here, so this is where a terminating (410) or
-// non-active account is refused a session.
-func CreateUserSession(userID string, meta *authdata.DeviceMetadata) (token string, expiresAt time.Time, err error) {
-	user, err := GetUserByIDWithErrorHandling(userID)
+// A session that begins now, before any account owns it: its token and its times.
+func NewSession() (session *authdata.Session, expiresAt time.Time, err error) {
+	cfg, err := shared.GetCachedConfig()
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	sessionToken, err := shared.GenerateSessionToken()
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf(string(constants.ErrFailedGenerateSessionToken), err)
+	}
+	createdAt := time.Now().UTC()
+	expiresAt = createdAt.Add(time.Duration(cfg.WebAuthn.SessionExpiry) * time.Hour)
+	return &authdata.Session{
+		SessionToken:     sessionToken,
+		CreatedTimestamp: createdAt.Format(constants.TimeFormatRFC3339),
+		ExpiresTimestamp: expiresAt.Format(constants.TimeFormatRFC3339),
+	}, expiresAt, nil
+}
+
+func CreateUserSession(
+	userID string, meta *authdata.DeviceMetadata, stamp authdata.Stamp,
+) (token string, expiresAt time.Time, err error) {
+	session, expiresAt, err := NewSession()
+	if err == nil {
+		err = OpenSession(session, userID, meta, stamp)
+	}
 	if err != nil {
 		return constants.EmptyString, time.Time{}, err
+	}
+	return session.SessionToken, expiresAt, nil
+}
+
+// Every login path ends here, so this is where a terminating (410) or
+// non-active account is refused a session. stamp is the sign-in ceremony's, which the exporter fences the write with.
+func OpenSession(session *authdata.Session, userID string, meta *authdata.DeviceMetadata, stamp authdata.Stamp) error {
+	user, err := GetUserByIDWithErrorHandling(userID)
+	if err != nil {
+		return err
 	}
 	phase := userresource.AccountPhase(user.Status.Phase)
 	// Callers get here only with a verified credential, so naming the suspension leaks nothing.
 	if phase == userresource.AccountPhaseSuspended {
-		return constants.EmptyString, time.Time{},
-			shared.Refuse(constants.RefusalAccountSuspended, errors.New(string(constants.ErrUserSuspended)))
+		return shared.Refuse(constants.RefusalAccountSuspended, errors.New(string(constants.ErrUserSuspended)))
 	}
 	if phase != userresource.AccountPhaseActive {
-		return constants.EmptyString, time.Time{},
-			shared.Refuse(constants.RefusalAccountNotActive, errors.New(string(dataerrors.ErrAuthzUserNotActive)))
+		return shared.Refuse(constants.RefusalAccountNotActive, errors.New(string(dataerrors.ErrAuthzUserNotActive)))
 	}
 
-	sessionClient := clients.GetSessionClient()
-	cfg, err := shared.GetCachedConfig()
-	if err != nil {
-		return constants.EmptyString, time.Time{}, err
-	}
-
-	sessionToken, err := shared.GenerateSessionToken()
-	if err != nil {
-		return constants.EmptyString, time.Time{}, fmt.Errorf(string(constants.ErrFailedGenerateSessionToken), err)
-	}
-
-	expiresAt = time.Now().UTC().Add(time.Duration(cfg.WebAuthn.SessionExpiry) * time.Hour)
-
-	session := &authdata.Session{
-		SessionToken:     sessionToken,
-		UserID:           userID,
-		CreatedTimestamp: time.Now().UTC().Format(constants.TimeFormatRFC3339),
-		ExpiresTimestamp: expiresAt.Format(constants.TimeFormatRFC3339),
-	}
-
+	session.UserID = userID
 	if meta != nil {
 		session.DeviceMetadata = truncateMetadata(*meta)
 	}
 
-	// Checked again right before the write: a sign-in that began before break-glass froze the account sends no session
-	// after it, so none can land later than the bound break-glass waits out.
+	// Checked again right before the write, so a frozen account gets its own answer. The exporter refuses the session
+	// of a sign-in that began before an auth request froze the account whenever it lands.
 	if err := RefuseFrozen(userID, constants.EmptyString); err != nil {
-		return constants.EmptyString, time.Time{}, err
+		return err
 	}
-	resp := sessionClient.CreateSessionByUser(userID, session)
+	resp := clients.GetSessionClient().CreateSessionByUser(userID, session, stamp)
 	if resp.Status >= constants.HTTPBadRequest {
-		return constants.EmptyString, time.Time{}, fmt.Errorf(string(constants.ErrFailedCreateSession), resp.Message)
+		return fmt.Errorf(string(constants.ErrFailedCreateSession), shared.ExporterMessage(resp.Message))
 	}
-
-	return sessionToken, expiresAt, nil
+	return nil
 }
 
 // The session leaves auth only in this cookie: HttpOnly, so no script reads it, Strict and host-only, and Secure,
 // since auth can't tell the browser's scheme behind nginx (browsers but Safari keep it on http://localhost). It
 // ends with the session, and is __Host- prefixed when every passkey origin is https (xauthz.SessionCookieName).
 func SetSessionCookie(w http.ResponseWriter, token string, expiresAt time.Time) {
-	http.SetCookie(w, sessionCookie(token, max(int(time.Until(expiresAt).Seconds()), constants.DefaultIncrementValue)))
+	http.SetCookie(w, cookie(xauthz.SessionCookieName(), token, max(int(time.Until(expiresAt).Seconds()), constants.DefaultIncrementValue)))
 }
 
 func ClearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, sessionCookie(constants.EmptyString, constants.CookieMaxAgeDelete))
+	http.SetCookie(w, cookie(xauthz.SessionCookieName(), constants.EmptyString, constants.CookieMaxAgeDelete))
 }
 
-func sessionCookie(value string, maxAge int) *http.Cookie {
+// The bootstrap account's sign-in keeps the session made for it here from its start to its finish, under the session
+// cookie's rules and for as long as the challenge lives. Redis never holds it: a reader there would own the session.
+func SetSignInCookie(w http.ResponseWriter, value string) {
+	http.SetCookie(w, cookie(xauthz.CookieName(constants.CookieSignIn), value, constants.RedisTTLChallenge))
+}
+
+func ClearSignInCookie(w http.ResponseWriter) {
+	http.SetCookie(w, cookie(xauthz.CookieName(constants.CookieSignIn), constants.EmptyString, constants.CookieMaxAgeDelete))
+}
+
+func cookie(name, value string, maxAge int) *http.Cookie {
 	return &http.Cookie{
-		Name:     xauthz.SessionCookieName(),
+		Name:     name,
 		Value:    value,
 		Path:     constants.CookiePath,
 		MaxAge:   maxAge,

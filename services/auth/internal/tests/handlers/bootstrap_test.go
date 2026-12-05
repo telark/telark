@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	authdata "github.com/telark/telark/internal/data/auth"
+	dataconstants "github.com/telark/telark/internal/data/constants"
 	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	"github.com/telark/telark/internal/rest/base"
 	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
@@ -46,6 +48,7 @@ const (
 	cancelRoute     = "cancel"
 	deniedReason    = ` {"reason":"denied"}`
 	signedInReason  = ` {"reason":"signed-in"}`
+	approvalMark    = ` {"assertion":`
 	// A recovery opened this long ago is past the default wait's mark (24 hours); a passkey this old predates it, this young follows it.
 	pastTheMark   = 25 * time.Hour
 	beforeTheMark = 100 * time.Hour
@@ -81,19 +84,13 @@ func asRecovery(fake *testutil.FakeExporter, opened time.Time) {
 	request.OpenedAt = opened.UTC().Format(time.RFC3339)
 }
 
-// Frozen as break-glass leaves the account while it waits for the link it printed: the freeze holds that link.
-func frozenForLink(t *testing.T, link string) {
-	t.Helper()
-	t.Cleanup(func() { _ = authhelper.Unfreeze(bootstrapID) })
-	if err := authhelper.Freeze(bootstrapID); err != nil {
-		t.Fatal(err)
+// Frozen as an auth request leaves the account while it waits for the link it printed: the freeze holds that link.
+func frozenForLink(fake *testutil.FakeExporter, link string) {
+	digest := constants.EmptyString
+	if link != constants.EmptyString {
+		digest = tokenDigest(link)
 	}
-	if link == constants.EmptyString {
-		return
-	}
-	if err := authhelper.FreezeForLink(bootstrapID, link, time.Minute); err != nil {
-		t.Fatal(err)
-	}
+	fake.FreezeAccount(bootstrapID, digest)
 }
 
 // A call the fake exporter recorded: the pending request's route, and the body it was sent.
@@ -192,7 +189,7 @@ func TestApprovalNeedsAFreshAssertion(t *testing.T) {
 		{"denied", func(t *testing.T) []int { return []int{decide(t, priv, flagVerified, denyAction, denyAction)} },
 			[]int{http.StatusOK}, []string{requestCall(cancelRoute, deniedReason)}},
 		{"finish without a start", func(t *testing.T) []int {
-			challenge := base64.RawURLEncoding.EncodeToString(make([]byte, constants.BootstrapChallengeRandomBytes+sha256.Size))
+			challenge := base64.RawURLEncoding.EncodeToString(make([]byte, dataconstants.ChallengeRandomBytes+sha256.Size))
 			return []int{finishApproval(t, pendingRequest, approvalBody(t, priv, flagVerified, challenge, approveAction))}
 		}, []int{http.StatusUnauthorized}, nil},
 		{"replayed assertion", func(t *testing.T) []int {
@@ -208,8 +205,8 @@ func TestApprovalNeedsAFreshAssertion(t *testing.T) {
 		}, []int{http.StatusUnauthorized}, nil},
 		{"approve challenge planted in Redis", func(t *testing.T) []int {
 			challenge := base64.RawURLEncoding.EncodeToString(slices.Concat(
-				make([]byte, constants.BootstrapChallengeRandomBytes), bindingOf(pendingRequest, approveAction)))
-			plant(t, assertKey+constants.ColonSeparator+testutil.ChallengeDigest(t, challenge), constants.RedisChallengeEntry)
+				make([]byte, dataconstants.ChallengeRandomBytes), bindingOf(pendingRequest, approveAction)))
+			plantChallenge(t, assertKey+constants.ColonSeparator+testutil.ChallengeDigest(t, challenge))
 			return []int{finishApproval(t, pendingRequest, approvalBody(t, testutil.NewP256Key(t), flagVerified, challenge, approveAction))}
 		}, []int{http.StatusUnauthorized}, nil},
 		{"action flipped in the body", func(t *testing.T) []int { return []int{decide(t, priv, flagVerified, denyAction, approveAction)} },
@@ -223,11 +220,32 @@ func TestApprovalNeedsAFreshAssertion(t *testing.T) {
 			if got := c.run(t); !slices.Equal(got, c.want) {
 				t.Fatalf("answers = %v, want %v", got, c.want)
 			}
-			testutil.Equal(t, "exporter calls", strings.Join(fake.RequestCalls(), ","), strings.Join(c.calls, ","))
+			testutil.Equal(t, "exporter calls", strings.Join(routesOfApprovals(fake.RequestCalls()), ","), strings.Join(c.calls, ","))
 			testutil.Equal(t, "sessions", fake.SessionsIssued(), constants.DefaultInitValue)
 			testutil.Equal(t, "lastLoginAt stamped", fake.User(bootstrapID).Status.LastLoginAt != nil, false)
 		})
 	}
+}
+
+// An approve call carries the assertion, new at each ceremony: here its route alone is compared.
+func routesOfApprovals(calls []string) []string {
+	routes := slices.Clone(calls)
+	for i, call := range routes {
+		routes[i], _, _ = strings.Cut(call, approvalMark)
+	}
+	return routes
+}
+
+// The exporter verifies an approval itself, so auth relays the assertion the passkey gave, whole and unchanged.
+func TestApprovalRelaysItsAssertion(t *testing.T) {
+	initWebAuthn(t)
+	priv := testutil.NewP256Key(t)
+	fake := pinnedDirectory(t, priv, telarkconfig.BootstrapStatePending)
+	testutil.StubBackend(t, fake)
+	_, challenge := startApproval(t, pendingRequest, approveAction)
+	body := approvalBody(t, priv, flagVerified, challenge, approveAction)
+	testutil.Equal(t, "finish", finishApproval(t, pendingRequest, body), http.StatusOK)
+	testutil.Equal(t, "relayed", strings.Join(fake.RequestCalls(), ","), requestCall(approveRoute, approvalMark+body+"}"))
 }
 
 // A synced passkey (backup eligible, backed up) approves like any other, and a forged assertion claiming those flags
@@ -259,8 +277,8 @@ func TestSyncedPasskeyApproves(t *testing.T) {
 
 // The suffix auth binds into an approval challenge: SHA-256 of the label, the request id and the action.
 func bindingOf(id, action string) []byte {
-	sum := sha256.Sum256([]byte(strings.Join([]string{constants.BootstrapChallengeLabel, id, action},
-		constants.BootstrapChallengeSeparator)))
+	sum := sha256.Sum256([]byte(strings.Join([]string{dataconstants.ChallengeBindingLabel, id, action},
+		dataconstants.ChallengeBindingSeparator)))
 	return sum[:]
 }
 
@@ -272,7 +290,7 @@ func TestOthersCantSpoilACeremony(t *testing.T) {
 	t.Setenv(constants.EnvRPName, rpName)
 	priv := testutil.NewP256Key(t)
 	stray := func(t *testing.T, extra map[string]any) string {
-		challenge := base64.RawURLEncoding.EncodeToString(make([]byte, constants.BootstrapChallengeRandomBytes))
+		challenge := base64.RawURLEncoding.EncodeToString(make([]byte, dataconstants.ChallengeRandomBytes))
 		return assertionBody(t, testutil.NewP256Key(t), flagVerified, challenge, extra)
 	}
 	email := map[string]any{"email": bootstrapEmail}
@@ -281,12 +299,12 @@ func TestOthersCantSpoilACeremony(t *testing.T) {
 		run  func(t *testing.T) []int
 	}{
 		{"sign-in", func(t *testing.T) []int {
-			challenge := signInChallenge(t)
+			started := signInChallenge(t)
 			signInChallenge(t)
 			junk := httptest.NewRecorder()
-			authhandler.LoginFinish(junk, jsonReq(stray(t, email)))
+			authhandler.LoginFinish(junk, started.finish(stray(t, email)))
 			rec := httptest.NewRecorder()
-			authhandler.LoginFinish(rec, jsonReq(assertionBody(t, priv, flagVerified, challenge, email)))
+			authhandler.LoginFinish(rec, started.finish(assertionBody(t, priv, flagVerified, started.challenge, email)))
 			return []int{junk.Code, rec.Code}
 		}},
 		{"deny", func(t *testing.T) []int {
@@ -306,31 +324,28 @@ func TestOthersCantSpoilACeremony(t *testing.T) {
 	}
 }
 
-// While break-glass recovers an account, it starts and finishes no sign-in or registration and mints no link,
+// While an auth request recovers an account, it starts and finishes no sign-in or registration and mints no link,
 // even with a ceremony opened before; the same account works again once thawed.
 func TestFrozenAccountRefusesCeremonies(t *testing.T) {
 	initWebAuthn(t)
 	t.Setenv(constants.EnvRPName, rpName)
 	priv := testutil.NewP256Key(t)
-	testutil.StubBackend(t, pinnedDirectory(t, priv, telarkconfig.BootstrapStatePending))
+	fake := pinnedDirectory(t, priv, telarkconfig.BootstrapStatePending)
+	testutil.StubBackend(t, fake)
 	opened := signInChallenge(t)
-	if err := authhelper.Freeze(bootstrapID); err != nil {
-		t.Fatal(err)
-	}
+	fake.FreezeAccount(bootstrapID, constants.EmptyString)
 	start := httptest.NewRecorder()
 	authhandler.LoginStart(start, jsonReq(`{"email":"`+bootstrapEmail+`"}`))
 	finish := httptest.NewRecorder()
-	authhandler.LoginFinish(finish, jsonReq(assertionBody(t, priv, flagVerified, opened, map[string]any{"email": bootstrapEmail})))
+	authhandler.LoginFinish(finish, opened.finish(assertionBody(t, priv, flagVerified, opened.challenge, map[string]any{"email": bootstrapEmail})))
 	_, _, linkErr := authhelper.CreateEnrollToken(bootstrapID)
 	testutil.Equal(t, "frozen login start", start.Code, http.StatusConflict)
 	testutil.Equal(t, "frozen login finish", finish.Code, http.StatusConflict)
 	testutil.Equal(t, "link refused", linkErr != nil && linkErr.Error() == string(constants.ErrAccountRecovering), true)
 
-	if err := authhelper.Unfreeze(bootstrapID); err != nil {
-		t.Fatal(err)
-	}
+	fake.LapseFreeze()
 	rec := httptest.NewRecorder()
-	authhandler.LoginFinish(rec, jsonReq(assertionBody(t, priv, flagVerified, signInChallenge(t), map[string]any{"email": bootstrapEmail})))
+	authhandler.LoginFinish(rec, signInFinish(t, priv, map[string]any{"email": bootstrapEmail}))
 	testutil.Equal(t, "thawed sign-in", rec.Code, http.StatusOK)
 }
 
@@ -390,7 +405,7 @@ func approvalChallenges() int {
 	return count
 }
 
-// While break-glass waits for the link it printed, the freeze holds that link: the registration it opens starts and
+// While an auth request waits for the link it printed, the freeze holds that link: the registration it opens starts and
 // saves a passkey, where a sign-in, the account's own earlier link and a deny are refused (409).
 func TestRecoveryLinkRegistersWhileFrozen(t *testing.T) {
 	initWebAuthn(t)
@@ -403,7 +418,7 @@ func TestRecoveryLinkRegistersWhileFrozen(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := bootstrapLink(t)
-	frozenForLink(t, link)
+	frozenForLink(fake, link)
 
 	signIn := httptest.NewRecorder()
 	authhandler.LoginStart(signIn, jsonReq(`{"email":"`+bootstrapEmail+`"}`))
@@ -414,9 +429,43 @@ func TestRecoveryLinkRegistersWhileFrozen(t *testing.T) {
 	testutil.Equal(t, "the recovery's link", finishWith(t, challengeOf(t, startWith(link)), webauthnHost).Code, http.StatusCreated)
 	testutil.Equal(t, "passkeys saved", fake.PasskeyCount(bootstrapID), constants.DefaultIncrementValue)
 	testutil.Equal(t, "exporter calls", len(fake.RequestCalls()), constants.DefaultInitValue)
+	// The identity and the passkey carry the freeze's generation and the link, which is what the exporter lets through.
+	through := authdata.Stamp{Generation: fake.BootstrapNow().Stamp(), Link: tokenDigest(link)}
+	testutil.Equal(t, "stamped writes", fmt.Sprint(fake.Stamps()), fmt.Sprint([]testutil.StampedWrite{
+		{Write: testutil.WriteIdentity, Stamp: through}, {Write: testutil.WritePasskey, Stamp: through},
+	}))
 }
 
-// A deny started before break-glass froze the account and finished while it is frozen is refused too, and reaches no
+// A sign-in's session carries the generation read when its ceremony began, so one that began before a freeze or a
+// recovery is stamped with the generation the exporter refuses from then on. The entry that keeps it is signed: a
+// ceremony whose entry was written by anyone but auth is unknown.
+func TestSignInSessionCarriesItsCeremonyStamp(t *testing.T) {
+	initWebAuthn(t)
+	t.Setenv(constants.EnvRPName, rpName)
+	priv := testutil.NewP256Key(t)
+	fake := pinnedDirectory(t, priv, telarkconfig.BootstrapStatePending)
+	testutil.StubBackend(t, fake)
+	began := fake.BootstrapNow().Stamp()
+	started := signInChallenge(t)
+	fake.FreezeAccount(bootstrapID, constants.EmptyString)
+	fake.LapseFreeze()
+	rec := httptest.NewRecorder()
+	authhandler.LoginFinish(rec, started.finish(assertionBody(t, priv, flagVerified, started.challenge, map[string]any{"email": bootstrapEmail})))
+	testutil.Equal(t, "status", rec.Code, http.StatusOK)
+	testutil.Equal(t, "the generation moved meanwhile", fake.BootstrapNow().Stamp() != began, true)
+	testutil.Equal(t, "stamped writes", fmt.Sprint(fake.Stamps()), fmt.Sprint([]testutil.StampedWrite{
+		{Write: testutil.WriteSession, Stamp: authdata.Stamp{Generation: began}},
+	}))
+
+	planted := signInChallenge(t)
+	plant(t, constants.RedisKeyPrefixChallenge+bootstrapID+constants.ColonSeparator+testutil.ChallengeDigest(t, planted.challenge), unreadableEntry)
+	rec = httptest.NewRecorder()
+	authhandler.LoginFinish(rec, planted.finish(assertionBody(t, priv, flagVerified, planted.challenge, map[string]any{"email": bootstrapEmail})))
+	testutil.Equal(t, "an entry auth didn't sign", rec.Code, http.StatusUnauthorized)
+	testutil.Equal(t, "sessions", fake.SessionsIssued(), constants.DefaultIncrementValue)
+}
+
+// A deny started before an auth request froze the account and finished while it is frozen is refused too, and reaches no
 // exporter: the run in progress ends the way it began.
 func TestDenyWaitsForTheRun(t *testing.T) {
 	initWebAuthn(t)
@@ -425,7 +474,7 @@ func TestDenyWaitsForTheRun(t *testing.T) {
 	asRecovery(fake, time.Now().Add(-time.Hour))
 	testutil.StubBackend(t, fake)
 	_, challenge := startApproval(t, pendingRequest, denyAction)
-	frozenForLink(t, constants.EmptyString)
+	frozenForLink(fake, constants.EmptyString)
 	deny := finishApproval(t, pendingRequest, approvalBody(t, priv, flagVerified, challenge, denyAction))
 	testutil.Equal(t, "deny finish", deny, http.StatusConflict)
 	testutil.Equal(t, "exporter calls", len(fake.RequestCalls()), constants.DefaultInitValue)
@@ -457,8 +506,7 @@ func TestUnfinishedRecoveryPasskeySignsNothingIn(t *testing.T) {
 			fake.Credentials[bootstrapID][constants.DefaultInitValue].CreationTimestamp = &created
 			testutil.StubBackend(t, fake)
 			rec := httptest.NewRecorder()
-			authhandler.LoginFinish(rec, jsonReq(assertionBody(t, priv, flagVerified, signInChallenge(t),
-				map[string]any{"email": bootstrapEmail})))
+			authhandler.LoginFinish(rec, signInFinish(t, priv, map[string]any{"email": bootstrapEmail}))
 			testutil.Equal(t, "login", rec.Code, c.want)
 			testutil.Equal(t, "sessions", fake.SessionsIssued(), c.sessions)
 			testutil.Equal(t, "lastLoginAt stamped", fake.User(bootstrapID).Status.LastLoginAt != nil, c.want == http.StatusOK)
@@ -522,13 +570,28 @@ func TestAnotherAccountsPasskeyDecidesNothing(t *testing.T) {
 	}
 }
 
-// What login/start issues for the bootstrap account to sign.
-func signInChallenge(t *testing.T) string {
+// What login/start hands the browser: the challenge to sign and, for the bootstrap account, the cookie that holds
+// the session it signs for.
+type startedSignIn struct {
+	challenge string
+	cookies   []*http.Cookie
+}
+
+// The finish as that browser posts it.
+func (s startedSignIn) finish(body string) *http.Request {
+	r := jsonReq(body)
+	for _, cookie := range s.cookies {
+		r.AddCookie(cookie)
+	}
+	return r
+}
+
+func signInChallenge(t *testing.T) startedSignIn {
 	t.Helper()
 	return challengeFor(t, bootstrapEmail)
 }
 
-func challengeFor(t *testing.T, email string) string {
+func challengeFor(t *testing.T, email string) startedSignIn {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	authhandler.LoginStart(rec, jsonReq(`{"email":"`+email+`"}`))
@@ -537,7 +600,14 @@ func challengeFor(t *testing.T, email string) string {
 	if err := json.Unmarshal(rec.Body.Bytes(), &start); err != nil {
 		t.Fatal(err)
 	}
-	return start.Options.Response.Challenge.String()
+	return startedSignIn{challenge: start.Options.Response.Challenge.String(), cookies: rec.Result().Cookies()}
+}
+
+// The bootstrap account's finish of a sign-in it starts now, signed by priv, with the extra fields beside the assertion.
+func signInFinish(t *testing.T, priv *ecdsa.PrivateKey, extra map[string]any) *http.Request {
+	t.Helper()
+	started := signInChallenge(t)
+	return started.finish(assertionBody(t, priv, flagVerified, started.challenge, extra))
 }
 
 // A sign-in by the bootstrap account cancels its pending request and leaves an approved one alone. A cancel the
@@ -566,8 +636,7 @@ func TestSignInCancelsAPendingRequest(t *testing.T) {
 			}
 			testutil.StubBackend(t, fake)
 			rec := httptest.NewRecorder()
-			authhandler.LoginFinish(rec, jsonReq(assertionBody(t, priv, flagVerified, signInChallenge(t),
-				map[string]any{"email": bootstrapEmail})))
+			authhandler.LoginFinish(rec, signInFinish(t, priv, map[string]any{"email": bootstrapEmail}))
 			testutil.Equal(t, "login", rec.Code, http.StatusOK)
 			testutil.Equal(t, "sessions", fake.SessionsIssued(), constants.DefaultIncrementValue)
 			// Stamped before the answer: the wait's backstop reads this stamp.
@@ -625,7 +694,7 @@ func TestRedisHoldsNoChallenge(t *testing.T) {
 		}},
 		{"sign-in", func(t *testing.T) string {
 			testutil.StubBackend(t, pinnedDirectory(t, priv, telarkconfig.BootstrapStatePending))
-			return signInChallenge(t)
+			return signInChallenge(t).challenge
 		}},
 		{"approval", func(t *testing.T) string {
 			testutil.StubBackend(t, pinnedDirectory(t, priv, telarkconfig.BootstrapStatePending))
@@ -640,10 +709,10 @@ func TestRedisHoldsNoChallenge(t *testing.T) {
 	}
 }
 
-// Sets the freeze, as break-glass does, when a request on the account's record carries mark (in its body, if any): a
+// Sets the freeze, as an auth request does, when a request on the account's record carries mark (in its body, if any): a
 // request that passed its first freeze checks reaches its next write only once the account is frozen.
 type freezeMidway struct {
-	inner  http.Handler
+	inner  *testutil.FakeExporter
 	method string
 	userID string
 	mark   string
@@ -653,27 +722,13 @@ func (f freezeMidway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	if r.Method == f.method && strings.HasSuffix(r.URL.Path, "/users/"+f.userID) && strings.Contains(string(body), f.mark) {
-		_ = authhelper.Freeze(f.userID)
+		f.inner.FreezeAccount(f.userID, constants.EmptyString)
 	}
 	f.inner.ServeHTTP(w, r)
 }
 
-// Freezes each account the stub created, as break-glass would the moment it exists.
-type freezeOnCreate struct{ *proofStub }
-
-func (f freezeOnCreate) RoundTrip(r *http.Request) (*http.Response, error) {
-	resp, err := f.proofStub.RoundTrip(r)
-	for _, user := range f.created {
-		if freezeErr := authhelper.Freeze(user.ID); freezeErr != nil {
-			return nil, freezeErr
-		}
-	}
-	return resp, err
-}
-
-// A request that began before break-glass froze the account checks the freeze again right before each write, so it
-// writes no passkey and no session once the account is frozen: nothing it sends can land after the bound break-glass
-// waits out.
+// A request that began before an auth request froze the account checks the freeze again right before each write, so it
+// sends no passkey and no session once the account is frozen, and answers that the account is being recovered.
 func TestFrozenAccountGetsNoLateWrite(t *testing.T) {
 	initWebAuthn(t)
 	t.Setenv(constants.EnvRPName, rpName)
@@ -685,22 +740,12 @@ func TestFrozenAccountGetsNoLateWrite(t *testing.T) {
 		testutil.Equal(t, "finish", finishWith(t, challenge, webauthnHost).Code, http.StatusConflict)
 		testutil.Equal(t, "passkeys", fake.PasskeyCount(plainTargetID), constants.DefaultInitValue)
 	})
-	t.Run("self-registration", func(t *testing.T) {
-		stub := &proofStub{}
-		stubExporter(t, freezeOnCreate{stub})
-		awaitSelfRegistration(t, true)
-		rec := httptest.NewRecorder()
-		passkeyhandler.RegisterStart(rec, jsonReq(`{"email":"`+newEmail+`"}`))
-		testutil.Equal(t, "finish", finishWith(t, challengeOf(t, rec), webauthnHost).Code, http.StatusConflict)
-		testutil.Equal(t, "accounts deleted", stub.deleted, constants.DefaultIncrementValue)
-	})
 	t.Run("late session", func(t *testing.T) {
 		priv := testutil.NewP256Key(t)
 		fake := pinnedDirectory(t, priv, telarkconfig.BootstrapStatePending)
 		testutil.StubBackend(t, freezeMidway{inner: fake, method: http.MethodGet, userID: bootstrapID})
 		rec := httptest.NewRecorder()
-		authhandler.LoginFinish(rec, jsonReq(assertionBody(t, priv, flagVerified, signInChallenge(t),
-			map[string]any{"email": bootstrapEmail})))
+		authhandler.LoginFinish(rec, signInFinish(t, priv, map[string]any{"email": bootstrapEmail}))
 		testutil.Equal(t, "login", rec.Code, http.StatusConflict)
 		testutil.Equal(t, "sessions", fake.SessionsIssued(), constants.DefaultInitValue)
 	})

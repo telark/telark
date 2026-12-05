@@ -102,7 +102,7 @@ func TestOverLimitFieldsAnswer400BeforeAnyWrite(t *testing.T) {
 		{"config key set", http.MethodPatch, configPath,
 			`{"oidc":` + fieldBody(telarkconfig.OIDCSecretKey, over(constants.MaxOIDCJWKBytes)) + closeObject, telarkconfig.OIDCSecretKey, nil},
 		{"passkey create", http.MethodPost, passkeysPath, newPasskey + over(constants.MaxPasskeyDeviceNameLength) + `"}`, keyDeviceName,
-			func(t *testing.T) []seed { return []seed{adminUser(t, userID, nil, nil, false)} }},
+			func(t *testing.T) []seed { return []seed{defaultConfig(), adminUser(t, userID, nil, nil, false)} }},
 		{"role validity", http.MethodPost, rolesPath, `{"validity":{"type":"temporary","durationHours":8761}}`, constants.FieldValidityHours, nil},
 		{"role patch validity", http.MethodPatch, rolesPath + pathSep + storedRoleID, `{"validity":{"type":"temporary","durationHours":0}}`,
 			constants.FieldValidityHours, func(t *testing.T) []seed { return []seed{storedRole(t, roledata.Protection{})} }},
@@ -163,7 +163,7 @@ func TestWritesStoreTrimmedValues(t *testing.T) {
 			strings.Repeat(overChar, constants.MaxPlanReasonLength)},
 		{"session create", http.MethodPost, sessionsPath,
 			`{"sessionToken":"` + forgedID + `","deviceMetadata":` + fieldBody(keyUserAgent, over(constants.MaxSessionMetadataLength)) + closeObject,
-			nil, v1alpha1.SessionMetadata, []string{keySpec, keyDeviceMeta, keyUserAgent},
+			[]seed{defaultConfig()}, v1alpha1.SessionMetadata, []string{keySpec, keyDeviceMeta, keyUserAgent},
 			strings.Repeat(overChar, constants.MaxSessionMetadataLength)},
 	}
 	for _, c := range cases {

@@ -1,6 +1,6 @@
 # telark
 
-Helm chart for [Telark](https://telark.io), a protection gate for Kubernetes applications. It installs Telark's services (exporter, discovery, auth, notifier, analyzer and the dashboard) and, by default, Kyverno, Redis, NATS, metrics-server and Ollama. To use a Kyverno you already run, see [Install](#install).
+Helm chart for [Telark](https://telark.io), a protection gate for Kubernetes applications. It installs Telark's services (exporter, discovery, auth, notifier, analyzer and the dashboard) and, by default, Kyverno, Valkey, NATS, metrics-server and Ollama. To use a Kyverno you already run, see [Install](#install).
 
 ## Install
 
@@ -19,7 +19,7 @@ helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namesp
   --set kyverno.enabled=false
 ```
 
-Telark is tested with Kyverno v1.19.2, the version the chart bundles, and needs Kyverno 1.18 or later with the `policies.kyverno.io` CRDs ([Install](../../docs/INSTALL.md#1-install)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
+Telark is tested with Kyverno v1.20.0, the version the chart bundles, and needs Kyverno 1.18 or later with the `policies.kyverno.io` CRDs ([Install](../../docs/INSTALL.md#1-install)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
 
 `minimal` suits evaluation and demos, `standard` production, and `performance` large clusters with a high change rate.
 
@@ -31,7 +31,7 @@ When CRDs are managed out of band (`crds.enabled=false`), upgrade `telark-crds` 
 
 - The API is `telark.io/v1alpha1` and may change before 1.0. Pin the chart version.
 - Single cluster per install.
-- By default the chart bundles Kyverno, Redis, NATS, metrics-server and Ollama. The bundled Kyverno can be turned off to use one you already run ([Install](#install)), and the bundled metrics-server with `metrics-server.enabled=false`.
+- By default the chart bundles Kyverno, Valkey, NATS, metrics-server and Ollama. The bundled Kyverno can be turned off to use one you already run ([Install](#install)), and the bundled metrics-server with `metrics-server.enabled=false`.
 
 ## Values reference
 
@@ -54,39 +54,47 @@ The tables below explain the values that matter. [VALUES.md](VALUES.md) is the g
 | `ingress.className` / `host` / `path` / `pathType` / `tls` / `annotations` | see values | Ingress routing + TLS |
 | `gateway.enabled` | `false` | Gateway API `HTTPRoute` for the dashboard, the alternative to the Ingress (routes to `gateway.service`, default `ui`). See [docs/INSTALL.md](../../docs/INSTALL.md#access-the-dashboard) |
 | `gateway.parentRefs` / `hostnames` / `annotations` | `[]` / `[]` / `{}` | Gateways to attach to (entries take `name`, `namespace`, `sectionName`), hostnames the route matches, HTTPRoute annotations |
-| `redis.image.digest` | `sha256:33a5a129…` | Pins the Redis image (`bitnami/redis`, which publishes only `latest`) to one build. See [docs/INSTALL.md](../../docs/INSTALL.md#subcharts) |
-| `redis.master.resources` | requests `100m` / `128Mi`, limits `500m` / `512Mi` | Redis sizing, identical in every mode; replaces the subchart's `nano` preset. Redis never evicts, so raise the memory limit as the number of applications grows. See [docs/INSTALL.md](../../docs/INSTALL.md#subcharts) |
+| `valkey.resources` | requests `100m` / `128Mi`, limits `500m` / `512Mi` | Valkey sizing, identical in every mode. Valkey never evicts, so raise the memory limit as the number of applications grows. See [docs/INSTALL.md](../../docs/INSTALL.md#subcharts) |
+| `valkey.persistence.size` | `2Gi` | Valkey's claim, kept on uninstall (`keepOnUninstall`). See [docs/INSTALL.md](../../docs/INSTALL.md#subcharts) |
+| `valkey.extraConfig` | append-only file, no snapshots, hourly TLS reload | Lines appended to `valkey.conf`. The copy from Redis seeds the append-only file, so keep `appendonly yes` |
+| `valkey.serviceAccount.name` | `telark-valkey` | The ServiceAccount Telark renders for Valkey, with `global.imagePullSecrets` on it and no token |
+| `nats.config.jetstream.fileStore.pvc.size` | `1Gi` | NATS JetStream volume size (`nats.persistence.size` before 0.3.0); fixed once installed. See [docs/INSTALL.md](../../docs/INSTALL.md#upgrade) |
+| `nats.container.image.*` | `docker.io/nats:2.12.15-scratch` | NATS server image (`nats.image.*` before 0.3.0), which the official NATS chart runs. See [docs/INSTALL.md](../../docs/INSTALL.md#upgrade-notes) |
+| `nats.container.resources` | requests `100m` / `128Mi`, limits `150m` / `192Mi` | NATS sizing, identical in every mode: the official chart sets none, so the chart keeps the sizes NATS had before 0.3.0. See [docs/INSTALL.md](../../docs/INSTALL.md#subcharts) |
 
 ### `app`
 
 | Key | Default | Description |
 |---|---|---|
 | `app.name` | `telark` | Source of truth for the app identity / resource-name prefix |
-| `app.namespace` | `telark` | Install namespace; bootstrap CRs land here. Must match the release namespace (`-n`): the subcharts follow `-n`, so a mismatch splits redis/nats away from the services |
+| `app.namespace` | `telark` | Install namespace; bootstrap CRs land here. Must match the release namespace (`-n`): the subcharts follow `-n`, so a mismatch splits redis/nats away from the services. Any namespace works when the two match, since the services read and write Telark's objects in their own pods' namespace |
 | `app.mode` | `standard` | Sizes every Telark service (replicas, resources, rate limits, PDBs). `minimal` \| `standard` \| `performance`. Subcharts keep production-grade defaults across all modes. |
 | `app.image.registry` | `ghcr.io/telark` | Registry and namespace hosting the per-service repos |
 | `app.image.pullPolicy` | `Always` | Image pull policy for every service container |
 | `app.image.pullSecrets` | `[]` | Pull secrets (public images need none; set for a private registry) |
-| `app.image.kubectl` | `registry.k8s.io/kubectl:v1.37.1@sha256:…` | kubectl image of the uninstall hooks that stop auth and Kyverno and clear their finalizers and webhooks ([Uninstall](../../docs/INSTALL.md#uninstall)); mirror it for air-gapped installs |
+| `app.image.kubectl` | `registry.k8s.io/kubectl:v1.37.1@sha256:…` | kubectl image of the uninstall hooks that stop Kyverno and clear its webhooks ([Uninstall](../../docs/INSTALL.md#uninstall)); mirror it for air-gapped installs |
 | `kyverno.enabled` | `true` | Install the kyverno subchart; `false` uses a Kyverno you already run ([Install](#install)) |
 | `kyverno.features.forceFailurePolicyIgnore.enabled` | `true` | The bundled Kyverno's webhooks fail open (`failurePolicy: Ignore`), so enforce plans are best-effort while Kyverno is down. See [Policy engine fail-open](../../docs/INSTALL.md#policy-engine-fail-open) |
 | `app.security.crdGuard.enabled` / `enforce` | `true` / `true` | ValidatingAdmissionPolicy: only the owning service accounts may write Telark CRs (`telark.io`, including `/status`), and only the exporter may change the key in the OIDC trust Secret (`enforce: false` audits). See [CRD write guard](../../docs/INSTALL.md#crd-write-guard) |
-| `app.security.crdGuard.extraAllowedUsers` | `[]` | Break-glass usernames also allowed to write Telark CRs and the OIDC trust Secret |
+| `app.security.crdGuard.extraAllowedUsers` | `[]` | Emergency-access usernames also allowed to write Telark CRs and the OIDC trust Secret |
 | `app.security.networkPolicy.enabled` | `true` | Ingress NetworkPolicies: default deny for Telark pods, APIs only from Telark pods, dashboard from anywhere, NATS 4222 only from discovery and notifier. Needs an enforcing CNI. See [Network policies](../../docs/INSTALL.md#network-policies) |
-| `app.selfMonitoring.enabled` | `false` | `false`: discovery skips Telark's own namespace (its services, Redis, NATS, Ollama, Kyverno, metrics-server), so none of it shows under Applications, and Application CRs already there are cleaned up. `true`: they show like any application. Plans never target that namespace. → `SELF_MONITORING_ENABLED` on discovery. See [Self-monitoring](../../docs/INSTALL.md#self-monitoring) |
-| `app.security.serviceToken.value` | `""` | Service token; empty = generated on install, read back on upgrade |
-| `app.security.serviceToken.existingSecret` | `""` | Secret (key `token`) you manage instead of the generated one, for cluster-less renders. See [GitOps](../../docs/INSTALL.md#gitops-cluster-less-renders) |
-| `app.security.breakGlass.waitHours` | `24` | Hours a break-glass request waits with no bootstrap sign-in before it completes on its own (at least 1). → `BREAK_GLASS_WAIT_HOURS` on auth and the exporter. See [Recovery requests](../../docs/INSTALL.md#recovery-requests) |
+| `app.selfMonitoring.enabled` | `false` | `false`: discovery skips Telark's own namespace (its services, Valkey, NATS, Ollama, Kyverno, metrics-server), so none of it shows under Applications, and Application CRs already there are cleaned up. `true`: they show like any application. Plans never target that namespace. → `SELF_MONITORING_ENABLED` on discovery. See [Self-monitoring](../../docs/INSTALL.md#self-monitoring) |
+| `app.security.signingKeys.auth` / `events` | `""` / `""` | Secrets (key `key`) you manage instead of the generated `<fullname>-auth-signing-key` (auth's Redis entries) and `<fullname>-events-signing-key` (the webhook events the exporter queues for the notifier), for cluster-less renders. Empty = generated on install, read back on upgrade, kept on uninstall. See [GitOps](../../docs/INSTALL.md#gitops-cluster-less-renders) |
+| `app.security.exec.allowedUsers` | `[]` | The only usernames (exact) the always-on ValidatingAdmissionPolicy `<app.name>-pod-exec` lets exec into, attach to or debug any pod of the release namespace; empty refuses everyone. See [Exec into Telark pods](../../docs/INSTALL.md#exec-into-telark-pods) |
 | `app.webhooks.targets` | `[]` | Endpoints the notifier sends signed events to (`name`, `url`, `secret`, optional `previousSecret`, `events`, `allowPrivate`), rendered into the Secret `<app.name>-webhooks`. See [Webhooks](../../docs/INSTALL.md#webhooks) |
 | `app.webhooks.existingSecret` | `""` | Secret you manage instead (key `targets.json`, the same list as JSON), for cluster-less renders. See [Webhooks](../../docs/INSTALL.md#webhooks) |
 | `nats.existingSecrets.publisher` / `consumer` | `""` | Secrets (keys `username`, `password`) for the NATS publisher (discovery) and consumer (notifier) users instead of the generated `<app.name>-nats-{publisher,consumer}-secret`. See [GitOps](../../docs/INSTALL.md#gitops-cluster-less-renders) |
-| `redis.auth.existingSecret` | `<release>-redis-secret` | Secret with the Redis password (key `redis-password`), generated on install and read back on upgrade; name a Secret you manage for cluster-less renders. Redis always requires the password: `redis.auth.enabled=false` fails the render. See [GitOps](../../docs/INSTALL.md#gitops-cluster-less-renders) |
+| `valkey.auth.usersExistingSecret` | `<release>-valkey-users` | Secret with one password per Valkey user (one key per entry of `valkey.auth.aclUsers`), generated on install and read back on upgrade; name a Secret you manage for cluster-less renders. Valkey always requires them: `valkey.auth.enabled=false`, an inline password or `valkey.auth.aclConfig` fails the render. See [GitOps](../../docs/INSTALL.md#gitops-cluster-less-renders) |
+| `valkey.auth.aclUsers.<service>.permissions` | one user per service | The Valkey ACL rules of each service's user: no `@admin` or `@dangerous` command, and only that service's key prefixes. A service with `useRedis` and no user fails the render. See [Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls) |
+| `valkey.tls.enabled` / `valkey.tls.existingSecret` | `false` / `""` | Serve Valkey over TLS from a Secret with `tls.crt`, `tls.key` and `ca.crt`. The services then get `REDIS_TLS_ENABLED`, `REDIS_TLS_CA_FILE` and the CA mounted without the key. See [Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls) |
+| `app.security.valkeyTLS.certManager.enabled` | `false` | cert-manager issues and renews that Secret: a self-signed CA, or the issuer named by `certManager.issuerRef`, with `duration` `2160h` and `renewBefore` `720h`. Needs `valkey.tls.enabled`. See [Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls) |
+| `app.upgrade.startValkeyEmpty` | `false` | An upgrade from a release that runs Bitnami Redis is refused until its keys are copied to Valkey's claim. `true` starts Valkey empty instead. See [Upgrade notes](../../docs/INSTALL.md#upgrade-notes) |
 | `metrics-server.args` | `[]` | Flags added after the subchart's `defaultArgs` (which already set `--kubelet-preferred-address-types`). Kubelet certificates are verified; add `--kubelet-insecure-tls` only where they are self-signed. See [metrics-server kubelet TLS](../../docs/INSTALL.md#metrics-server-kubelet-tls) |
-| `ollama.enabled` | `true` | Install the ollama subchart, the local model runtime the analyzer needs; `false` skips it (for example with `app.ollama.runtimeUrl`). Sized once for every mode. See [Analyzer runtime (ollama)](#analyzer-runtime-ollama) |
+| `ollama.enabled` | `false` | Install the ollama subchart, the local model runtime that words the analyzer's insights; the analyzer works without it, on its rules, or uses `app.ollama.runtimeUrl`. Sized once for every mode. See [Analyzer runtime (ollama)](#analyzer-runtime-ollama) |
 | `app.ollama.autoPull` | `true` | Let the analyzer pull a missing model (and allow ollama HTTPS egress); `false` for air-gapped installs |
 | `app.ollama.runtimeUrl` | `""` | Ollama-API endpoint you run yourself (URL only, no key); empty = the subchart. See [Analyzer runtime (ollama)](#analyzer-runtime-ollama) |
 | `app.persistence.enabled` | `true` | Provision the exporter snapshot and report PVCs (kept on uninstall); `false` keeps the data in emptyDirs, lost with the pod, unless the claims already exist. See [Exporter storage](../../docs/INSTALL.md#exporter-storage) |
-| `app.persistence.storageClass` | `""` | `"<name>"` = explicit class; `"-"` = disable dynamic provisioning; `""` = cluster default on install, the claims' current class on upgrade. A different class moves the data to new claims; more than one exporter replica needs a ReadWriteMany class. See [Exporter storage](../../docs/INSTALL.md#exporter-storage) |
+| `app.persistence.storageClass` | `""` | `"<name>"` = explicit class; `"-"` = disable dynamic provisioning; `""` = cluster default on install (named in the new claims, so a rollback keeps it), the claims' current class on upgrade. A different class moves the exporter to new claims, and `telark upgrade` copies the data first; more than one exporter replica needs a ReadWriteMany class. See [Exporter storage](../../docs/INSTALL.md#exporter-storage) |
 | `app.persistence.snapshotsSize` | `512Mi` | Exporter snapshots PVC size (`performance` 2Gi); only grows, where the class allows expansion |
 | `app.persistence.reportsSize` | `512Mi` | Exporter reports PVC size (`performance` 2Gi); only grows |
 
@@ -98,7 +106,10 @@ Reports live on the exporter's second PVC, next to snapshots, with the same stor
 
 | Key | Default | Description |
 |---|---|---|
-| `app.auth.bootstrap.admin` | `""` | The one bootstrap admin's email. The account is created and recovered only with `./main break-glass --email <email> --enroll` (passkey) and holds the built-in Admin role; Google sign-in and passkey self-registration never grant Admin, even to this email. → `BOOTSTRAP_ADMIN` env. Required (the render fails without it): only this account can turn on SSO or self-registration. See [First admin](../../docs/INSTALL.md#2-first-admin) |
+| `app.auth.bootstrap.admin` | `""` | The one bootstrap admin's email. The account is created and recovered only with `telark auth enroll --email <email>` (passkey), and reset by the cluster owner with `telark auth reset` and holds the built-in Admin role; Google sign-in and passkey self-registration never grant Admin, even to this email. → `BOOTSTRAP_ADMIN` env. Required (the render fails without it): only this account can turn on SSO or self-registration. See [First admin](../../docs/INSTALL.md#2-first-admin) |
+| `app.auth.bootstrap.deviceBoundOnly` | `false` | `true`: the bootstrap account takes only passkeys that can't be synced or backed up, and its synced ones stop working. Register a device-bound passkey on it before you turn this on. → `BOOTSTRAP_DEVICE_BOUND_ONLY` on the exporter. See [Device-bound bootstrap passkeys](../../docs/INSTALL.md#device-bound-bootstrap-passkeys) |
+| `app.auth.request.waitHours` | `24` | Hours an auth request waits with no bootstrap sign-in before it completes on its own (at least 1). → `AUTH_REQUEST_WAIT_HOURS` on auth and the exporter. See [Recovery requests](../../docs/INSTALL.md#recovery-requests) |
+| `app.auth.request.subjects` | `[]` | Who may run `telark auth enroll`: a list of `{kind: User\|Group, name: …}` the RoleBinding `telark-auth` binds to the ClusterRole `telark-auth` in the release namespace. Empty binds nobody. It never grants `telark auth reset`, which also needs the ClusterRole `telark-auth-reset` that the chart binds to nobody. See [AuthRequest objects](../../docs/INSTALL.md#authrequest-objects) |
 
 #### `app.auth.oidc`
 
@@ -136,13 +147,15 @@ Fallbacks for any `services.<svc>.*` key omitted.
 
 Pod-level config selectively applied via per-service gates.
 
-**`app.shared.redis`**: mounted as `envFrom: configMapRef: <app.name>-redis-cm` when `useRedis: true` (default), together with `REDIS_PASSWORD` from the Secret named by `redis.auth.existingSecret`.
+**`app.shared.redis`**: mounted as `envFrom: configMapRef: <app.name>-redis-cm` when `useRedis: true` (default), together with `REDIS_USERNAME` (the service's key under `services`) and `REDIS_PASSWORD` from the Secret named by `valkey.auth.usersExistingSecret`. The names stay `REDIS_*`: Valkey speaks the same protocol.
 
 | Variable | Default | Description |
 |---|---|---|
-| `REDIS_HOST` | `<release>-redis-master` | Redis service DNS name (templated on the release name) |
-| `REDIS_PORT` | `6379` | Redis port |
-| `REDIS_PASSWORD` | from `<release>-redis-secret` | `secretKeyRef`, never in the ConfigMap |
+| `REDIS_HOST` | `<release>-valkey` | Valkey service DNS name (templated on the release name) |
+| `REDIS_PORT` | `6379` | Valkey port |
+| `REDIS_USERNAME` | the service's key (`auth`, `exporter`, …) | Its Valkey user |
+| `REDIS_PASSWORD` | from `<release>-valkey-users`, key = the user | `secretKeyRef`, never in the ConfigMap |
+| `REDIS_TLS_ENABLED` / `REDIS_TLS_CA_FILE` | unset | `true` and `/etc/telark/redis-tls/ca.crt` when `valkey.tls.enabled` |
 
 **`app.shared.resources`**: applied when `includeResources: true` (default).
 
@@ -207,10 +220,11 @@ Per-service block. Gates default to `true` unless noted.
 | `includeSecurity` | `true` | Apply `app.shared.podSecurityContext` + `app.shared.containerSecurityContext` (`ui` sets `false`: nginx runs as uid 101 and gets its own contexts below) |
 | `podSecurityContext` / `containerSecurityContext` | unset | Rendered verbatim instead of the shared contexts; `ui` uses them (uid 101, no privilege escalation, all capabilities dropped, read-only root with `emptyDir` on `/var/cache/nginx` and `/tmp`) |
 | `automountServiceAccountToken` | unset (Kubernetes default: mounted) | `false` on auth, notifier and ui, which never call the Kubernetes API; set on both the pod and its ServiceAccount |
-| `serviceToken` | `true` | Inject the shared service token as `TELARK_SERVICE_TOKEN`, and `SESSION_COOKIE_HOST_PREFIX` (see `app.auth.passkey.origin`); `false` on ui, whose nginx only proxies browser calls and never calls a service itself |
+| `serviceToken` | `true` | Mount the pod's own ServiceAccount token for the audience `telark` (10 minutes, rotated by the kubelet) at `TELARK_SERVICE_TOKEN_FILE`, which the service sends to the others, and set `SESSION_COOKIE_HOST_PREFIX` (see `app.auth.passkey.origin`); `false` on ui, whose nginx only proxies browser calls and never calls a service itself |
+| `signingKey` | unset; `auth` on auth, `events` on exporter and notifier | Mount that signing key's Secret as `TELARK_<KEY>_SIGNING_KEY` (see `app.security.signingKeys`) |
 | `serviceAccount.create` / `serviceAccount.name` / `serviceAccount.annotations` | `create: true` | Per-service ServiceAccount control |
 | `nodeSelector` / `tolerations` / `affinity` | `app.serviceDefaults.*` | Scheduling overrides |
-| `useRedis` | `true` | Mount `app.shared.redis` and `REDIS_PASSWORD` |
+| `useRedis` | `true` | Mount `app.shared.redis`, `REDIS_USERNAME` and `REDIS_PASSWORD`, and label the pods for Valkey's NetworkPolicy |
 | `useNatsCreds` | `false` | Mount `app.shared.nats` and the NATS credentials of `natsUser` |
 | `natsUser` | unset | `publisher` (discovery) or `consumer` (notifier); required with `useNatsCreds` |
 | `env` | `{}` | Inline env map; values pass through `tpl` against `.Values` |
@@ -241,6 +255,7 @@ Image tags are `services.<svc>.version` in `values.yaml`, bumped by the release 
 | Variable | Default | Description |
 |---|---|---|
 | `CORS_ALLOWED_ORIGINS` | `""` | Comma-separated exact browser origins answered with CORS headers; empty sends none (the dashboard proxies every API on its own origin). See [CORS](../../docs/INSTALL.md#cors) |
+| `TELARK_SERVICE_CALLERS` | `auth=…,discovery=…,notifier=…,analyzer=…` (tpl, `telark.serviceCallers`) | The ServiceAccount whose token the exporter takes as each calling service, as `<service>=<ServiceAccount>` pairs; follows `services.<svc>.serviceAccount.name`. One ServiceAccount listed for two services stops the exporter at start. See [Service identities](../../docs/security/README.md#service-identities) |
 | `SNAPSHOTS_PATH` | `/snapshots` | Filesystem mount path for snapshot files |
 | `SNAPSHOTS_PVC_NAME` | `{{ .Values.app.name }}-exporter-snapshots-pvc` (tpl), plus a storage suffix after a class change | PVC backing snapshot storage |
 | `SNAPSHOTS_PVC_NAMESPACE` | `{{ .Values.app.namespace }}` (tpl) | Namespace of the snapshots PVC |
@@ -252,6 +267,8 @@ Image tags are `services.<svc>.version` in `values.yaml`, bumped by the release 
 | `SNAPSHOT_GC_INTERVAL_SEC` | `3600` | Sweep the snapshot PVC for files no Application CR references and older than 1 h (`minimal` 7200, `performance` 900; `0` = off). One replica sweeps per interval. Also drives the reports orphan sweep; `0` disables both |
 | `REPORTS_PATH` | `/reports` | Filesystem mount path for protection plan report files |
 | `BOOTSTRAP_ADMIN` | `{{ .Values.app.auth.bootstrap.admin }}` (tpl) | Same email as auth; a session may not create or edit a user with it (403), see [First admin](../../docs/INSTALL.md#2-first-admin) |
+| `BOOTSTRAP_DEVICE_BOUND_ONLY` | `{{ dig "auth" "bootstrap" "deviceBoundOnly" false .Values.app }}` (tpl, `false` on a `--reuse-values` upgrade from 0.2.x) | `true`: the bootstrap account takes no passkey that can be synced; empty is off, and a value that isn't a boolean stops the exporter at start. See [Device-bound bootstrap passkeys](../../docs/INSTALL.md#device-bound-bootstrap-passkeys) |
+| `AUTH_REQUEST_RETENTION_DAYS` | `30` | Age in days at which the exporter deletes `AuthRequest` objects (a whole number, at least 1). See [AuthRequest objects](../../docs/INSTALL.md#authrequest-objects) |
 | `OIDC_TRUST_SECRET_NAME` | `{{ include "telark.oidcTrustSecretName" . }}` (tpl) | Secret the exporter writes the pinned OIDC keys to; follows `app.auth.oidc.existingSecret` |
 
 #### `services.discovery.env`
@@ -261,6 +278,7 @@ K8s client + informers:
 | Variable | Default | Description |
 |---|---|---|
 | `CORS_ALLOWED_ORIGINS` | `""` | Comma-separated exact browser origins answered with CORS headers; empty sends none (the dashboard proxies every API on its own origin). See [CORS](../../docs/INSTALL.md#cors) |
+| `TELARK_SERVICE_CALLERS` | `discovery=…,notifier=…` (tpl, `telark.serviceCallers`) | The ServiceAccounts whose tokens discovery takes on its application reset: the notifier's, and another replica's forwarding a reset to the leader |
 | `DISCOVERY_K8S_CLIENT_QPS` | `100` | K8s client QPS; above 50/100 default to absorb snapshot LIST fanout on busy clusters |
 | `DISCOVERY_K8S_CLIENT_BURST` | `200` | K8s client burst |
 | `DISCOVERY_ROLLBACK_K8S_CLIENT_QPS` | `100` | Rollback controller's own K8s client QPS (its own bucket, sized like the shared one), so informer/prewarm traffic never queues a rollback's apply calls |
@@ -385,7 +403,7 @@ RBAC: the analyzer ClusterRole is read-only (`get`, `list`). Besides pods, event
 
 #### Analyzer runtime (ollama)
 
-`ollama.enabled=true` (default) installs the ollama subchart as the analyzer's model runtime. A NetworkPolicy admits only the analyzer pods on port 11434 and allows HTTPS egress only while `app.ollama.autoPull=true`. The chart pulls no model at start: `ollama.ollama.models.pull` stays empty, because the subchart pulls in a `postStart` hook that ignores `app.ollama.autoPull`, and a failed pull there restarts the container in a loop. With `app.ollama.autoPull=true` and the analyzer enabled (the fresh-install default), the analyzer pulls the model chosen in Settings (default `granite4:350m`, 708 MB) at its first config poll when the runtime lacks it, retrying every `ANALYZER_CONFIG_POLL_SEC`; until the pull finishes, a fast-mode analysis keeps the rule text and skips the narration. Models live on a volume with `helm.sh/resource-policy: keep`, so they survive pod restarts, disabling and uninstalling. Its 6Gi (on the cluster's default class) hold the default model plus any one catalog model, since a model switch deletes the other catalog models (never on a `runtimeUrl` you run); use 20Gi to trial 8B models.
+`ollama.enabled=true` installs the ollama subchart as the analyzer's model runtime. It is off by default: without a runtime the analyzer still decides every insight on its rules, and Settings → Insights shows the commands that install it (`telark insights enable` first, Helm as the alternative). A NetworkPolicy admits only the analyzer pods on port 11434 and allows HTTPS egress only while `app.ollama.autoPull=true`. The chart pulls no model at start: `ollama.ollama.models.pull` stays empty, because the subchart pulls in a `postStart` hook that ignores `app.ollama.autoPull`, and a failed pull there restarts the container in a loop. With `app.ollama.autoPull=true` and the analyzer enabled (the fresh-install default), the analyzer pulls the model chosen in Settings (default `granite4:350m`, 708 MB) at its first config poll when the runtime lacks it, retrying every `ANALYZER_CONFIG_POLL_SEC`; until the pull finishes, a fast-mode analysis keeps the rule text and skips the narration. Models live on a volume with `helm.sh/resource-policy: keep`, so they survive pod restarts, disabling and uninstalling. Its 6Gi (on the cluster's default class) hold the default model plus any one catalog model, since a model switch deletes the other catalog models (never on a `runtimeUrl` you run); use 20Gi to trial 8B models.
 
 Sizing does not follow `app.mode`: Helm resolves a subchart's values before the mode preset applies, so `ollama.resources` is one value for every mode. The default (requests `250m` / `1536Mi`, limit cpu `2`) is the CPU tiny profile below. Measured with `granite4:350m` loaded at a 4k context, ollama holds about 1.1Gi and idles near 0 CPU, and a narration bursts to the 2-core limit for a few seconds. The low request lets `minimal` fit one 2 vCPU / 8 GiB node; raise it with the profile values on bigger nodes.
 
@@ -397,7 +415,7 @@ Profiles (one slot):
 |---|---|---|---|---|---|
 | CPU tiny (default) | `granite4:350m` | cpu 250m, memory 1536Mi | cpu 2 | chart defaults | about 8 s per insight |
 | CPU 4 vCPU | `qwen3:1.7b` | cpu 1, memory 4Gi | cpu 4 | `ollama.resources.requests.cpu=1`, `ollama.resources.requests.memory=4Gi`, `ollama.resources.limits.cpu=4`, `services.analyzer.env.ANALYZER_NUM_THREAD=4` | 20–45 s |
-| GPU / deep | `qwen3:4b` | cpu 1, memory 3Gi, `nvidia.com/gpu` 1 | cpu 2, `nvidia.com/gpu` 1 | `ollama.resources.requests.cpu=1`, `ollama.resources.requests.memory=3Gi`, `ollama.ollama.gpu.enabled=true`, `ANALYZER_MODE=deep`, `ANALYZER_CONTEXT_TOKENS=8192` and `OLLAMA_CONTEXT_LENGTH=8192`, `ANALYZER_WALL_SEC=480` | minutes on CPU; seconds on GPU |
+| GPU / deep | `qwen3:4b-instruct` | cpu 1, memory 3Gi, `nvidia.com/gpu` 1 | cpu 2, `nvidia.com/gpu` 1 | `ollama.resources.requests.cpu=1`, `ollama.resources.requests.memory=3Gi`, `ollama.ollama.gpu.enabled=true`, `ANALYZER_MODE=deep`, `ANALYZER_CONTEXT_TOKENS=8192` and `OLLAMA_CONTEXT_LENGTH=8192`, `ANALYZER_WALL_SEC=480` | minutes on CPU; seconds on GPU |
 
 Models (all Apache-2.0; the Settings model picker offers only these, and Telark never pulls a non-commercial model such as `qwen2.5:3b`). Fast mode accepts any installed model; deep mode requires the `tools` capability:
 
@@ -405,7 +423,7 @@ Models (all Apache-2.0; the Settings model picker offers only these, and Telark 
 |---|---|---|
 | `granite4:350m` | Apache-2.0 | Default; CPU tiny |
 | `qwen3:1.7b` | Apache-2.0 | CPU 4 vCPU; better prose |
-| `qwen3:4b` | Apache-2.0 | GPU / deep |
+| `qwen3:4b-instruct` | Apache-2.0 | GPU / deep |
 | `qwen2.5:7b` | Apache-2.0 | GPU; 4.7 GB, raise memory |
 
 Modes:
@@ -414,7 +432,7 @@ Modes:
 - **Air-gapped** (`app.ollama.autoPull=false`): no pulls, no HTTPS egress; provide the model one of two ways:
   - **Pre-seeded volume:** `ollama.persistentVolume.existingClaim=<pvc>`, a claim whose root holds `models/` (blobs and manifests) copied from `~/.ollama/models` on a connected machine.
   - **Baked image:** build `FROM ollama/ollama:0.17.7` with `COPY models /models`, then set `ollama.image.repository` / `ollama.image.tag`, `ollama.persistentVolume.enabled=false` and add `{name: OLLAMA_MODELS, value: /models}` to `ollama.extraEnv` (a values file replaces the whole list, so copy the chart's entries too). Never bake under `/root/.ollama`: the subchart always mounts a volume there, which hides the model.
-- **Self-hosted endpoint** (`app.ollama.runtimeUrl=http://<host>:11434`, `ollama.enabled=false`): the analyzer talks to an Ollama you run (for example on a GPU host). It must speak the Ollama API; no key, no Secret. No ollama NetworkPolicy is rendered; the analyzer pod's egress follows your cluster's policies. Set `ANALYZER_NUM_THREAD` to that host's cores.
+- **Self-hosted endpoint** (`app.ollama.runtimeUrl=http://<host>:11434`, with `ollama.enabled` left `false`): the analyzer talks to an Ollama you run (for example on a GPU host). It must speak the Ollama API; no key, no Secret. No ollama NetworkPolicy is rendered; the analyzer pod's egress follows your cluster's policies. Set `ANALYZER_NUM_THREAD` to that host's cores.
 
 Memory: `ollama.resources` has no memory limit on purpose. Ollama computes free memory as the cgroup limit minus usage, and usage counts the page cache of pulled model files, so any limit eventually refuses model loads. Without a limit it reads the node's cache-aware available memory; `OLLAMA_KEEP_ALIVE=-1` keeps the loaded model resident. The pod is Burstable, and the 1536Mi request still reserves memory. For Guaranteed QoS set requests = limits with memory ≥ 3 × model size + 1Gi and re-check after every pull. Deleting unused models (`DELETE /api/delete`) frees the cache.
 
@@ -459,7 +477,7 @@ Bootstrap (templated from `app.auth.bootstrap`):
 
 | Variable | Source | Description |
 |---|---|---|
-| `BOOTSTRAP_ADMIN` | `{{ .Values.app.auth.bootstrap.admin }}` | The bootstrap admin's email; `break-glass --enroll` marks it `bootstrap: true` until an account is pinned, then opens a request ([Recovery requests](../../docs/INSTALL.md#recovery-requests)); bare-email passkey registration refuses it, and OIDC and self-registration never grant it Admin |
+| `BOOTSTRAP_ADMIN` | `{{ .Values.app.auth.bootstrap.admin }}` | The bootstrap admin's email; an auth request (`telark auth enroll`) marks it `bootstrap: true` until an account is pinned, then opens a request ([Recovery requests](../../docs/INSTALL.md#recovery-requests)); bare-email passkey registration refuses it, and OIDC and self-registration never grant it Admin |
 
 WebAuthn / passkey (templated from `app.auth.passkey`):
 
@@ -468,11 +486,11 @@ WebAuthn / passkey (templated from `app.auth.passkey`):
 | `RP_ID` | `{{ .Values.app.auth.passkey.id }}` | Relying Party identifier; empty follows the request host |
 | `RP_NAME` | `{{ .Values.app.auth.passkey.name }}` | Display name shown to the user |
 | `RP_ORIGIN` | `{{ .Values.app.auth.passkey.origin }}` | Allowed origin(s), comma-separated; empty follows the request `Origin` |
-| `ENROLL_INVITE_TTL_SEC` | inline (`"3600"`) | Lifetime (seconds) of an enrollment link created from Members (a `break-glass --enroll` link always lives 10 minutes); a new link revokes the previous one. See [Enrollment links](../../docs/INSTALL.md#enrollment-links) |
+| `ENROLL_INVITE_TTL_SEC` | inline (`"3600"`) | Lifetime (seconds) of an enrollment link created from Members (an auth request's link always lives 10 minutes); a new link revokes the previous one. See [Enrollment links](../../docs/INSTALL.md#enrollment-links) |
 | `CHALLENGE_TIMEOUT` | inline (`"60"`) | Challenge TTL (seconds) |
 | `SESSION_EXPIRY` | inline (`"24"`) | Session TTL (hours) |
 
-Sign-in rate limits, per minute on each public start (passkey sign-in and registration, break-glass approval, Google nonce), then 429 with `Retry-After: 60` ([Sign-in rate limits](../../docs/INSTALL.md#sign-in-rate-limits)):
+Sign-in rate limits, per minute on each public start (passkey sign-in and registration, auth request approval, Google nonce), then 429 with `Retry-After: 60` ([Sign-in rate limits](../../docs/INSTALL.md#sign-in-rate-limits)):
 
 | Variable | Default | Description |
 |---|---|---|

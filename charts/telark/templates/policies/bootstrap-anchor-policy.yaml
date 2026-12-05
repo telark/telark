@@ -1,0 +1,54 @@
+{{- /*
+The exporter decides who signs in as the bootstrap account from the TelarkConfig's status.bootstrap (pin, anchored
+passkeys, freeze, auth requests), so only the exporter changes or deletes it. Always on: it doesn't follow
+app.security.crdGuard.
+*/}}
+{{- $exporter := printf "system:serviceaccount:%s:%s" $.Values.app.namespace (include "telark.serviceAccountName" (dict "root" $ "serviceConfig" $.Values.services.exporter)) }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $.Values.app.name }}-bootstrap-anchor
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: security
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    # Only the release namespace holds the config the exporter reads.
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ $.Values.app.namespace }}
+    resourceRules:
+      - apiGroups:
+          - {{ include "telark.apiGroup" $ }}
+        apiVersions: ["*"]
+        resources: ["telarkconfigs", "telarkconfigs/status"]
+        operations: ["UPDATE", "DELETE"]
+  variables:
+    - name: exporter
+      expression: {{ toJson $exporter | squote }}
+  validations:
+    # userInfo comes from the authenticated request, so a caller can't forge it. A create stores no status.
+    - expression: >-
+        request.operation != 'UPDATE' || request.userInfo.username == variables.exporter ||
+        object.?status.?bootstrap == oldObject.?status.?bootstrap
+      reason: Forbidden
+      messageExpression: '"only the {{ $.Values.app.name }} exporter changes status.bootstrap"'
+    # A deleted config makes the next exporter start seed the anchor again. A terminating namespace starts no exporter.
+    - expression: >-
+        request.operation != 'DELETE' || request.userInfo.username == variables.exporter ||
+        has(namespaceObject.metadata.deletionTimestamp)
+      reason: Forbidden
+      messageExpression: '"only the {{ $.Values.app.name }} exporter deletes a TelarkConfig while {{ $.Values.app.name }} is installed"'
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $.Values.app.name }}-bootstrap-anchor-binding
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: security
+spec:
+  policyName: {{ $.Values.app.name }}-bootstrap-anchor
+  validationActions:
+    - Deny

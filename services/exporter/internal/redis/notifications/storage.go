@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	dataconstants "github.com/telark/telark/internal/data/constants"
 	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -233,7 +235,7 @@ func (s *Storage) queueWebhookEvent(ctx context.Context, n notiftypes.Notificati
 	}
 }
 
-// Redis is untrusted: the notifier delivers only what verifies against the service token.
+// Redis is untrusted: the notifier delivers only what verifies against the key the two share.
 func signedEvent(n notiftypes.Notification) (string, error) {
 	payload, err := json.Marshal(notifclient.QueuedEvent{
 		Type:      n.Type,
@@ -246,7 +248,7 @@ func signedEvent(n notiftypes.Notification) (string, error) {
 	if err != nil {
 		return constants.EmptyString, err
 	}
-	entry, ok := xauthz.SignRedisEntry(notifclient.EventsStream, string(payload))
+	entry, ok := xauthz.SignRedisEntry(os.Getenv(dataconstants.EnvEventsSigningKey), notifclient.EventsStream, string(payload))
 	if !ok {
 		return constants.EmptyString, errEventUnsigned
 	}

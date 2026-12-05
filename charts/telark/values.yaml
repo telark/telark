@@ -58,6 +58,7 @@ app:
   auth:
     bootstrap:
       admin: ""            # your admin email: the render fails without one
+      deviceBoundOnly: false   # true: the bootstrap account takes no passkey that can be synced or backed up
     request:
       waitHours: 24        # how long an auth request waits before it completes on its own
       subjects: []         # who may run `telark auth enroll`: [{kind: User|Group, name: ...}]; empty binds nobody
@@ -75,13 +76,15 @@ app:
       enabled: true
       enforce: true
       extraAllowedUsers: []     # emergency-access usernames; owning SAs always allowed
+    exec:
+      allowedUsers: []          # the only usernames that may exec into, attach to or debug a pod of the release namespace
     networkPolicy:
       enabled: true             # ingress policies for the telark pods and NATS; needs an enforcing CNI
-    # Empty value: generated on install, read back on upgrade. Cluster-less (GitOps) renders set existingSecret (key token).
-    serviceToken:
-      envVar: "TELARK_SERVICE_TOKEN"
-      value: ""
-      existingSecret: ""
+    # Keys that sign Redis entries, generated on install and read back on upgrade. Cluster-less (GitOps) renders
+    # name their own Secrets (key "key").
+    signingKeys:
+      auth: ""                  # auth's ceremony entries
+      events: ""                # the events the exporter queues for the notifier
     # Valkey's server certificate from cert-manager, into valkey.tls.existingSecret (needs valkey.tls.enabled).
     valkeyTLS:
       certManager:
@@ -200,8 +203,11 @@ services:
     replicas: 1
     autoscaling:
       enabled: false
+    signingKey: events
     env:
       CORS_ALLOWED_ORIGINS: ""
+      # The ServiceAccounts whose tokens the exporter takes as these services.
+      TELARK_SERVICE_CALLERS: '{{ include "telark.serviceCallers" (dict "root" . "services" (list "auth" "discovery" "notifier" "analyzer")) }}'
       SNAPSHOTS_PATH: &snapshotsPath "/snapshots"
       REPORTS_PATH: &reportsPath "/reports"
       SNAPSHOTS_PVC_NAME: '{{ include "telark.exporterSnapshotsPvcName" . }}'
@@ -215,6 +221,7 @@ services:
       BOOTSTRAP_ADMIN: '{{ .Values.app.auth.bootstrap.admin }}'
       # dig: a --reuse-values upgrade from 0.2.x lacks the key, and empty means the service default (24)
       AUTH_REQUEST_WAIT_HOURS: '{{ dig "auth" "request" "waitHours" "" .Values.app }}'
+      BOOTSTRAP_DEVICE_BOUND_ONLY: '{{ dig "auth" "bootstrap" "deviceBoundOnly" false .Values.app }}'   # dig: as above
       AUTH_REQUEST_RETENTION_DAYS: "30"   # AuthRequest objects older than this are deleted
       OIDC_TRUST_SECRET_NAME: '{{ include "telark.oidcTrustSecretName" . }}'
     volumes:
@@ -242,6 +249,8 @@ services:
     natsUser: publisher
     env:
       CORS_ALLOWED_ORIGINS: ""
+      # The notifier resets a deleted application here, and another replica forwards a reset to the leader.
+      TELARK_SERVICE_CALLERS: '{{ include "telark.serviceCallers" (dict "root" . "services" (list "discovery" "notifier")) }}'
       DISCOVERY_K8S_CLIENT_QPS: "100"
       DISCOVERY_K8S_CLIENT_BURST: "200"
       DISCOVERY_ROLLBACK_K8S_CLIENT_QPS: "100"
@@ -355,6 +364,7 @@ services:
     terminationGracePeriodSec: 30
     useNatsCreds: true
     natsUser: consumer
+    signingKey: events
     automountServiceAccountToken: false
     env:
       NOTIFIER_APPLY_WORKERS: "8"   # one app always maps to the same worker, so its events stay ordered
@@ -377,6 +387,7 @@ services:
     version: 0.2.2
     category: "auth"
     terminationGracePeriodSec: 30
+    signingKey: auth
     automountServiceAccountToken: false
     env:
       CORS_ALLOWED_ORIGINS: ""
@@ -736,8 +747,9 @@ vpa:
   enabled: false
 
 # Analyzer model runtime. Nothing is pulled at start: the analyzer pulls the model chosen in Settings.
+# Off by default: Insights runs on its rules without it, and Settings > Insights shows how to install it.
 ollama:
-  enabled: true
+  enabled: false
   ollama:
     models:
       # Stays empty: the subchart's start-up pull ignores autoPull and a failed pull crash-loops the pod.

@@ -38,12 +38,31 @@ func TestDeleteUserCleanupReadsIDFromRoute(t *testing.T) {
 	}
 }
 
+const deleter = "u-deleter"
+
+// The guard reads the target before the delete goes out, so a lookup gets an empty record and only
+// the delete gets the scripted answer.
+func stubExporterDelete(t *testing.T, answer http.HandlerFunc) {
+	t.Helper()
+	testutil.StubBackend(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete {
+			_, _ = w.Write([]byte(`{"status":200}`))
+			return
+		}
+		answer(w, r)
+	}))
+}
+
+func asDeleter(r *http.Request) *http.Request {
+	return r.WithContext(xauthz.WithIdentity(r.Context(), xauthz.Identity{UserID: deleter}))
+}
+
 func deleteRoleCleanup(t *testing.T, exporterStatus int, exporterBody string) (int, string) {
 	t.Helper()
-	testutil.StubBackend(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	stubExporterDelete(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(exporterStatus)
 		_, _ = w.Write([]byte(exporterBody))
-	}))
+	})
 	endpoint := autheps.DeleteAccessRoleCleanup
 	mux := router.NewRouter([]router.Route{
 		router.CreateRoute(base.Delete, endpoint, cleanuphandler.DeleteAccessRole),
@@ -51,7 +70,7 @@ func deleteRoleCleanup(t *testing.T, exporterStatus int, exporterBody string) (i
 	path := strings.Replace(router.Pattern(endpoint), restconstants.IDParam, "r-1", constants.DefaultIncrementValue)
 	rec := httptest.NewRecorder()
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, path, nil)
-	mux.ServeHTTP(rec, r.WithContext(xauthz.WithIdentity(r.Context(), xauthz.Identity{Internal: true})))
+	mux.ServeHTTP(rec, asDeleter(r))
 
 	var body struct {
 		Message string `json:"message"`
@@ -96,15 +115,15 @@ func TestCleanupRoutesDeleteThroughExporterPaths(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.path, func(t *testing.T) {
 			var seen []string
-			testutil.StubBackend(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			stubExporterDelete(t, func(w http.ResponseWriter, r *http.Request) {
 				seen = append(seen, r.Method+" "+r.URL.Path)
 				w.WriteHeader(http.StatusNotFound)
 				_, _ = w.Write([]byte(`{"status":404,"message":"gone"}`))
-			}))
+			})
 			mux := router.NewRouter([]router.Route{router.CreateRoute(base.Delete, c.endpoint, c.handler)})
 			rec := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, c.path, nil)
-			mux.ServeHTTP(rec, r.WithContext(xauthz.WithIdentity(r.Context(), xauthz.Identity{Internal: true})))
+			mux.ServeHTTP(rec, asDeleter(r))
 			if !slices.Contains(seen, http.MethodDelete+" "+c.exporter) {
 				t.Fatalf("exporter calls = %v, want DELETE %s", seen, c.exporter)
 			}
@@ -115,7 +134,6 @@ func TestCleanupRoutesDeleteThroughExporterPaths(t *testing.T) {
 // The exporter stamps a soft delete's lastUpdatedBy from the forwarded caller,
 // so the delete must not arrive as an anonymous service call.
 func TestCleanupDeletesForwardTheCaller(t *testing.T) {
-	const deleter = "u-deleter"
 	for _, c := range []struct {
 		endpoint base.Endpoint
 		handler  http.HandlerFunc
@@ -127,14 +145,14 @@ func TestCleanupDeletesForwardTheCaller(t *testing.T) {
 	} {
 		t.Run(c.path, func(t *testing.T) {
 			var forwarded []string
-			testutil.StubBackend(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			stubExporterDelete(t, func(w http.ResponseWriter, r *http.Request) {
 				forwarded = append(forwarded, r.Header.Get(constants.HeaderUserID))
 				_, _ = w.Write([]byte(`{"status":200}`))
-			}))
+			})
 			mux := router.NewRouter([]router.Route{router.CreateRoute(base.Delete, c.endpoint, c.handler)})
 			r := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, c.path, nil)
 			r.Header.Set(constants.HeaderUserID, deleter)
-			mux.ServeHTTP(httptest.NewRecorder(), r.WithContext(xauthz.WithIdentity(r.Context(), xauthz.Identity{UserID: deleter, Internal: true})))
+			mux.ServeHTTP(httptest.NewRecorder(), asDeleter(r))
 			testutil.Equal(t, "forwarded callers", strings.Join(forwarded, ","), deleter)
 		})
 	}

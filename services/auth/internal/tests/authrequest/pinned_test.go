@@ -24,7 +24,7 @@ const (
 	earlierMailbox = "earlier@example.com"
 	newMailbox     = "new@example.com"
 	bootstrapID    = "0123456789abcdef"
-	openCall       = `bootstrap/requests {"email":"%s","requestedBy":"` + requester + `"}`
+	openCall       = `bootstrap/requests {"email":"%s","authRequest":"` + firstRequest + `"}`
 	completeCall   = "bootstrap/requests/" + bootstrapID + "/complete"
 	completeOnce   = completeCall + ` {}`
 	completeRevoke = completeCall + ` {"revoke":true}`
@@ -224,18 +224,18 @@ func TestReplacementStopsOnARefusal(t *testing.T) {
 		{"the account can't be created", newMailbox, func(fake *testutil.FakeExporter) http.Handler {
 			replacementTo(fake, newMailbox)
 			return refuse(fake, http.MethodPost, usersPath, http.StatusConflict)
-		}, ending{failed, fmt.Sprintf(string(constants.ErrAuthRequestCreateFailed), newMailbox, anyText)},
-			[]string{opened(newMailbox)}, constants.EmptyString, constants.EmptyString},
+		}, ending{failed, fmt.Sprintf(string(constants.ErrAuthRequestCreateFailed), newMailbox,
+			fmt.Sprintf(constants.AuthRequestCreateStatus, http.StatusConflict, refusal))},
+			[]string{opened(newMailbox)}, constants.EmptyString, false},
 		{"the promotion is refused", nextMailbox, func(fake *testutil.FakeExporter) http.Handler {
 			replacementTo(fake, nextMailbox)
-			fake.SetGone(nextUser)
-			return fake
-		}, ending{failed, fmt.Sprintf(string(constants.ErrAuthRequestPatchFailed), nextMailbox, http.StatusGone, anyText)},
-			[]string{opened(nextMailbox)}, constants.EmptyString, constants.EmptyString},
+			return refuse(fake, http.MethodPatch, usersPath, http.StatusConflict)
+		}, ending{failed, fmt.Sprintf(string(constants.ErrAuthRequestPatchFailed), nextMailbox, http.StatusConflict, refusal)},
+			[]string{opened(nextMailbox)}, constants.EmptyString, false},
 		{"the completion is refused", nextMailbox, func(fake *testutil.FakeExporter) http.Handler {
 			replacementTo(fake, nextMailbox)
 			return fake
-		}, ending{failed, fmt.Sprintf(string(constants.ErrAuthRequestCompleteFailed), bootstrapID, anyText)},
-			[]string{opened(nextMailbox), completeOnce}, constants.EmptyString, constants.EmptyString},
+		}, ending{failed, fmt.Sprintf(string(constants.ErrAuthRequestCompleteFailed), bootstrapID, testutil.RequestRefusal)},
+			[]string{opened(nextMailbox), completeOnce}, constants.EmptyString, false},
 	})
 }

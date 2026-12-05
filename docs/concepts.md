@@ -107,7 +107,7 @@ An application counts as production when a namespace, or the environment of a pr
 
 Deterministic rules decide every finding: its cause, its evidence and its severity. A small open-weight model (by default `granite4:350m`) then rewrites the title and summary of incident cards to read more naturally. Telark discards any rewrite that drops a fact from the rule's text or adds one, and keeps the rule's text instead. Recommendation cards are never rewritten.
 
-The model runs in your cluster through Ollama, which ships with the chart. No data leaves the cluster, no API key is needed, and it works air-gapped once the model is loaded.
+The model runs in your cluster through Ollama, which the chart installs on request (`ollama.enabled=true`, off by default); without it the cards keep the rule text. No data leaves the cluster, no API key is needed, and it works air-gapped once the model is loaded.
 
 ### Limits
 

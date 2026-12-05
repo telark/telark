@@ -37,7 +37,6 @@ func TestSessionListIsNotServedFromCacheToAnotherUser(t *testing.T) {
 		Resolver:     stubResolver{},
 		Requirements: authz.Requirements(),
 		RouteKey:     router.KeyFromRequest,
-		ServiceToken: testServiceToken,
 	})
 	if err != nil {
 		t.Fatalf("building middleware: %v", err)

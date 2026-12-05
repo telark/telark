@@ -3,6 +3,7 @@ package authz
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/telark/telark/internal/data/constants"
 	dataerrors "github.com/telark/telark/internal/data/errors"
@@ -15,7 +16,12 @@ var spoofableHeaders = []string{
 	constants.HeaderUserID,
 	constants.HeaderUsername,
 	constants.HeaderEmail,
+	constants.HeaderAuthGeneration,
+	constants.HeaderAuthLink,
 }
+
+// A ceremony's stamp fences writes on the bootstrap account, so only a peer service's call gets it back.
+var stampHeaders = []string{constants.HeaderAuthGeneration, constants.HeaderAuthLink}
 
 // Methods that change nothing, so a request a page on another origin forges with them gets nothing done.
 var safeMethods = []string{http.MethodGet, http.MethodHead, http.MethodOptions}
@@ -31,14 +37,15 @@ var (
 	verdicts          = []error{ErrNotFound, ErrGone, ErrSessionExpired, ErrUserNotActive, ErrUserSuspended}
 )
 
+var ErrServiceTokenInvalid = errors.New(string(dataerrors.ErrAuthzInvalidServiceToken))
+
 const (
-	errNilResolver      = "authz: Resolver is required"
-	errNilRequirements  = "authz: Requirements is required"
-	errNilRouteKey      = "authz: RouteKey is required"
-	errEmptyServiceAuth = "authz: ServiceToken is required"
-	ruleKeySeparator    = "."
-	ruleKeySuffix       = "deny"
-	constantTimeEq      = 1
+	errNilResolver     = "authz: Resolver is required"
+	errNilRequirements = "authz: Requirements is required"
+	errNilRouteKey     = "authz: RouteKey is required"
+	ruleKeySeparator   = "."
+	ruleKeySuffix      = "deny"
+	constantTimeEq     = 1
 	// The code auth refuses a suspended account's sign-in with, so a client handles both alike.
 	refusalAccountSuspended = "account_suspended"
 	refusalCSRFHeader       = "csrf_header_missing"
@@ -49,4 +56,13 @@ const (
 	signatureSeparator            = "."
 	// Part of every Redis entry signature: changing it invalidates every signed entry.
 	signatureLabel = "telark:authz-cache:v1:"
+)
+
+const (
+	// A deleted pod's token dies at the API server at once, and here at most this much later.
+	serviceVerdictTTL = 60 * time.Second
+	serviceVerdictCap = 1024
+	callerSeparator   = ","
+	callerAssignment  = "="
+	accountUserFormat = "system:serviceaccount:%s:%s"
 )

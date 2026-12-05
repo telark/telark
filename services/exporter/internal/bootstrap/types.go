@@ -16,3 +16,9 @@ type Outcome struct {
 	Changed []telarkconfig.BootstrapRequest
 	Issued  bool
 }
+
+// A reset that ran, for its notice: the account that lost its passkeys and sessions, and the Kubernetes user who asked.
+type Wipe struct {
+	Pinned      string
+	RequestedBy string
+}

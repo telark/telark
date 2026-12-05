@@ -82,8 +82,15 @@ def test_never_loaded_is_disabled():
     assert exporter.current().enabled is False, "no config yet + failed read must be disabled, not a guess"
 
 
-def test_service_token_sent(monkeypatch):
-    monkeypatch.setattr(exporter, "SERVICE_TOKEN", "svc-token")
+def _mount_token(monkeypatch, tmp_path, token="svc-token"):
+    token_file = tmp_path / "token"
+    token_file.write_text(token)
+    monkeypatch.setattr(exporter, "SERVICE_TOKEN_FILE", str(token_file))
+    return token_file
+
+
+def test_service_token_sent(monkeypatch, tmp_path):
+    _mount_token(monkeypatch, tmp_path)
     seen = []
 
     def handler(request):
@@ -93,6 +100,23 @@ def test_service_token_sent(monkeypatch):
     _call(handler, exporter.fetch_config)
     _call(handler, lambda client: exporter.get_application(client, "api"))
     assert seen == ["svc-token", "svc-token"]
+
+
+def test_service_token_is_read_on_each_call(monkeypatch, tmp_path):
+    # The kubelet rotates the file: each call sends what it holds then, and nothing once it is gone.
+    token_file = _mount_token(monkeypatch, tmp_path, " first-token\n")
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers.get(HEADER_SERVICE_TOKEN))
+        return httpx.Response(200, json=_envelope({"name": "api"}))
+
+    _call(handler, exporter.fetch_config)
+    token_file.write_text("second-token")
+    _call(handler, exporter.fetch_config)
+    token_file.unlink()
+    _call(handler, exporter.fetch_config)
+    assert seen == ["first-token", "second-token", ""]
 
 
 def test_get_application_percent_encodes_the_name():
@@ -141,8 +165,8 @@ def _list_handler(seen, items_by_path):
     return handler
 
 
-def test_list_applications_summary_view(monkeypatch):
-    monkeypatch.setattr(exporter, "SERVICE_TOKEN", "svc-token")
+def test_list_applications_summary_view(monkeypatch, tmp_path):
+    _mount_token(monkeypatch, tmp_path)
     seen = []
     apps = [{"name": "shop", "history": {"generation": 3}}]
     handler = _list_handler(seen, {"/api/v1/applications": apps})
@@ -160,8 +184,8 @@ def test_list_applications_summary_view(monkeypatch):
         _call(down, exporter.list_applications)
 
 
-def test_list_plans_and_environments_service_token(monkeypatch):
-    monkeypatch.setattr(exporter, "SERVICE_TOKEN", "svc-token")
+def test_list_plans_and_environments_service_token(monkeypatch, tmp_path):
+    _mount_token(monkeypatch, tmp_path)
     seen = []
     handler = _list_handler(seen, {
         "/api/v1/protectionplans": [{"id": "p1", "phase": "active"}],

@@ -34,7 +34,7 @@ const (
 	unreadBeforeDelete  = 2
 	unreadAfterDelete   = 1
 	distinctEvents      = 2
-	testServiceToken    = "svc-token"
+	testSigningKey      = "events-key"
 	// Past the 10-minute webhook marker, well inside the 7-day dedup of an unread copy.
 	markerExpiry = 11 * time.Minute
 )
@@ -287,7 +287,7 @@ func TestConcurrentDedupEmitAndDeleteStayConsistent(t *testing.T) {
 // Every recipient gets their own notification, while webhooks get each event once, and
 // account activity (roles, groups, enroll links) never leaves the bell.
 func TestWebhookEventQueuedOncePerEvent(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, testServiceToken)
+	t.Setenv(dataconstants.EnvEventsSigningKey, testSigningKey)
 	ctx := context.Background()
 	s := newStorage(t)
 	approval := approvalEvent()
@@ -319,7 +319,7 @@ func TestWebhookEventQueuedOncePerEvent(t *testing.T) {
 // The same event again, once the 10-minute marker is gone, merges into the recipient's unread copy
 // (the dedup path) and still reaches webhooks: a re-submitted approval is news.
 func TestWebhookEventQueuedWhenMergedIntoUnreadCopy(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, testServiceToken)
+	t.Setenv(dataconstants.EnvEventsSigningKey, testSigningKey)
 	ctx := context.Background()
 	mr := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
@@ -345,9 +345,9 @@ func TestWebhookEventQueuedWhenMergedIntoUnreadCopy(t *testing.T) {
 	}
 }
 
-// Without the service token nothing can be signed, so nothing is queued, and the notification is still stored.
-func TestWebhookEventNeedsTheServiceToken(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, constants.EmptyString)
+// Without the events signing key nothing can be signed, so nothing is queued, and the notification is still stored.
+func TestWebhookEventNeedsTheSigningKey(t *testing.T) {
+	t.Setenv(dataconstants.EnvEventsSigningKey, constants.EmptyString)
 	ctx := context.Background()
 	s := newStorage(t)
 	approval := approvalEvent()
@@ -373,7 +373,7 @@ func approvalEvent() notiftypes.Notification {
 func checkQueuedEvent(t *testing.T, fields map[string]any, want notiftypes.Notification) {
 	t.Helper()
 	raw, ok := fields[notifclient.EventField].(string)
-	payload, verified := xauthz.VerifyRedisEntry(notifclient.EventsStream, raw)
+	payload, verified := xauthz.VerifyRedisEntry(testSigningKey, notifclient.EventsStream, raw)
 	if !ok || !verified {
 		t.Fatalf("the queued entry does not verify: %v", fields)
 	}
@@ -386,14 +386,14 @@ func checkQueuedEvent(t *testing.T, fields map[string]any, want notiftypes.Notif
 		t.Errorf("queued event %+v", event)
 	}
 	altered := strings.Replace(raw, "plan p1", "plan px", constants.DefaultIncrementValue)
-	if _, tampered := xauthz.VerifyRedisEntry(notifclient.EventsStream, altered); tampered {
+	if _, tampered := xauthz.VerifyRedisEntry(testSigningKey, notifclient.EventsStream, altered); tampered {
 		t.Error("an altered entry still verifies")
 	}
 }
 
 // A queue Redis refuses releases the event's marker, so the next copy queues it; the notification itself is stored.
 func TestWebhookEventQueueFailureReleasesTheMarker(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, testServiceToken)
+	t.Setenv(dataconstants.EnvEventsSigningKey, testSigningKey)
 	ctx := context.Background()
 	s := newStorage(t)
 	if err := exprdb.Get().Set(ctx, notifclient.EventsStream, testTarget, redis.KeepTTL).Err(); err != nil {

@@ -40,6 +40,16 @@ func plant(t *testing.T, key, value string) {
 	t.Cleanup(func() { redisServer.Del(key) })
 }
 
+// A challenge entry as auth stores it, which only a writer of Redis who also holds auth's signing key could plant.
+func plantChallenge(t *testing.T, key string) {
+	t.Helper()
+	entry, err := redishelper.SignEntry(key, constants.EmptyString, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plant(t, key, entry)
+}
+
 func stored(t *testing.T, key string) string {
 	t.Helper()
 	value, err := redisServer.Get(key)

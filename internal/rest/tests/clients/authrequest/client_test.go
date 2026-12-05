@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 
 	dataconstants "github.com/telark/telark/internal/data/constants"
@@ -15,6 +16,7 @@ import (
 
 const (
 	testServiceToken = "test-service-token"
+	tokenFileMode    = 0o600
 	requestName      = "req-1"
 	olderName        = "req-0"
 	email            = "test@example.com"
@@ -35,16 +37,14 @@ const (
 	refusedBody = `{"status":500,"operation":"Error","message":"listing the auth requests failed"}`
 )
 
-// The token is read once per process, so it must be set before any test in
-// this binary sends its first request.
-func init() {
-	if err := os.Setenv(dataconstants.EnvServiceToken, testServiceToken); err != nil {
-		panic(err)
-	}
-}
-
 func serve(t *testing.T, status int, reply string) (*requestclient.Client, *captured) {
 	t.Helper()
+	// The client reads the token file on each call, as a pod reads the one the kubelet rotates.
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(tokenFile, []byte(testServiceToken), tokenFileMode); err != nil {
+		t.Fatalf("write the token file: %v", err)
+	}
+	t.Setenv(dataconstants.EnvServiceTokenFile, tokenFile)
 	got := &captured{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)

@@ -132,13 +132,17 @@ spec:
               name: http
           env:
 {{- if $serviceToken }}
-            - name: {{ $values.app.security.serviceToken.envVar }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "telark.serviceTokenSecretName" $root }}
-                  key: token
+            - name: TELARK_SERVICE_TOKEN_FILE
+              value: /var/run/secrets/telark.io/serviceaccount/token
             - name: SESSION_COOKIE_HOST_PREFIX
               value: {{ include "telark.sessionCookieHostPrefix" $root | quote }}
+{{- end }}
+{{- with $serviceConfig.signingKey }}
+            - name: TELARK_{{ upper . }}_SIGNING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "telark.signingKeySecretName" (dict "root" $root "key" .) }}
+                  key: key
 {{- end }}
 {{- if $useRedis }}
             - name: REDIS_USERNAME
@@ -242,8 +246,13 @@ spec:
               {{- toYaml . | nindent 14 }}
             {{- end }}
 {{- end }}
-{{- if or $serviceConfig.volumeMounts $redisTLS }}
+{{- if or $serviceConfig.volumeMounts $redisTLS $serviceToken }}
           volumeMounts:
+{{- if $serviceToken }}
+            - name: service-token
+              mountPath: /var/run/secrets/telark.io/serviceaccount
+              readOnly: true
+{{- end }}
 {{- if $redisTLS }}
             - name: redis-tls-ca
               mountPath: /etc/telark/redis-tls
@@ -257,8 +266,18 @@ spec:
               {{- end }}
 {{- end }}
 {{- end }}
-{{- if or $serviceConfig.volumes $redisTLS }}
+{{- if or $serviceConfig.volumes $redisTLS $serviceToken }}
       volumes:
+{{- if $serviceToken }}
+        # The pod's own identity toward the other services: short-lived, for this audience only, rotated by the kubelet.
+        - name: service-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: telark
+                  expirationSeconds: 600
+                  path: token
+{{- end }}
 {{- if $redisTLS }}
         # Only the CA: the server's key stays out of the client pods.
         - name: redis-tls-ca

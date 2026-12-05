@@ -165,7 +165,6 @@ const (
 	ErrNamespaceNotListable               errors.Error = "namespace is hidden from discovery"
 	ErrLeaderAddressInvalid               errors.Error = "leader %s advertised an address that is not an IP: %q"
 	ErrLeaderPodUnverified                errors.Error = "leader %s is not a discovery pod at the advertised address"
-	ErrLeaderNamespaceUnknown             errors.Error = "own namespace unknown; cannot verify the leader pod"
 	ErrExcludedNamespacesUnavailable      errors.Error = "excluded namespaces unavailable: %v"
 	ErrInsightsQueryInvalid               errors.Error = "invalid value for query parameter %q"
 	ErrInsightsTooManyApps                errors.Error = "query parameter apps names more than %d applications"

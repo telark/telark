@@ -16,6 +16,22 @@ rules:
   - apiGroups: [{{ include "telark.apiGroup" $ | quote }}]
     resources: ["telarkconfigs"]
     verbs: ["get"]
+---
+{{- /*
+What the admission policy asks of whoever creates an AuthRequest with spec.reset. No aggregation label and no binding:
+a cluster admin passes, and anyone else only once the owner binds this role, next to the one above, by hand.
+*/}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $.Values.app.name }}-auth-reset
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: security
+rules:
+  - apiGroups: [{{ include "telark.apiGroup" $ | quote }}]
+    resources: ["authrequests/reset"]
+    verbs: ["create"]
 {{- with $.Values.app.auth.request.subjects }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

@@ -283,6 +283,12 @@ func PatchUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(h
 			return
 		}
 
+		release, ok := fenceIdentities(w, r, userID, body)
+		if !ok {
+			return
+		}
+		defer release()
+
 		_, rolesPatched := body[constants.FieldRoleRefs]
 		oldRoles := existingUser.RoleRefs
 
@@ -303,6 +309,16 @@ func PatchUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(h
 			bootstrap.MarkerSet(optimizer, userID)
 		}
 	}
+}
+
+// Only a patch that writes identities passes the bootstrap account's fence.
+func fenceIdentities(w http.ResponseWriter, r *http.Request, userID string, body map[string]any) (release func(), ok bool) {
+	if _, identities := body[constants.FieldIdentities]; !identities {
+		return func() {
+			// No fence was taken.
+		}, true
+	}
+	return authz.GuardFence(w, r, userID)
 }
 
 func guardUserPatch(

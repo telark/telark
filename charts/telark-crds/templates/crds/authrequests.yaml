@@ -45,7 +45,7 @@ spec:
           properties:
             spec:
               type: object
-              description: A request for a passkey enrollment link for the bootstrap account. Created with `telark auth enroll`, never changed afterward.
+              description: A request for a passkey enrollment link for the bootstrap account. Created with `telark auth enroll` or `telark auth reset`, never changed afterward.
               required:
                 - email
                 - requestedBy
@@ -68,6 +68,9 @@ spec:
                   type: string
                   pattern: '^[A-Za-z0-9+/]{43}=$'
                   description: The requester's one-time X25519 public key, base64. The enrollment link is sealed to it.
+                reset:
+                  type: boolean
+                  description: Set by `telark auth reset`. The bootstrap account loses its passkeys and sessions at once, with no wait. An admission policy admits it only from a creator who holds the authrequests/reset permission.
             status:
               type: object
               description: Written by the exporter alone, from what auth reports.
@@ -100,3 +103,7 @@ spec:
                   type: string
                   format: date-time
                   description: When the enrollment link stops working.
+                resetAt:
+                  type: string
+                  format: date-time
+                  description: When the exporter ran the reset that spec.reset asked for. A request that carries it never resets again.

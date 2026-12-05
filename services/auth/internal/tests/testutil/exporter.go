@@ -9,8 +9,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	authdata "github.com/telark/telark/internal/data/auth"
+	dataconstants "github.com/telark/telark/internal/data/constants"
 	"github.com/telark/telark/internal/data/resources/authrequest"
 	groupdata "github.com/telark/telark/internal/data/resources/group"
 	roledata "github.com/telark/telark/internal/data/resources/role"
@@ -37,6 +39,13 @@ const (
 	fakeConfigPath    = "config"
 	fakeBootstrapPath = "bootstrap"
 	fakeRequestsPath  = "bootstrap/requests"
+	fakeFreezePath    = "bootstrap/freeze"
+	fakeResetPath     = "bootstrap/reset"
+	fakeAddPath       = "bootstrap/passkeys"
+	fakeFreezeTTL     = 2 * time.Minute
+	WriteSession      = "session"
+	WritePasskey      = "passkey"
+	WriteIdentity     = "identity"
 	fakeSessionsPath  = "internal/auth/users/"
 	fakePathSep       = "/"
 	fakeKeyStatus     = "status"
@@ -49,12 +58,16 @@ const (
 	fakeKeyAccepted   = "inviteAcceptedAt"
 	fakeKeyIdentities = "identities"
 	fakeConfigVersion = "1"
+	fakeKeyMessage    = "message"
+	// What the exporter says when a request route has no answer.
+	RequestRefusal = "the request is no longer pending"
 )
 
 // Seed the exported fields before StubBackend: once it serves, only the locking methods touch them. Credentials are
 // the passkeys an account signs with, and a passkey saved for such an account joins them; Passkeys only counts
 // placeholders. RequestAnswers answers an auth request route by its last path segment (requests, approve,
-// cancel, complete), and a route without one answers 409.
+// cancel, complete), and a route without one answers 409. The freeze and reset routes keep the freeze and the
+// generation in Bootstrap, as the exporter does, and each session, passkey and identity write records the stamp it carried.
 type FakeExporter struct {
 	Users          map[string]*userresource.User
 	Roles          map[string]*roledata.AccessRole
@@ -69,6 +82,8 @@ type FakeExporter struct {
 	AuthRequests []authrequest.AuthRequest
 	// Runs on each request route call, under the fake's lock: it must not call the fake's methods.
 	OnRequest func(path string)
+	// What the co-signed add answers; unset, it takes the passkey (200) as the exporter does once the co-sign verified.
+	AddAnswer int
 
 	mu              sync.Mutex
 	down            bool
@@ -83,6 +98,16 @@ type FakeExporter struct {
 	failedListReads []int
 	statusWriteDown bool
 	statusWrites    []StatusWrite
+	stamps          []StampedWrite
+	added           []bootstrapeps.AddPasskeyBody
+	bootstrapReads  int
+	failedBootstrap int
+}
+
+// The stamp one fenced write carried: WriteSession, WritePasskey or WriteIdentity.
+type StampedWrite struct {
+	Write string
+	Stamp authdata.Stamp
 }
 
 // One status write the request loop sent, as the exporter stored it.
@@ -128,7 +153,7 @@ func (f *FakeExporter) serveUser(w http.ResponseWriter, r *http.Request, id stri
 	case !found:
 		fakeReply(w, http.StatusNotFound, nil)
 	case r.Method == http.MethodPatch:
-		patchUser(w, r, user)
+		f.patchUser(w, r, user)
 	default:
 		fakeReply(w, http.StatusOK, user)
 	}
@@ -144,11 +169,14 @@ func (f *FakeExporter) userByEmail(email string) *userresource.User {
 }
 
 // The exporter merges a phase-less status, so only the invite fields and the sign-in stamp it carries change.
-func patchUser(w http.ResponseWriter, r *http.Request, user *userresource.User) {
+func (f *FakeExporter) patchUser(w http.ResponseWriter, r *http.Request, user *userresource.User) {
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		fakeReply(w, http.StatusBadRequest, nil)
 		return
+	}
+	if _, identities := body[fakeKeyIdentities]; identities {
+		f.recordStamp(WriteIdentity, r)
 	}
 	status, isMap := body[fakeKeyStatus].(map[string]any)
 	if invite, present := status[fakeKeyInvite]; isMap && present {
@@ -212,6 +240,7 @@ func (f *FakeExporter) servePasskeys(w http.ResponseWriter, r *http.Request) {
 			f.Passkeys = map[string]int{}
 		}
 		f.Passkeys[userID]++
+		f.recordStamp(WritePasskey, r)
 		var saved authdata.Passkey
 		if _, signs := f.Credentials[userID]; signs && json.NewDecoder(r.Body).Decode(&saved) == nil {
 			f.Credentials[userID] = append(f.Credentials[userID], saved)
@@ -246,19 +275,113 @@ func (f *FakeExporter) serveBootstrap(w http.ResponseWriter, r *http.Request, pa
 	case strings.HasPrefix(path, fakeStatusPrefix) && strings.HasSuffix(path, fakeStatusSuffix):
 		f.writeStatus(w, r, strings.TrimSuffix(strings.TrimPrefix(path, fakeStatusPrefix), fakeStatusSuffix))
 	case path == fakeBootstrapPath:
-		fakeReply(w, http.StatusOK, f.Bootstrap)
+		f.serveStatus(w)
 	case strings.HasPrefix(path, fakeRequestsPath):
 		f.answerRequest(w, r, path)
+	case path == fakeFreezePath:
+		f.serveFreeze(w, r)
+	case path == fakeResetPath:
+		f.serveReset(w, r, path)
+	case path == fakeAddPath:
+		f.serveAdd(w, r)
 	case strings.HasPrefix(path, fakeSessionsPath):
-		f.sessionsIssued++
-		var session authdata.Session
-		if json.NewDecoder(r.Body).Decode(&session) == nil {
-			f.sessions = append(f.sessions, session)
-		}
-		fakeReply(w, http.StatusOK, nil)
+		f.issueSession(w, r)
 	default:
 		fakeReply(w, http.StatusNotFound, nil)
 	}
+}
+
+func (f *FakeExporter) serveStatus(w http.ResponseWriter) {
+	f.bootstrapReads++
+	if f.bootstrapReads == f.failedBootstrap {
+		fakeReply(w, http.StatusInternalServerError, nil)
+		return
+	}
+	fakeReply(w, http.StatusOK, f.Bootstrap)
+}
+
+func (f *FakeExporter) issueSession(w http.ResponseWriter, r *http.Request) {
+	f.sessionsIssued++
+	f.recordStamp(WriteSession, r)
+	var session authdata.Session
+	if json.NewDecoder(r.Body).Decode(&session) == nil {
+		f.sessions = append(f.sessions, session)
+	}
+	fakeReply(w, http.StatusOK, nil)
+}
+
+func (f *FakeExporter) recordStamp(write string, r *http.Request) {
+	f.stamps = append(f.stamps, StampedWrite{Write: write, Stamp: authdata.Stamp{
+		Generation: r.Header.Get(dataconstants.HeaderAuthGeneration), Link: r.Header.Get(dataconstants.HeaderAuthLink),
+	}})
+}
+
+// The freeze as the exporter keeps it: POST starts one under a new generation, PATCH extends the one its generation
+// names or hands it to a link, DELETE ends it. A freeze that lapsed or that a later one replaced answers a PATCH with
+// 409 and a DELETE with no change.
+func (f *FakeExporter) serveFreeze(w http.ResponseWriter, r *http.Request) {
+	var body bootstrapeps.FreezeBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		fakeReply(w, http.StatusBadRequest, nil)
+		return
+	}
+	at := time.Now().UTC()
+	status := &f.Bootstrap
+	current := status.Generation == body.Generation && status.Frozen(at)
+	switch {
+	case r.Method == http.MethodPost:
+		status.Generation++
+		status.Freeze = &telarkconfigresource.BootstrapFreeze{
+			RequestID: body.RequestID, StartedAt: at.Format(time.RFC3339), ExpiresAt: at.Add(fakeFreezeTTL).Format(time.RFC3339),
+		}
+	case r.Method == http.MethodPatch && !current:
+		fakeReply(w, http.StatusConflict, nil)
+		return
+	case r.Method == http.MethodPatch && body.LinkDigest != constants.EmptyString:
+		status.Freeze.LinkDigest = body.LinkDigest
+		status.Freeze.ExpiresAt = at.Add(time.Duration(body.WindowSeconds) * time.Second).Format(time.RFC3339)
+	case r.Method == http.MethodPatch:
+		status.Freeze.ExpiresAt = at.Add(fakeFreezeTTL).Format(time.RFC3339)
+	case current:
+		status.Freeze.ExpiresAt = at.Format(time.RFC3339)
+	default:
+	}
+	fakeReply(w, http.StatusOK, bootstrapeps.FreezeResult{Generation: status.Generation})
+}
+
+// The reset as the exporter runs it, recorded like a request route's call: the pinned account's passkeys and anchor
+// go, and the generation moves.
+func (f *FakeExporter) serveReset(w http.ResponseWriter, r *http.Request, path string) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		fakeReply(w, http.StatusBadRequest, nil)
+		return
+	}
+	f.requestCalls = append(f.requestCalls, path+constants.SpaceSeparator+string(body))
+	if f.OnRequest != nil {
+		f.OnRequest(path)
+	}
+	f.Credentials[f.Bootstrap.UserID] = nil
+	f.Bootstrap.Passkeys = nil
+	f.Bootstrap.Generation++
+	fakeReply(w, http.StatusOK, nil)
+}
+
+// The co-signed add: each call is kept with the stamp it carried, and a passkey the fake takes joins the account's.
+func (f *FakeExporter) serveAdd(w http.ResponseWriter, r *http.Request) {
+	var body bootstrapeps.AddPasskeyBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		fakeReply(w, http.StatusBadRequest, nil)
+		return
+	}
+	f.added = append(f.added, body)
+	f.recordStamp(WritePasskey, r)
+	if f.AddAnswer != constants.DefaultInitValue && f.AddAnswer != http.StatusOK {
+		fakeReply(w, f.AddAnswer, nil)
+		return
+	}
+	f.Credentials[body.Passkey.UserID] = append(f.Credentials[body.Passkey.UserID], body.Passkey)
+	fakeReply(w, http.StatusOK, body.Passkey)
 }
 
 // Records each call as its path and body, the way the request routes answer.
@@ -274,8 +397,17 @@ func (f *FakeExporter) answerRequest(w http.ResponseWriter, r *http.Request, pat
 	}
 	answer, found := f.RequestAnswers[path[strings.LastIndex(path, fakePathSep)+len(fakePathSep):]]
 	if !found {
-		fakeReply(w, http.StatusConflict, nil)
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(map[string]any{fakeKeyStatus: http.StatusConflict, fakeKeyMessage: RequestRefusal})
 		return
+	}
+	// The pass that keeps the link's passkey completes the recovery: the same write moves the generation and ends the freeze.
+	var completed bootstrapeps.CompleteBody
+	if json.Unmarshal(body, &completed) == nil && completed.Keep != constants.EmptyString {
+		f.Bootstrap.Generation++
+		if f.Bootstrap.Freeze != nil {
+			f.Bootstrap.Freeze.ExpiresAt = time.Now().UTC().Format(time.RFC3339)
+		}
 	}
 	fakeReply(w, http.StatusOK, answer)
 }
@@ -369,6 +501,61 @@ func (f *FakeExporter) SetBootstrap(status telarkconfigresource.BootstrapStatus)
 	f.Bootstrap = status
 }
 
+// The requests alone change, as when one ends while an auth request runs: the freeze and its generation stay.
+func (f *FakeExporter) SetRequests(requests ...telarkconfigresource.BootstrapRequest) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Bootstrap.Requests = requests
+}
+
+// The status as the exporter holds it now, with the freeze the freeze route keeps.
+func (f *FakeExporter) BootstrapNow() *telarkconfigresource.BootstrapStatus {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	status := f.Bootstrap
+	if status.Freeze != nil {
+		freeze := *status.Freeze
+		status.Freeze = &freeze
+	}
+	return &status
+}
+
+// Pins userID and holds it frozen, for the link with this digest if one is named, as an auth request's run leaves the
+// account while it works.
+func (f *FakeExporter) FreezeAccount(userID, linkDigest string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	at := time.Now().UTC()
+	f.Bootstrap.UserID, f.Bootstrap.PinnedAt = userID, at.Format(time.RFC3339)
+	f.Bootstrap.Generation++
+	f.Bootstrap.Freeze = &telarkconfigresource.BootstrapFreeze{
+		LinkDigest: linkDigest, StartedAt: at.Format(time.RFC3339), ExpiresAt: at.Add(fakeFreezeTTL).Format(time.RFC3339),
+	}
+}
+
+// Ends the freeze as its expiry does, with no call from auth.
+func (f *FakeExporter) LapseFreeze() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Bootstrap.Freeze != nil {
+		f.Bootstrap.Freeze.ExpiresAt = time.Now().UTC().Format(time.RFC3339)
+	}
+}
+
+// The stamps the sessions, passkeys and identity patches carried, in order.
+func (f *FakeExporter) Stamps() []StampedWrite {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.stamps)
+}
+
+// The co-signed adds auth sent, in order.
+func (f *FakeExporter) Added() []bootstrapeps.AddPasskeyBody {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.added)
+}
+
 // Every read then fails (500), as when the exporter is unreachable.
 func (f *FakeExporter) SetDown(down bool) {
 	f.mu.Lock()
@@ -381,6 +568,20 @@ func (f *FakeExporter) FailNextPasskeyRead() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.passkeyReadDown = true
+}
+
+// How many times the bootstrap status was read so far.
+func (f *FakeExporter) BootstrapReads() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.bootstrapReads
+}
+
+// The bootstrap status read with this ordinal, counted from 1, fails (500).
+func (f *FakeExporter) FailBootstrapRead(read int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failedBootstrap = read
 }
 
 // The pending list reads with these ordinals, counted from 1, fail (500).

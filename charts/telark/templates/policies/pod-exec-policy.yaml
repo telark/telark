@@ -1,0 +1,44 @@
+{{- /*
+A shell in a pod of the release namespace reads what the pod holds: its ServiceAccount token, its signing keys, its
+memory. So exec, attach and ephemeral containers are refused there but for app.security.exec.allowedUsers. Always on.
+*/}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $.Values.app.name }}-pod-exec
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: security
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ $.Values.app.namespace }}
+    resourceRules:
+      # exec and attach are CONNECT, with no pod in the request to tell one pod from another.
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        resources: ["pods/exec", "pods/attach", "pods/ephemeralcontainers"]
+        operations: ["*"]
+  variables:
+    # A username can hold a quote, so the list is a JSON string, which is YAML too, never a quoted scalar built by hand.
+    - name: allowed
+      expression: {{ toJson $.Values.app.security.exec.allowedUsers | toJson }}
+  validations:
+    # userInfo comes from the authenticated request, so a caller can't forge it.
+    - expression: request.userInfo.username in variables.allowed
+      reason: Forbidden
+      messageExpression: '"exec, attach and ephemeral containers on {{ $.Values.app.name }} pods are reserved to app.security.exec.allowedUsers"'
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $.Values.app.name }}-pod-exec-binding
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: security
+spec:
+  policyName: {{ $.Values.app.name }}-pod-exec
+  validationActions:
+    - Deny

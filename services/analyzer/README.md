@@ -123,7 +123,8 @@ for an hour with nothing pending.
 `analysis/` (incident runs, the setup review and the insight document), `core/` (what every package
 shares), `providers/` (the model runtime), `prompts/` and `tools/`. The Dockerfile copies each package
 folder, and `tests/test_dockerfile_cov.py` fails when one is missing from it. The image has no shell
-or `apk` (its final stage drops busybox and apk-tools), so debug a pod with `kubectl debug`.
+or `apk` (its final stage drops busybox and apk-tools), so debug a pod with `kubectl debug`, which needs
+your username in `app.security.exec.allowedUsers`.
 
 | Module | Role |
 |---|---|
@@ -189,7 +190,7 @@ and caps. Full reference:
 | `API_PORT` | `8080` | HTTP port |
 | `AUTH_SERVICE_URL` | `http://telark-auth-service:8080` | auth-service base URL |
 | `EXPORTER_SERVICE_URL` | `http://telark-exporter-service:8080` | exporter base URL |
-| `TELARK_SERVICE_TOKEN` | unset | Service token sent to exporter |
+| `TELARK_SERVICE_TOKEN_FILE` | `/var/run/secrets/telark.io/serviceaccount/token` | The pod's projected ServiceAccount token (audience `telark`), read on each call and sent to the exporter |
 | `SESSION_COOKIE_HOST_PREFIX` | unset (`false`) | Set by the chart, `true` when every passkey origin is https: the session cookie is then `__Host-telark_session` |
 | `CORS_ALLOWED_ORIGINS` | unset | Comma-separated exact origins that get CORS headers (local dev only, e.g. `http://localhost:3000`; behind nginx the UI is same-origin); empty adds none |
 | `ANALYZER_MODE` | `fast` | `fast` (rules + one narration) or `deep` (tool loop); anything else fails startup |

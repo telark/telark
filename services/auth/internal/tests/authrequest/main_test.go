@@ -17,6 +17,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	dataconstants "github.com/telark/telark/internal/data/constants"
 	requestdata "github.com/telark/telark/internal/data/resources/authrequest"
+	restconstants "github.com/telark/telark/internal/rest/constants"
 	"github.com/telark/telark/services/auth/internal/authrequest"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -36,7 +37,7 @@ const (
 	firstRequest  = "enroll-1"
 	secondRequest = "enroll-2"
 	dashboard     = "https://telark.example.com"
-	serviceToken  = "test-service-token"
+	signingKey    = "test-signing-key"
 	envRedisHost  = "REDIS_HOST"
 	envRedisPort  = "REDIS_PORT"
 	// Pinned: a request's token opens the bootstrap account, so its lifetime is the security design.
@@ -55,7 +56,10 @@ const (
 	tokenParam    = "enroll"
 	listSep       = ","
 	statusKey     = "status"
-	takenOver     = "another-run"
+	messageKey    = "message"
+	// The exporter's own message in its refusal, which a failed run's reason carries.
+	refusal   = "the auth request doesn't ask for a reset, names another account or has already run"
+	takenOver = "another-run"
 	// Before 2000, where a bubble's clock starts.
 	longAgo      = "1999-01-01T00:00:00Z"
 	phasesLabel  = "phases"
@@ -83,7 +87,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	// Enrollment tokens are stored signed with it.
-	if err := os.Setenv(dataconstants.EnvServiceToken, serviceToken); err != nil {
+	if err := os.Setenv(dataconstants.EnvAuthSigningKey, signingKey); err != nil {
 		panic(err)
 	}
 	// Bound outside any synctest bubble: a client a bubble created would panic when the next bubble used it.
@@ -251,9 +255,16 @@ func refuse(fake http.Handler, method, part string, status int) http.Handler {
 			fake.ServeHTTP(w, r)
 			return
 		}
-		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(map[string]any{statusKey: status})
+		writeRefusal(w, status)
 	})
+}
+
+// A failed read's error names only the status: the rest client keeps the body of a GET to itself.
+var failedRead = fmt.Sprintf(string(restconstants.ErrStatus), http.StatusInternalServerError)
+
+func writeRefusal(w http.ResponseWriter, status int) {
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{statusKey: status, messageKey: refusal})
 }
 
 // Both key kinds open a registration: a user's own link and an invite. An entry that doesn't verify names nobody.

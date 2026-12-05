@@ -28,6 +28,7 @@ import (
 	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
 
@@ -83,9 +84,9 @@ func signedInAt(at time.Time) *string {
 }
 
 // A directory whose bootstrap account is pinned, with these requests.
-func pinnedDirectory(t *testing.T, requests ...telarkconfig.BootstrapRequest) {
+func pinnedDirectory(t *testing.T, requests ...telarkconfig.BootstrapRequest) *dynamicfake.FakeDynamicClient {
 	t.Helper()
-	installFake(t, append(directory(t), configWith(t, pinned(requests...)), active(pinnedID, pinnedEmail, true).seed(t))...)
+	return installFake(t, append(directory(t), configWith(t, pinned(requests...)), active(pinnedID, pinnedEmail, true).seed(t))...)
 }
 
 // One bootstrap account. Once one is pinned, no caller, the service included, marks another account or unmarks the
@@ -167,8 +168,8 @@ func TestAPrunedStatusFails(t *testing.T) {
 	})
 }
 
-// The first passkey of a bootstrap account pins it and takes the marker off every other account; a second passkey
-// leaves the pin alone, and so does a passkey of an account without the marker.
+// The first passkey of a bootstrap account pins it and takes the marker off every other account; a second passkey,
+// which nothing co-signed, is refused and leaves the pin alone, and so does a passkey of an account without the marker.
 func TestFirstPasskeyPins(t *testing.T) {
 	client := installFake(t, append(directory(t), configWith(t, nil),
 		active(pinnedID, pinnedEmail, true, adminRoleID).seed(t), active(otherID, otherEmail, true).seed(t))...)
@@ -182,7 +183,7 @@ func TestFirstPasskeyPins(t *testing.T) {
 	}
 	equal(t, "other account marked", storedUser(t, client, otherID).Bootstrap, false)
 	addPasskey(t, otherID)
-	addPasskey(t, pinnedID)
+	equal(t, "a second passkey with no co-sign", postPasskey(t, pinnedID).Code, http.StatusConflict)
 	if again := storedStatus(t, client); again.UserID != pinnedID || again.PinnedAt != first.PinnedAt {
 		t.Errorf("status after more passkeys = %+v, want the first pin %+v", again, first)
 	}
@@ -293,10 +294,11 @@ func TestConcurrentRunsOpenOneRequest(t *testing.T) {
 	k8sclient.SetDynamicClient(writeHook{Interface: client, resource: configGVR, before: func() { patches.Add(1) }})
 	outcomes := make([]*bootstrap.Outcome, runs)
 	optimizer := newOptimizer(t)
+	name := askFor(t, pinnedEmail, constants.EmptyString)
 	var wg sync.WaitGroup
 	for i := range outcomes {
 		wg.Go(func() {
-			outcome, err := bootstrap.Open(optimizer, pinnedEmail, requester)
+			outcome, err := bootstrap.Open(optimizer, pinnedEmail, name)
 			if err != nil {
 				t.Errorf("open = %v", err)
 			}
@@ -597,7 +599,7 @@ func TestARecoveryEndKeepsTheLastPasskey(t *testing.T) {
 func TestARecoveryIsNeverApproved(t *testing.T) {
 	client := installFake(t, append(directory(t), configWith(t, pinned(pending(time.Now().Add(-time.Hour)))),
 		active(pinnedID, pinnedEmail, true).seed(t))...)
-	equal(t, "eligible", act(t, requestID, approve, constants.EmptyString, http.StatusConflict).Eligible, false)
+	equal(t, "eligible", approveSigned(t, client, requestID, http.StatusConflict).Eligible, false)
 	equal(t, "request after the refusal", storedStatus(t, client).Newest().State, telarkconfig.BootstrapStatePending)
 }
 
@@ -699,17 +701,17 @@ func TestCancelRules(t *testing.T) {
 	t.Run("an approval survives a sign-in and can still be denied", func(t *testing.T) {
 		replace := pending(time.Now().Add(-time.Hour))
 		replace.Kind, replace.TargetEmail = telarkconfig.BootstrapKindReplace, otherEmail
-		pinnedDirectory(t, replace)
-		act(t, requestID, approve, constants.EmptyString, http.StatusOK)
+		client := pinnedDirectory(t, replace)
+		approveSigned(t, client, requestID, http.StatusOK)
 		act(t, requestID, cancel, signedInBody, http.StatusConflict)
-		act(t, requestID, approve, constants.EmptyString, http.StatusConflict)
+		approveSigned(t, client, requestID, http.StatusConflict)
 		if r := act(t, requestID, cancel, deniedBody, http.StatusOK).Request; r.Reason != telarkconfig.BootstrapReasonDenied {
 			t.Fatalf("request = %+v, want denied", r)
 		}
 	})
 	t.Run("a sign-in cancels a pending request", func(t *testing.T) {
-		pinnedDirectory(t, pending(time.Now().Add(-time.Hour)))
-		act(t, unknownRequest, approve, constants.EmptyString, http.StatusNotFound)
+		client := pinnedDirectory(t, pending(time.Now().Add(-time.Hour)))
+		approveSigned(t, client, unknownRequest, http.StatusNotFound)
 		act(t, requestID, cancel, expiredBody, http.StatusBadRequest)
 		r := act(t, requestID, cancel, signedInBody, http.StatusOK).Request
 		if r.State != telarkconfig.BootstrapStateCanceled || r.Reason != telarkconfig.BootstrapReasonSignedIn {
@@ -801,7 +803,7 @@ func TestReplacementMovesThePin(t *testing.T) {
 	if opened.Request.Kind != telarkconfig.BootstrapKindReplace || opened.Request.TargetEmail != otherEmail {
 		t.Fatalf("opened %+v, want a replacement naming %s", opened.Request, otherEmail)
 	}
-	act(t, opened.Request.ID, approve, constants.EmptyString, http.StatusOK)
+	approveSigned(t, client, opened.Request.ID, http.StatusOK)
 	act(t, opened.Request.ID, complete, completeOnce, http.StatusConflict)
 
 	create(t, client, active(otherID, otherEmail, false, adminRoleID).seed(t))

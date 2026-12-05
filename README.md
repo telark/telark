@@ -73,7 +73,7 @@ When an application degrades, Telark reads its events, pod status and recent cha
 How it stays trustworthy:
 
 - By default, deterministic rules decide every finding. A small open-weight model only rewrites the wording, and Telark discards any rewrite that drops or invents a fact. Opt-in deep mode, for bigger nodes or a GPU, lets the model investigate with the same read-only tools.
-- It is read-only and runs in your cluster through Ollama: no data leaves it, no API key is needed, and it works air-gapped.
+- It is read-only and runs in your cluster: no data leaves it, no API key is needed, and it works air-gapped. The model runs through Ollama, which the chart installs on request.
 - It is on by default, you can switch it off in Settings, and the rest of Telark works without it. Details: [Concepts](docs/concepts.md#insights).
 
 ## Quick start
@@ -133,7 +133,7 @@ The lower bound is the chart's `kubeVersion`, which Helm enforces on install and
 
 - The API is `telark.io/v1alpha1` and may change before 1.0. Pin the chart version.
 - Single cluster per install.
-- By default the chart bundles Kyverno, Valkey, NATS, metrics-server and Ollama. The bundled Kyverno can be turned off to use one you already run ([Quick start](#quick-start)), and the bundled metrics-server with `metrics-server.enabled=false`.
+- By default the chart bundles Kyverno, Valkey, NATS and metrics-server, and Ollama on request (`ollama.enabled=true`). The bundled Kyverno can be turned off to use one you already run ([Quick start](#quick-start)), and the bundled metrics-server with `metrics-server.enabled=false`.
 
 ## Community
 

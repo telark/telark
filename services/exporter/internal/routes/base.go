@@ -162,6 +162,11 @@ func bootstrapRoutes(optimizer *performance.Optimizer) []router.Route {
 		router.CreateRoute(base.Post, bootstrapendpoints.ApproveRequest, bootstraphandler.ApproveRequest()),
 		router.CreateRoute(base.Post, bootstrapendpoints.CancelRequest, bootstraphandler.CancelRequest(optimizer)),
 		router.CreateRoute(base.Post, bootstrapendpoints.CompleteRequest, bootstraphandler.CompleteRequest(optimizer)),
+		router.CreateRoute(base.Post, bootstrapendpoints.Freeze, bootstraphandler.Freeze()),
+		router.CreateRoute(base.Patch, bootstrapendpoints.Freeze, bootstraphandler.ExtendFreeze()),
+		router.CreateRoute(base.Delete, bootstrapendpoints.Freeze, bootstraphandler.Thaw()),
+		router.CreateRoute(base.Post, bootstrapendpoints.ResetAccount, bootstraphandler.ResetAccount(optimizer)),
+		router.CreateRoute(base.Post, bootstrapendpoints.AddPasskey, bootstraphandler.AddPasskey(optimizer)),
 		router.CreateRoute(base.Get, authendpoints.GetPendingAuthRequests, authrequesthandler.GetPending()),
 		router.CreateRoute(base.Patch, authendpoints.PatchAuthRequestStatus, authrequesthandler.PatchStatus()),
 	}

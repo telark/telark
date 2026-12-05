@@ -7,6 +7,7 @@ import (
 	"github.com/telark/telark/internal/data/messages"
 	"github.com/telark/telark/internal/rest/response"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sessionutils "github.com/telark/telark/services/exporter/internal/utils/auth/session"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
@@ -21,6 +22,12 @@ func GetSessionByToken(w http.ResponseWriter, token string) {
 	session, err := sessionutils.ValidateSessionExpiration(resource)
 	if err != nil {
 		sharedutils.HandleValidationError(w, err)
+		return
+	}
+
+	// Gone, like an expired one: every service reads that as the session's end, not as an outage.
+	if err := bootstrap.ProveSession(resource.GetName(), session); err != nil {
+		refuseUnproven(w, err, http.StatusGone)
 		return
 	}
 

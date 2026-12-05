@@ -89,7 +89,8 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "admin": { "type": "string", "anyOf": [{ "const": "" }, { "format": "email" }] }
+                "admin": { "type": "string", "anyOf": [{ "const": "" }, { "format": "email" }] },
+                "deviceBoundOnly": { "type": "boolean" }
               }
             },
             "request": {
@@ -151,8 +152,22 @@
           "additionalProperties": false,
           "properties": {
             "crdGuard": { "$ref": "#/definitions/crdGuard" },
+            "exec": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "allowedUsers": { "type": "array", "items": { "type": "string" } }
+              }
+            },
             "networkPolicy": { "$ref": "#/definitions/networkPolicy" },
-            "serviceToken": { "$ref": "#/definitions/serviceToken" },
+            "signingKeys": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "auth": { "type": "string" },
+                "events": { "type": "string" }
+              }
+            },
             "valkeyTLS": {
               "type": "object",
               "additionalProperties": false,
@@ -188,7 +203,6 @@
         },
         "crdGuard": { "$ref": "#/definitions/crdGuard" },
         "networkPolicy": { "$ref": "#/definitions/networkPolicy" },
-        "serviceToken": { "$ref": "#/definitions/serviceToken" },
         "kubectlImage": { "type": "string" },
         "webhooks": {
           "type": "object",
@@ -272,6 +286,7 @@
           "useRedis": { "type": "boolean" },
           "useNatsCreds": { "type": "boolean" },
           "serviceToken": { "type": "boolean" },
+          "signingKey": { "type": "string", "enum": ["auth", "events"] },
           "natsUser": { "type": "string", "enum": ["publisher", "consumer"] },
           "automountServiceAccountToken": { "type": "boolean" },
           "podSecurityContext": { "type": "object" },
@@ -316,15 +331,6 @@
       "additionalProperties": false,
       "properties": {
         "enabled": { "type": "boolean" }
-      }
-    },
-    "serviceToken": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "envVar": { "type": "string", "minLength": 1 },
-        "value": { "type": "string" },
-        "existingSecret": { "type": "string" }
       }
     },
     "autoscaling": {

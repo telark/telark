@@ -27,6 +27,11 @@ func CreateSessionByUserWithCacheInvalidation(optimizer *performance.Optimizer) 
 			return
 		}
 
+		release, ok := authz.GuardFence(w, r, userID)
+		if !ok {
+			return
+		}
+		defer release()
 		sessionexp.CreateSessionByUser(r.Context(), w, body, userID)
 		authutils.InvalidateResourceCaches(optimizer, constants.ResourceUserSession, string(constants.OpCreate), constants.EmptyString)
 	}

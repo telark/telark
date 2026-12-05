@@ -13,6 +13,7 @@ import (
 
 	goredis "github.com/redis/go-redis/v9"
 	dataerrors "github.com/telark/telark/internal/data/errors"
+	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/internal/rest/connectivity"
 	"github.com/telark/telark/internal/rest/router"
 	restserver "github.com/telark/telark/internal/rest/server"
@@ -53,7 +54,7 @@ func main() {
 	initReportsConfig()
 	lg.Info(fmt.Sprintf(string(constants.InfListRenderConcurrencyConfigured), envmanager.InitListRenderConcurrency()))
 	envmanager.InitBootstrapAdmin()
-	if err := errors.Join(envmanager.InitAuthRequestWait(), envmanager.InitAuthRequestRetention()); err != nil {
+	if err := errors.Join(envmanager.InitAuthRequestWait(), envmanager.InitAuthRequestRetention(), envmanager.InitDeviceBoundOnly()); err != nil {
 		lg.Error(err.Error())
 		os.Exit(constants.ExitCodeFailure)
 	}
@@ -69,21 +70,22 @@ func main() {
 	if err := bootstrap.PinEnrolled(optimizer); err != nil {
 		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapReconcileFailed), err))
 	}
+	if err := bootstrap.SeedAnchor(); err != nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapAnchorFailed), err))
+	}
 	startup.SeedBuiltins()
 	async.Init()
 	gcCtx, stopGC := context.WithCancel(context.Background())
 	go snapshotexp.StartSnapshotGC(gcCtx)
 	go reportsexp.StartReportsGC(gcCtx)
 	go snaputil.StartStorageStatsRefresher(gcCtx)
-	go informers.StartApplications(gcCtx, func() { optimizer.BumpListGeneration(constants.ResourceApplication) })
-	go informers.StartSessions(gcCtx)
-	go informers.StartAuthRequests(gcCtx)
+	startInformers(gcCtx, optimizer)
 	go authrequests.StartCleanup(gcCtx)
 	notifHub := notifstorage.NewHub(exprdb.Get())
 	go notifHub.Run(gcCtx)
 	go membership.Reconcile(gcCtx, optimizer)
 
-	authzMiddleware, err := xauthz.NewFromEnv(exporterauthz.NewResolver(), exporterauthz.Requirements())
+	authzMiddleware, err := newAuthzMiddleware()
 	if err != nil {
 		lg.Error(fmt.Sprintf(string(dataerrors.ErrAuthzInitFailed), err))
 		os.Exit(constants.ExitCodeFailure)
@@ -94,6 +96,27 @@ func main() {
 	async.Drain()
 	optimizer.Close()
 	lg.Warn(string(constants.InfServerExitedGracefully))
+}
+
+// The watch-fed mirrors the exporter answers from: until one synced, its readers ask the apiserver.
+func startInformers(ctx context.Context, optimizer *performance.Optimizer) {
+	go informers.StartApplications(ctx, func() { optimizer.BumpListGeneration(constants.ResourceApplication) })
+	go informers.StartSessions(ctx)
+	go informers.StartAuthRequests(ctx)
+	go informers.StartTelarkConfig(ctx)
+}
+
+func newAuthzMiddleware() (func(http.Handler) http.Handler, error) {
+	kube, err := k8sclient.InitKubernetesClient()
+	if err != nil {
+		return nil, err
+	}
+	// The verdict on a caller's ServiceAccount token is the API server's, asked through TokenReview.
+	services, err := xauthz.NewServiceVerifierFromEnv(kube.AuthenticationV1().TokenReviews())
+	if err != nil {
+		return nil, err
+	}
+	return xauthz.NewFromEnv(exporterauthz.NewResolver(), exporterauthz.Requirements(), services, exporterauthz.Callers())
 }
 
 func initSnapshotsConfig() {

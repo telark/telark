@@ -68,6 +68,7 @@ const (
 	ListBlobLocalEntries     = 4
 	ListRenderConcurrencyEnv = "EXPORTER_LIST_RENDER_CONCURRENCY"
 	BootstrapAdminEnv        = "BOOTSTRAP_ADMIN"
+	DeviceBoundOnlyEnv       = "BOOTSTRAP_DEVICE_BOUND_ONLY"
 	AuthRequestWaitHoursEnv  = "AUTH_REQUEST_WAIT_HOURS"
 	// Under the 30 s a create's caller waits (auth's REST client, the create route's deadline), so it gets the 503.
 	CreateSlotWait = 20 * time.Second

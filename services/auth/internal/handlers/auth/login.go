@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
+	authdata "github.com/telark/telark/internal/data/auth"
 	"github.com/telark/telark/services/auth/internal/bootstrap"
 	"github.com/telark/telark/services/auth/internal/constants"
 	"github.com/telark/telark/services/auth/internal/helpers/auth"
@@ -45,7 +48,7 @@ func LoginStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	options, sessionData, err := wa.BeginLogin(webAuthnUser)
+	options, sessionData, err := beginLogin(w, wa, user.Bootstrap, webAuthnUser)
 	if err != nil {
 		shared.HandleError(w, fmt.Errorf(string(constants.ErrChallengeGenerationFailed), err),
 			http.StatusInternalServerError,
@@ -111,12 +114,15 @@ func LoginFinish(w http.ResponseWriter, r *http.Request) {
 	capturedUserID, capturedCredID := user.ID, credential.ID
 	auth.Dispatch(func() { _ = auth.UpdatePasskeyLastUsed(capturedUserID, capturedCredID) })
 
-	sessionToken, expiresAt, err := auth.CreateUserSession(user.ID, &req.DeviceMetadata)
-	if err != nil {
+	session, expiresAt, ok := signInSession(w, r, user.Bootstrap, challenge.Challenge, bodyBytes)
+	if !ok {
+		return
+	}
+	if err := auth.OpenSession(session, user.ID, &req.DeviceMetadata, authdata.Stamp{Generation: challenge.Generation}); err != nil {
 		sendSessionError(w, err)
 		return
 	}
-	auth.SetSessionCookie(w, sessionToken, expiresAt)
+	auth.SetSessionCookie(w, session.SessionToken, expiresAt)
 
 	// A refused login is no login: the stamp waits for the session, as on the Google path. The bootstrap account's
 	// stamp is what stops an auth request completing without approval, so it never waits on the pool.
@@ -130,8 +136,47 @@ func LoginFinish(w http.ResponseWriter, r *http.Request) {
 	shared.SendJSONResponse(w, http.StatusOK, LoginFinishResponse{User: user})
 }
 
-// An expired or already used challenge is the caller's; Redis failing to answer is logged.
+// The bootstrap account's challenge binds the session its sign-in opens, which the exporter asks proof of.
+func beginLogin(
+	w http.ResponseWriter, wa *webauthn.WebAuthn, isBootstrap bool, user webauthn.User,
+) (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
+	if !isBootstrap {
+		return wa.BeginLogin(user)
+	}
+	bound, err := bootstrap.BeginSignIn(w)
+	if err != nil {
+		return nil, nil, err
+	}
+	return wa.BeginLogin(user, bound)
+}
+
+// The bootstrap account gets the session its assertion signed for, and its sign-in cookie ends here: the challenge is
+// spent. Any other account's session is made now.
+func signInSession(
+	w http.ResponseWriter, r *http.Request, isBootstrap bool, challenge string, body []byte,
+) (*authdata.Session, time.Time, bool) {
+	if !isBootstrap {
+		session, expiresAt, err := auth.NewSession()
+		if err != nil {
+			sendSessionError(w, err)
+		}
+		return session, expiresAt, err == nil
+	}
+	auth.ClearSignInCookie(w)
+	session, expiresAt, err := bootstrap.SignedSession(r, challenge, body)
+	if err != nil {
+		sendChallengeError(w, err)
+	}
+	return session, expiresAt, err == nil
+}
+
+// An expired or already used challenge is the caller's; Redis failing to answer is logged, and an exporter that can't
+// say whether the account is frozen answers 503.
 func sendChallengeError(w http.ResponseWriter, err error) {
+	if errors.Is(err, shared.ErrBackendUnavailable) {
+		shared.SendErrorResponse(w, http.StatusServiceUnavailable, err)
+		return
+	}
 	if shared.IsError(err, constants.ErrChallengeNotFound) {
 		shared.SendErrorResponse(w, http.StatusUnauthorized, err)
 		return

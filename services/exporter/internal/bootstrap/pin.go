@@ -37,6 +37,9 @@ func PinAtFirstPasskey(optimizer *performance.Optimizer, userID string) {
 		lg.Error(fmt.Sprintf(string(constants.ErrBootstrapPinFailed), userID, err))
 		return
 	}
+	if err := SeedAnchor(); err != nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapAnchorFailed), err))
+	}
 	if err := settleMarkers(optimizer, userID); err != nil {
 		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapMarkersFailed), err))
 	}

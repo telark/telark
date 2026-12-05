@@ -31,9 +31,18 @@ spec:
     - expression: request.operation != 'CREATE' || object.spec.requestedBy == request.userInfo.username
       reason: Forbidden
       message: spec.requestedBy must be your own Kubernetes username
-    - expression: request.operation == 'CREATE' || request.userInfo.username == variables.exporter
+    # The namespace controller deletes what a terminating namespace still holds; no exporter acts on it any more.
+    - expression: >-
+        request.operation == 'CREATE' || request.userInfo.username == variables.exporter ||
+        (request.operation == 'DELETE' && has(namespaceObject.metadata.deletionTimestamp))
       reason: Forbidden
       messageExpression: '"only the {{ $.Values.app.name }} exporter updates or deletes an auth request"'
+    # A reset skips the wait and the approval, so its creator also needs the authrequests/reset right, bound to nobody.
+    - expression: >-
+        request.operation != 'CREATE' || !has(object.spec.reset) || !object.spec.reset ||
+        authorizer.group({{ include "telark.apiGroup" $ | squote }}).resource('authrequests').subresource('reset').namespace(request.namespace).check('create').allowed()
+      reason: Forbidden
+      message: spec.reset needs the create permission on authrequests/reset (ClusterRole {{ $.Values.app.name }}-auth-reset)
     # Only the exporter may update the object, so a finalizer set on create would keep the cleanup from deleting it.
     - expression: request.operation != 'CREATE' || !has(object.metadata.finalizers) || size(object.metadata.finalizers) == 0
       reason: Forbidden

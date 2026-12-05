@@ -22,9 +22,6 @@ func GuardUserDelete(ctx context.Context, targetID string) (int, error) {
 	if !ok {
 		return http.StatusUnauthorized, errors.New(string(dataerrors.ErrAuthzIdentityMissing))
 	}
-	if caller.Internal {
-		return http.StatusOK, nil
-	}
 	if caller.UserID == targetID {
 		return http.StatusForbidden, shared.Refuse(constants.RefusalSelfDelete, errors.New(string(constants.ErrCleanupSelfDelete)))
 	}
@@ -53,9 +50,6 @@ func GuardRoleDelete(ctx context.Context, roleID string) (int, error) {
 	if !ok {
 		return http.StatusUnauthorized, errors.New(string(dataerrors.ErrAuthzIdentityMissing))
 	}
-	if caller.Internal {
-		return http.StatusOK, nil
-	}
 	return rolesWithinCaller(caller, []string{roleID})
 }
 
@@ -64,9 +58,6 @@ func GuardGroupDelete(ctx context.Context, groupID string) (int, error) {
 	caller, ok := authz.FromContext(ctx)
 	if !ok {
 		return http.StatusUnauthorized, errors.New(string(dataerrors.ErrAuthzIdentityMissing))
-	}
-	if caller.Internal {
-		return http.StatusOK, nil
 	}
 	group, err := clientSource{}.Group(groupID)
 	if err != nil {
@@ -161,9 +152,6 @@ func guardEnrollLink(ctx context.Context, targetID string, issuing bool) (int, e
 	if !ok {
 		return http.StatusUnauthorized, errors.New(string(dataerrors.ErrAuthzIdentityMissing))
 	}
-	if caller.Internal {
-		return http.StatusOK, nil
-	}
 	if caller.UserID == targetID {
 		return http.StatusForbidden, shared.Refuse(constants.RefusalEnrollLinkSelf, errors.New(string(constants.ErrEnrollLinkSelf)))
 	}
@@ -231,9 +219,6 @@ func GuardBootstrapCaller(ctx context.Context) (int, error) {
 	caller, ok := authz.FromContext(ctx)
 	if !ok {
 		return http.StatusUnauthorized, errors.New(string(dataerrors.ErrAuthzIdentityMissing))
-	}
-	if caller.Internal {
-		return http.StatusOK, nil
 	}
 	return requireBootstrap(caller, constants.RefusalSignInSettingsBootstrapOnly, constants.ErrSignInSettingsBootstrap)
 }

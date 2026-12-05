@@ -36,6 +36,8 @@ const (
 	AuthRequestRecovered   = "request %s completed: %s now has only the new passkey"
 	AuthRequestReplaced    = "request %s completed: %s is now the bootstrap account and already has a passkey. Sign in with it"
 	AuthRequestLinkUnused  = "the link expired unused. Run telark auth enroll again for a new link"
+	AuthRequestResetNoPin  = "nothing to reset: no bootstrap account is pinned yet. Run telark auth enroll instead"
+	AuthRequestResetUnused = "the link expired unused, and the reset left %s no passkey. Run telark auth reset again for a new link"
 	AuthRequestLinkExpired = "the link expired unused: nothing changed and request %s stays open. " +
 		"Run telark auth enroll again for a new link"
 	AuthRequestEnded = "request %s was canceled by a sign-in or a deny: %s keeps its passkeys. " +
@@ -54,6 +56,7 @@ const (
 	ErrAuthRequestLinkFailed     errors.Error     = "could not create the enrollment link: %v"
 	ErrAuthRequestOpenFailed     errors.Error     = "could not open a request: %v"
 	ErrAuthRequestCompleteFailed errors.Error     = "could not finish request %s: %v"
+	ErrAuthRequestResetFailed    errors.Error     = "could not reset %s: status %d: %s"
 	ErrAuthRequestRunFailed      errors.Error     = "could not run the auth request: %v"
 	ErrAuthRequestReportFailed   errors.Error     = "auth request %s: reporting %s failed: status %d: %s"
 	ErrAuthRequestStepFailed     errors.Error     = "auth request %s: %s"

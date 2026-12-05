@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"net/http"
 
-	webauthnlib "github.com/go-webauthn/webauthn/webauthn"
 	authdata "github.com/telark/telark/internal/data/auth"
 	userresource "github.com/telark/telark/internal/data/resources/user"
 	restshared "github.com/telark/telark/internal/rest/clients/shared"
+	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
 	requestutils "github.com/telark/telark/internal/rest/utils/request"
-	xauthz "github.com/telark/telark/internal/x-ware/authz"
+	"github.com/telark/telark/services/auth/internal/bootstrap"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
@@ -54,8 +54,7 @@ func CreatePasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	credential, backupEligible, backupState, err := webauthnhelper.FinishRegistration(
-		userID, user.Username, user.Fullname, enrollDigest, r)
+	credential, generation, err := webauthnhelper.FinishRegistration(userID, user.Username, user.Fullname, enrollDigest, r)
 	if err != nil {
 		shared.SendErrorResponse(w, shared.GetStatusCodeForWebAuthnError(err, http.StatusUnauthorized), err)
 		return
@@ -79,8 +78,12 @@ func CreatePasskey(w http.ResponseWriter, r *http.Request) {
 	}
 
 	passkey := authhelper.CreatePasskeyFromCredential(
-		userID, credential, deviceName, deviceType, backupEligible, backupState)
-	data, saved := saveCredential(w, user, credential, passkey, enrollDigest, rollback)
+		userID, credential, deviceName, deviceType, credential.Flags.BackupEligible, credential.Flags.BackupState)
+	stamp := authdata.Stamp{Generation: generation, Link: enrollDigest}
+	if heldForCoSign(w, passkey, stamp, rollback) {
+		return
+	}
+	data, saved := saveCredential(w, user, passkey, stamp, rollback)
 	if !saved {
 		return
 	}
@@ -89,26 +92,41 @@ func CreatePasskey(w http.ResponseWriter, r *http.Request) {
 	shared.SendJSONResponse(w, http.StatusCreated, data)
 }
 
-// The identity, then the passkey, each right after a fresh look at the freeze: a registration that began before
-// an auth request froze the account sends nothing after it, so nothing it writes can land later than the bound
-// an auth request waits out. The registration a recovery's link opened passes while the freeze holds that link.
+// Once the pinned account has an anchor, the exporter takes a new passkey only with an anchored one's co-sign: auth
+// holds the passkey and answers with the ceremony to run. Says whether it answered.
+func heldForCoSign(w http.ResponseWriter, passkey *authdata.Passkey, stamp authdata.Stamp, rollback func()) bool {
+	held, err := bootstrap.Hold(passkey, stamp)
+	if err != nil {
+		rollback()
+		shared.SendErrorResponse(w, http.StatusServiceUnavailable, err)
+		return true
+	}
+	if held {
+		shared.SendJSONResponse(w, http.StatusAccepted,
+			bootstrapeps.CoSignResult{CredentialID: passkey.CredentialID, Action: bootstrapeps.ActionAddPasskey})
+	}
+	return held
+}
+
+// The identity, then the passkey, each right after a fresh look at the freeze and with the ceremony's stamp: the
+// exporter writes neither for a registration that began before an auth request froze the account. The registration a
+// recovery's link opened passes while the freeze holds that link.
 func saveCredential(
-	w http.ResponseWriter, user *userresource.User, credential *webauthnlib.Credential, passkey *authdata.Passkey,
-	enrollDigest string, rollback func(),
+	w http.ResponseWriter, user *userresource.User, passkey *authdata.Passkey, stamp authdata.Stamp, rollback func(),
 ) (any, bool) {
-	if refuseFrozen(w, passkey.UserID, enrollDigest, rollback) {
+	if refuseFrozen(w, passkey.UserID, stamp.Link, rollback) {
 		return nil, false
 	}
-	if err := authhelper.AttachPasskeyIdentity(passkey.UserID, user, credential); err != nil {
+	if err := authhelper.AttachPasskeyIdentity(passkey.UserID, user, passkey.CredentialID, stamp); err != nil {
 		rollback()
 		shared.HandleError(w, errors.New(string(constants.ErrInternalServerError)),
 			http.StatusInternalServerError, err.Error())
 		return nil, false
 	}
-	if refuseFrozen(w, passkey.UserID, enrollDigest, rollback) {
+	if refuseFrozen(w, passkey.UserID, stamp.Link, rollback) {
 		return nil, false
 	}
-	data, err := authhelper.CreatePasskey(passkey.UserID, passkey)
+	data, err := authhelper.CreatePasskey(passkey.UserID, passkey, stamp)
 	if err != nil {
 		rollback()
 		sendProxyError(w, err)
@@ -188,36 +206,9 @@ func UpdatePasskey(w http.ResponseWriter, r *http.Request) {
 	shared.SendJSONResponse(w, http.StatusOK, data)
 }
 
-// Only a peer service may name the user (orphan cleanup has no session); every
-// other caller is bound to its own session, never to a request header.
-func resolveDeleteTarget(r *http.Request, cleanupOrphaned bool) (userID, credentialID string, status int, err error) {
-	identity, found := xauthz.FromContext(r.Context())
-	if !cleanupOrphaned || !found || !identity.Internal {
-		userID, credentialID, err = authhelper.ValidateSessionAndExtractCredentialID(r)
-		if err != nil {
-			return constants.EmptyString, constants.EmptyString, shared.GetStatusCodeForAuthError(err), err
-		}
-		return userID, credentialID, http.StatusOK, nil
-	}
-
-	userID = r.Header.Get(constants.HeaderUserID)
-	if userID == constants.EmptyString {
-		return constants.EmptyString, constants.EmptyString, http.StatusBadRequest,
-			errors.New(string(constants.ErrMissingUserID))
-	}
-
-	credentialID, err = authhelper.ExtractCredentialID(r)
-	if err != nil {
-		return constants.EmptyString, constants.EmptyString, http.StatusBadRequest, err
-	}
-
-	return userID, credentialID, http.StatusOK, nil
-}
-
 func DeletePasskey(w http.ResponseWriter, r *http.Request) {
 	var req DeletePasskeyRequest
 	forceLastDelete := constants.DefaultForceLastDelete
-	cleanupOrphaned := constants.DefaultCleanupOrphaned
 	if err := shared.DecodeRequestBody(r, &req); err != nil {
 		// The body is optional, but one over the cap is refused as on every other route.
 		if errors.Is(err, requestutils.ErrRequestBodyTooLarge) {
@@ -227,12 +218,12 @@ func DeletePasskey(w http.ResponseWriter, r *http.Request) {
 		lg.Debug(fmt.Sprintf(string(constants.ErrFailedDecodeRequest), err))
 	} else {
 		forceLastDelete = req.ForceLastDelete
-		cleanupOrphaned = req.CleanupOrphaned
 	}
 
-	userID, credentialID, status, err := resolveDeleteTarget(r, cleanupOrphaned)
+	// The caller is bound to its own session, never to a request header.
+	userID, credentialID, err := authhelper.ValidateSessionAndExtractCredentialID(r)
 	if err != nil {
-		shared.SendErrorResponse(w, status, err)
+		shared.SendErrorResponse(w, shared.GetStatusCodeForAuthError(err), err)
 		return
 	}
 

@@ -11,6 +11,8 @@ type run struct {
 	email     string
 	lock      string
 	requestID string
-	key       *[constants.AuthRequestKeyBytes]byte
-	final     authrequest.Status
+	// The generation of the run's last freeze, which names it to the exporter.
+	frozen int64
+	key    *[constants.AuthRequestKeyBytes]byte
+	final  authrequest.Status
 }

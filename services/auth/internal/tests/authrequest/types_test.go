@@ -33,8 +33,9 @@ type ending struct {
 	reason string
 }
 
-// At each completion the exporter receives: whether the pinned account was frozen, and when.
+// When the exporter received the open call, and at each completion whether the pinned account was frozen, and when.
 type completions struct {
+	opened time.Time
 	frozen []bool
 	at     []time.Time
 }
@@ -72,7 +73,6 @@ type shutdownCase struct {
 	name   string
 	fake   func() *testutil.FakeExporter
 	until  string
-	lapse  bool
 	frozen bool
 	phases []string
 }
@@ -124,7 +124,7 @@ type stopCase struct {
 	want    ending
 	calls   []string
 	lock    string
-	frozen  string
+	frozen  bool
 }
 
 type unusedCase struct {
@@ -139,7 +139,7 @@ type afterLinkCase struct {
 	reads    int32
 	pass     bool
 	takeover bool
-	act      func(t *testing.T, token string)
+	act      func(t *testing.T, fake *testutil.FakeExporter, token string)
 	reason   string
 	frozen   bool
 	lock     string

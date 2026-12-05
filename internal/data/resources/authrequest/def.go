@@ -4,6 +4,8 @@ const (
 	FieldEmail        = "email"
 	FieldRequestedBy  = "requestedBy"
 	FieldRecipientKey = "recipientKey"
+	FieldReset        = "reset"
+	FieldResetAt      = "resetAt"
 )
 
 const (
@@ -22,6 +24,7 @@ type Spec struct {
 	Email        string `json:"email"`
 	RequestedBy  string `json:"requestedBy"`
 	RecipientKey string `json:"recipientKey"`
+	Reset        bool   `json:"reset,omitempty"`
 }
 
 // Only the fields a step sets: the exporter merges them into the stored status.
@@ -40,6 +43,8 @@ type AuthRequest struct {
 	ID string `json:"id"`
 	Spec
 	Status
+	// Outside Status, which auth reports: only the exporter's own reset writes this mark.
+	ResetAt   string `json:"resetAt,omitempty"`
 	CreatedAt string `json:"createdAt,omitempty"`
 }
 

@@ -30,7 +30,6 @@ const (
 	victimUserID   = "victim-user"
 	credentialID   = "victim-credential"
 	sessionToken   = "session-token"
-	serviceToken   = "service-token"
 	orphanBody     = `{"forceLastDelete":true,"cleanupOrphaned":true}`
 	plainBody      = `{"forceLastDelete":true}`
 	oneCall        = 1
@@ -60,7 +59,7 @@ type deleteCase struct {
 	want       int
 }
 
-var orphanCleanupCases = []deleteCase{
+var namedUserCases = []deleteCase{
 	{
 		name: "unauthenticated caller cannot name another user",
 		body: orphanBody,
@@ -82,28 +81,14 @@ var orphanCleanupCases = []deleteCase{
 		want:       http.StatusServiceUnavailable,
 	},
 	{
-		name:     "internal caller may clean up an orphan",
+		name:     "an internal identity names no user either",
 		body:     orphanBody,
 		identity: &xauthz.Identity{Internal: true},
 		headers: map[string]string{
 			constants.HeaderUserID: victimUserID,
 		},
 		credential: credentialID,
-		want:       http.StatusInternalServerError,
-	},
-	{
-		name:       "internal caller without a user id",
-		body:       orphanBody,
-		identity:   &xauthz.Identity{Internal: true},
-		credential: credentialID,
-		want:       http.StatusBadRequest,
-	},
-	{
-		name:     "internal caller without a credential id",
-		body:     orphanBody,
-		identity: &xauthz.Identity{Internal: true},
-		headers:  map[string]string{constants.HeaderUserID: victimUserID},
-		want:     http.StatusBadRequest,
+		want:       http.StatusUnauthorized,
 	},
 	{
 		name:       "ordinary delete still validates the session",
@@ -114,11 +99,10 @@ var orphanCleanupCases = []deleteCase{
 	},
 }
 
-// The resource backend is deliberately absent, so a request that reaches it
-// answers 500: that is what separates "was allowed to act on this user" from
-// "was refused before acting".
-func TestDeletePasskeyOrphanCleanupBindsToIdentity(t *testing.T) {
-	for _, c := range orphanCleanupCases {
+// Auth takes no service call, so the delete is the session's own whatever the body or X-User-ID says. The resource
+// backend is absent: a request that got past the session check answers 503, one refused before it 401.
+func TestDeletePasskeyBindsToTheSession(t *testing.T) {
+	for _, c := range namedUserCases {
 		t.Run(c.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 			passkeyhandler.DeletePasskey(rec, deleteRequest(c.body, c.identity, c.headers, c.credential))
@@ -154,7 +138,6 @@ func TestDeletePasskeyRouteReplacesSpoofedUserID(t *testing.T) {
 		Resolver:     stubResolver{userID: attackerUserID},
 		Requirements: authz.Requirements(),
 		RouteKey:     router.KeyFromRequest,
-		ServiceToken: serviceToken,
 	})
 	if err != nil {
 		t.Fatalf("middleware: %v", err)

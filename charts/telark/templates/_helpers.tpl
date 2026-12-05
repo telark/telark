@@ -119,11 +119,24 @@ imagePullSecrets:
 {{- end -}}
 
 {{/*
-Secret holding the service token: app.security.serviceToken.existingSecret when set,
-otherwise the chart-generated one. Call with the root context.
+Secret (key "key") holding a signing key: app.security.signingKeys.<key> when set,
+otherwise the chart-generated one. Call with dict "root" and "key".
 */}}
-{{- define "telark.serviceTokenSecretName" -}}
-{{- default (printf "%s-service-token-secret" .Values.app.name) (include "telark.modeValues" . | fromYaml).app.security.serviceToken.existingSecret -}}
+{{- define "telark.signingKeySecretName" -}}
+{{- default (printf "%s-%s-signing-key" (include "telark.fullname" .root) .key) (dig "security" "signingKeys" .key "" .root.Values.app) -}}
+{{- end -}}
+
+{{/*
+The callers a receiver takes ServiceAccount tokens from, as "<service>=<ServiceAccount>" pairs.
+Call with dict "root" and "services".
+*/}}
+{{- define "telark.serviceCallers" -}}
+{{- $root := .root -}}
+{{- $callers := list -}}
+{{- range .services -}}
+{{- $callers = append $callers (printf "%s=%s" . (include "telark.serviceAccountName" (dict "root" $root "serviceConfig" (index $root.Values.services .)))) -}}
+{{- end -}}
+{{- join "," $callers -}}
 {{- end -}}
 
 {{/* "true" only when every passkey origin is https: the session cookie then takes the __Host- prefix. */}}

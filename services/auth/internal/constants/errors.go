@@ -113,8 +113,6 @@ const (
 	ErrInvalidResponseStructure     errors.Error = "invalid response structure"
 	ErrMissingClientDataJSON        errors.Error = "missing clientDataJSON"
 	ErrMissingCredentialID          errors.Error = "missing credential id"
-	ErrMissingUserID                errors.Error = "missing user id"
-	ErrFailedUnmarshalCBOR          errors.Error = "failed to unmarshal CBOR: %v"
 	ErrAuthDataTooShort             errors.Error = "authData too short"
 	ErrFailedDecodeCredentialID     errors.Error = "failed to decode credential ID: %v"
 	ErrFailedDecodeClientDataJSON   errors.Error = "failed to decode clientDataJSON: %v"
@@ -158,7 +156,7 @@ const (
 
 	// Redis Errors.
 	ErrRedisClientUnavailable errors.Error = "redis client is not available — check REDIS_HOST and REDIS_PORT"
-	ErrRedisEntryUnsigned     errors.Error = "cannot sign the redis entry: TELARK_SERVICE_TOKEN is not set"
+	ErrRedisEntryUnsigned     errors.Error = "cannot sign the redis entry: TELARK_AUTH_SIGNING_KEY is not set"
 
 	// Async Worker Warnings.
 	WarnAsyncWorkerFull         errors.Error = "async worker pool full, dropping housekeeping op"
@@ -172,7 +170,9 @@ const (
 	// Auth Request Errors.
 	ErrAccountRecovering        errors.Error = "this account is being recovered by an auth request: try again shortly"
 	ErrRecoveryFreezeLost       errors.Error = "the run stalled too long to stay safe: run telark auth enroll again"
-	ErrBootstrapActionInvalid   errors.Error = "action must be approve or deny"
+	ErrBootstrapActionInvalid   errors.Error = "action must be approve, deny or add-passkey"
+	ErrBootstrapNotHeld         errors.Error = "no passkey of the bootstrap account waits for this co-sign: register it again"
+	ErrHeldPasskeyFailed        errors.Error = "holding a passkey of the bootstrap account for its co-sign failed: %v"
 	ErrBootstrapRequestNotOpen  errors.Error = "this auth request can't be approved or denied: it isn't the bootstrap account's open request"
 	ErrBootstrapNoPasskey       errors.Error = "the bootstrap account has no passkey to approve with"
 	ErrBootstrapStatusFailed    errors.Error = "failed to read the bootstrap status: %v"
@@ -181,7 +181,7 @@ const (
 	WarnBootstrapSignInNoStatus errors.Error = "a sign-in by the bootstrap account could not read its requests: %v"
 	ErrRecoveryPasskey          errors.Error = "this passkey comes from an auth request recovery that didn't finish: run telark auth enroll again"
 	ErrAuthRequestRunLost       errors.Error = "another run took over: let it finish"
-	// 15 minutes: a run's hold, its link's window and its lock's TTL, rounded up.
+	// 15 minutes: a run's link window and its lock's TTL, rounded up.
 	ErrAuthRequestRunBusy      errors.Error = "another run is in progress: try again within 15 minutes"
 	ErrBootstrapDenyRecovering errors.Error = "an auth request is recovering this account right now: deny the request once " +
 		"that run has ended, within 15 minutes"

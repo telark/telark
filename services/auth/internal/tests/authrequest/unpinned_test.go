@@ -61,7 +61,7 @@ func saveLinkPasskey(t *testing.T, userID string) {
 	t.Helper()
 	passkey := authhelper.CreatePasskeyFromCredential(userID, &webauthnlib.Credential{ID: []byte(linkCredential)},
 		passkeyName, passkeyKind, false, false)
-	if _, err := authhelper.CreatePasskey(userID, passkey); err != nil {
+	if _, err := authhelper.CreatePasskey(userID, passkey, authdata.Stamp{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -222,15 +222,15 @@ func TestFailsBeforeTheLink(t *testing.T) {
 	refusing := func(method, part string, status int) func(fake *testutil.FakeExporter) http.Handler {
 		return func(fake *testutil.FakeExporter) http.Handler { return refuse(fake, method, part, status) }
 	}
-	lookup := fmt.Sprintf(string(constants.ErrAuthRequestLookupFailed), adminMailbox, anyText)
+	lookup := fmt.Sprintf(string(constants.ErrAuthRequestLookupFailed), adminMailbox, failedRead)
 	create := string(constants.ErrAuthRequestCreateFailed)
 	member := &userresource.User{ID: pinnedUser, Email: adminMailbox}
 	cases := []failedStepCase{
 		{"the bootstrap read fails", nil, refusing(http.MethodGet, bootstrapPath, http.StatusInternalServerError),
-			fmt.Sprintf(string(constants.ErrAuthRequestStatusFailed), anyText)},
+			fmt.Sprintf(string(constants.ErrAuthRequestStatusFailed), failedRead)},
 		{"the lookup fails", nil, refusing(http.MethodGet, byEmailPath, http.StatusInternalServerError), lookup},
 		{"the create is refused", nil, refusing(http.MethodPost, usersPath, http.StatusNotFound),
-			fmt.Sprintf(create, adminMailbox, anyText)},
+			fmt.Sprintf(create, adminMailbox, fmt.Sprintf(constants.AuthRequestCreateStatus, http.StatusNotFound, refusal))},
 		{"the created account never shows", nil, refusing(http.MethodPost, usersPath, http.StatusCreated),
 			fmt.Sprintf(create, adminMailbox, constants.AuthRequestNotCreated)},
 		{"the passkey lookup fails", markedAdmin(), func(fake *testutil.FakeExporter) http.Handler {

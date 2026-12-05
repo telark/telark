@@ -5,18 +5,16 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
-	"os"
 	"strings"
 
 	dataconstants "github.com/telark/telark/internal/data/constants"
 )
 
-// Every service holds the Redis password, so whatever Redis holds is attacker
-// controllable. Entries that drive authorization are signed with the service
-// token — which lives in a secret and never enters Redis — so a planted entry
-// fails verification instead of granting anything.
-func SignRedisEntry(binding, payload string) (string, bool) {
-	mac, ok := entryMAC(binding, payload)
+// Whatever Redis holds is attacker controllable. Entries that drive authorization
+// are signed with a key of their signer alone, which never enters Redis, so a
+// planted entry fails verification instead of granting anything.
+func SignRedisEntry(key, binding, payload string) (string, bool) {
+	mac, ok := entryMAC(key, binding, payload)
 	if !ok {
 		return dataconstants.EmptyString, false
 	}
@@ -25,13 +23,13 @@ func SignRedisEntry(binding, payload string) (string, bool) {
 
 // The binding ties a signature to the thing it was issued for, so a valid entry
 // cannot be lifted from one key onto another.
-func VerifyRedisEntry(binding, entry string) (string, bool) {
+func VerifyRedisEntry(key, binding, entry string) (string, bool) {
 	mac, payload, found := strings.Cut(entry, signatureSeparator)
 	if !found {
 		return dataconstants.EmptyString, false
 	}
 
-	expected, ok := entryMAC(binding, payload)
+	expected, ok := entryMAC(key, binding, payload)
 	if !ok {
 		return dataconstants.EmptyString, false
 	}
@@ -45,8 +43,8 @@ func VerifyRedisEntry(binding, entry string) (string, bool) {
 
 // Without a key nothing can be signed or verified, so the caller treats the
 // entry as unusable rather than trusting it blindly.
-func entryMAC(binding, payload string) (string, bool) {
-	key := strings.TrimSpace(os.Getenv(dataconstants.EnvServiceToken))
+func entryMAC(key, binding, payload string) (string, bool) {
+	key = strings.TrimSpace(key)
 	if key == dataconstants.EmptyString {
 		return dataconstants.EmptyString, false
 	}

@@ -67,7 +67,8 @@ func main() {
 	requestsCtx, stopRequests := context.WithCancel(context.Background())
 	go authrequest.Start(requestsCtx)
 
-	authzMiddleware, err := xauthz.NewFromEnv(authauthz.NewResolver(), authauthz.Requirements())
+	// No service calls auth, so it verifies no service token and refuses each one.
+	authzMiddleware, err := xauthz.NewFromEnv(authauthz.NewResolver(), authauthz.Requirements(), nil, nil)
 	if err != nil {
 		lg.Error(fmt.Sprintf(string(dataerrors.ErrAuthzInitFailed), err))
 		os.Exit(constants.ExitCodeError)

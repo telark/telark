@@ -19,7 +19,7 @@ import (
 // self session the dashboard's session check reads, answers 401 with the code the dashboard explains.
 func TestDuplicateSessionCookies(t *testing.T) {
 	middleware, err := xauthz.New(xauthz.Config{Resolver: stubResolver{}, Requirements: authz.Requirements(),
-		RouteKey: router.KeyFromRequest, ServiceToken: testServiceToken})
+		RouteKey: router.KeyFromRequest})
 	if err != nil {
 		t.Fatal(err)
 	}

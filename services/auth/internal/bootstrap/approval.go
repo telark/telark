@@ -2,15 +2,12 @@ package bootstrap
 
 import (
 	"bytes"
-	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
@@ -30,6 +27,8 @@ import (
 
 var (
 	lg = constants.GetLogger(constants.LoggerPrefixHelper)
+	// What the pinned account signs for with no sign-in: a decision on its newest request, or its new passkey.
+	actions = []string{eps.ActionApprove, eps.ActionDeny, eps.ActionAddPasskey}
 
 	ErrAction          = errors.New(string(constants.ErrBootstrapActionInvalid))
 	ErrNotOpen         = errors.New(string(constants.ErrBootstrapRequestNotOpen))
@@ -39,32 +38,32 @@ var (
 	ErrRecoveryPasskey = errors.New(string(constants.ErrRecoveryPasskey))
 )
 
-// The pinned account approves or denies the newest request with a user-verified passkey assertion and no sign-in.
+// The pinned account approves or denies the newest request, or co-signs the passkey held under id, with a
+// user-verified passkey assertion and no sign-in.
 func StartApproval(r *http.Request, id, action string) (*protocol.CredentialAssertion, error) {
-	if action != constants.BootstrapActionApprove && action != constants.BootstrapActionDeny {
+	if !slices.Contains(actions, action) {
 		return nil, ErrAction
 	}
 	status, err := pinnedStatus()
+	if err == nil && action != eps.ActionAddPasskey {
+		err = decidableNow(status, id, action)
+	}
 	if err != nil {
 		return nil, err
 	}
-	if err := decidableNow(status, id, action); err != nil {
+	binding, err := signedFor(status.UserID, id, action)
+	if err != nil {
 		return nil, err
 	}
 	user, _, err := pinnedUser(status)
 	if err != nil {
 		return nil, err
 	}
-	challenge := make([]byte, constants.BootstrapChallengeRandomBytes)
-	if _, err := rand.Read(challenge); err != nil {
-		return nil, err
-	}
-	binding := bindingOf(id, action)
 	wa, err := webauthnhelper.GetWebAuthnFor(r)
 	if err != nil {
 		return nil, err
 	}
-	options, _, err := wa.BeginLogin(user, webauthn.WithChallenge(append(challenge, binding[:]...)),
+	options, _, err := wa.BeginLogin(user, webauthn.WithChallenge(authdata.ChallengeFor(binding)),
 		webauthn.WithUserVerification(protocol.VerificationRequired))
 	if err != nil {
 		return nil, fmt.Errorf(string(constants.ErrChallengeGenerationFailed), err)
@@ -78,15 +77,16 @@ func StartApproval(r *http.Request, id, action string) (*protocol.CredentialAsse
 // No session is created and lastLoginAt isn't stamped: an approval isn't a sign-in. The exporter's answer is relayed.
 func FinishApproval(r *http.Request, id string, bodyBytes []byte) (*response.GenericResponse, error) {
 	var body eps.AssertionBody
-	if err := json.Unmarshal(bodyBytes, &body); err != nil ||
-		body.Action != constants.BootstrapActionApprove && body.Action != constants.BootstrapActionDeny {
+	if err := json.Unmarshal(bodyBytes, &body); err != nil || !slices.Contains(actions, body.Action) {
 		return nil, ErrAction
 	}
 	challenge, err := webauthnhelper.ConsumeChallengeAt(constants.RedisKeyPrefixBootstrapAssert+id, bodyBytes)
 	if err != nil {
 		return nil, err
 	}
-	if !boundTo(challenge, id, body.Action) {
+	// The authenticator signed this action for this request: another request's assertion, a replay, or a deny
+	// challenge swapped in Redis for an approve one doesn't match. A co-sign is matched to the passkey it spends.
+	if body.Action != eps.ActionAddPasskey && !authdata.Bound(challenge.Challenge, authdata.BindingOf(id, body.Action)) {
 		return nil, errors.New(string(constants.ErrChallengeNotFound))
 	}
 	status, err := pinnedStatus()
@@ -100,13 +100,29 @@ func FinishApproval(r *http.Request, id string, bodyBytes []byte) (*response.Gen
 	if _, err := webauthnhelper.VerifyCredential(challenge, user, user.Credentials, passkeys, r, protocol.VerificationRequired); err != nil {
 		return nil, err
 	}
-	if body.Action == constants.BootstrapActionApprove {
-		return clients.GetBootstrapClient().Approve(id), nil
+	switch body.Action {
+	case eps.ActionAddPasskey:
+		return addHeld(status.UserID, id, challenge.Challenge, bodyBytes)
+	case eps.ActionApprove:
+		return clients.GetBootstrapClient().Approve(id, bodyBytes), nil
 	}
 	if err := refuseDenyWhileFrozen(status.UserID); err != nil {
 		return nil, err
 	}
 	return clients.GetBootstrapClient().Cancel(id, telarkconfig.BootstrapReasonDenied), nil
+}
+
+// What the assertion signs for: a decision binds its request and its action, a co-sign the held passkey's id and key
+// and when auth verified it.
+func signedFor(userID, id, action string) ([sha256.Size]byte, error) {
+	if action != eps.ActionAddPasskey {
+		return authdata.BindingOf(id, action), nil
+	}
+	held, err := heldFor(userID, id, false)
+	if err != nil {
+		return [sha256.Size]byte{}, err
+	}
+	return held.binding(), nil
 }
 
 // The newest request, open to this action: a recovery is never approved, and nothing is denied while an auth request holds
@@ -116,9 +132,9 @@ func decidableNow(status *telarkconfig.BootstrapStatus, id, action string) error
 	switch {
 	case newest == nil || newest.ID != id || !decidable(newest, action):
 		return ErrNotOpen
-	case action == constants.BootstrapActionApprove && newest.Kind == telarkconfig.BootstrapKindRecover:
+	case action == eps.ActionApprove && newest.Kind == telarkconfig.BootstrapKindRecover:
 		return ErrApproveRecover
-	case action == constants.BootstrapActionDeny:
+	case action == eps.ActionDeny:
 		return refuseDenyWhileFrozen(status.UserID)
 	}
 	return nil
@@ -135,7 +151,7 @@ func refuseDenyWhileFrozen(userID string) error {
 // A deny also takes back an approval; a sign-in leaves one alone.
 func decidable(request *telarkconfig.BootstrapRequest, action string) bool {
 	return request.State == telarkconfig.BootstrapStatePending ||
-		request.State == telarkconfig.BootstrapStateApproved && action == constants.BootstrapActionDeny
+		request.State == telarkconfig.BootstrapStateApproved && action == eps.ActionDeny
 }
 
 // A passkey a recovery's link saved after the wait's mark, while that recovery is still open, came from a run that
@@ -175,22 +191,6 @@ func savedSince(passkeys []*authdata.Passkey, credentialID []byte, mark time.Tim
 		}
 	}
 	return false
-}
-
-// The authenticator signed this action for this request: another request's assertion, a replay, or a deny
-// challenge swapped in Redis for an approve one doesn't match.
-func boundTo(challenge *authdata.AuthChallenge, id, action string) bool {
-	decoded, err := base64.RawURLEncoding.DecodeString(challenge.Challenge)
-	if err != nil || len(decoded) != constants.BootstrapChallengeRandomBytes+sha256.Size {
-		return false
-	}
-	binding := bindingOf(id, action)
-	return hmac.Equal(decoded[constants.BootstrapChallengeRandomBytes:], binding[:])
-}
-
-func bindingOf(id, action string) [sha256.Size]byte {
-	return sha256.Sum256([]byte(strings.Join(
-		[]string{constants.BootstrapChallengeLabel, id, action}, constants.BootstrapChallengeSeparator)))
 }
 
 func pinnedStatus() (*telarkconfig.BootstrapStatus, error) {

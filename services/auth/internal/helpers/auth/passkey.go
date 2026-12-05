@@ -216,20 +216,15 @@ func GetUserForRegistration(
 	return user, user.ID, constants.EmptyString, nil
 }
 
-func AttachPasskeyIdentity(
-	userID string,
-	user *userresource.User,
-	credential *webauthnlib.Credential,
-) error {
-	credIDStr := base64.RawURLEncoding.EncodeToString(credential.ID)
+func AttachPasskeyIdentity(userID string, user *userresource.User, credentialID string, stamp authdata.Stamp) error {
 	identity := &userresource.UserIdentity{
 		Provider: constants.IdentityProviderPasskey,
 		Issuer:   constants.EmptyString,
-		Subject:  credIDStr,
+		Subject:  credentialID,
 	}
 	user.Identities = append(user.Identities, identity)
 	userClient := clients.GetUserClient()
-	resp := userClient.PatchUserByID(userID, map[string]any{constants.UserFieldIdentities: user.Identities})
+	resp := userClient.PatchUserByIDStamped(userID, map[string]any{constants.UserFieldIdentities: user.Identities}, stamp)
 	if resp.Status != http.StatusOK {
 		return fmt.Errorf(string(constants.ErrFailedAttachIdentity), shared.IdentityHash(userID), resp.Status)
 	}
@@ -276,9 +271,9 @@ func CreatePasskeyFromCredential(
 	}
 }
 
-func CreatePasskey(userID string, passkey *authdata.Passkey) (any, error) {
+func CreatePasskey(userID string, passkey *authdata.Passkey, stamp authdata.Stamp) (any, error) {
 	passkeyClient := clients.GetPasskeyClient()
-	resp := passkeyClient.CreatePasskeyByUser(userID, passkey)
+	resp := passkeyClient.CreatePasskeyByUser(userID, passkey, stamp)
 	if resp.Status >= constants.HTTPBadRequest {
 		return nil, proxyError(resp.Status, resp.Message)
 	}

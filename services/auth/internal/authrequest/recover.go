@@ -23,13 +23,13 @@ func (r *run) recoverAccount(ctx context.Context, userID string) {
 		Phase:  authrequest.PhaseRecovering,
 		Reason: fmt.Sprintf(constants.AuthRequestRecovering, r.email),
 	})
-	if !r.revokeWaysIn(ctx, userID) {
+	if !r.revokeWaysIn(userID) {
 		return
 	}
 	issuedAt := time.Now()
 	token, expiresAt, ok := r.issueLink(userID)
 	if !ok || !r.extendRun() ||
-		!r.redis(func() error { return authhelper.FreezeForLink(userID, token, constants.RecoveryLinkWindow) }) {
+		!r.step(func() error { return authhelper.FreezeForLink(r.frozen, token, constants.RecoveryLinkWindow) }) {
 		return
 	}
 	r.linkReady(token, expiresAt)
@@ -43,44 +43,29 @@ func (r *run) recoverAccount(ctx context.Context, userID string) {
 	}
 }
 
-// A write sent before the freeze lands within RecoveryHold, so the last drop and revoke leave no way in but the link.
-// A failure before anything was revoked thaws at once; a later one leaves the freeze to lapse.
-func (r *run) revokeWaysIn(ctx context.Context, userID string) bool {
-	if !r.freeze(userID) {
+// Once the freeze returns, the exporter has no write of the account in flight and refuses every one stamped before it,
+// so the run waits for nothing. A failure before anything was revoked thaws at once; a later one lets the freeze lapse.
+func (r *run) revokeWaysIn(userID string) bool {
+	if !r.freeze() {
 		return false
 	}
-	frozenAt := time.Now()
-	if !r.dropLinks(userID) || !r.refreeze(userID) {
-		r.thaw(userID)
-		return false
-	}
-	if _, status := r.complete(bootstrapeps.CompleteBody{}); status != http.StatusOK {
-		if refused(status) {
-			r.thaw(userID)
-		}
-		return false
-	}
-	if !r.hold(ctx, userID, frozenAt) || !r.dropLinks(userID) || !r.refreeze(userID) {
+	if !r.dropLinks(userID) || !r.refreeze() {
+		r.thaw()
 		return false
 	}
 	_, status := r.complete(bootstrapeps.CompleteBody{Revoke: true})
+	if refused(status) {
+		r.thaw()
+	}
 	return status == http.StatusOK
 }
 
-// Checked before the wait too, so a lapse stops the run before it waits.
-func (r *run) hold(ctx context.Context, userID string, frozenAt time.Time) bool {
-	if !r.refreeze(userID) || !r.extendRun() || !pause(ctx, time.Until(frozenAt.Add(constants.RecoveryHold))) {
-		return false
-	}
-	return r.refreeze(userID) && r.extendRun()
-}
-
 // Until a passkey registered since the link shows, the link's freeze lapses with its window, or the request ends (a
-// sign-in begun before the freeze cancels it late). A lost run lock or a Redis that can't answer stops the run.
+// sign-in begun before the freeze cancels it late). A lost run lock or an exporter that can't answer stops the run.
 func (r *run) await(ctx context.Context, userID, token string, issuedAt time.Time) (keep *authdata.Passkey, ended, ok bool) {
 	for {
 		held := false
-		if !pause(ctx, constants.RecoveryPollInterval) || !r.extendRun() || !r.redis(func() (err error) {
+		if !pause(ctx, constants.RecoveryPollInterval) || !r.extendRun() || !r.step(func() (err error) {
 			held, err = authhelper.FrozenForLink(userID, token)
 			return err
 		}) {
@@ -123,31 +108,26 @@ func (r *run) stillOpen() bool {
 	return newest != nil && newest.ID == r.requestID && newest.Open()
 }
 
-// The passkey the link registered stays; the exporter removes every other passkey, session and passkey sign-in, then
-// completes the request. A refusal thaws too: the request may have ended meanwhile, and the exporter then deleted it.
+// The exporter keeps the link's passkey, removes every other passkey, session and passkey sign-in, and completes the
+// request in the write that ends the freeze. A refusal thaws: the request ended meanwhile, and that passkey went too.
 func (r *run) finishRecovery(userID string, keep *authdata.Passkey) {
-	if !r.freeze(userID) || !r.dropLinks(userID) || !r.refreeze(userID) {
+	if !r.freeze() || !r.dropLinks(userID) || !r.refreeze() {
 		return
 	}
-	if _, status := r.complete(bootstrapeps.CompleteBody{Keep: keep.CredentialID}); status != http.StatusOK {
-		if refused(status) {
-			r.thaw(userID)
-		}
-		return
-	}
-	if r.thaw(userID) {
+	_, status := r.complete(bootstrapeps.CompleteBody{Keep: keep.CredentialID})
+	if status == http.StatusOK {
 		r.end(authrequest.PhaseCompleted, fmt.Sprintf(constants.AuthRequestRecovered, r.requestID, r.email))
+		return
+	}
+	if refused(status) {
+		r.thaw()
 	}
 }
 
-// The window or the request ended with no registration seen: frozen again with the link dropped, a last look once a
-// write sent before then has landed still hands a late registration to the exporter; else the account keeps its passkeys.
+// The window or the request ended with no registration seen: the new freeze leaves no write of the link's in flight,
+// so a last look hands a registration that landed late to the exporter; else the account keeps its passkeys.
 func (r *run) expire(ctx context.Context, userID string, issuedAt time.Time, ended bool) {
-	if !r.freeze(userID) {
-		return
-	}
-	frozenAt := time.Now()
-	if !r.dropLinks(userID) || !r.hold(ctx, userID, frozenAt) {
+	if !r.freeze() || !r.dropLinks(userID) {
 		return
 	}
 	keep, err := r.lastLook(ctx, userID, issuedAt)
@@ -155,7 +135,7 @@ func (r *run) expire(ctx context.Context, userID string, issuedAt time.Time, end
 		r.finishRecovery(userID, keep)
 		return
 	}
-	if !r.thaw(userID) {
+	if !r.thaw() {
 		return
 	}
 	switch {
@@ -173,7 +153,7 @@ func (r *run) expire(ctx context.Context, userID string, issuedAt time.Time, end
 func (r *run) lastLook(ctx context.Context, userID string, issuedAt time.Time) (*authdata.Passkey, error) {
 	keep, err := registered(userID, issuedAt)
 	for attempt := constants.DefaultIncrementValue; err != nil && attempt < constants.RecoveryLastLookAttempts; attempt++ {
-		if !pause(ctx, constants.RecoveryPollInterval) || !r.freeze(userID) {
+		if !pause(ctx, constants.RecoveryPollInterval) || !r.extendRun() || !r.refreeze() {
 			return nil, err
 		}
 		keep, err = registered(userID, issuedAt)
@@ -181,36 +161,40 @@ func (r *run) lastLook(ctx context.Context, userID string, issuedAt time.Time) (
 	return keep, err
 }
 
-// A refusal (4xx) is the exporter's finished answer, with no write of it still in flight for the freeze to wait out.
+// A refusal (4xx) is the exporter's finished answer: it changed nothing.
 func refused(status int) bool {
 	return status >= http.StatusBadRequest && status < http.StatusInternalServerError
 }
 
 func (r *run) extendRun() bool {
-	return r.redis(func() error { return authhelper.ExtendRun(r.lock) })
+	return r.step(func() error { return authhelper.ExtendRun(r.lock) })
 }
 
-// A freeze or a thaw only while the run still holds its lock: once that lapsed, the freeze may be the next run's.
-func (r *run) freeze(userID string) bool {
-	return r.extendRun() && r.redis(func() error { return authhelper.Freeze(userID) })
+// A freeze only while the run still holds its lock: once that lapsed, the next run freezes the account itself. Each
+// freeze is a new one, named by the generation the later calls carry.
+func (r *run) freeze() bool {
+	return r.extendRun() && r.step(func() (err error) {
+		r.frozen, err = authhelper.Freeze(r.requestID)
+		return err
+	})
 }
 
-func (r *run) refreeze(userID string) bool {
-	return r.redis(func() error { return authhelper.Refreeze(userID) })
+func (r *run) refreeze() bool {
+	return r.step(func() error { return authhelper.Refreeze(r.frozen) })
 }
 
-func (r *run) thaw(userID string) bool {
-	return r.extendRun() && r.redis(func() error { return authhelper.Unfreeze(userID) })
+func (r *run) thaw() bool {
+	return r.step(func() error { return authhelper.Unfreeze(r.frozen) })
 }
 
 // The account's links and its open ceremonies.
 func (r *run) dropLinks(userID string) bool {
-	return r.redis(func() error {
+	return r.step(func() error {
 		return errors.Join(authhelper.DropLinks(userID), webauthnhelper.DropCeremonies(userID))
 	})
 }
 
-func (r *run) redis(op func() error) bool {
+func (r *run) step(op func() error) bool {
 	err := op()
 	if err != nil {
 		r.failf(string(constants.ErrAuthRequestRunFailed), err)

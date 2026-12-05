@@ -14,7 +14,7 @@ import (
 
 	"github.com/gorilla/mux"
 
-	authdata "github.com/telark/telark/internal/data/auth"
+	dataconstants "github.com/telark/telark/internal/data/constants"
 	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -167,9 +167,8 @@ func TestApprovalFinishAnswersWhatWentWrong(t *testing.T) {
 		{name: "passkeys unreadable", run: finishBroken((*testutil.FakeExporter).FailNextPasskeyRead),
 			want: http.StatusServiceUnavailable},
 		{name: "short challenge planted", run: func(t *testing.T, _ *testutil.FakeExporter) int {
-			short := base64.RawURLEncoding.EncodeToString(make([]byte, constants.BootstrapChallengeRandomBytes))
-			plant(t, constants.RedisKeyPrefixBootstrapAssert+pendingRequest+constants.ColonSeparator+testutil.ChallengeDigest(t, short),
-				constants.RedisChallengeEntry)
+			short := base64.RawURLEncoding.EncodeToString(make([]byte, dataconstants.ChallengeRandomBytes))
+			plantChallenge(t, constants.RedisKeyPrefixBootstrapAssert+pendingRequest+constants.ColonSeparator+testutil.ChallengeDigest(t, short))
 			return finishApproval(t, pendingRequest, approvalBody(t, priv, flagVerified, short, approveAction))
 		}, want: http.StatusUnauthorized},
 		{name: "exporter refuses the approval", prep: func(_ *testing.T, fake *testutil.FakeExporter) {
@@ -178,6 +177,20 @@ func TestApprovalFinishAnswersWhatWentWrong(t *testing.T) {
 		{name: "exporter fails the approval", fail: &failingRoute{method: http.MethodPost, suffix: "/" + approveRoute}, run: approve,
 			want: http.StatusInternalServerError},
 	})
+}
+
+// The page shows the exporter's refusal in its own words, never the rest client's "HTTP 409: {...}" around it.
+func TestApprovalRelaysTheExporterRefusal(t *testing.T) {
+	initWebAuthn(t)
+	priv := testutil.NewP256Key(t)
+	fake := pinnedDirectory(t, priv, telarkconfig.BootstrapStatePending)
+	delete(fake.RequestAnswers, approveRoute)
+	testutil.StubBackend(t, fake)
+	_, challenge := startApproval(t, pendingRequest, approveAction)
+	rec := httptest.NewRecorder()
+	routed(rec, jsonPost(approvalPath(bootstrapeps.FinishAssertion, pendingRequest), approvalBody(t, priv, flagVerified, challenge, approveAction)))
+	testutil.Equal(t, "status", rec.Code, http.StatusConflict)
+	testutil.Equal(t, "body", rec.Body.String(), `{"error":true,"message":"`+testutil.RequestRefusal+`"}`+"\n")
 }
 
 // A ceremony names its request in the path: without one, neither step reads anything (400).
@@ -201,12 +214,7 @@ func TestSignInWhenSomethingFails(t *testing.T) {
 	initWebAuthn(t)
 	t.Setenv(constants.EnvRPName, rpName)
 	priv := testutil.NewP256Key(t)
-	member := func(_ *testing.T, fake *testutil.FakeExporter) {
-		fake.Users[plainTargetID].Email = memberEmail
-		key := fake.Credentials[bootstrapID][constants.DefaultInitValue]
-		key.UserID = plainTargetID
-		fake.Credentials[plainTargetID] = []authdata.Passkey{key}
-	}
+	member := func(_ *testing.T, fake *testutil.FakeExporter) { memberWithPasskey(fake) }
 	recovery := func(opened string) func(*testing.T, *testutil.FakeExporter) {
 		return func(_ *testing.T, fake *testutil.FakeExporter) {
 			asRecovery(fake, time.Now().Add(-pastTheMark))
@@ -243,18 +251,20 @@ func TestSignInWhenSomethingFails(t *testing.T) {
 			if c.prep != nil {
 				c.prep(t, fake)
 			}
+			// The sign-in starts before anything fails: a start reads the status too, for the freeze.
+			testutil.StubBackend(t, fake)
+			started := challengeFor(t, c.email)
 			serveFailing(t, fake, c.fail)
 			rec := httptest.NewRecorder()
-			authhandler.LoginFinish(rec, jsonReq(assertionBody(t, priv, flagVerified, challengeFor(t, c.email),
-				map[string]any{"email": c.email})))
+			authhandler.LoginFinish(rec, started.finish(assertionBody(t, priv, flagVerified, started.challenge, map[string]any{"email": c.email})))
 			testutil.Equal(t, "login", rec.Code, c.want)
 			testutil.Equal(t, "sessions", fake.SessionsIssued(), c.sessions)
 		})
 	}
 }
 
-// Each auth request step on Redis fails closed when Redis can't do it as asked: a link index of another type, a freeze
-// that lapsed or holds another type, a keyspace walk Redis refuses, or a link spent for an account it doesn't name.
+// Each auth request step on Redis fails closed when Redis can't do it as asked: a link index of another type, a
+// keyspace walk Redis refuses, or a link spent for an account it doesn't name.
 func TestAuthRequestRedisStepsFailClosed(t *testing.T) {
 	unreadable := func(key string) func(t *testing.T) {
 		return func(t *testing.T) {
@@ -273,12 +283,9 @@ func TestAuthRequestRedisStepsFailClosed(t *testing.T) {
 		{"drop links, session links unreadable", func(t *testing.T) {
 			plant(t, constants.RedisKeyPrefixEnrollTokensOf+plainTargetID, unreadableEntry)
 		}, func() error { return authhelper.DropLinks(plainTargetID) }},
-		{"hold a link once the freeze lapsed", nil,
-			func() error { return authhelper.FreezeForLink(plainTargetID, plantedToken, time.Minute) }},
-		{"check a freeze of another type", unreadable(constants.RedisKeyPrefixFrozen + plainTargetID),
-			func() error { return authhelper.RefuseFrozen(plainTargetID, constants.EmptyString) }},
 		{"drop ceremonies, Redis down", brokenRedis, func() error { return webauthnhelper.DropCeremonies(plainTargetID) }},
 		{"spend another account's link", func(t *testing.T) {
+			testutil.StubBackend(t, inviteDirectory())
 			token, _, err := authhelper.CreateEnrollToken(plainTargetID)
 			if err != nil {
 				t.Fatal(err)

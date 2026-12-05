@@ -11,11 +11,16 @@ import (
 
 	dataconstants "github.com/telark/telark/internal/data/constants"
 	roledata "github.com/telark/telark/internal/data/resources/role"
+	restbase "github.com/telark/telark/internal/rest/base"
+	"github.com/telark/telark/internal/rest/router"
 	"github.com/telark/telark/internal/x-ware/authz"
 )
 
 const (
 	testServiceToken = "svc-secret"
+	testService      = "auth"
+	testPeerToken    = "svc-peer"
+	testPeer         = "discovery"
 	testSessionToken = "st-valid"
 	testUserID       = "u-00001-0000-0001"
 	testRouteKey     = "user:patch"
@@ -53,6 +58,15 @@ func (s stubResolver) GrantsForUser(string) (authz.Grants, error) {
 	return s.grants, nil
 }
 
+type stubServices map[string]string
+
+func (s stubServices) ServiceForToken(_ context.Context, token string) (string, error) {
+	if service, found := s[token]; found {
+		return service, nil
+	}
+	return dataconstants.EmptyString, authz.ErrServiceTokenInvalid
+}
+
 var errStub = &stubError{}
 
 type stubError struct{}
@@ -76,8 +90,9 @@ func newTestConfig(resolver authz.Resolver) authz.Config {
 			testInternalKey: {Access: authz.AccessInternal},
 			testAuthedKey:   {Access: authz.AccessAuthenticated},
 		},
-		RouteKey:     func(r *http.Request) string { return r.Header.Get(testRouteHeader) },
-		ServiceToken: testServiceToken,
+		RouteKey: func(r *http.Request) string { return r.Header.Get(testRouteHeader) },
+		Services: stubServices{testServiceToken: testService, testPeerToken: testPeer},
+		Callers:  map[string][]string{testInternalKey: {testService}, testRouteKey: {testService, testPeer}},
 	}
 }
 
@@ -248,7 +263,6 @@ func TestNewRejectsIncompleteConfig(t *testing.T) {
 		"nil resolver":     func(c *authz.Config) { c.Resolver = nil },
 		"nil requirements": func(c *authz.Config) { c.Requirements = nil },
 		"nil route key":    func(c *authz.Config) { c.RouteKey = nil },
-		"empty token":      func(c *authz.Config) { c.ServiceToken = dataconstants.EmptyString },
 	}
 
 	for name, mutate := range tests {
@@ -557,7 +571,21 @@ func TestValidServiceTokenAllowsInternalRoute(t *testing.T) {
 		t.Errorf(msgStatusWant, rec.Code, http.StatusOK)
 	}
 	if !got.identity.Internal {
-		t.Error("identity not marked internal")
+		t.Errorf("identity = %+v, want internal", got.identity)
+	}
+}
+
+// A receiver no service calls has no verifier, so it refuses every service token, a valid one included.
+func TestServiceTokenWithoutVerifierIsUnauthorized(t *testing.T) {
+	r := request(testInternalKey)
+	r.Header.Set(dataconstants.HeaderServiceToken, testServiceToken)
+	config := newTestConfig(stubResolver{})
+	config.Services = nil
+
+	rec, got := serve(t, config, r)
+
+	if rec.Code != http.StatusUnauthorized || got.called {
+		t.Errorf("status = %d, handler ran = %t, want 401 and no handler", rec.Code, got.called)
 	}
 }
 
@@ -572,6 +600,70 @@ func TestWrongServiceTokenIsUnauthorized(t *testing.T) {
 	}
 	if got.called {
 		t.Error("handler ran with a wrong service token")
+	}
+}
+
+// A verified service is a peer only on the routes that list it: on any other its token is refused before the
+// handler, so neither the user it names nor a guard's skip for a peer counts there.
+func TestServiceOutsideItsRoutesIsForbidden(t *testing.T) {
+	cases := []struct {
+		name, route, token string
+		want               int
+	}{
+		{"its own route", testInternalKey, testServiceToken, http.StatusOK},
+		{"a route two services share", testRouteKey, testPeerToken, http.StatusOK},
+		{"a route of another service", testInternalKey, testPeerToken, http.StatusForbidden},
+		{"a route no service calls", testAuthedKey, testServiceToken, http.StatusForbidden},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := request(c.route)
+			r.Header.Set(dataconstants.HeaderServiceToken, c.token)
+			r.Header.Set(dataconstants.HeaderUserID, testUserID)
+
+			rec, got := serve(t, newTestConfig(stubResolver{}), r)
+
+			if rec.Code != c.want || got.called != (c.want == http.StatusOK) {
+				t.Errorf("status = %d, handler ran = %t, want %d", rec.Code, got.called, c.want)
+			}
+		})
+	}
+}
+
+// A receiver that lists no callers refuses every service, a verified one included.
+func TestServiceWithoutCallersIsForbidden(t *testing.T) {
+	r := request(testInternalKey)
+	r.Header.Set(dataconstants.HeaderServiceToken, testServiceToken)
+	config := newTestConfig(stubResolver{})
+	config.Callers = nil
+
+	rec, got := serve(t, config, r)
+
+	if rec.Code != http.StatusForbidden || got.called {
+		t.Errorf("status = %d, handler ran = %t, want 403 and no handler", rec.Code, got.called)
+	}
+}
+
+// The services build the middleware with NewFromEnv, which looks both tables up by the routed pattern.
+func TestNewFromEnvListsCallersByRoutedPattern(t *testing.T) {
+	const endpoint restbase.Endpoint = "things"
+	key := router.Key(restbase.Get, endpoint)
+	middleware, err := authz.NewFromEnv(stubResolver{}, map[string]authz.Requirement{key: authz.Internal},
+		stubServices{testServiceToken: testService, testPeerToken: testPeer}, map[string][]string{key: {testService}})
+	if err != nil {
+		t.Fatalf("NewFromEnv() error = %v", err)
+	}
+	routed := router.NewRouter([]router.Route{router.CreateRoute(restbase.Get, endpoint, func(http.ResponseWriter, *http.Request) {})})
+	routed.Use(middleware)
+
+	for token, want := range map[string]int{testServiceToken: http.StatusOK, testPeerToken: http.StatusForbidden} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, router.Pattern(endpoint), nil)
+		r.Header.Set(dataconstants.HeaderServiceToken, token)
+		rec := httptest.NewRecorder()
+		routed.ServeHTTP(rec, r)
+		if rec.Code != want {
+			t.Errorf("token %q: "+msgStatusWant, token, rec.Code, want)
+		}
 	}
 }
 

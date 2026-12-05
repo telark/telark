@@ -154,10 +154,8 @@ func TestStopsWhenAuthShutsDown(t *testing.T) {
 	enrollment := func() *testutil.FakeExporter { return unpinnedExporter(markedAdmin()) }
 	recovering, ready, failed := requestdata.PhaseRecovering, requestdata.PhaseLinkReady, requestdata.PhaseFailed
 	cases := []shutdownCase{
-		{"during the hold", signingRecovery, recovering, false, true, []string{recovering, failed}},
-		{"while a recovery waits for its passkey", signingRecovery, ready, false, true, []string{recovering, ready, failed}},
-		{"during the hold before the last look", signingRecovery, ready, true, true, []string{recovering, ready, failed}},
-		{"while an enrollment waits for its passkey", enrollment, ready, false, false, []string{ready, failed}},
+		{"while a recovery waits for its passkey", signingRecovery, ready, true, []string{recovering, ready, failed}},
+		{"while an enrollment waits for its passkey", enrollment, ready, false, []string{ready, failed}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -165,14 +163,11 @@ func TestStopsWhenAuthShutsDown(t *testing.T) {
 				b := newBench(t, adminMailbox, c.fake())
 				b.begin(t, b.request(firstRequest, adminMailbox), b.request(secondRequest, adminMailbox))
 				b.await(t, firstRequest, c.until)
-				if c.lapse {
-					redisServer.Del(frozenKey)
-				}
 				time.Sleep(shutdownAfter)
 				b.halt()
 				b.expect(t, firstRequest, ending{c.phases, constants.AuthRequestInterrupted})
 				testutil.Equal(t, "the next request's writes", len(b.writes(secondRequest)), constants.DefaultInitValue)
-				testutil.Equal(t, "frozen", redisServer.Exists(frozenKey), c.frozen)
+				testutil.Equal(t, "frozen", frozenNow(b.fake), c.frozen)
 				testutil.Equal(t, lockLabel, redisServer.Exists(constants.RedisKeyAuthRequestRun), false)
 			})
 		})

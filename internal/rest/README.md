@@ -7,7 +7,7 @@ An internal package of the Telark Go module (`github.com/telark/telark/internal/
 | Package | Contents |
 |---|---|
 | `endpoints` | Every route path and request/response type, one package per resource (`applications`, `protectionplans` in `plans`, `users`, `groups`, `accessroles`, `categories`, `config`, `reports`, `snapshots`, `notifications`, `cluster`, `insights`, `auth`, `cleanup`, `status`) |
-| `clients` | Typed clients for the same resources, with the service token attached, path parameters escaped and redirects refused |
+| `clients` | Typed clients for the same resources, with the pod's own ServiceAccount token attached (read from `TELARK_SERVICE_TOKEN_FILE` on each call), path parameters escaped and redirects refused |
 | `router` | Route registration and the method-plus-path key the authorization layer uses |
 | `response`, `handlers`, `mappers`, `utils` | Response envelope, handler helpers, payload mapping, request parsing with a 1 MiB body cap |
 | `server`, `connectivity`, `base`, `constants` | Server lifecycle, peer readiness, service base URLs, constants |

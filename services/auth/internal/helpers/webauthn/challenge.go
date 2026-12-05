@@ -18,16 +18,24 @@ import (
 )
 
 // A user's ceremonies refuse to start while an auth request recovers the account, but the registration its link opens.
+// The entry keeps the bootstrap generation read now, which the writes the ceremony ends in are stamped with.
 func StoreChallenge(userID, challenge, enrollDigest string) error {
-	if err := authhelper.RefuseFrozen(userID, enrollDigest); err != nil {
+	stamp, err := authhelper.Stamp(userID, enrollDigest)
+	if err != nil {
 		return err
 	}
-	return StoreChallengeAt(constants.RedisKeyPrefixChallenge+userID, challenge)
+	return saveChallenge(constants.RedisKeyPrefixChallenge+userID, challenge, stamp.Generation)
+}
+
+// A ceremony that ends in no fenced write keeps no generation.
+func StoreChallengeAt(key, challenge string) error {
+	return saveChallenge(key, challenge, constants.EmptyString)
 }
 
 // Each ceremony has its own key, named by its challenge's digest, so another start or a stray finish for the same
-// account neither replaces nor spends it, and whoever reads Redis still can't answer the challenge.
-func StoreChallengeAt(key, challenge string) error {
+// account neither replaces nor spends it, and whoever reads Redis still can't answer the challenge. The entry is
+// signed, so whoever writes Redis can't change the generation it keeps.
+func saveChallenge(key, challenge, generation string) error {
 	rdb := redishelper.GetClient()
 	if rdb == nil {
 		return errors.New(string(constants.ErrRedisClientUnavailable))
@@ -40,7 +48,12 @@ func StoreChallengeAt(key, challenge string) error {
 	defer cancel()
 
 	ttl := time.Duration(constants.RedisTTLChallenge) * time.Second
-	if err := rdb.Set(ctx, key+constants.ColonSeparator+digest, constants.RedisChallengeEntry, ttl).Err(); err != nil {
+	key += constants.ColonSeparator + digest
+	entry, err := redishelper.SignEntry(key, generation, ttl)
+	if err != nil {
+		return err
+	}
+	if err := rdb.Set(ctx, key, entry, ttl).Err(); err != nil {
 		return fmt.Errorf(string(constants.ErrFailedCreateChallenge), err.Error())
 	}
 	return nil
@@ -59,7 +72,7 @@ func ValidateAndGetChallenge(userID string, bodyBytes []byte) (*authdata.AuthCha
 }
 
 // The challenge the signed client data names picks its ceremony, spent on first read: a failed or replayed
-// assertion must restart it.
+// assertion must restart it. An entry that doesn't verify makes the ceremony unknown.
 func ConsumeChallengeAt(key string, bodyBytes []byte) (*authdata.AuthChallenge, error) {
 	challenge, err := clientChallenge(bodyBytes)
 	if err != nil {
@@ -76,14 +89,19 @@ func ConsumeChallengeAt(key string, bodyBytes []byte) (*authdata.AuthChallenge, 
 	ctx, cancel := context.WithTimeout(context.Background(), constants.RedisChallengeOpTimeout)
 	defer cancel()
 
-	err = rdb.GetDel(ctx, key+constants.ColonSeparator+digest).Err()
+	key += constants.ColonSeparator + digest
+	entry, err := rdb.GetDel(ctx, key).Result()
 	if errors.Is(err, redis.Nil) {
 		return nil, errors.New(string(constants.ErrChallengeNotFound))
 	}
 	if err != nil {
 		return nil, fmt.Errorf(string(constants.ErrFailedGetChallenge), err.Error())
 	}
-	return &authdata.AuthChallenge{Challenge: challenge}, nil
+	generation, ok := redishelper.VerifyEntry(key, entry)
+	if !ok {
+		return nil, errors.New(string(constants.ErrChallengeNotFound))
+	}
+	return &authdata.AuthChallenge{Challenge: challenge, Generation: generation}, nil
 }
 
 // Every open ceremony of the account, sign-ins and registrations alike, so none started before a recovery

@@ -35,6 +35,7 @@ Kubernetes: `>=1.34.0-0`
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | app.auth.bootstrap.admin | string | `""` |  |
+| app.auth.bootstrap.deviceBoundOnly | bool | `false` |  |
 | app.auth.oidc.existingSecret | string | `""` |  |
 | app.auth.passkey.id | string | `""` |  |
 | app.auth.passkey.name | string | `"Dashboard App"` |  |
@@ -57,10 +58,10 @@ Kubernetes: `>=1.34.0-0`
 | app.security.crdGuard.enabled | bool | `true` |  |
 | app.security.crdGuard.enforce | bool | `true` |  |
 | app.security.crdGuard.extraAllowedUsers | list | `[]` |  |
+| app.security.exec.allowedUsers | list | `[]` |  |
 | app.security.networkPolicy.enabled | bool | `true` |  |
-| app.security.serviceToken.envVar | string | `"TELARK_SERVICE_TOKEN"` |  |
-| app.security.serviceToken.existingSecret | string | `""` |  |
-| app.security.serviceToken.value | string | `""` |  |
+| app.security.signingKeys.auth | string | `""` |  |
+| app.security.signingKeys.events | string | `""` |  |
 | app.security.valkeyTLS.certManager.duration | string | `"2160h"` |  |
 | app.security.valkeyTLS.certManager.enabled | bool | `false` |  |
 | app.security.valkeyTLS.certManager.issuerRef | object | `{}` |  |
@@ -243,7 +244,7 @@ Kubernetes: `>=1.34.0-0`
 | nats.serviceAccount.enabled | bool | `true` |  |
 | nats.serviceAccount.merge.automountServiceAccountToken | bool | `false` |  |
 | nats.statefulSet.name.$tplYaml | string | `"{{ include \"nats.fullname\" $ }}-server"` |  |
-| ollama.enabled | bool | `true` |  |
+| ollama.enabled | bool | `false` |  |
 | ollama.extraEnv[0].name | string | `"OLLAMA_NO_CLOUD"` |  |
 | ollama.extraEnv[0].value | string | `"true"` |  |
 | ollama.extraEnv[1].name | string | `"OLLAMA_CONTEXT_LENGTH"` |  |
@@ -345,6 +346,7 @@ Kubernetes: `>=1.34.0-0`
 | services.auth.name | string | `"auth-service"` |  |
 | services.auth.pdb.enabled | bool | `false` |  |
 | services.auth.repository | string | `"auth"` |  |
+| services.auth.signingKey | string | `"auth"` |  |
 | services.auth.terminationGracePeriodSec | int | `30` |  |
 | services.auth.volumeMounts[0].name | string | `"oidc-trust"` |  |
 | services.auth.volumeMounts[0].path | string | `"/etc/telark/oidc"` |  |
@@ -403,6 +405,7 @@ Kubernetes: `>=1.34.0-0`
 | services.discovery.env.SELF_MONITORING_ENABLED | string | `"{{ .Values.app.selfMonitoring.enabled }}"` |  |
 | services.discovery.env.SNAPSHOT_WRITE_MAX_ATTEMPTS | string | `"5"` |  |
 | services.discovery.env.SNAPSHOT_WRITE_RETRY_INTERVAL_SEC | string | `"2"` |  |
+| services.discovery.env.TELARK_SERVICE_CALLERS | string | `"{{ include \"telark.serviceCallers\" (dict \"root\" . \"services\" (list \"discovery\" \"notifier\")) }}"` |  |
 | services.discovery.name | string | `"discovery-service"` |  |
 | services.discovery.natsUser | string | `"publisher"` |  |
 | services.discovery.pdb.enabled | bool | `false` |  |
@@ -418,6 +421,7 @@ Kubernetes: `>=1.34.0-0`
 | services.exporter.env.AUTH_REQUEST_RETENTION_DAYS | string | `"30"` |  |
 | services.exporter.env.AUTH_REQUEST_WAIT_HOURS | string | `"{{ dig \"auth\" \"request\" \"waitHours\" \"\" .Values.app }}"` |  |
 | services.exporter.env.BOOTSTRAP_ADMIN | string | `"{{ .Values.app.auth.bootstrap.admin }}"` |  |
+| services.exporter.env.BOOTSTRAP_DEVICE_BOUND_ONLY | string | `"{{ dig \"auth\" \"bootstrap\" \"deviceBoundOnly\" false .Values.app }}"` |  |
 | services.exporter.env.CORS_ALLOWED_ORIGINS | string | `""` |  |
 | services.exporter.env.EXPORTER_K8S_CLIENT_BURST | string | `"100"` |  |
 | services.exporter.env.EXPORTER_K8S_CLIENT_QPS | string | `"50"` |  |
@@ -430,10 +434,12 @@ Kubernetes: `>=1.34.0-0`
 | services.exporter.env.SNAPSHOTS_PVC_NAME | string | `"{{ include \"telark.exporterSnapshotsPvcName\" . }}"` |  |
 | services.exporter.env.SNAPSHOTS_PVC_NAMESPACE | string | `"{{ .Values.app.namespace }}"` |  |
 | services.exporter.env.SNAPSHOT_GC_INTERVAL_SEC | string | `"3600"` |  |
+| services.exporter.env.TELARK_SERVICE_CALLERS | string | `"{{ include \"telark.serviceCallers\" (dict \"root\" . \"services\" (list \"auth\" \"discovery\" \"notifier\" \"analyzer\")) }}"` |  |
 | services.exporter.name | string | `"exporter-service"` |  |
 | services.exporter.pdb.enabled | bool | `false` |  |
 | services.exporter.replicas | int | `1` |  |
 | services.exporter.repository | string | `"exporter"` |  |
+| services.exporter.signingKey | string | `"events"` |  |
 | services.exporter.volumeMounts[0].name | string | `"snapshots-storage"` |  |
 | services.exporter.volumeMounts[0].path | string | `"/snapshots"` |  |
 | services.exporter.volumeMounts[1].name | string | `"reports-storage"` |  |
@@ -451,6 +457,7 @@ Kubernetes: `>=1.34.0-0`
 | services.notifier.natsUser | string | `"consumer"` |  |
 | services.notifier.pdb.enabled | bool | `false` |  |
 | services.notifier.repository | string | `"notifier"` |  |
+| services.notifier.signingKey | string | `"events"` |  |
 | services.notifier.terminationGracePeriodSec | int | `30` |  |
 | services.notifier.useNatsCreds | bool | `true` |  |
 | services.notifier.volumeMounts[0].name | string | `"webhooks"` |  |

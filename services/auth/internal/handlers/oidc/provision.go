@@ -108,7 +108,7 @@ func createNewOIDCUser(
 	case http.StatusConflict:
 		return fetchAndRepairIdentity(userClient, claims)
 	default:
-		return nil, fmt.Errorf(string(constants.ErrOIDCCreateUserStatus), resp.Status, resp.Message)
+		return nil, fmt.Errorf(string(constants.ErrOIDCCreateUserStatus), resp.Status, shared.ExporterMessage(resp.Message))
 	}
 }
 

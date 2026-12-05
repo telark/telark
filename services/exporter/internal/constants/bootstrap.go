@@ -1,6 +1,8 @@
 package constants
 
 import (
+	"time"
+
 	"github.com/telark/telark/internal/data/errors"
 	"github.com/telark/telark/internal/data/messages"
 )
@@ -8,12 +10,44 @@ import (
 const (
 	BootstrapRequestIDBytes = 8
 	BootstrapRequestsKept   = 20
+	BootstrapAnchorKept     = 50
 	BootstrapWriteAttempts  = 5
 	IdentityProviderPasskey = "passkey"
 	PrefixBootstrap         = "Bootstrap: "
 	BootstrapDisplayName    = "Bootstrap account"
 	// No object name holds a colon, so no resource's lock shares this one.
 	BootstrapRequestsLock = "bootstrap:requests"
+	FieldPublicKey        = "publicKey"
+	FieldBackupEligible   = "backupEligible"
+	FieldPasskey          = "passkey"
+)
+
+const (
+	// A freeze ends on its own after this long unless its run extends it, so a run that stopped leaves no account frozen.
+	BootstrapFreezeTTL = 2 * time.Minute
+	// The longest a link's freeze may last, whatever auth asks for.
+	BootstrapFreezeMaxWindow = 15 * time.Minute
+	// An auth replica from before the stamp sends none and knows of no freeze, so a write of its own may reach the
+	// exporter this long after a freeze ended. One release only: the next refuses every unstamped write on the account.
+	BootstrapUnstampedGrace = 45 * time.Second
+	// How far from the exporter's clock the time a co-sign or a sign-in binds may be, so a kept proof opens nothing later.
+	BootstrapCoSignWindow = 5 * time.Minute
+)
+
+const (
+	ErrBootstrapUnsigned        errors.Error     = "the bootstrap account adds a passkey only with the co-sign of one it already has"
+	ErrBootstrapCoSign          errors.Error     = "the co-sign doesn't verify: one of the bootstrap account's passkeys must sign for this one"
+	ErrBootstrapApprovalProof   errors.Error     = "the approval doesn't verify: one of the bootstrap account's passkeys must sign for it"
+	ErrBootstrapSessionProof    errors.Error     = "the session doesn't verify: one of the bootstrap account's passkeys must sign in for it"
+	ErrBootstrapNoAnchor        errors.Error     = "only the pinned bootstrap account adds a co-signed passkey, once it has one anchored"
+	ErrBootstrapAnchored        errors.Error     = "this passkey is already anchored"
+	ErrBootstrapAnchorFull      errors.Error     = "the bootstrap account's anchor is full: delete a passkey first"
+	ErrBootstrapPasskeyRequired errors.Error     = "passkey is required"
+	ErrBootstrapDeviceBound     errors.Error     = "the bootstrap account takes only device-bound passkeys: this one can be synced or backed up"
+	ErrDeviceBoundOnlyInvalid   errors.Error     = "%s must be true or false, not %q"
+	ErrBootstrapUnanchor        errors.Error     = "removing the passkey %q of the bootstrap account %s from the anchor failed: %v"
+	InfBootstrapCoSigned        messages.Message = "anchored the passkey %q of the bootstrap account %s, co-signed by %q"
+	InfBootstrapUnanchored      messages.Message = "removed the passkey %q of the bootstrap account %s from the anchor"
 )
 
 const (
@@ -28,7 +62,8 @@ const (
 	ErrBootstrapNoTarget        errors.Error = "the account this replacement names doesn't exist: run telark auth enroll again"
 	ErrBootstrapReason          errors.Error = "the reason must be signed-in or denied"
 	ErrBootstrapEmailRequired   errors.Error = "email is required"
-	ErrBootstrapRequesterNeeded errors.Error = "requestedBy is required"
+	ErrBootstrapAuthRequestName errors.Error = "authRequest is required"
+	ErrBootstrapAuthRequestOff  errors.Error = "the auth request names another email or has already run"
 	ErrAuthRequestWaitInvalid   errors.Error = "%s must be a whole number of hours, at least 1, not %q"
 	ErrBootstrapStatusRead      errors.Error = "reading the bootstrap status failed: %v"
 	ErrBootstrapStatusWrite     errors.Error = "writing the bootstrap status failed: %v"
@@ -50,6 +85,20 @@ const (
 	InfBootstrapRequest          messages.Message = "auth request %s (%s, opened by %s): %s, cause: %s"
 	MsgBootstrapStatusRead       messages.Message = "bootstrap status read"
 	MsgBootstrapRequestUpdated   messages.Message = "auth request updated"
+	ErrBootstrapFrozen           errors.Error     = "the bootstrap account is being recovered: only its enrollment link registers a passkey now"
+	ErrBootstrapStale            errors.Error     = "the bootstrap account was frozen or recovered since this began: start again"
+	ErrBootstrapFreezeLost       errors.Error     = "this freeze ended, or a later one replaced it"
+	ErrBootstrapFreezeRequest    errors.Error     = "requestId is required"
+	ErrBootstrapFreezeWindow     errors.Error     = "windowSeconds must be positive with a linkDigest"
+	WarnBootstrapAnchorFailed    messages.Message = "anchoring the passkeys of the bootstrap account failed, retried at the next start: %v"
+	InfBootstrapAnchored         messages.Message = "anchored %d passkeys of the bootstrap account %s"
+	InfBootstrapFrozen           messages.Message = "froze the bootstrap account for auth request %s, generation %d"
+	InfBootstrapThawed           messages.Message = "the freeze of generation %d ended"
+	MsgBootstrapFreezeUpdated    messages.Message = "bootstrap freeze updated"
+	ErrBootstrapNotReset         errors.Error     = "the auth request doesn't ask for a reset, names another account or has already run"
+	InfBootstrapReset            messages.Message = "reset the bootstrap account %s for auth request %s, created by %s: its passkeys, " +
+		"sessions and anchor are gone, generation %d"
+	MsgBootstrapReset messages.Message = "bootstrap account reset"
 )
 
 // What a request's log line names: its new state (a canceled one with its reason), or the link an auth request is issuing.
@@ -84,6 +133,9 @@ const (
 	NotifBootstrapReissuedTitle     = "An auth request is issuing a link again"
 	NotifBootstrapReissuedMessage   = "An auth request is issuing a new enrollment link for the account a completed replacement made the " +
 		"bootstrap account. It can for 24 hours after completion, until that account has a passkey."
+	NotifBootstrapResetTitle   = "Bootstrap account reset"
+	NotifBootstrapResetMessage = "%s reset the bootstrap account with telark auth reset, which needs no wait: every passkey and " +
+		"session of the account is gone, and an enrollment link valid 10 minutes is being issued for it."
 	NotifBootstrapIssuedTitle   = "An auth request is issuing a link"
 	NotifBootstrapIssuedMessage = "An auth request is issuing an enrollment link for the bootstrap account, valid 10 minutes. Its passkeys " +
 		"stay until a passkey is registered with the link, which then removes every other passkey and session."

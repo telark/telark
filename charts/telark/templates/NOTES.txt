@@ -80,7 +80,7 @@ that the cluster serves it:
 {{- end }}
 {{- $app := .Values.app }}
 {{- $old := list }}
-{{- range list "crdGuard" "networkPolicy" "serviceToken" "kubectlImage" }}{{ if hasKey $app . }}{{ $old = append $old (print "app." .) }}{{ end }}{{ end }}
+{{- range list "crdGuard" "networkPolicy" "kubectlImage" }}{{ if hasKey $app . }}{{ $old = append $old (print "app." .) }}{{ end }}{{ end }}
 {{- range list "kyverno.enabled" "kyverno.failOpen" "ollama.enabled" }}{{ $p := splitList "." . }}{{ if hasKey (index $app (first $p) | default dict) (last $p) }}{{ $old = append $old (print "app." .) }}{{ end }}{{ end }}
 {{- if $old }}
 

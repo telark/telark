@@ -62,12 +62,15 @@ const (
 	WarnOptimizerRenderRefused            messages.Message = "⚠️ [RENDER REFUSED] RequestID: %s, Cache Key: %s"
 	InfListRenderConcurrencyConfigured    messages.Message = "EXPORTER_LIST_RENDER_CONCURRENCY configured: %d"
 	// Informers.
-	InfApplicationInformerSynced      messages.Message = "application informer synced: %d applications in %s"
-	WarnApplicationInformerNotSynced  messages.Message = "application informer not synced after %s: lists fall back to the apiserver"
-	ErrApplicationInformerStartFailed errors.Error     = "application informer start failed: %v"
-	InfSessionInformerSynced          messages.Message = "session informer synced: %d sessions in %s"
-	WarnSessionInformerNotSynced      messages.Message = "session informer not synced after %s: identities resolve against the apiserver"
-	ErrSessionInformerStartFailed     errors.Error     = "session informer start failed: %v"
+	InfApplicationInformerSynced       messages.Message = "application informer synced: %d applications in %s"
+	WarnApplicationInformerNotSynced   messages.Message = "application informer not synced after %s: lists fall back to the apiserver"
+	ErrApplicationInformerStartFailed  errors.Error     = "application informer start failed: %v"
+	InfSessionInformerSynced           messages.Message = "session informer synced: %d sessions in %s"
+	WarnSessionInformerNotSynced       messages.Message = "session informer not synced after %s: identities resolve against the apiserver"
+	ErrSessionInformerStartFailed      errors.Error     = "session informer start failed: %v"
+	InfTelarkConfigInformerSynced      messages.Message = "TelarkConfig informer synced: %d objects in %s"
+	WarnTelarkConfigInformerNotSynced  messages.Message = "TelarkConfig informer not synced after %s: bootstrap proofs read the apiserver"
+	ErrTelarkConfigInformerStartFailed errors.Error     = "TelarkConfig informer start failed: %v"
 	// Readiness.
 	InfNotReadyStatusMessage messages.Message = "service is not ready"
 
@@ -302,5 +305,5 @@ const (
 	// Notifications.
 	WarnNotifStreamReadFailed   messages.Message = "notification change stream read failed, open streams refetch once it recovers: %v"
 	WarnWebhookEventQueueFailed messages.Message = "failed to queue %s for webhooks: %v"
-	ErrWebhookEventUnsigned     errors.Error     = "no service token to sign the webhook event with"
+	ErrWebhookEventUnsigned     errors.Error     = "no TELARK_EVENTS_SIGNING_KEY to sign the webhook event with"
 )

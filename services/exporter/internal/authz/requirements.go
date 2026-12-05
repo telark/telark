@@ -221,6 +221,11 @@ func addBootstrap(r map[string]authz.Requirement) {
 	r[router.Key(base.Post, bootstrapendpoints.ApproveRequest)] = authz.Internal
 	r[router.Key(base.Post, bootstrapendpoints.CancelRequest)] = authz.Internal
 	r[router.Key(base.Post, bootstrapendpoints.CompleteRequest)] = authz.Internal
+	r[router.Key(base.Post, bootstrapendpoints.Freeze)] = authz.Internal
+	r[router.Key(base.Patch, bootstrapendpoints.Freeze)] = authz.Internal
+	r[router.Key(base.Delete, bootstrapendpoints.Freeze)] = authz.Internal
+	r[router.Key(base.Post, bootstrapendpoints.ResetAccount)] = authz.Internal
+	r[router.Key(base.Post, bootstrapendpoints.AddPasskey)] = authz.Internal
 	r[router.Key(base.Get, authendpoints.GetPendingAuthRequests)] = authz.Internal
 	r[router.Key(base.Patch, authendpoints.PatchAuthRequestStatus)] = authz.Internal
 }

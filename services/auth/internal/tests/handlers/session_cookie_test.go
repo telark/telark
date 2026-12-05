@@ -4,6 +4,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,11 +31,11 @@ var cookieNames = map[string]string{
 	"true":  dataconstants.CookieSessionHostPrefix + dataconstants.CookieSession,
 }
 
-// The session cookie a sign-in answers with, alone: HttpOnly, Secure, Strict, Path=/, host-only, ending with the
-// session, and no token in the body.
+// The session cookie a sign-in answers with, the only one it sets (the bootstrap account's also ends its ceremony
+// cookie): HttpOnly, Secure, Strict, Path=/, host-only, ending with the session, and no token in the body.
 func expectSessionCookie(t *testing.T, rec *httptest.ResponseRecorder, name string) {
 	t.Helper()
-	cookies := rec.Result().Cookies()
+	cookies := slices.DeleteFunc(rec.Result().Cookies(), func(c *http.Cookie) bool { return c.MaxAge < firstCookieAt })
 	if len(cookies) != oneCookie || cookies[firstCookieAt].Name != name ||
 		cookies[firstCookieAt].Value == constants.EmptyString {
 		t.Fatalf("cookies = %+v, want one %s", cookies, name)
@@ -58,8 +59,7 @@ func TestSignInsSetOnlyTheCookie(t *testing.T) {
 				priv := testutil.NewP256Key(t)
 				testutil.StubBackend(t, pinnedDirectory(t, priv, telarkconfig.BootstrapStateCompleted))
 				rec := httptest.NewRecorder()
-				authhandler.LoginFinish(rec, jsonReq(assertionBody(t, priv, flagVerified, signInChallenge(t),
-					map[string]any{"email": bootstrapEmail})))
+				authhandler.LoginFinish(rec, signInFinish(t, priv, map[string]any{"email": bootstrapEmail}))
 				testutil.Equal(t, "status", rec.Code, http.StatusOK)
 				expectSessionCookie(t, rec, name)
 			})

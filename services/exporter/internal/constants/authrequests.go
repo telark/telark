@@ -19,6 +19,7 @@ const (
 	ErrAuthRequestNotFound            errors.Error     = "no auth request has this name"
 	ErrAuthRequestPhase               errors.Error     = "the phase must be one an auth request reports"
 	ErrAuthRequestList                errors.Error     = "listing the auth requests failed: %v"
+	ErrAuthRequestRead                errors.Error     = "reading auth request %q failed: %w"
 	ErrAuthRequestStatusWrite         errors.Error     = "writing the status of auth request %s failed: %v"
 	ErrAuthRequestStatusPruned        errors.Error     = "auth request %s didn't keep its status: upgrade the telark-crds chart first"
 	ErrAuthRequestDeleteFailed        errors.Error     = "deleting auth request %s failed: %v"

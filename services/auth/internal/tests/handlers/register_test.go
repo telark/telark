@@ -12,6 +12,7 @@ import (
 
 	authdata "github.com/telark/telark/internal/data/auth"
 	dataconstants "github.com/telark/telark/internal/data/constants"
+	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	userresource "github.com/telark/telark/internal/data/resources/user"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -28,6 +29,8 @@ type registerStub struct {
 	session    bool
 	noPasskeys bool
 	userDown   bool
+	// The account is the pinned one, held frozen by an auth request.
+	frozen bool
 }
 
 func (s registerStub) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -46,6 +49,10 @@ func (s registerStub) RoundTrip(r *http.Request) (*http.Response, error) {
 		})
 	case s.userDown:
 		return envelope(http.StatusInternalServerError, nil)
+	case s.frozen && strings.HasSuffix(r.URL.Path, "/api/v1/bootstrap"):
+		at := time.Now().UTC()
+		return envelope(http.StatusOK, telarkconfig.BootstrapStatus{UserID: stubUserID, PinnedAt: at.Format(time.RFC3339),
+			Freeze: &telarkconfig.BootstrapFreeze{StartedAt: at.Format(time.RFC3339), ExpiresAt: at.Add(time.Minute).Format(time.RFC3339)}})
 	default:
 		return envelope(http.StatusOK, userresource.User{ID: "uid", Email: "a@b.com"})
 	}
@@ -302,19 +309,16 @@ func TestFakeExporterRefusesMalformedIdentities(t *testing.T) {
 // invite is written and no self-registration starts (500, a server fault).
 func TestLinksNeedASignatureAndAThawedAccount(t *testing.T) {
 	initWebAuthn(t)
-	frozen := func(t *testing.T) {
-		t.Cleanup(func() { _ = authhelper.Unfreeze(stubUserID) })
-		if err := authhelper.Freeze(stubUserID); err != nil {
-			t.Fatal(err)
+	unsigned := func(t *testing.T) { t.Setenv(dataconstants.EnvAuthSigningKey, constants.EmptyString) }
+	linkFor := func(stub registerStub) func(t *testing.T) int {
+		return func(t *testing.T) int {
+			stubExporter(t, stub)
+			rec := httptest.NewRecorder()
+			passkeyhandler.CreateEnrollLink(rec, withSession(httptest.NewRequestWithContext(t.Context(), http.MethodPost, testPath, nil)))
+			return rec.Code
 		}
 	}
-	unsigned := func(t *testing.T) { t.Setenv(dataconstants.EnvServiceToken, constants.EmptyString) }
-	sessionLink := func(t *testing.T) int {
-		stubExporter(t, registerStub{session: true})
-		rec := httptest.NewRecorder()
-		passkeyhandler.CreateEnrollLink(rec, withSession(httptest.NewRequestWithContext(t.Context(), http.MethodPost, testPath, nil)))
-		return rec.Code
-	}
+	sessionLink := linkFor(registerStub{session: true})
 	invite := func(t *testing.T) int {
 		testutil.StubBackend(t, inviteDirectory())
 		rec := httptest.NewRecorder()
@@ -332,7 +336,7 @@ func TestLinksNeedASignatureAndAThawedAccount(t *testing.T) {
 		run  func(t *testing.T) int
 		want int
 	}{
-		{"session link, account frozen", frozen, sessionLink, http.StatusConflict},
+		{"session link, account frozen", func(*testing.T) {}, linkFor(registerStub{session: true, frozen: true}), http.StatusConflict},
 		{"session link, no service token", unsigned, sessionLink, http.StatusInternalServerError},
 		{"invite, no service token", unsigned, invite, http.StatusInternalServerError},
 		{"self-registration, no service token", unsigned, selfRegistration, http.StatusInternalServerError},

@@ -12,6 +12,7 @@ import (
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
+	"github.com/telark/telark/services/auth/internal/helpers/shared"
 )
 
 var lg = constants.GetLogger(constants.LoggerPrefixAuthRequest)
@@ -74,6 +75,12 @@ func (r *run) end(phase, reason string) {
 }
 
 func (r *run) failf(format string, args ...any) {
+	// A rest client's error ends in the exporter's raw reply ("HTTP 409: {json}"): the reason keeps only its message.
+	for i, arg := range args {
+		if err, ok := arg.(error); ok {
+			args[i] = shared.ExporterMessage(err.Error())
+		}
+	}
 	reason := fmt.Sprintf(format, args...)
 	lg.Error(fmt.Sprintf(string(constants.ErrAuthRequestStepFailed), r.request.ID, reason))
 	if r.final.Phase == constants.EmptyString {

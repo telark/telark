@@ -18,7 +18,6 @@ const (
 	RequestFieldGoogleClientID    = "googleClientID"
 	RequestFieldUsername          = "username"
 	DefaultForceLastDelete        = false
-	DefaultCleanupOrphaned        = false
 	DefaultWebAuthnEnforce        = true
 	WebAuthnKeyID                 = "id"
 	WebAuthnKeyResponse           = "response"
@@ -60,8 +59,6 @@ const (
 	NotFoundStatusMarker          = "status: 404"
 	JSONObjectStart               = "{"
 	SyntheticRequestPath          = "/"
-	BootstrapActionApprove        = "approve"
-	BootstrapActionDeny           = "deny"
 )
 
 // A refusal's code is what clients branch on, so its message can be reworded freely.

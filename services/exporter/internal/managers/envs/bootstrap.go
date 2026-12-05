@@ -11,6 +11,7 @@ import (
 
 var (
 	bootstrapAdminEmail  string
+	deviceBoundOnly      bool
 	authRequestWait      = time.Duration(constants.DefaultAuthRequestWaitHours) * time.Hour
 	authRequestRetention = constants.DefaultAuthRequestRetentionDays * constants.AuthRequestDay
 )
@@ -22,6 +23,25 @@ func InitBootstrapAdmin() {
 
 func GetBootstrapAdmin() string {
 	return bootstrapAdminEmail
+}
+
+// Empty means off; anything else that is no boolean stops the exporter, so a typo never leaves the policy off.
+func InitDeviceBoundOnly() error {
+	envVal := getEnv(constants.DeviceBoundOnlyEnv)
+	if envVal == constants.EmptyString {
+		deviceBoundOnly = false
+		return nil
+	}
+	on, err := strconv.ParseBool(envVal)
+	if err != nil {
+		return fmt.Errorf(string(constants.ErrDeviceBoundOnlyInvalid), constants.DeviceBoundOnlyEnv, envVal)
+	}
+	deviceBoundOnly = on
+	return nil
+}
+
+func DeviceBoundOnly() bool {
+	return deviceBoundOnly
 }
 
 // Empty means the default; anything but a whole number of hours, at least 1, stops the exporter.

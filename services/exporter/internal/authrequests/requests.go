@@ -39,15 +39,14 @@ func Pending() ([]authrequest.AuthRequest, error) {
 		if !unfinished(toRequest(&items[i])) {
 			continue
 		}
-		result := api.GetCustomResourceByName(items[i].GetName(), metadata.AuthRequestMetadata)
-		stored, ok := result.Data.(*unstructured.Unstructured)
-		if k8serrors.IsNotFound(result.Error) {
+		request, err := Get(items[i].GetName())
+		if errors.Is(err, ErrNotFound) {
 			continue
 		}
-		if !ok {
-			return nil, fmt.Errorf(string(constants.ErrAuthRequestList), result.Error)
+		if err != nil {
+			return nil, err
 		}
-		if request := toRequest(stored); unfinished(request) {
+		if unfinished(request) {
 			pending = append(pending, request)
 		}
 	}
@@ -55,6 +54,19 @@ func Pending() ([]authrequest.AuthRequest, error) {
 		return cmp.Or(cmp.Compare(a.CreatedAt, b.CreatedAt), cmp.Compare(a.ID, b.ID))
 	})
 	return pending, nil
+}
+
+// The object as the API server holds it, never the informer's mirror.
+func Get(name string) (authrequest.AuthRequest, error) {
+	result := api.GetCustomResourceByName(name, metadata.AuthRequestMetadata)
+	if k8serrors.IsNotFound(result.Error) {
+		return authrequest.AuthRequest{}, ErrNotFound
+	}
+	stored, ok := result.Data.(*unstructured.Unstructured)
+	if !ok {
+		return authrequest.AuthRequest{}, fmt.Errorf(string(constants.ErrAuthRequestRead), name, result.Error)
+	}
+	return toRequest(stored), nil
 }
 
 func unfinished(request authrequest.AuthRequest) bool {
@@ -67,20 +79,43 @@ func SetStatus(name string, status authrequest.Status) error {
 	if !slices.Contains(reported, status.Phase) {
 		return ErrPhase
 	}
-	result := api.PatchCustomResourceStatus(metadata.AuthRequestMetadata, name, map[string]any{constants.FieldStatus: status})
-	if k8serrors.IsNotFound(result.Error) {
-		return ErrNotFound
+	request, err := patchStatus(name, status)
+	if err != nil {
+		return err
 	}
-	if result.Error != nil {
-		return fmt.Errorf(string(constants.ErrAuthRequestStatusWrite), name, result.Error)
-	}
-	stored, ok := result.Data.(*unstructured.Unstructured)
-	if !ok || toRequest(stored).Phase != status.Phase {
+	if request.Phase != status.Phase {
 		return fmt.Errorf(string(constants.ErrAuthRequestStatusPruned), name)
 	}
-	request := toRequest(stored)
 	lg.Info(fmt.Sprintf(string(constants.InfAuthRequestStatus), name, request.Email, request.RequestedBy, status.Phase))
 	return nil
+}
+
+// A reset runs once per request. The mark must come back as written, like a phase, or the reset would run unmarked.
+func MarkReset(name string, at time.Time) error {
+	mark := at.UTC().Format(time.RFC3339)
+	request, err := patchStatus(name, map[string]any{authrequest.FieldResetAt: mark})
+	if err != nil {
+		return err
+	}
+	if request.ResetAt != mark {
+		return fmt.Errorf(string(constants.ErrAuthRequestStatusPruned), name)
+	}
+	return nil
+}
+
+func patchStatus(name string, status any) (authrequest.AuthRequest, error) {
+	result := api.PatchCustomResourceStatus(metadata.AuthRequestMetadata, name, map[string]any{constants.FieldStatus: status})
+	if k8serrors.IsNotFound(result.Error) {
+		return authrequest.AuthRequest{}, ErrNotFound
+	}
+	if result.Error != nil {
+		return authrequest.AuthRequest{}, fmt.Errorf(string(constants.ErrAuthRequestStatusWrite), name, result.Error)
+	}
+	stored, ok := result.Data.(*unstructured.Unstructured)
+	if !ok {
+		return authrequest.AuthRequest{}, fmt.Errorf(string(constants.ErrAuthRequestStatusPruned), name)
+	}
+	return toRequest(stored), nil
 }
 
 func list() ([]unstructured.Unstructured, error) {
@@ -103,14 +138,17 @@ func toRequest(obj *unstructured.Unstructured) authrequest.AuthRequest {
 		value, _, _ := unstructured.NestedString(obj.Object, fields...)
 		return value
 	}
+	reset, _, _ := unstructured.NestedBool(obj.Object, constants.SpecField, authrequest.FieldReset)
 	return authrequest.AuthRequest{
 		ID: obj.GetName(),
 		Spec: authrequest.Spec{
 			Email:        text(constants.SpecField, authrequest.FieldEmail),
 			RequestedBy:  text(constants.SpecField, authrequest.FieldRequestedBy),
 			RecipientKey: text(constants.SpecField, authrequest.FieldRecipientKey),
+			Reset:        reset,
 		},
 		Status:    authrequest.Status{Phase: text(constants.FieldStatus, metadata.StatusPhase)},
+		ResetAt:   text(constants.FieldStatus, authrequest.FieldResetAt),
 		CreatedAt: obj.GetCreationTimestamp().UTC().Format(time.RFC3339),
 	}
 }

@@ -45,7 +45,7 @@ telark auth enroll -n telark --email test@example.com
 
 The link starts with `app.auth.passkey.origin`. When that is empty, as with the default port-forward, it starts with `<dashboard-url>`: replace that with the address you open the dashboard at, `http://localhost:3000` with the port-forward. The token is the link's `enroll=` value, after the `#`, so the browser never sends it to a server or an access log, and the registration page has no field for it. Whoever opens the link first gets the passkey, so it travels sealed: auth seals it to a one-time key the command keeps in memory, and whoever reads the object, an etcd backup or an audit log sees only ciphertext. Run the command from your own terminal, not from CI or a recorded session, and open the link only in your own browser. Auth waits for the passkey until the link expires. Until the account's first passkey is stored, running the command again gets a new token, which replaces the previous one, and an existing account with that email becomes the bootstrap admin. That first passkey pins the account: after it, `telark auth enroll` opens a request instead of acting ([Recovery requests](#recovery-requests)). Any other email is refused without creating or changing an account; other users get an [enrollment link](#enrollment-links).
 
-A second passkey for the bootstrap admin is recommended, not required: kept on another device or in a password manager, it signs you in when one device is lost, without an auth request. Once signed in, open Settings → Security → Passkeys and choose "Add on another device". Passkeys are bound to the relying-party ID (`app.auth.passkey.id`, the auth service's `RP_ID`), so changing it means registering every passkey again, the bootstrap admin's through `telark auth enroll` ([Passkeys and HTTPS](#passkeys-and-https)).
+A second passkey for the bootstrap admin is recommended, not required: kept on another device, a security key or in a password manager, it signs you in when one device is lost, without an auth request. Once signed in, open Settings → Security → Passkeys and choose "Add on another device". Once the account has a passkey, a new one is saved only after a passkey it already has confirms it: right after the new passkey's prompt, the dashboard asks for an existing one ("Confirm with a passkey you already have"), and canceling saves nothing. On another device, through your own enrollment link, choose your phone (QR code) or a security key that holds an existing passkey; a canceled or failed confirmation there uses up the link, so create a new one. The [security model](security/README.md#users-groups-roles-and-the-bootstrap-admin) explains why. Passkeys are bound to the relying-party ID (`app.auth.passkey.id`, the auth service's `RP_ID`), so changing it means registering every passkey again, the bootstrap admin's through `telark auth enroll` ([Passkeys and HTTPS](#passkeys-and-https)).
 
 Google SSO and passkey self-registration never grant Admin: a new account always starts as ReadOnly, even with the bootstrap email, and the login page refuses to register the bootstrap email.
 
@@ -63,7 +63,7 @@ The bootstrap account belongs to the chart. The API refuses to delete or suspend
 |---|---|
 | `Pending`, or none | Not picked up yet. Auth looks every 5 seconds and runs one object at a time |
 | `WaitingForApproval` | A request is open in `TelarkConfig` and its wait runs: `status.approvalUrl` is its page and `status.completesAt` the time it completes on its own ([Recovery requests](#recovery-requests)). The object rests there |
-| `Recovering` | A recovery ends the account's sessions and waits about 45 seconds |
+| `Recovering` | A recovery freezes the account and ends its sessions |
 | `LinkReady` | `status.sealedLink` holds the enrollment link, sealed to your key, and `status.linkExpiresAt` its expiry. Auth waits for the passkey |
 | `Completed` | The passkey is registered, or a replacement moved the bootstrap role to an account that already had one |
 | `Denied` | The email isn't the bootstrap admin's, or another request is open |
@@ -80,7 +80,7 @@ Keep the command running until it prints the link: only it holds the key that op
 --set 'app.auth.request.subjects[0].name=ops-admin'
 ```
 
-`kind` is `User` or `Group`, and `name` is the name your cluster's authentication gives them. An admission policy, `telark-auth-request`, refuses a create whose `spec.requestedBy` isn't the caller's own username, and lets only the exporter update or delete an object, its status included, so nobody asks in someone else's name or rewrites what happened. It is always on, whatever `app.security.crdGuard` says, and `spec` never changes after the create.
+`kind` is `User` or `Group`, and `name` is the name your cluster's authentication gives them. An admission policy, `telark-auth-request`, refuses a create whose `spec.requestedBy` isn't the caller's own username, and lets only the exporter update or delete an object, its status included, so nobody asks in someone else's name or rewrites what happened. Only in a terminating namespace may anyone delete one, so `kubectl delete namespace` completes. It is always on, whatever `app.security.crdGuard` says, and `spec` never changes after the create. The policy also admits an object with `spec.reset` (`telark auth reset`) only from someone who may `create` `authrequests/reset` in the namespace: a cluster admin, or whoever you bind the ClusterRole `telark-auth-reset` to by hand ([Recovery requests](#recovery-requests)). `app.auth.request.subjects` never grants it.
 
 **Audit.** A Kubernetes audit log records who created each object, but clusters log nothing by default. Add this rule to the API server's audit policy:
 
@@ -100,23 +100,20 @@ Once the bootstrap account is pinned (`TelarkConfig` `status.bootstrap`), only a
 - `telark auth enroll` opens a request, or continues the open one, and prints its id, the request's page (`https://<dashboard-host>/auth/request#request=<id>&kind=<recover|replace>`, where `kind` only picks what the page shows first) and when it completes on its own. Its `AuthRequest` object rests at `WaitingForApproval` with the same three. The request records the Kubernetes user who opened it (`requestedBy`). The bootstrap account is notified, and so is every Admin on `ALL` while auth alerts are on, and the notice names that Kubernetes user. The request stays in `TelarkConfig`, which no account can clear, and Settings → Authentication lists it.
 - A recovery, for the pinned account's own email, can't be approved: it completes on its own once the wait (24 hours by default, `app.auth.request.waitHours`) has passed since it opened, unless the bootstrap account signs in first or denies it on that page, signed in or not. A replacement completes when the bootstrap account approves it on that page with a passkey, or after the same wait. A sign-in by the bootstrap account cancels either, so whoever asked can't wait out an owner who is around.
 - Run the command again after the wait, or a replacement's approval, to complete the request: it creates a new `AuthRequest` object that continues the same request. A longer wait gives an owner who is away more time to cancel, a shorter one gets a locked-out owner back sooner: `--set app.auth.request.waitHours=48`. A change applies to open requests too, since each run measures from when the request opened. Auth runs one object at a time: another one stays `Pending` until the run before it ends.
-- A recovery goes link first, wipe after. Auth freezes the account, removes its sessions, enrollment links and open sign-ins and registrations, waits about 45 seconds for a request in flight when it began (`Recovering`), removes any passkey a stopped run's link saved unless the account has no other, and issues a 10-minute link (`LinkReady`). The account keeps its passkeys. Auth then waits for a passkey registered with that link, up to about 12 minutes. Meanwhile the account can't sign in or deny the request, and only the link's registration gets through. Once that passkey is saved, auth removes every session, passkey sign-in and other passkey of the account, the passkeys last, so a run that fails before them leaves them all. It then completes the request and thaws the account (`Completed`). If the link expires unused, the account keeps its passkeys, the request stays open, and the object ends `Expired`: run the command again for a new link. If the request ends while auth waits (a sign-in that began before the run cancels it), auth stops waiting, and the object ends `Canceled`, or `Failed` when the link had registered a passkey, which is then removed. Either way auth first waits about 45 seconds more, so a registration still in flight counts.
+- A recovery goes link first, wipe after. Auth freezes the account, removes its sessions, enrollment links and open sign-ins and registrations (`Recovering`), removes any passkey a stopped run's link saved unless the account has no other, and issues a 10-minute link (`LinkReady`). The account keeps its passkeys. Auth then waits for a passkey registered with that link, up to about 11 minutes. Meanwhile the account can't sign in or deny the request, and only the link's registration gets through. Once that passkey is saved, auth removes every session, passkey sign-in and other passkey of the account, the passkeys last, so a run that fails before them leaves them all. It then completes the request and thaws the account (`Completed`). If the link expires unused, the account keeps its passkeys, the request stays open, and the object ends `Expired`: run the command again for a new link. If the request ends while auth waits (a sign-in that began before the run cancels it), auth stops waiting, and the object ends `Canceled`, or `Failed` when the link had registered a passkey, which is then removed. Either way auth freezes the account again first, so a registration still in flight counts.
 - When auth stops while it waits, the account stays frozen until the link's window ends, and the object ends `Failed`: run the command again. A passkey the link saved can't sign in while the request is open, and the next run removes it before it issues a new link. A sign-in, a deny or the expiry removes it too, unless the account has no other passkey, before the request's end is recorded: if that fails, the request stays open, and the next cancel or expiry tries again.
 - A replacement, after `app.auth.bootstrap.admin` changed, creates or promotes the account with the new email and, once completed, moves the bootstrap role to it. The previous account keeps its roles, so the new bootstrap admin can demote it, and neither account loses a passkey. For 24 hours after it completed, until the new account has a passkey, each run issues a new token without a new request, and each one is notified.
 - `telark auth status` prints the pinned account and the newest request, and changes nothing.
 
 Auth alerts are a switch in Settings → Authentication, on by default, that only the bootstrap account sees and can change (`PATCH auth/alerts` with `{"notifyAdmins": false}`; 403 for everyone else, Admins on `ALL` included). Admins on `ALL` see only an Auth requests card there, without the pinned account, the switch or the Approve and Deny buttons, and only while the switch is on. Turned off, the opened and canceled notices go to the bootstrap account alone, and so do the requests. A link an auth request is issuing and a completed request still reach every active Admin on `ALL`, since either can mean the account changed hands. Turned back on, they see the requests again, with no notices for what happened meanwhile. It is a `TelarkConfig` setting (`spec.authAlerts.notifyAdmins`), not a chart value.
 
-Someone else holding a passkey of the bootstrap account cancels each request with every sign-in, so the owner can't recover through Telark. A cluster admin then resets the pin, an audited write to the CRs. Add your identity to `app.security.crdGuard.extraAllowedUsers` first ([CRD write guard](#crd-write-guard)), and take it off afterwards:
+Someone else holding a passkey of the bootstrap account cancels each request with every sign-in, so the owner can't recover through a request. The cluster owner then runs [`telark auth reset`](CLI.md#telark-auth-reset), with no request, wait or approval: it removes every passkey, passkey sign-in and session of the bootstrap account at once, keeps the pin, and prints a 10-minute link for the account's new passkey. Every Admin on `ALL` is notified, whatever the auth alerts say. It needs `create` on `authrequests/reset` in the release namespace besides `telark-auth`: a cluster admin has it, and the chart ships the ClusterRole `telark-auth-reset` for it, bound to nobody. To let someone else reset, bind it by hand next to `telark-auth`:
 
 ```sh
-ID=$(kubectl get tcfg default -n telark -o jsonpath='{.status.bootstrap.userID}')
-for kind in passkeys sessions; do
-  kubectl delete "$kind" -n telark $(kubectl get "$kind" -n telark -o jsonpath="{.items[?(@.spec.userId=='$ID')].metadata.name}")
-done
-# Removes the pin and keeps the requests; the next telark auth enroll acts at once, and the new passkey pins the account again and ends a request left open.
-kubectl patch tcfg default -n telark --subresource=status --type=merge -p '{"status":{"bootstrap":{"pinnedAt":null}}}'
+kubectl create rolebinding telark-auth-reset -n telark --clusterrole=telark-auth-reset --user=ops-admin
 ```
+
+The `kubectl patch` of `status.bootstrap.pinnedAt` that 0.2.x documented here is refused from 0.3.0: only the exporter changes `status.bootstrap` (the admission policy `telark-bootstrap-anchor`).
 
 ### Enrollment links
 
@@ -127,6 +124,25 @@ An enrollment link lets someone register a passkey on an account an admin create
 ```
 
 Who may create one: a user with Owner on users, for an account whose permissions, direct and through its groups, are all within their own on every scope. Nobody creates one for themselves (use "Add on another device"), for the bootstrap admin (`telark auth enroll` only) or for a suspended or deleted account. A link for an account that already has a passkey is an account recovery: only the bootstrap admin or an Admin on `ALL` can create it, and the account owner is notified when it is created and when it is used.
+
+### Device-bound bootstrap passkeys
+
+A synced passkey (iCloud Keychain, Google Password Manager, most password managers) lives wherever its cloud account does, so whoever takes over that cloud account holds the bootstrap account too. To keep the bootstrap account to passkeys that never leave their device:
+
+```sh
+--set app.auth.bootstrap.deviceBoundOnly=true
+```
+
+The exporter then takes no passkey that can be synced or backed up (its `backupEligible` flag) for the bootstrap account: registering one answers "the bootstrap account takes only device-bound passkeys: this one can be synced or backed up", an existing one stops signing in, approving and confirming a new passkey, and its sessions end at once. Other accounts keep their synced passkeys.
+
+- **Cost.** iCloud Keychain and Google Password Manager passkeys are always backup-eligible, so on Apple devices you need a hardware security key. Windows Hello works. A lost device means a [recovery](#recovery-requests), which waits 24 hours by default, so register two keys.
+- **Before you turn it on,** register a device-bound passkey on the bootstrap account. Turned on while every passkey of the account is synced, it locks the account out until a recovery with a device-bound key (`telark auth enroll`, after its wait) or a [`telark auth reset`](CLI.md#telark-auth-reset).
+- **A confirmed add** of a synced passkey is refused only after its confirmation, and starts over.
+- **A replacement** whose target account has only synced passkeys leaves that account pinned with none it can use: it needs a recovery.
+- **Turning it off** makes the synced passkeys work again, with their unexpired sessions. A synced passkey left out of the anchor while it was on (the copy of the account's passkeys at the first 0.3.0 start, for one) stays out: delete it and add it again.
+- **Limit.** Telark asks for no attestation, so the flag is the authenticator's own word: the setting keeps a synced copy out, not a registrant who lies about it.
+
+The value reaches the exporter alone, as `BOOTSTRAP_DEVICE_BOUND_ONLY`; empty there is off, and a value that isn't a boolean stops the exporter at start. A `--reuse-values` upgrade from 0.2.x has no such key and leaves it off.
 
 ## 3. Verify
 
@@ -421,7 +437,8 @@ Set values with `--set key=value`, and pass the same flags on every [upgrade](#u
 | `app.auth.passkey.id` / `origin` | `""` | WebAuthn relying party; required with `ingress.enabled` or `gateway.enabled` ([Passkeys and HTTPS](#passkeys-and-https)) |
 | `app.selfMonitoring.enabled` | `false` | `true` shows Telark's own namespace under Applications ([Self-monitoring](#self-monitoring)) |
 | `app.security.networkPolicy.enabled` | `true` | Ingress NetworkPolicies for the Telark pods and NATS ([Network policies](#network-policies)) |
-| `app.security.serviceToken.existingSecret` | `""` | Secret (key `token`) you manage instead of the generated service token ([GitOps](#gitops-cluster-less-renders)) |
+| `app.security.signingKeys.auth` / `events` | `""` / `""` | Secrets (key `key`) you manage instead of the generated signing keys ([GitOps](#gitops-cluster-less-renders)) |
+| `app.security.exec.allowedUsers` | `[]` | The only usernames that may exec into, attach to or debug a pod of the release namespace ([Exec into Telark pods](#exec-into-telark-pods)) |
 | `app.webhooks.targets` / `existingSecret` | `[]` / `""` | Endpoints that receive signed events, or a Secret you manage holding them ([Webhooks](#webhooks)) |
 | `services.<svc>.env.CORS_ALLOWED_ORIGINS` | `""` | Comma-separated browser origins the exporter, discovery, auth and analyzer answer with CORS headers ([CORS](#cors)) |
 | `services.auth.env.ENROLL_INVITE_TTL_SEC` | `"3600"` | Lifetime in seconds of an enrollment link created from Members; an auth request's link always lives 10 minutes ([Enrollment links](#enrollment-links)) |
@@ -435,7 +452,7 @@ You rarely touch these. The table lists the on/off switches and the values the c
 | `crds.enabled` | `true` | Install the CRDs (the telark-crds subchart); `false` to manage them out of band |
 | `kyverno.enabled` | `true` | Install Kyverno, the policy engine; `false` uses a Kyverno you already run ([Install](#1-install)) |
 | `kyverno.features.forceFailurePolicyIgnore.enabled` | `true` | Admission fails open while Kyverno is down ([Policy engine fail-open](#policy-engine-fail-open)) |
-| `ollama.enabled` | `true` | Install Ollama, the local model runtime the analyzer needs ([Analyzer runtime](#analyzer-runtime)) |
+| `ollama.enabled` | `false` | Install Ollama, the local model runtime that words the analyzer's insights ([Analyzer runtime](#analyzer-runtime)) |
 | `app.ollama.autoPull` | `true` | Let the analyzer pull a missing model; `false` for air-gapped installs |
 | `app.ollama.runtimeUrl` | `""` | Ollama-API endpoint you run yourself (URL only, no key); empty uses the bundled runtime |
 | `metrics-server.enabled` | `true` | Install metrics-server; `false` if the cluster already has one |
@@ -458,15 +475,17 @@ You rarely touch these. The table lists the on/off switches and the values the c
 
 ## Analyzer runtime
 
-Insights runs on an in-cluster model runtime (Ollama, installed by default), so analysis data stays in the cluster. A fresh install turns the analyzer on with `granite4:350m`, which answers in seconds on 2 vCPU, and leaves automatic analysis off. Change either, or turn the analyzer off, in Settings; upgrades keep the existing settings.
+Insights needs no model runtime: rules decide every insight, and a model, when one is installed, rewords its title and summary. Ollama, the bundled in-cluster runtime, keeps analysis data in the cluster and is off by default, so a first install brings no model: turn it on with `telark insights enable` or `ollama.enabled=true`, the commands Settings → Insights shows. A fresh install turns the analyzer on with `granite4:350m`, which answers in seconds on 2 vCPU, and leaves automatic analysis off. Change either, or turn the analyzer off, in Settings; upgrades keep the existing settings.
 
 The runtime has the same size in every mode ([Sizing modes](#sizing-modes)): requests `250m` CPU and `1536Mi` memory, a 2-CPU limit and no memory limit. That fits `granite4:350m`, and `minimal` still fits one 2 vCPU / 8 GiB node. Models live on a 6Gi volume kept on uninstall, so they survive restarts and reinstalls.
 
 | Setup | Flags | Behavior |
 |---|---|---|
-| Connected (default) | `app.ollama.autoPull=true` | The analyzer pulls the chosen model right after start when the runtime lacks it (708 MB for `granite4:350m`), and the Ollama pod gets HTTPS egress for it. Until the pull finishes, an analysis shows the rule text without the model's rewording; **Install model** in Settings starts the pull right away |
-| Air-gapped | `app.ollama.autoPull=false` | Nothing is pulled and the Ollama pod gets no HTTPS egress. Pre-load the model on a seeded volume or a baked image |
-| Your own runtime | `ollama.enabled=false`, `app.ollama.runtimeUrl=http://<host>:11434` | The analyzer uses an Ollama-API endpoint you run (URL only, no key) |
+| Connected | `ollama.enabled=true` | The analyzer pulls the chosen model right after start when the runtime lacks it (708 MB for `granite4:350m`), and the Ollama pod gets HTTPS egress for it. Until the pull finishes, an analysis shows the rule text without the model's rewording; **Install model** in Settings starts the pull right away |
+| Air-gapped | `ollama.enabled=true`, `app.ollama.autoPull=false` | Nothing is pulled and the Ollama pod gets no HTTPS egress. Pre-load the model on a seeded volume or a baked image |
+| Your own runtime | `app.ollama.runtimeUrl=http://<host>:11434` | The analyzer uses an Ollama-API endpoint you run (URL only, no key) |
+
+On a running release, `telark insights enable` turns the bundled runtime on and `telark insights disable` off, at the installed chart version with only `ollama.enabled` changed, and `telark insights status` shows it ([telark insights](CLI.md#telark-insights)). Settings → Insights shows that command first and Helm as the alternative. With Helm, pass the installed version so nothing else changes: `helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark --version <installed version> --reset-then-reuse-values --set ollama.enabled=true`.
 
 Larger profiles (4 vCPU CPU, GPU and deep mode), model licenses and the air-gapped procedure are in the chart README, [Analyzer runtime (ollama)](../charts/telark/README.md#analyzer-runtime-ollama).
 
@@ -618,7 +637,7 @@ These settings have safe defaults. Read them before a production install.
 
 ### CRD write guard
 
-Telark's custom resources (users, roles, sessions, passkeys) are its authorization data. The guard (`app.security.crdGuard`, a ValidatingAdmissionPolicy, on and enforcing by default) rejects writes to every `telark.io` resource and subresource, in every namespace, from anything but the owning service accounts (discovery may write only `applications/status`). One write passes it: the create of an `AuthRequest`, which its own always-on policy rules ([AuthRequest objects](#authrequest-objects)). A second policy does the same for the OIDC trust Secret `telark-oidc-trust-secret`. Edit rights on another namespace therefore don't turn into Telark Admin. Rights on `telark` itself can: `helm upgrade`, `pods/exec`, Secret read and an allowlist entry each let their holder act as any Telark user ([Trust boundaries](security/README.md#trust-boundaries)).
+Telark's custom resources (users, roles, sessions, passkeys) are its authorization data. The guard (`app.security.crdGuard`, a ValidatingAdmissionPolicy, on and enforcing by default) rejects writes to every `telark.io` resource and subresource, in every namespace, from anything but the owning service accounts (discovery may write only `applications/status`). One write passes it: the create of an `AuthRequest`, which its own always-on policy rules ([AuthRequest objects](#authrequest-objects)). A second policy does the same for the OIDC trust Secret `telark-oidc-trust-secret`. Both let anyone delete in a terminating namespace, so the namespace controller can empty it. Edit rights on another namespace therefore don't turn into Telark Admin. Rights on `telark` itself can: `helm upgrade`, `pods/exec`, Secret read and an allowlist entry each let their holder act as any Telark user ([Trust boundaries](security/README.md#trust-boundaries)).
 
 - Emergency-access identities go in `app.security.crdGuard.extraAllowedUsers`, for example `--set 'app.security.crdGuard.extraAllowedUsers={system:serviceaccount:ops:emergency}'`.
 - `--set app.security.crdGuard.enforce=false` only audits (logs and allows).
@@ -659,6 +678,16 @@ spec:
 YAML
 ```
 
+### Exec into Telark pods
+
+A shell in a Telark pod holds what the pod holds: its ServiceAccount token, which the other services accept as that service, its signing key and its memory. So the always-on admission policy `telark-pod-exec` refuses `kubectl exec`, `kubectl attach` and `kubectl debug` (an ephemeral container) on every pod of the release namespace, Valkey, NATS, Kyverno and Ollama included, cluster admins included, unless your Kubernetes username is in `app.security.exec.allowedUsers`. The list is empty by default, and names match exactly:
+
+```sh
+--set 'app.security.exec.allowedUsers={ops@example.com}'
+```
+
+`kubectl logs` and `kubectl port-forward` are not affected. A second policy, `telark-service-account-token`, refuses `kubectl create token` for the Telark ServiceAccounts to everyone: only the kubelet gets their tokens, for the pods it runs ([security model](security/README.md#kubernetes-privileges)).
+
 ### Valkey users and TLS
 
 Valkey is the store the services share for locks, queues, caches, insights and notifications. The env vars that point the services at it keep their `REDIS_*` names, since the protocol is the same.
@@ -668,6 +697,8 @@ Valkey is the store the services share for locks, queues, caches, insights and n
 ```sh
 --set-string 'valkey.auth.aclUsers.audit.permissions=resetchannels -@all +acl|log'
 ```
+
+The command execs into Valkey's pod, so your username needs to be in [`app.security.exec.allowedUsers`](#exec-into-telark-pods):
 
 ```sh
 kubectl exec -n telark deploy/telark-valkey -- valkey-cli --no-auth-warning --user audit \
@@ -712,11 +743,11 @@ A Kyverno `MutatingPolicy` stamps `telark.io/last-modified-{by,at,operation}` on
 
 ### GitOps (cluster-less renders)
 
-The chart generates the service token, the two NATS users' passwords and the six Valkey users' passwords on install and reads them back on upgrade with `lookup`. Argo CD, Flux and other `helm template` pipelines render without a cluster, so `lookup` returns nothing and every sync would produce new values: pods that restart on the new token can no longer reach their peers. Create the Secrets yourself and point the chart at them:
+The chart generates the two signing keys (auth's and the events'), the two NATS users' passwords and the six Valkey users' passwords on install and reads them back on upgrade with `lookup`. Argo CD, Flux and other `helm template` pipelines render without a cluster, so `lookup` returns nothing and every sync would produce new values: pods that restart on a new key or password lose what the old one signed or can no longer reach their peers. Create the Secrets yourself and point the chart at them:
 
 ```sh
-kubectl create secret generic telark-service-token -n telark \
-  --from-literal=token="$(openssl rand -hex 32)"
+kubectl create secret generic telark-auth-key -n telark --from-literal=key="$(openssl rand -hex 32)"
+kubectl create secret generic telark-events-key -n telark --from-literal=key="$(openssl rand -hex 32)"
 kubectl create secret generic telark-nats-publisher -n telark \
   --from-literal=username=publisher --from-literal=password="$(openssl rand -hex 24)"
 kubectl create secret generic telark-nats-consumer -n telark \
@@ -728,7 +759,8 @@ kubectl create secret generic telark-valkey-users -n telark \
 ```
 
 ```sh
---set app.security.serviceToken.existingSecret=telark-service-token \
+--set app.security.signingKeys.auth=telark-auth-key \
+--set app.security.signingKeys.events=telark-events-key \
 --set nats.existingSecrets.publisher=telark-nats-publisher \
 --set nats.existingSecrets.consumer=telark-nats-consumer \
 --set valkey.auth.usersExistingSecret=telark-valkey-users
@@ -787,6 +819,8 @@ velero backup create telark-before-upgrade --include-namespaces telark --wait
 
 Telark keeps state in `.status` (plan phases and approvals, application history, the migration record), and a Velero restore leaves it out unless it names those resources: `--status-include-resources applications.telark.io,protectionplans.telark.io,telarkconfigs.telark.io`.
 
+Restore before Telark is installed in the namespace, then install. Into an installed release, the policy `telark-bootstrap-anchor` refuses Velero's write of the `TelarkConfig` status whenever its `status.bootstrap` differs from the stored one, so none of that status is restored, the migration record included, and the restore ends `PartiallyFailed`. With the [CRD write guard](#crd-write-guard) on, Velero's creates there also need its ServiceAccount in `app.security.crdGuard.extraAllowedUsers`.
+
 Read the [upgrade notes](#upgrade-notes) of every version between yours and the target, then upgrade:
 
 ```sh
@@ -813,12 +847,36 @@ Pass the same `--set` and `-f` flags you used at install: Helm does not remember
 Each minor version lists here the CRD schema changes and the exporter migration steps it brings ([schema rules](CRDS.md#schema-changes-across-releases)). A version not listed changes neither.
 
 - **0.3.0**: a new CRD, `AuthRequest` (`authrequests.telark.io`), and break-glass is now called auth everywhere. `TelarkConfig` gets `spec.authAlerts.notifyAdmins` in place of `spec.breakGlassAlerts.notifyAdmins`, and the optional `status.bootstrap.requests[].requestedBy`, the Kubernetes user who opened the request (empty on a request opened before the upgrade). No migration step.
-  - CRDs managed out of band (`crds.enabled=false`): upgrade `telark-crds` before `telark`, as always. Until the new CRD is there, `telark auth enroll` has nothing to create.
+  - CRDs managed out of band (`crds.enabled=false`): upgrade `telark-crds` before `telark`, as always. Until the new CRD is there, `telark auth enroll` has nothing to create. On the older `TelarkConfig` schema the API server drops `status.bootstrap.passkeys`, `generation` and `freeze`, so the exporter logs a warning at each start and a recovery stops with "upgrade the telark-crds chart first"; on the older `AuthRequest` schema, `telark auth reset` can't reset, since it has no `spec.reset`: the command stops before it creates anything and says so.
   - The upgrade creates the ValidatingAdmissionPolicy `telark-auth-request` with its binding `telark-auth-request-binding`, the ClusterRole `telark-auth` and, once `app.auth.request.subjects` is set, the RoleBinding `telark-auth`. The exporter's Role gains `authrequests` and `authrequests/status`, the CRD guard lets the create of an `AuthRequest` through, and the exporter gets `AUTH_REQUEST_RETENTION_DAYS` (`"30"`), the age at which it deletes `AuthRequest` objects ([AuthRequest objects](#authrequest-objects)).
   - `kubectl exec … ./main break-glass` is gone: `telark auth enroll` enrolls and recovers the bootstrap admin ([First admin](#2-first-admin)). Install the [CLI](CLI.md) and grant the permission (`app.auth.request.subjects`) before you need it. A cluster admin can run it without the grant.
   - `./main backfill-finalizers` is gone from the auth image too, with `BACKFILL_BATCH_SIZE` and `BACKFILL_BATCH_PAUSE_MS`: auth's cleanup sweep restores a missing cleanup finalizer on users, groups and roles within a minute. The chart's uninstall hook that cleared those finalizers is gone too, with its two Jobs, ServiceAccount, Role and RoleBinding (`telark-uninstall-finalizers`, `telark-uninstall-stop-auth`): [`telark uninstall`](CLI.md#telark-uninstall) clears them once the release is removed, and a plain `helm uninstall` leaves them for the kubectl command under [Uninstall](#uninstall).
+  - The bundled policy engine's uninstall hook `telark-kyverno-webhook-cleanup` now runs under its own ServiceAccount, with a Role, a ClusterRole and their bindings of the same name that exist only while an uninstall runs; they may delete Kyverno's four controller Deployments and Kyverno 1.20's webhook configurations, by name, and nothing else. Helm 3.18 and older keep the five objects after a failed hook: run the uninstall again, which removes them once the hook passes. The Job deletes Kyverno's Deployments instead of scaling them to 0, then its webhooks. The upgrade removes the Role and RoleBinding `telark-kyverno-scale`, which granted Kyverno's own account the scale. A release whose policy engine never came up now uninstalls, where the hook used to wait for Kyverno's account until Helm's timeout.
+  - The hook finds the bundled policy engine by its default names in the release namespace, so the chart now refuses `kyverno.nameOverride`, `kyverno.fullnameOverride` and `kyverno.namespaceOverride`: an upgrade of a release that sets one of them stops until you remove it, as in `--set kyverno.nameOverride=null`.
   - The exporter image runs no subcommand anymore. `migrate-storage` and the init container that ran it are gone: when `app.persistence.storageClass` or the replica count moves the exporter to new claims, `telark upgrade` copies the data with a one-off Job before it upgrades, and a plain `helm upgrade` leaves the copy to you ([Exporter storage](#exporter-storage)). Let a storage move started on 0.2.x finish before this upgrade.
+  - Ollama, the bundled model runtime, is off by default (`ollama.enabled=false`). `telark upgrade` keeps it on a release that runs it from the old default and says so, in `--dry-run` too. A plain `helm upgrade` removes it unless you pass `--set ollama.enabled=true`; its model volume is kept, so turning it on again reuses the models. Insights keeps working without it, on its rules.
   - A recovery or replacement request that is open at upgrade time survives the upgrade: `telark auth enroll` continues it.
+  - `TelarkConfig` gets `status.bootstrap.passkeys` (the anchor), `status.bootstrap.generation` and `status.bootstrap.freeze`, all optional and written only by the exporter. Its first 0.3.0 start copies the pinned bootstrap account's passkeys into the anchor. The new ValidatingAdmissionPolicy `telark-bootstrap-anchor`, with its binding `telark-bootstrap-anchor-binding`, lets only the exporter's ServiceAccount change `status.bootstrap` or delete the `TelarkConfig`, with the CRD guard on or off. A `kubectl delete` of the `TelarkConfig` answers Forbidden while the release is installed ([Full teardown](#full-teardown)).
+  - A recovery no longer waits about 45 seconds before its link: the exporter freezes the bootstrap account in `TelarkConfig` and refuses every passkey, session or sign-in write that began before the freeze. The Redis key `auth:webauthn:frozen:<user>` is gone. While the upgrade rolls out, an auth pod from 0.2.x knows of no freeze, so the exporter refuses its writes on the bootstrap account during a recovery and for 45 seconds after one: sign in again. A sign-in or registration begun on an old auth pod and finished on a new one starts again too. After a rollback, 0.2.x ignores the new fields and freezes in Redis as before, and a recovery the rollback cut ends `Failed`: run `telark auth enroll` again.
+  - The exporter now checks the bootstrap account's passkeys against the anchor itself ([security model](security/README.md#users-groups-roles-and-the-bootstrap-admin)): a session of that account needs the proof of its sign-in, kept in the new optional `Session` field `spec.proof`; an approval needs an anchored passkey's assertion; and once the anchor holds a passkey, a new passkey is saved only when one the account already has confirms it ([First admin](#2-first-admin)). What that changes at the upgrade:
+    - CRDs managed out of band: without the new `Session` schema the API server drops `spec.proof`, and every sign-in of the bootstrap account fails, so upgrade `telark-crds` first.
+    - The bootstrap account's sessions from before the upgrade end: sign in again. They stay in its list of sessions until they expire.
+    - While the upgrade rolls out, an auth pod from 0.2.x sends no proof: the new exporter refuses its bootstrap sign-in, which fails (try again), its approval of a request, and its passkey create for the bootstrap account (409). Other accounts are not affected.
+    - Adding a passkey to the bootstrap account needs the 0.3.0 dashboard, which asks for the confirmation: an older one can't add it. The chart upgrades both together.
+    - A passkey the bootstrap account adds while a rollback to 0.2.x runs doesn't join the anchor when you upgrade again, since the exporter fills only an empty anchor, so it can't sign in: sign in with another passkey, delete it and add it again.
+    - After a replacement completes, the new bootstrap account's existing sessions end, and it signs in again.
+    - A rollback to 0.2.x leaves `spec.proof` in stored sessions, which 0.2.x ignores.
+  - `app.auth.bootstrap.deviceBoundOnly` is new and off: turned on, the bootstrap account takes only passkeys that can't be synced ([Device-bound bootstrap passkeys](#device-bound-bootstrap-passkeys)). The exporter gets `BOOTSTRAP_DEVICE_BOUND_ONLY`.
+  - `TelarkConfig` `status.bootstrap.passkeys[].addedBy` takes the new value `co-sign`, and `AuthRequest` gets the optional `status.resetAt`, the exporter's mark of the reset it ran for the object: it never resets on that object again, so a reset that failed after the mark ends `Failed` and needs a new `telark auth reset`. The command now asks for confirmation: pass `-y` in a script.
+  - Each service proves who it is with a token of its own ServiceAccount, and the shared service token is gone at once, with no release that accepts both ([security model](security/README.md#service-identities)):
+    - The chart no longer renders the Secret `telark-service-token-secret` or sets `TELARK_SERVICE_TOKEN`. Every Telark service pod but ui mounts a token for the audience `telark`, and the exporter and discovery check it with the API server. The upgrade creates the ClusterRoleBinding `telark-exporter-service-auth-delegator` to `system:auth-delegator`, which only reviews tokens, adds `create` on `tokenreviews` to discovery's ClusterRole, and sets `TELARK_SERVICE_CALLERS` on the exporter and discovery.
+    - Values that set `app.security.serviceToken` fail the schema: remove them from your values file, or pass `--set app.security.serviceToken=null` to `telark upgrade` for a release that stores them. The pre-0.2.0 `app.serviceToken` is ignored. GitOps renders name two Secrets of their own instead ([GitOps](#gitops-cluster-less-renders)).
+    - The old Secret carries `helm.sh/resource-policy: keep` and stays, unused. Delete it with `kubectl delete secret telark-service-token-secret -n telark`; a rollback to 0.2.x generates a new one.
+    - Old and new pods can't call each other. While both run, an old pod's calls to the new exporter answer 401, and so do a new pod's calls to an exporter or discovery pod of 0.2.x still running. Both end when the rollout does. A sign-in, a dashboard action or `telark auth enroll` in that minute or two can fail: try again once every pod runs 0.3.0. `telark upgrade`, and the copy steps a plain `helm upgrade` needs (the Valkey bullet below), stop these services before the new pods start, so the calls overlap only when the services keep running through the upgrade, as with `app.upgrade.startValkeyEmpty=true`.
+    - Auth's Redis entries and the webhook events the exporter queues are signed with new keys, in the Secrets `telark-auth-signing-key` and `telark-events-signing-key`, which an uninstall keeps. Nothing signed before the upgrade verifies after it: enrollment links and invites stop working, so issue them again; a sign-in, registration or pending self-registration open across the upgrade starts over; and webhook events queued but not delivered are dropped.
+    - An install that gives two Telark services one ServiceAccount (`services.<svc>.serviceAccount.name`) no longer starts: the exporter and discovery refuse a ServiceAccount listed for two services. Give each service its own.
+  - `kubectl exec`, `kubectl attach` and `kubectl debug` on the pods of the release namespace are refused unless your username is in `app.security.exec.allowedUsers`, empty by default, and `kubectl create token` for a Telark ServiceAccount is refused to everyone ([Exec into Telark pods](#exec-into-telark-pods)). The upgrade creates the ValidatingAdmissionPolicies `telark-pod-exec` and `telark-service-account-token` with their bindings. `kubectl logs` and `kubectl port-forward` work as before.
+  - `telark auth reset` is new: the cluster owner's reset of the bootstrap account, with no request and no wait ([Recovery requests](#recovery-requests)). It sets the new optional field `spec.reset` of `AuthRequest`, which the policy `telark-auth-request` admits only from someone who may create `authrequests/reset`. The upgrade creates the ClusterRole `telark-auth-reset` for that right and binds it to nobody. It replaces the `kubectl patch` of `status.bootstrap.pinnedAt` the 0.2.x docs gave, which the policy `telark-bootstrap-anchor` now refuses.
   - What the rename moved, and what to do:
     - **Chart:** `app.security.breakGlass.waitHours` → `app.auth.request.waitHours`. `telark upgrade` moves the value a release still stores to the new key, drops the old block and says so, in `--dry-run` too ([CLI](CLI.md#telark-upgrade)). A values file that still sets the old key fails `helm upgrade`, and `telark upgrade -f`, with a schema error that names it, so move it first. An override of `services.auth.env.BREAK_GLASS_WAIT_HOURS` or `services.exporter.env.BREAK_GLASS_WAIT_HOURS` becomes `AUTH_REQUEST_WAIT_HOURS`.
     - **TelarkConfig:** `spec.breakGlassAlerts.notifyAdmins` → `spec.authAlerts.notifyAdmins`. The setting doesn't carry over: the API server drops the old field with the 0.3.0 CRD, so the alerts are on again, the default. If you had turned them off, turn them off again in Settings → Authentication after the upgrade. A rollback to 0.2.3 resets it the same way.
@@ -1071,7 +1129,7 @@ kubectl get users.telark.io,groups.telark.io,accessroles.telark.io -n telark -o 
   xargs -r -P 16 -I{} kubectl patch -n telark {} --type merge -p '{"metadata":{"finalizers":null}}'
 ```
 
-Your data stays: the CRDs and custom resources (users, roles, plans and the rest), the service-token, NATS, Valkey and OIDC Secrets, the exporter's snapshot and report volumes, the Valkey and NATS volumes, and the Ollama model volume. A reinstall picks up where you left off.
+Your data stays: the CRDs and custom resources (users, roles, plans and the rest), the signing-key, NATS, Valkey and OIDC Secrets (and the service-token Secret of a release that started before 0.3.0), the exporter's snapshot and report volumes, the Valkey and NATS volumes, and the Ollama model volume. A reinstall picks up where you left off.
 
 With an external policy engine (`kyverno.enabled=false`), also remove the plan policies, which would otherwise keep enforcing:
 
@@ -1081,7 +1139,7 @@ kubectl delete namespacedvalidatingpolicies.policies.kyverno.io -A -l telark.io/
 
 ### Full teardown
 
-To also delete all Telark data, run after the uninstall (about 15 seconds):
+To also delete all Telark data, run after the uninstall (about 15 seconds). The uninstall removes Telark's admission policies, and until then `telark-bootstrap-anchor` refuses a delete of the `TelarkConfig` from anyone but the exporter:
 
 ```sh
 kubectl delete crd -l app.kubernetes.io/part-of=telark

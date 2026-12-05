@@ -110,12 +110,12 @@ const (
 	RedisKeyPrefixPendingUser       = "auth:webauthn:pending-user:"
 	RedisKeyPrefixNonce             = "auth:oidc:nonce:"
 	RedisKeyPrefixBootstrapAssert   = "auth:bootstrap:assert:"
-	RedisKeyPrefixFrozen            = "auth:webauthn:frozen:"
+	RedisKeyPrefixHeldPasskey       = "auth:bootstrap:passkey:"
 	RedisKeyPrefixRateLimit         = "auth:ratelimit:"
 	RedisKeyAuthRequestRun          = "auth:request:run"
 	CookiePath                      = "/"
 	CookieMaxAgeDelete              = -1 // net/http's way of sending Max-Age=0
-	RedisChallengeEntry             = "1"
+	CookieSignIn                    = "telark_signin"
 	RedisMatchAll                   = "*"
 	RedisScanCount                  = 1000
 
@@ -123,21 +123,19 @@ const (
 	RedisTTLChallenge      = 60  // seconds — matches WebAuthn ceremony timeout
 	RedisTTLNonce          = 300 // seconds — 5 minutes for OIDC flow
 	RedisTTLEnrollToken    = 600 // seconds — 10 minutes to open a user's own link on the other host, or an auth request's
-	RedisTTLRecoveryFreeze = 120 // seconds, extended before each step of a recovery, so it outlives RecoveryHold
-	RedisTTLAuthRequestRun = 120 // seconds, the run lock's, extended like the freeze
-	// A create auth sent before the freeze lands by 42.2 s: no exporter attempt starts after its 30 s call (+0.2 s retry delay), one lasts 12 s.
-	// An identity PATCH lands by 45 s: none starts after its route's 20 s deadline, then the exporter reads (10 s) and writes (15 s).
-	RecoveryHold             = 45 * time.Second
+	RedisTTLAuthRequestRun = 120 // seconds, the run lock's, extended before each step of a recovery
+	// Seconds a passkey waits for its co-sign: one ceremony to start it and one to finish, well inside the exporter's bound.
+	RedisTTLHeldPasskey      = 2 * RedisTTLChallenge
 	OIDCNonceByteLen         = 32
 	RedisAsyncWorkerPoolSize = 32
 	RedisAsyncWorkerTimeout  = 5 * time.Second
 	RedisAsyncDrainTimeout   = 5 * time.Second
 	RedisChallengeOpTimeout  = 3 * time.Second
 	RedisScanTimeout         = 30 * time.Second
-	// The link's life, a ceremony it opened and the write bound: nothing the link started lands after its window.
-	RecoveryLinkWindow   = time.Duration(RedisTTLEnrollToken+RedisTTLChallenge)*time.Second + RecoveryHold
+	// The link's life and a ceremony it opened: the exporter writes nothing the link started after its window.
+	RecoveryLinkWindow   = time.Duration(RedisTTLEnrollToken+RedisTTLChallenge) * time.Second
 	RecoveryPollInterval = 2 * time.Second
-	// A passkey that landed during the hold must not slip past one failed read.
+	// A passkey that landed before the last freeze must not slip past one failed read.
 	RecoveryLastLookAttempts = 3
 
 	// KEYS: invite-of:<user>, invite:<digest>. ARGV: invite prefix, signed entry naming the user, digest, TTL seconds.
@@ -166,11 +164,6 @@ return {entry, KEYS[2]}`
 return 0`
 	ScriptReleaseRun = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
 return 0`
-
-	// The approval challenge: random bytes, then the SHA-256 of the label, the request id and the action, NUL-joined.
-	BootstrapChallengeRandomBytes = 32
-	BootstrapChallengeLabel       = "telark-bootstrap-request-v1"
-	BootstrapChallengeSeparator   = "\x00"
 
 	// Username generation (CRD regex: ^[a-zA-Z0-9_-]+$).
 	UsernameMaxLocalLen  = 43

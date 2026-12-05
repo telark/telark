@@ -102,5 +102,5 @@ setting picks the mode:
   and the `settings.editoidcconfig.deny` rule; `POST /auth/oidc/google/callback` handles the
   token from step 3.
 - auth-service validates the settings and writes them with `PATCH /api/v1/config`
-  on exporter-service using a service token. The exporter takes the `oidc` block from a
+  on exporter-service with its ServiceAccount token. The exporter takes the `oidc` block from a
   service only, so auth's bootstrap check is what enforces authorization.

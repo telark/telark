@@ -55,6 +55,7 @@ func keyOwners(t *testing.T) map[string][]string {
 		"health_check": goServices,
 		restconstants.ConnectivityKeyPrefix + userExporter: goServices,
 		"auth:webauthn:challenge:u-1:abc":                  {userAuth},
+		"auth:bootstrap:passkey:cred":                      {userAuth},
 		"auth:cleanup:users":                               {userAuth},
 		"auth:ratelimit:POST /api/v1/auth/login/start":     {userAuth},
 		insights.DocumentKeyPrefix + insightApp:            insightUsers,

@@ -20,6 +20,7 @@ import (
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
+	"github.com/telark/telark/services/auth/internal/helpers/shared"
 )
 
 // The email grants nothing: any address but BOOTSTRAP_ADMIN is refused before any read or write. Unpinned, the request
@@ -35,6 +36,10 @@ func (r *run) decide(ctx context.Context) {
 	status, err := clients.GetBootstrapClient().Status()
 	if err != nil {
 		r.failf(string(constants.ErrAuthRequestStatusFailed), err)
+		return
+	}
+	if r.request.Reset {
+		r.resetAccount(ctx, status)
 		return
 	}
 	if status.Pinned() {
@@ -97,7 +102,7 @@ func createAdmin(userClient *userclient.Client, email string, marker bool) (*use
 		Bootstrap:    marker,
 	})
 	if resp.Status != http.StatusCreated && resp.Status != http.StatusOK {
-		return nil, fmt.Errorf(constants.AuthRequestCreateStatus, resp.Status, resp.Message)
+		return nil, fmt.Errorf(constants.AuthRequestCreateStatus, resp.Status, shared.ExporterMessage(resp.Message))
 	}
 	user, err := userClient.GetUserByEmail(email)
 	if err != nil || user == nil {
@@ -128,7 +133,7 @@ func (r *run) promote(userClient *userclient.Client, user *userresource.User, ma
 	}
 	resp := userClient.PatchUserByID(user.ID, patch)
 	if resp.Status != http.StatusOK {
-		r.failf(string(constants.ErrAuthRequestPatchFailed), r.email, resp.Status, resp.Message)
+		r.failf(string(constants.ErrAuthRequestPatchFailed), r.email, resp.Status, shared.ExporterMessage(resp.Message))
 		return false
 	}
 	lg.Info(fmt.Sprintf(string(constants.InfAuthRequestPromoted), r.request.ID, r.email))
@@ -154,13 +159,40 @@ func (r *run) enroll(ctx context.Context, userID string) {
 			return
 		}
 	}
-	r.end(authrequest.PhaseExpired, constants.AuthRequestLinkUnused)
+	r.end(authrequest.PhaseExpired, r.linkUnused())
+}
+
+// After a reset the account has no passkey left, and only another reset gives a link without the wait.
+func (r *run) linkUnused() string {
+	if r.request.Reset {
+		return fmt.Sprintf(constants.AuthRequestResetUnused, r.email)
+	}
+	return constants.AuthRequestLinkUnused
+}
+
+// The cluster owner's reset opens no request and waits for nothing: the exporter reads the AuthRequest itself, removes
+// the pinned account's passkeys and sessions and refuses what began before. Its earlier links go first, then the new one.
+func (r *run) resetAccount(ctx context.Context, status *telarkconfig.BootstrapStatus) {
+	if !status.Pinned() {
+		r.end(authrequest.PhaseDenied, constants.AuthRequestResetNoPin)
+		return
+	}
+	userID := status.UserID
+	if !r.dropLinks(userID) {
+		return
+	}
+	resp := clients.GetBootstrapClient().Reset(r.request.ID)
+	if resp.Status != http.StatusOK {
+		r.failf(string(constants.ErrAuthRequestResetFailed), r.email, resp.Status, shared.ExporterMessage(resp.Message))
+		return
+	}
+	r.enroll(ctx, userID)
 }
 
 // Once an account is pinned, an auth request opens a request in TelarkConfig instead of acting. One before that
 // request completes (the wait with no sign-in, or a replacement's approval) reports how it stands and rests there.
 func (r *run) pinned(ctx context.Context, status *telarkconfig.BootstrapStatus) {
-	result, err := bootstrapclient.Result(clients.GetBootstrapClient().Open(r.email, r.request.RequestedBy))
+	result, err := bootstrapclient.Result(clients.GetBootstrapClient().Open(r.email, r.request.ID))
 	if err != nil {
 		r.failf(string(constants.ErrAuthRequestOpenFailed), err)
 		return

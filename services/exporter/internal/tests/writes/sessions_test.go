@@ -76,7 +76,7 @@ func TestGuardOwnSessionName(t *testing.T) {
 func TestGetSelfNamesTheSession(t *testing.T) {
 	md := v1alpha1.SessionMetadata
 	future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
-	installFake(t, crSeed(md, object(md, authdata.SessionName(ownerToken),
+	installFake(t, defaultConfig(), crSeed(md, object(md, authdata.SessionName(ownerToken),
 		map[string]any{"userId": userID, "expiresTimestamp": future}, nil)))
 	optimizer := performance.NewOptimizer(redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()}))
 	t.Cleanup(optimizer.Close)
@@ -136,7 +136,7 @@ func TestDeleteSessionByNameRouting(t *testing.T) {
 
 // A session auth creates is stored under the hash of its token, never the token itself.
 func TestCreateSessionStoresTheHashedName(t *testing.T) {
-	client := installFake(t)
+	client := installFake(t, defaultConfig())
 	path := "/api/v1/internal/auth/users/" + userID + "/sessions"
 	if w := serviceCall(t, http.MethodPost, path, `{"sessionToken":"`+forgedID+`"}`); w.Code != http.StatusOK {
 		t.Fatalf("create = %d %s", w.Code, w.Body.String())

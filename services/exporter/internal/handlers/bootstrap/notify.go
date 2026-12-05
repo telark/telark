@@ -23,7 +23,7 @@ var (
 // The pinned account and, unless it turned that off (or always is set), every active Admin on ALL hear of a request.
 // Its owner can clear these notices, so the record stays in TelarkConfig, where only these routes write and none
 // deletes. Only the pinned account reads the message that names an account; everyone else reads masked.
-func notify(pinned string, request telarkconfig.BootstrapRequest, title, message, masked, severity string, always bool) {
+func notify(pinned string, metadata map[string]any, title, message, masked, severity string, always bool) {
 	var recipients []string
 	if always || bootstrap.NotifyAdmins() {
 		var err error
@@ -45,9 +45,14 @@ func notify(pinned string, request telarkconfig.BootstrapRequest, title, message
 			Title:    title,
 			Message:  text,
 			Severity: severity,
-			Metadata: map[string]any{notiftypes.MetaKeyRequestID: request.ID, notiftypes.MetaKeyState: request.State},
+			Metadata: metadata,
 		})
 	}
+}
+
+// What a notice about a request carries; a reset's has no request, so it carries none.
+func about(request telarkconfig.BootstrapRequest) map[string]any {
+	return map[string]any{notiftypes.MetaKeyRequestID: request.ID, notiftypes.MetaKeyState: request.State}
 }
 
 func notice(request telarkconfig.BootstrapRequest) (title, message, masked, severity string) {

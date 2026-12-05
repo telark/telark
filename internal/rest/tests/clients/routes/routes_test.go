@@ -131,7 +131,7 @@ func bodyCases() []routeCase {
 		{"passkey create sends the passkey", func(rt http.RoundTripper) {
 			c := passkey.NewClient()
 			c.GetHTTPClient().Transport = rt
-			c.CreatePasskeyByUser(userID, &authdata.Passkey{UserID: userID, DeviceName: deviceName})
+			c.CreatePasskeyByUser(userID, &authdata.Passkey{UserID: userID, DeviceName: deviceName}, authdata.Stamp{})
 		}, http.MethodPost, "/api/v1/internal/auth/passkeys", none, `"deviceName":"` + deviceName + `"`},
 		{"plan create sends the plan", func(rt http.RoundTripper) {
 			c := protection.NewClient()

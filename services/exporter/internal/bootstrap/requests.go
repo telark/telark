@@ -10,11 +10,14 @@ import (
 	"slices"
 	"time"
 
+	authdata "github.com/telark/telark/internal/data/auth"
 	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/data/resources/authrequest"
 	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	userdata "github.com/telark/telark/internal/data/resources/user"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	eps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	"github.com/telark/telark/services/exporter/internal/authrequests"
 	"github.com/telark/telark/services/exporter/internal/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
@@ -37,7 +40,8 @@ var (
 	ErrNoTarget         = errors.New(string(constants.ErrBootstrapNoTarget))
 	ErrReason           = errors.New(string(constants.ErrBootstrapReason))
 	ErrEmail            = errors.New(string(constants.ErrBootstrapEmailRequired))
-	ErrRequester        = errors.New(string(constants.ErrBootstrapRequesterNeeded))
+	ErrAuthRequestName  = errors.New(string(constants.ErrBootstrapAuthRequestName))
+	ErrAuthRequestOff   = errors.New(string(constants.ErrBootstrapAuthRequestOff))
 	ErrRecoveryApproval = waitError(constants.ErrBootstrapRecoveryApproval)
 	ErrKeep             = waitError(constants.ErrBootstrapKeep)
 
@@ -51,13 +55,14 @@ var (
 
 // One open request at a time: a run while one is open, or within 24 hours after a replacement completed while its
 // account has no passkey, gets that one back, so a lost token costs no new wait.
-func Open(optimizer *performance.Optimizer, email, requestedBy string) (*Outcome, error) {
+func Open(optimizer *performance.Optimizer, email, authRequest string) (*Outcome, error) {
 	email = userutils.NormalizeEmail(email)
 	if email == constants.EmptyString {
 		return &Outcome{}, ErrEmail
 	}
-	if requestedBy == constants.EmptyString {
-		return &Outcome{}, ErrRequester
+	requestedBy, err := askedBy(authRequest, email)
+	if err != nil {
+		return &Outcome{}, err
 	}
 	unlock := lockRequests()
 	defer unlock()
@@ -95,6 +100,28 @@ func Open(optimizer *performance.Optimizer, email, requestedBy string) (*Outcome
 	}
 	logChanges(outcome)
 	return outcome, dropEnded(optimizer, status.UserID, outcome.Changed)
+}
+
+// Only an AuthRequest the API server holds for this email, that no run has started, opens a request, so a compromised
+// auth can't open one nobody asked for. Its creator, whom the admission policy vouches for, is the requester.
+func askedBy(name, email string) (string, error) {
+	asked, started, err := authRequest(name)
+	if err != nil {
+		return constants.EmptyString, err
+	}
+	if started || userutils.NormalizeEmail(asked.Email) != email {
+		return constants.EmptyString, ErrAuthRequestOff
+	}
+	return asked.RequestedBy, nil
+}
+
+// The AuthRequest as the API server holds it, and whether a run already started it.
+func authRequest(name string) (request authrequest.AuthRequest, started bool, err error) {
+	if name == constants.EmptyString {
+		return request, false, ErrAuthRequestName
+	}
+	request, err = authrequests.Get(name)
+	return request, request.Phase != constants.EmptyString && request.Phase != authrequest.PhasePending, err
 }
 
 // After the wait's mark, an open request the bootstrap account signed in during ends here, and a new one opens.
@@ -178,10 +205,11 @@ func accountOf(email string) (string, error) {
 	return item.GetName(), nil
 }
 
-// An owner who could approve a recovery still has a passkey, so an approval would only ever help someone else.
-func Approve(id string) (*Outcome, error) {
+// An owner who could approve a recovery still has a passkey, so an approval would only ever help someone else. The
+// approval is an anchored passkey's assertion for this request, checked on the status the write replaces.
+func Approve(id string, assertion []byte) (*Outcome, error) {
 	outcome, _, err := transition(id, func(
-		_ *telarkconfig.BootstrapStatus, request *telarkconfig.BootstrapRequest, at time.Time, _ *Outcome,
+		status *telarkconfig.BootstrapStatus, request *telarkconfig.BootstrapRequest, at time.Time, _ *Outcome,
 	) (bool, error) {
 		switch {
 		case request.Kind == telarkconfig.BootstrapKindRecover:
@@ -195,6 +223,9 @@ func Approve(id string) (*Outcome, error) {
 		}
 		if !at.Before(opened.Add(envmanager.GetAuthRequestWait())) {
 			return false, ErrExpired
+		}
+		if _, proved := proven(status.Passkeys, assertion, authdata.BindingOf(id, eps.ActionApprove), true); !proved {
+			return false, ErrApprovalProof
 		}
 		request.State, request.ApprovedAt = telarkconfig.BootstrapStateApproved, stamp(at)
 		return true, nil
@@ -270,7 +301,12 @@ func completeReplacement(
 	if err != nil {
 		return false, err
 	}
-	status.UserID, status.Email, status.PinnedAt = targetID, request.TargetEmail, stamp(at)
+	// The anchor moves with the pin: an account with no passkey yet anchors the first one its link registers.
+	anchored, err := anchorOf(targetID, request.ID, constants.EmptyString)
+	if err != nil {
+		return false, err
+	}
+	status.UserID, status.Email, status.PinnedAt, status.Passkeys = targetID, request.TargetEmail, stamp(at), anchored
 	request.State, request.CompletedAt = telarkconfig.BootstrapStateCompleted, stamp(at)
 	outcome.Changed = append(outcome.Changed, *request)
 	return true, nil
@@ -300,6 +336,11 @@ func settle(
 	err := setMarker(optimizer, status.UserID, true)
 	if err == nil {
 		err = settleMarkers(optimizer, status.UserID)
+	}
+	// The sessions the account had carry no proof by its anchor and resolve no more, so they go: it signs in again.
+	if err == nil {
+		err = sessionutils.PurgeSessionsForUser(status.UserID)
+		cache.InvalidateAllResourceCaches(optimizer, constants.ResourceUserSession)
 	}
 	if err != nil {
 		return outcome, err
@@ -347,6 +388,52 @@ func keepOnly(
 	if err := keepable(userID, request, keep); err != nil {
 		return outcome, err
 	}
+	// Held to the request's end: no passkey, session or identity write is in flight across the deletes, and the end
+	// refuses every stamp from before it.
+	fence.Lock()
+	defer fence.Unlock()
+	kept, err := anchorOf(userID, request.ID, keep)
+	if err == nil && len(kept) == constants.DefaultInitValue {
+		err = ErrKeep
+	}
+	if err == nil {
+		err = dropWaysIn(optimizer, userID, keep)
+	}
+	if err != nil {
+		return outcome, err
+	}
+	completed, _, err := transition(request.ID, func(
+		status *telarkconfig.BootstrapStatus, request *telarkconfig.BootstrapRequest, at time.Time, outcome *Outcome,
+	) (bool, error) {
+		return completeRecovery(status, request, at, outcome, kept)
+	})
+	completed.Result.Eligible = err == nil
+	if err == nil {
+		logChanges(completed)
+	}
+	return completed, err
+}
+
+// A sign-in stamped during the deletes doesn't stop it: the request's end would then take the passkey it kept, the last.
+// The same write makes that passkey the whole anchor, moves the generation and ends the run's freeze.
+func completeRecovery(
+	status *telarkconfig.BootstrapStatus, request *telarkconfig.BootstrapRequest, at time.Time, outcome *Outcome,
+	kept []telarkconfig.BootstrapPasskey,
+) (bool, error) {
+	if !request.Open() {
+		return false, ErrNotPending
+	}
+	request.State, request.CompletedAt = telarkconfig.BootstrapStateCompleted, stamp(at)
+	status.Passkeys = kept
+	status.Generation++
+	endFreeze(status, at)
+	outcome.Changed = append(outcome.Changed, *request)
+	return true, nil
+}
+
+// Every session, then every passkey sign-in and passkey but keep's (none kept when it is empty), in that order: a
+// failure before the passkeys leaves the account all of them.
+func dropWaysIn(optimizer *performance.Optimizer, userID, keep string) error {
 	err := sessionutils.PurgeSessionsForUser(userID)
 	if err == nil {
 		err = dropPasskeyIdentities(optimizer, userID, keep)
@@ -356,27 +443,7 @@ func keepOnly(
 	}
 	cache.InvalidateAllResourceCaches(optimizer, constants.ResourceUserPasskey)
 	cache.InvalidateAllResourceCaches(optimizer, constants.ResourceUserSession)
-	if err != nil {
-		return outcome, err
-	}
-	completed, _, err := transition(request.ID, completeRecovery)
-	completed.Result.Eligible = err == nil
-	if err == nil {
-		logChanges(completed)
-	}
-	return completed, err
-}
-
-// A sign-in stamped during the deletes doesn't stop it: the request's end would then take the passkey it kept, the last.
-func completeRecovery(
-	_ *telarkconfig.BootstrapStatus, request *telarkconfig.BootstrapRequest, at time.Time, outcome *Outcome,
-) (bool, error) {
-	if !request.Open() {
-		return false, ErrNotPending
-	}
-	request.State, request.CompletedAt = telarkconfig.BootstrapStateCompleted, stamp(at)
-	outcome.Changed = append(outcome.Changed, *request)
-	return true, nil
+	return err
 }
 
 // Only a passkey of the pinned account saved after the mark can be the one the recovery's link registered.

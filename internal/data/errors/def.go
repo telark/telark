@@ -114,7 +114,9 @@ const (
 
 	// Authorization-related Errors.
 	ErrAuthzInitFailed         Error = "authz middleware initialization failed: %v"
-	ErrAuthzServiceTokenNotSet Error = "TELARK_SERVICE_TOKEN is not set"
+	ErrAuthzServiceCallerUnset Error = "TELARK_SERVICE_CALLERS names no service account: %q"
+	ErrAuthzServiceCallerTwice Error = "TELARK_SERVICE_CALLERS gives the service account %q to two services"
+	ErrAuthzTokenReviewFailed  Error = "token review failed: %w"
 	ErrAuthzIdentityMissing    Error = "the request carries no verified identity"
 	ErrAuthzSessionExpired     Error = "session has expired"
 	ErrAuthzUserNotActive      Error = "user account is not active"
@@ -140,3 +142,5 @@ const (
 	ErrTextPattern       Error = "%s contains characters that are not allowed"
 	ErrTextTooManyItems  Error = "%s holds at most %d items"
 )
+
+const ErrUnmarshalCBOR Error = "failed to unmarshal CBOR: %v"

@@ -55,8 +55,8 @@ const (
 	MsgLeftoverClaims      = "volume claims (%d) in namespace %q"
 	MsgLeftoverJoin        = " and "
 	MsgInstallClean        = "No data from an earlier install"
-	MsgCapacityOK          = "The nodes have %.2f CPU and %.1f GiB free, enough for the %s mode's %.2f CPU and %.1f GiB"
-	MsgCapacityShort       = "The nodes have %.2f CPU and %.1f GiB free, and the %s mode requests %.2f CPU and %.1f GiB: " +
+	MsgCapacityOK          = "The nodes have %.2f CPU and %.1f GiB free, enough for %s's %.2f CPU and %.1f GiB"
+	MsgCapacityShort       = "The nodes have %.2f CPU and %.1f GiB free, and %s requests %.2f CPU and %.1f GiB: " +
 		"some pods stay Pending until the cluster adds nodes"
 	MsgCRDsOK             = "%d CRDs are established%s"
 	MsgCRDsVersion        = " (telark-crds %s)"
@@ -125,13 +125,19 @@ const (
 	ModeMinimal     = "minimal"
 	ModeStandard    = "standard"
 	ModePerformance = "performance"
-	// The requests of every pod `helm template` renders from the chart's defaults in each mode, Ollama included.
-	MinimalCPUMillis     = 1350
-	MinimalMemoryMiB     = 3016
-	StandardCPUMillis    = 1650
-	StandardMemoryMiB    = 3400
-	PerformanceCPUMillis = 2550
-	PerformanceMemoryMiB = 5704
+	// The requests of every pod `helm template` renders from the chart's defaults in each mode, so without Ollama,
+	// then the ones ollama.enabled=true adds, the same in every mode.
+	MinimalCPUMillis     = 1100
+	MinimalMemoryMiB     = 1480
+	StandardCPUMillis    = 1400
+	StandardMemoryMiB    = 1864
+	PerformanceCPUMillis = 2300
+	PerformanceMemoryMiB = 4168
+	OllamaCPUMillis      = 250
+	OllamaMemoryMiB      = 1536
+	CapacityMode         = "the %s mode"
+	CapacityModeRuntime  = "the %s mode with Ollama"
+	CapacityRuntime      = "Ollama"
 	MillisPerCPU         = 1000.0
 	MiBPerGiB            = 1024.0
 	BytesPerMiB          = 1 << 20

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -26,10 +27,14 @@ import (
 	watchtools "k8s.io/client-go/tools/watch"
 )
 
-var requestsResource = schema.GroupVersionResource{Group: base.Group, Version: base.V1Alpha1, Resource: v1alpha1.PluralAuthRequests}
+var (
+	requestsResource = schema.GroupVersionResource{Group: base.Group, Version: base.V1Alpha1, Resource: v1alpha1.PluralAuthRequests}
+	errResetPruned   = errors.New(constants.ErrResetPruned)
+	errNotConfirmed  = errors.New(constants.ErrResetNotSure)
+)
 
 // The admission policy refuses a requestedBy that isn't the caller's own username, so the API server says who that is.
-func (o *options) enroll(ctx context.Context, w io.Writer) error {
+func (o *options) enroll(ctx context.Context, stdin io.Reader, w io.Writer) error {
 	core, objects, err := o.clients()
 	if err != nil {
 		return err
@@ -45,7 +50,13 @@ func (o *options) enroll(ctx context.Context, w io.Writer) error {
 	// crypto/rand never fails since Go 1.24, so neither does the key.
 	public, private, _ := box.GenerateKey(rand.Reader)
 	requests := objects.Resource(requestsResource).Namespace(o.kube.Namespace)
-	created, err := requests.Create(ctx, newRequest(o.email, username, public), metav1.CreateOptions{})
+	request := o.newRequest(username, public)
+	if o.reset {
+		if err := o.confirmReset(ctx, requests, request, stdin, w); err != nil {
+			return err
+		}
+	}
+	created, err := requests.Create(ctx, request, metav1.CreateOptions{})
 	if err != nil {
 		return fmt.Errorf(constants.ErrCreateRequest, err)
 	}
@@ -55,14 +66,36 @@ func (o *options) enroll(ctx context.Context, w io.Writer) error {
 	return err
 }
 
-func newRequest(email, username string, key *[constants.SealedKeyBytes]byte) *unstructured.Unstructured {
-	request := &unstructured.Unstructured{Object: map[string]any{
-		constants.KeySpec: map[string]any{
-			authrequest.FieldEmail:        email,
-			authrequest.FieldRequestedBy:  username,
-			authrequest.FieldRecipientKey: base64.StdEncoding.EncodeToString(key[:]),
-		},
-	}}
+// An AuthRequest CRD from before spec.reset drops the field, auth then runs an enrollment, and only the exporter may
+// delete the object: a server dry run shows what would be stored before anything is created or asked.
+func (o *options) confirmReset(
+	ctx context.Context, requests dynamic.ResourceInterface, request *unstructured.Unstructured, stdin io.Reader, w io.Writer,
+) error {
+	stored, err := requests.Create(ctx, request, metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}})
+	if err != nil {
+		return fmt.Errorf(constants.ErrCreateRequest, err)
+	}
+	if reset, _, _ := unstructured.NestedBool(stored.Object, constants.KeySpec, authrequest.FieldReset); !reset {
+		return errResetPruned
+	}
+	_, _ = fmt.Fprintf(w, constants.MsgResetWarning, o.email)
+	if !o.yes && !output.Confirmed(stdin, w) {
+		return errNotConfirmed
+	}
+	return nil
+}
+
+// An enrollment leaves spec.reset out: the admission policy asks the authrequests/reset right only of an object that sets it.
+func (o *options) newRequest(username string, key *[constants.SealedKeyBytes]byte) *unstructured.Unstructured {
+	spec := map[string]any{
+		authrequest.FieldEmail:        o.email,
+		authrequest.FieldRequestedBy:  username,
+		authrequest.FieldRecipientKey: base64.StdEncoding.EncodeToString(key[:]),
+	}
+	if o.reset {
+		spec[authrequest.FieldReset] = true
+	}
+	request := &unstructured.Unstructured{Object: map[string]any{constants.KeySpec: spec}}
 	request.SetAPIVersion(requestsResource.GroupVersion().String())
 	request.SetKind(v1alpha1.KindAuthRequest)
 	request.SetGenerateName(constants.AuthRequestPrefix)

@@ -25,7 +25,7 @@ const (
 ✔ standard is the default StorageClass, for the volume claims
 ✔ No other Kyverno runs in the cluster
 ✔ No data from an earlier install
-✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for the standard mode's 1.65 CPU and 3.3 GiB
+✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for the standard mode's 1.40 CPU and 1.8 GiB
 ✔ This CLI (0.0.0-dev) is the latest release
 `
 )
@@ -131,7 +131,7 @@ func TestCheckPreCapacity(t *testing.T) {
 	expect(t, map[string]checkCase{
 		"too little capacity": {
 			cluster: objects(with(testutil.FreshCluster(), testutil.Node(nodeName, "1", "2Gi", true))),
-			lines: []string{"‼ The nodes have 1.00 CPU and 2.0 GiB free, and the standard mode requests 1.65 CPU and 3.3 GiB: " +
+			lines: []string{"‼ The nodes have 1.00 CPU and 2.0 GiB free, and the standard mode requests 1.40 CPU and 1.8 GiB: " +
 				"some pods stay Pending until the cluster adds nodes\n"},
 		},
 		"capacity the running pods use": {
@@ -140,19 +140,19 @@ func TestCheckPreCapacity(t *testing.T) {
 				testutil.RunningPod(system, "done", nodeName, twoCPUs, oneGiB, corev1.PodSucceeded),
 				testutil.RunningPod(system, "gone", nodeName, twoCPUs, oneGiB, corev1.PodFailed),
 				testutil.RunningPod(system, "unscheduled", "", twoCPUs, oneGiB, corev1.PodPending))),
-			lines: []string{"‼ The nodes have 1.00 CPU and 7.0 GiB free, and the standard mode requests 1.65 CPU and 3.3 GiB"},
+			lines: []string{"‼ The nodes have 1.00 CPU and 7.0 GiB free, and the standard mode requests 1.40 CPU and 1.8 GiB"},
 		},
 		"nodes a pod without tolerations can't use": {
 			cluster: objects(append(testutil.FreshCluster(), unusableNodes()...)),
-			lines:   []string{"✔ The nodes have 5.00 CPU and 10.0 GiB free, enough for the standard mode's 1.65 CPU and 3.3 GiB\n"},
+			lines:   []string{"✔ The nodes have 5.00 CPU and 10.0 GiB free, enough for the standard mode's 1.40 CPU and 1.8 GiB\n"},
 		},
 		"the minimal mode": {
 			cluster: objects(with(testutil.FreshCluster(), testutil.Node(nodeName, "1500m", "3Gi", true))), args: []string{modeFlag, "minimal"},
-			lines: []string{"✔ The nodes have 1.50 CPU and 3.0 GiB free, enough for the minimal mode's 1.35 CPU and 2.9 GiB\n"},
+			lines: []string{"✔ The nodes have 1.50 CPU and 3.0 GiB free, enough for the minimal mode's 1.10 CPU and 1.4 GiB\n"},
 		},
 		"the performance mode": {
 			cluster: objects(with(testutil.FreshCluster(), testutil.Node(nodeName, twoCPUs, "4Gi", true))), args: []string{modeFlag, "performance"},
-			lines: []string{"‼ The nodes have 2.00 CPU and 4.0 GiB free, and the performance mode requests 2.55 CPU and 5.6 GiB"},
+			lines: []string{"‼ The nodes have 2.00 CPU and 4.0 GiB free, and the performance mode requests 2.30 CPU and 4.1 GiB"},
 		},
 		"unreadable nodes": {
 			cluster: blocked("nodes"), lines: []string{"× Couldn't read the nodes: "}, code: failed,

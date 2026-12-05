@@ -34,6 +34,8 @@ const (
 	notFoundFormat   = "%s %q not found"
 	contentType      = "Content-Type"
 	jsonType         = "application/json"
+	warningHeader    = "Warning"
+	warningFormat    = `299 - %q`
 	testToken        = "test-token"
 	kubeconfigName   = "kubeconfig"
 	versionPath      = "/version"
@@ -89,6 +91,11 @@ func (f *FakeCluster) Add(t *testing.T, objects ...runtime.Object) {
 }
 
 func (f *FakeCluster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mutex.Lock()
+	for _, warning := range f.warnings {
+		w.Header().Add(warningHeader, fmt.Sprintf(warningFormat, warning))
+	}
+	f.mutex.Unlock()
 	path := route(r.URL.Path)
 	switch status, refused := f.refusal(r, path); {
 	case slices.Contains(f.cluster.Forbidden, path.qualified()):
@@ -109,6 +116,13 @@ func (f *FakeCluster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		f.write(w, r, path)
 	}
+}
+
+// Warn makes every answer from now on carry warning, as the API server warns of an unknown field or a deprecated API.
+func (f *FakeCluster) Warn(warning string) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	f.warnings = append(f.warnings, warning)
 }
 
 // Refuse gives one request its status from now on. The request reads like "PATCH configmaps/telark-settings", and

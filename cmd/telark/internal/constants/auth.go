@@ -2,7 +2,7 @@ package constants
 
 const (
 	AuthUse   = "auth"
-	AuthShort = "Enroll or recover the bootstrap admin through an AuthRequest"
+	AuthShort = "Enroll, recover or reset the bootstrap admin through an AuthRequest"
 	AuthLong  = "telark auth works with AuthRequest objects in the release namespace, which needs the telark-auth role " +
 		"(app.auth.request.subjects). It needs no Telark login."
 	EnrollUse   = "enroll"
@@ -11,6 +11,13 @@ const (
 		"follows it: it prints the request's page and completion time when a request has to wait, or the enrollment " +
 		"link, which only this command can open, then waits for the passkey. Run it again after a wait to continue " +
 		"the same request."
+	ResetUse   = "reset"
+	ResetShort = "Reset the bootstrap admin at once, with no wait: the cluster owner's last resort"
+	ResetLong  = "telark auth reset creates an AuthRequest with spec.reset and follows it like enroll. The bootstrap " +
+		"account loses every passkey and session at once, with no wait and no approval, and the command prints an " +
+		"enrollment link valid 10 minutes. It needs the create permission on authrequests/reset next to the telark-auth " +
+		"role: a cluster admin has it, and the telark-auth-reset ClusterRole, which the chart binds to nobody, grants " +
+		"it. Every Admin gets a notice."
 	AuthStatusUse   = "status"
 	AuthStatusShort = "Show the bootstrap account's pin and its newest request"
 	FlagEmail       = "email"
@@ -29,6 +36,10 @@ const (
 )
 
 const (
+	MsgResetWarning = "The bootstrap account %s loses every passkey and session at once, and every Admin gets a notice.\n"
+	ErrResetNotSure = "reset canceled: answer y, or pass --yes"
+	ErrResetPruned  = "this cluster's AuthRequest CRD has no spec.reset, so the request would run as an enrollment: " +
+		"upgrade the telark-crds chart first"
 	MsgRequestCreated  = "Created AuthRequest %s as %s. Waiting for auth to run it\n"
 	MsgRequestStep     = "%s: %s"
 	MsgApprovalURL     = "  approvalUrl:   %s\n"

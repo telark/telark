@@ -124,7 +124,7 @@ func TestUpgradeCopiesTheKeysBeforeValkeyReplacesRedis(t *testing.T) {
 	result := testutil.Wait(t, done)
 	testutil.Equal(t, stderrLabel, result.Stderr, waitingMessage)
 	testutil.Equal(t, codeLabel, result.Code, passed)
-	for _, part := range []string{keysMove, keysCopying + keysCopied + "Upgraded Telark to 0.2.1"} {
+	for _, part := range []string{keysMove, keysCopying + keysCopied + "Upgraded Telark to 1.2.1"} {
 		testutil.Contains(t, stdoutLabel, stdout.String(), part)
 	}
 	testutil.Equal(t, "claim names the Redis it was filled from", marked(cluster), redisUID)

@@ -23,13 +23,15 @@ type Report struct {
 	Checks  []Result `json:"checks"`
 }
 
-// StorageClass and ExternalKyverno carry the install's values: app.persistence.storageClass and kyverno.enabled=false.
+// StorageClass, ExternalKyverno and Ollama carry the install's values: app.persistence.storageClass,
+// kyverno.enabled=false and ollama.enabled=true.
 type Options struct {
 	Pre             bool
 	Wait            time.Duration
 	Mode            string
 	StorageClass    string
 	ExternalKyverno bool
+	Ollama          bool
 	UpdateCheck     bool
 }
 

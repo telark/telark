@@ -47,3 +47,5 @@ nats:
     enabled: true
   service:
     enabled: true
+ollama:
+  enabled: false

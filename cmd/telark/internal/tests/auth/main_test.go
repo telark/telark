@@ -18,6 +18,8 @@ const (
 	requestName    = "auth-request-00001"
 	authCommand    = "auth"
 	enrollCommand  = "enroll"
+	resetCommand   = "reset"
+	yesFlag        = "--yes"
 	statusCommand  = "status"
 	emailFlag      = "--email"
 	kubeconfigFlag = "--kubeconfig"
@@ -35,6 +37,7 @@ const (
 	keyEmail       = "email"
 	keyRequestedBy = "requestedBy"
 	keyRecipient   = "recipientKey"
+	keyReset       = "reset"
 	keyGenerate    = "generateName"
 	keySealedLink  = "sealedLink"
 	keyLinkExpires = "linkExpiresAt"
@@ -62,8 +65,15 @@ func kubeconfig(t *testing.T, fake *testutil.FakeCluster) string {
 
 func enroll(t *testing.T, fake *testutil.FakeCluster) (<-chan testutil.Result, *testutil.Stream) {
 	t.Helper()
+	return request(t, fake, enrollCommand)
+}
+
+// enroll and reset take the same flags and follow their AuthRequest the same way.
+func request(t *testing.T, fake *testutil.FakeCluster, command string, flags ...string) (<-chan testutil.Result, *testutil.Stream) {
+	t.Helper()
 	stream := &testutil.Stream{}
-	return testutil.Start(t, stream, authCommand, enrollCommand, emailFlag, adminEmail, kubeconfigFlag, kubeconfig(t, fake)), stream
+	args := append([]string{authCommand, command, emailFlag, adminEmail, kubeconfigFlag, kubeconfig(t, fake)}, flags...)
+	return testutil.Start(t, stream, args...), stream
 }
 
 func field(t *testing.T, fake *testutil.FakeCluster, name, key string) map[string]any {

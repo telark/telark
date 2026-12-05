@@ -34,6 +34,7 @@ type upgradeOptions struct {
 	resetValues    bool
 	wait           bool
 	dryRun         bool
+	addsRuntime    bool
 }
 
 type source struct {

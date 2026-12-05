@@ -24,6 +24,13 @@ const (
 	refusedWhoAmI    = "POST selfsubjectreviews.authentication.k8s.io/"
 	refusedCreate    = "POST authrequests.telark.io/"
 	refusedDiscovery = "GET .telark.io/"
+	resetWarning     = "The bootstrap account test@example.com loses every passkey and session at once, and every Admin gets a notice.\n"
+	confirm          = "Proceed? [y/N]: "
+	resetRequest     = "auth-request-00002"
+	prunedReset      = "authrequests.reset"
+	dryRunQuery      = "dryRun"
+	dryRunAll        = "All"
+	resetWrites      = 2
 )
 
 // The command creates the object as the caller, follows it through each phase auth reports, and ends once the
@@ -58,6 +65,91 @@ func TestEnrollPrintsTheLinkAndWaitsForThePasskey(t *testing.T) {
 			testutil.Equal(t, keyEmail, requested[keyEmail], any(adminEmail))
 			testutil.Equal(t, keyRequestedBy, requested[keyRequestedBy], any(testutil.DefaultUser))
 			testutil.Equal(t, keyGenerate, field(t, fake, name, keyMetadata)[keyGenerate], any(constants.AuthRequestPrefix))
+			// The admission policy asks the reset right of any object that sets it, so an enrollment leaves it out.
+			_, resets := requested[keyReset]
+			testutil.Equal(t, keyReset, resets, false)
+		})
+	}
+}
+
+// A reset is the same object with spec.reset, followed the same way: the link at once, then the passkey. A server dry
+// run goes first, so the API server shows that it keeps spec.reset before anything is created.
+func TestResetAsksForAResetAndFollowsIt(t *testing.T) {
+	fake := testutil.StartCluster(t, testutil.Cluster{})
+	done, stream := request(t, fake, resetCommand, yesFlag)
+	name := fake.Created(t, requests)
+	testutil.Equal(t, "the created object", name, resetRequest)
+	writes := fake.Writes()
+	testutil.Equal(t, "writes", len(writes), resetWrites)
+	testutil.Equal(t, "the first write's dry run", writes[0].Query.Get(dryRunQuery), dryRunAll)
+	testutil.Equal(t, "the create's dry run", writes[1].Query.Has(dryRunQuery), false)
+	testutil.Contains(t, stdoutLabel, stream.String(), resetWarning+"Created AuthRequest "+resetRequest)
+	fake.Watching(t, requests)
+	fake.SetStatus(t, requests, name, map[string]any{
+		keyPhase: "LinkReady", keyReason: linkReady, keySealedLink: seal(t, fake, name, enrollLink), keyLinkExpires: linkExpiresAt,
+	})
+	stream.Await(t, constants.MsgWaitingPasskey)
+	fake.SetStatus(t, requests, name, map[string]any{keyPhase: "Completed", keyReason: enrolled})
+	testutil.Equal(t, codeLabel, testutil.Wait(t, done).Code, constants.ExitCodeSuccess)
+	requested := field(t, fake, name, keySpec)
+	testutil.Equal(t, keyReset, requested[keyReset], any(true))
+	testutil.Equal(t, keyEmail, requested[keyEmail], any(adminEmail))
+	testutil.Equal(t, keyRequestedBy, requested[keyRequestedBy], any(testutil.DefaultUser))
+}
+
+// A reset wipes the account at once, so without --yes it asks first, and only y or yes creates the object.
+func TestResetAsksBeforeItCreatesTheRequest(t *testing.T) {
+	for answer, proceeds := range map[string]bool{"y\n": true, "YES\n": true, "n\n": false, "\n": false, "": false} {
+		t.Run(answer, func(t *testing.T) {
+			fake := testutil.StartCluster(t, testutil.Cluster{})
+			stream := &testutil.Stream{}
+			done := make(chan testutil.Result, 1)
+			go func() {
+				done <- testutil.RunInput(t, answer, stream, authCommand, resetCommand, emailFlag, adminEmail, kubeconfigFlag, kubeconfig(t, fake))
+			}()
+			if proceeds {
+				fake.SetStatus(t, requests, fake.Created(t, requests), map[string]any{keyPhase: "Completed", keyReason: enrolled})
+				testutil.Equal(t, codeLabel, testutil.Wait(t, done).Code, constants.ExitCodeSuccess)
+				testutil.Contains(t, stdoutLabel, stream.String(), resetWarning+confirm+"Created AuthRequest "+resetRequest)
+				return
+			}
+			result := testutil.Wait(t, done)
+			testutil.Equal(t, codeLabel, result.Code, constants.ExitCodeFailure)
+			testutil.Equal(t, stderrLabel, result.Stderr, "Error: reset canceled: answer y, or pass --yes\n")
+			testutil.Equal(t, stdoutLabel, stream.String(), resetWarning+confirm)
+			testutil.Equal(t, "created", fake.Find(requests, resetRequest) == nil, true)
+			testutil.Equal(t, "writes", len(fake.Writes()), 1)
+		})
+	}
+}
+
+// Nothing is created, and nothing asked, when the dry run shows the reset can't run: an AuthRequest CRD from before
+// spec.reset would store an enrollment, which only the exporter could delete, and a refused dry run is the create's refusal.
+func TestResetStopsAtItsDryRun(t *testing.T) {
+	cases := map[string]struct {
+		cluster testutil.Cluster
+		refuse  bool
+		want    string
+	}{
+		"an older CRD drops spec.reset": {
+			cluster: testutil.Cluster{Pruned: []string{prunedReset}},
+			want: "Error: this cluster's AuthRequest CRD has no spec.reset, so the request would run as an enrollment: " +
+				"upgrade the telark-crds chart first\n",
+		},
+		"the policy refuses the reset": {refuse: true, want: "Error: create the AuthRequest: "},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			fake := testutil.StartCluster(t, c.cluster)
+			if c.refuse {
+				fake.Refuse(refusedCreate, http.StatusForbidden)
+			}
+			stream := &testutil.Stream{}
+			result := testutil.RunInput(t, "y\n", stream, authCommand, resetCommand, emailFlag, adminEmail, kubeconfigFlag, kubeconfig(t, fake))
+			testutil.Equal(t, codeLabel, result.Code, constants.ExitCodeFailure)
+			testutil.Contains(t, stderrLabel, result.Stderr, c.want)
+			testutil.Equal(t, stdoutLabel, stream.String(), "")
+			testutil.Equal(t, "created", fake.Find(requests, resetRequest) == nil && fake.Find(requests, requestName) == nil, true)
 		})
 	}
 }

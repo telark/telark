@@ -8,18 +8,12 @@ const (
 	UninstallLong  = "telark uninstall removes the Helm release telark, then the cleanup finalizers that only auth clears " +
 		"from users, groups and access roles, so a later delete of the CRDs or the namespace doesn't hang. " +
 		"The CRDs, the custom resources, the Secrets and the volumes are kept."
-	FlagYes               = "yes"
-	FlagYesShort          = "y"
-	FlagYesUsage          = "Don't ask for confirmation"
 	FlagUninstallDryRun   = "Show what would be removed without changing anything"
 	FlagUninstallWait     = "Wait until every object of the release is deleted"
 	FlagTimeout           = "timeout"
 	FlagTimeoutUsage      = "How long to wait for Helm and for auth's pods to stop"
 	AuthComponent         = "auth-service"
 	FinalizerPollInterval = time.Second
-	AnswerYes             = "yes"
-	AnswerY               = "y"
-	LineEnd               = '\n'
 	KeyMetadata           = "metadata"
 	KeyFinalizers         = "finalizers"
 )
@@ -31,7 +25,6 @@ const (
 	MsgUninstallHeld      = "%d users, groups and access roles hold a cleanup finalizer, which will be removed.\n"
 	MsgUninstallKeeps     = "The CRDs, the custom resources, the Secrets and the volumes are kept.\n"
 	MsgDryRunUninstall    = "Dry run: nothing changed.\n"
-	MsgUninstallConfirm   = "Proceed? [y/N]: "
 	MsgUninstalled        = "Uninstalled the release telark.\n"
 	MsgFinalizersRemoved  = "Cleanup finalizers: %d removed, %d failed.\n"
 	MsgUninstallNext      = "To delete Telark's data too, see \"Full teardown\" in docs/INSTALL.md.\n"

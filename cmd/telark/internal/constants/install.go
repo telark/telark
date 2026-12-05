@@ -43,6 +43,7 @@ const (
 	CheckRenamedValues = "renamed-values"
 	CheckStorage       = "exporter-storage"
 	CheckKeys          = "redis-keys"
+	CheckModelRuntime  = "model-runtime"
 )
 
 const (
@@ -50,6 +51,9 @@ const (
 	MsgSignatureInvalid     = "The chart's signature doesn't verify: %s"
 	MsgSignatureNoCosign    = "cosign isn't installed, so the chart's signature wasn't checked: install cosign to check it"
 	MsgSignatureSkipped     = "The chart comes from %s, so its signature isn't checked"
+	MsgSignaturePinned      = "The chart's digest is the one this CLI pins for %s: %s"
+	MsgSignatureMismatch    = "The %s chart's digest is %s, not the %s this CLI pins for it: it isn't the published chart"
+	MsgSignatureUnpinned    = "%s predates the charts signed on their release tag, and this CLI pins no digest for it: pick a newer release"
 	MsgStepSame             = "%s is the release already installed"
 	MsgStepNext             = "%s → %s is the next release"
 	MsgStepDowngrade        = "%s is older than the installed %s: go back with helm rollback instead"
@@ -71,8 +75,10 @@ const (
 	MsgChartValueMoved   = "The release's %s (%v) moves to %s, its name in the %s chart since 0.3.0"
 	MsgChartValueDropped = "The release's %s is dropped: %s replaces it since 0.3.0"
 	MsgChartBlockMoved   = "The release's %s moves to %s, its name in the %s chart since 0.3.0"
-	MsgKeysMove          = "Valkey replaces Redis on a new claim (telark-valkey): the services stop while a Job copies the keys, before the upgrade"
-	MsgKeysStartEmpty    = "Valkey starts empty (app.upgrade.startValkeyEmpty): insights, notifications, pending invites, " +
+	MsgRuntimeKept       = "The release keeps Ollama, which it has from the default before 0.3.0: a fresh install now leaves it " +
+		"out, and --set ollama.enabled=false removes it"
+	MsgKeysMove       = "Valkey replaces Redis on a new claim (telark-valkey): the services stop while a Job copies the keys, before the upgrade"
+	MsgKeysStartEmpty = "Valkey starts empty (app.upgrade.startValkeyEmpty): insights, notifications, pending invites, " +
 		"enrollment links and queued webhooks are lost"
 	MsgKeysUnmanaged = "The release runs Redis, but its manifest names no service that reads the Redis password or the target " +
 		"renders no exporter, so the keys can't be copied: start Valkey empty with --set app.upgrade.startValkeyEmpty=true"
@@ -137,6 +143,15 @@ const (
 	CosignIdentity             = "https://github.com/telark/telark/.github/workflows/release-charts.yaml@refs/tags/v%s"
 	CosignIssuerFlag           = "--certificate-oidc-issuer"
 	CosignIssuer               = "https://token.actions.githubusercontent.com"
+	TagSignedSince             = "0.3.0-0"
+	PinnedChart020             = "0.2.0"
+	PinnedDigest020            = "sha256:73cf5871a4370a85170b4aed425a2912eb8bdddbb1ac76009b43c89b4baffebc"
+	PinnedChart021             = "0.2.1"
+	PinnedDigest021            = "sha256:127566bf457086d4a1bc5f0bf8213bebf4ab02b847175391550e44a86db317e3"
+	PinnedChart022             = "0.2.2"
+	PinnedDigest022            = "sha256:d19e0b997c4bb0e4bead5f1867b18a302b8cf19d3c57c8bfcb4395264b1dbb9a"
+	PinnedChart023             = "0.2.3"
+	PinnedDigest023            = "sha256:90b9f3fa735890966c70a8c174657350a933757d4b67c5ab021e67577fed237a"
 	KindDeployment             = "Deployment"
 	DocumentSeparator          = "\n---\n"
 	KindClaim                  = "PersistentVolumeClaim"

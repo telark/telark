@@ -20,6 +20,7 @@ type FailingWriter struct{}
 
 // Denied, Forbidden and Missing name resources as resource.group ("pods", "nodes"), and "version" stands for the
 // server version. Missing ones are left out of discovery, as on a cluster without their CRD. User answers "who am I".
+// Pruned names spec fields an older CRD lacks, as resource.field ("authrequests.reset"): a write loses them and passes.
 type Cluster struct {
 	Objects     []runtime.Object
 	Version     string
@@ -27,6 +28,7 @@ type Cluster struct {
 	Denied      []string
 	Forbidden   []string
 	Missing     []string
+	Pruned      []string
 	NoWatchList bool
 }
 
@@ -41,6 +43,7 @@ type FakeCluster struct {
 	writes    []Write
 	watchers  []*watcher
 	generated int
+	warnings  []string
 }
 
 type watcher struct {

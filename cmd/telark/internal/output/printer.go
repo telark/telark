@@ -1,9 +1,12 @@
 package output
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/telark/telark/cmd/telark/internal/constants"
 )
@@ -23,6 +26,13 @@ func UseColor(w io.Writer) bool {
 	}
 	info, err := f.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != constants.DefaultInitValue
+}
+
+// Anything but y or yes, an empty or closed input included, is a no.
+func Confirmed(stdin io.Reader, stdout io.Writer) bool {
+	_, _ = io.WriteString(stdout, constants.MsgConfirm)
+	answer, _ := bufio.NewReader(stdin).ReadString(constants.LineEnd)
+	return slices.Contains([]string{constants.AnswerY, constants.AnswerYes}, strings.ToLower(strings.TrimSpace(answer)))
 }
 
 func (p *Printer) Pass(message string) {

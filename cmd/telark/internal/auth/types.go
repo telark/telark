@@ -12,6 +12,8 @@ import (
 type options struct {
 	kube   *kube.Flags
 	email  string
+	reset  bool
+	yes    bool
 	format output.Format
 }
 

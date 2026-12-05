@@ -327,3 +327,57 @@ func TestUpgradeToAChartBeforeTheRenamesKeepsTheOldKeys(t *testing.T) {
 	testutil.Equal(t, keyWait, data(cluster, keyWait), "48")
 	testutil.Equal(t, natsImage, data(cluster, natsImage), `{"repository":"nats","tag":"2.12.14-scratch"}`)
 }
+
+// A 0.2 chart installed Ollama by default, which the test chart, on 0.3.0's default, no longer does.
+func storeOldRuntimeDefault(t *testing.T, cluster *testutil.FakeCluster) {
+	t.Helper()
+	releases, release := storedRelease(t, cluster, firstRelease)
+	release.Chart.Values[keyOllama] = map[string]any{keyEnabled: true}
+	if err := releases.Update(firstRelease, release); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 0.3.0 installs no Ollama by default: a release that runs it from the 0.2 default keeps it, and a value the user set,
+// on the release or the command line, or --reset-values, decides alone.
+func TestUpgradeKeepsTheRuntimeOfTheOldDefault(t *testing.T) {
+	const kept = "✔ The release keeps Ollama, which it has from the default before 0.3.0: a fresh install now leaves it out, " +
+		"and --set ollama.enabled=false removes it\n"
+	off := map[string]any{keyEnabled: false}
+	cases := map[string]struct {
+		stored map[string]any
+		args   []string
+		want   any
+		kept   bool
+	}{
+		"the old default":                       {want: true, kept: true},
+		"turned off on the release":             {stored: map[string]any{keyOllama: off}, want: false},
+		"turned off on the command line":        {args: []string{setFlag, "ollama.enabled=false"}, want: false},
+		"the pre-0.2.0 key on the release":      {stored: map[string]any{keyApp: map[string]any{keyOllama: off}}},
+		"the pre-0.2.0 key on the command line": {args: []string{setFlag, "app.ollama.enabled=false"}},
+		"reset to the chart's new defaults":     {args: []string{resetFlag, setFlag, "app.auth.bootstrap.admin=" + adminEmail}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			cluster, kubeconfig := released(t, previous)
+			storeOldRuntimeDefault(t, cluster)
+			if c.stored != nil {
+				storeConfig(t, cluster, c.stored)
+			}
+			result := upgrade(t, kubeconfig, current, c.args...)
+			testutil.Equal(t, codeLabel, result.Code, passed)
+			testutil.Equal(t, "keeps the runtime", strings.Contains(result.Stdout, kept), c.kept)
+			value, _ := runtimeSwitch(t, cluster, secondRelease, keyOllama, keyEnabled)
+			testutil.Equal(t, "ollama.enabled", value, c.want)
+		})
+	}
+}
+
+func TestUpgradeFromAChartWithoutTheRuntimeDefaultChangesNothing(t *testing.T) {
+	cluster, kubeconfig := released(t, previous)
+	result := upgrade(t, kubeconfig, current)
+	testutil.Equal(t, codeLabel, result.Code, passed)
+	testutil.Equal(t, "names the runtime", strings.Contains(result.Stdout, "Ollama"), false)
+	_, held := runtimeSwitch(t, cluster, secondRelease, keyOllama)
+	testutil.Equal(t, "stores ollama", held, false)
+}

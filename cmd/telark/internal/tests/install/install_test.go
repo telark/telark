@@ -18,14 +18,14 @@ const (
 ✔ standard is the default StorageClass, for the volume claims
 ✔ No other Kyverno runs in the cluster
 ✔ No data from an earlier install
-✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for the standard mode's 1.65 CPU and 3.3 GiB
+✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for the standard mode's 1.40 CPU and 1.8 GiB
 `
-	installedPrevious = `Installed Telark 0.2.0 in namespace "telark".
+	installedPrevious = `Installed Telark 1.2.0 in namespace "telark".
 Next:
   telark check
   telark auth enroll --email test@example.com
 `
-	dryRunOutput = `Dry run of Telark 0.2.0 in namespace "telark": nothing changed.
+	dryRunOutput = `Dry run of Telark 1.2.0 in namespace "telark": nothing changed.
 Values:
 app:
   auth:
@@ -39,7 +39,7 @@ Objects:
 		"PATCH customresourcedefinitions.apiextensions.k8s.io/categories.telark.io, PATCH namespaces/telark, POST secrets/, " +
 		"PUT secrets/sh.helm.release.v1.telark.v1"
 	cosignArguments = "verify ghcr.io/telark/charts/telark@%s " +
-		"--certificate-identity https://github.com/telark/telark/.github/workflows/release-charts.yaml@refs/tags/v0.2.0 " +
+		"--certificate-identity https://github.com/telark/telark/.github/workflows/release-charts.yaml@refs/tags/v1.2.0 " +
 		"--certificate-oidc-issuer https://token.actions.githubusercontent.com\n"
 	unbuiltDirectory = "testdata/unbuilt"
 	valuesFile       = "app:\n  mode: minimal\n  persistence:\n    storageClass: standard\n"
@@ -80,7 +80,7 @@ func TestInstallValues(t *testing.T) {
 	for _, line := range []string{
 		"✔ standard exists, for the volume claims\n",
 		"✔ Kyverno runs in the cluster, and Telark will use it (kyverno.enabled=false)\n",
-		"enough for the minimal mode's 1.35 CPU and 2.9 GiB\n",
+		"enough for the minimal mode's 1.10 CPU and 1.4 GiB\n",
 		"telark auth enroll --email test@example.com\n",
 	} {
 		testutil.Contains(t, stdoutLabel, result.Stdout, line)
@@ -98,6 +98,10 @@ func TestInstallChecksWhatTheValuesSet(t *testing.T) {
 		"a StorageClass the cluster lacks": {
 			args: []string{setFlag, "app.persistence.storageClass=fast"}, code: failed,
 			line: "× app.persistence.storageClass=\"fast\" doesn't exist in this cluster (kubectl get storageclass lists them)\n",
+		},
+		"the bundled model runtime": {
+			args: []string{setFlag, "ollama.enabled=true"},
+			line: "enough for the standard mode with Ollama's 1.65 CPU and 3.3 GiB\n",
 		},
 		"a Kyverno to use that doesn't run": {
 			args: []string{setFlag, "kyverno.enabled=false"}, code: failed,
@@ -117,7 +121,7 @@ func TestInstallChecksWhatTheValuesSet(t *testing.T) {
 func TestInstallModeFlagWins(t *testing.T) {
 	cluster, kubeconfig := start(t)
 	result := install(t, kubeconfig, previous, setFlag, "app.mode=minimal", modeFlag, "performance")
-	testutil.Contains(t, stdoutLabel, result.Stdout, "enough for the performance mode's 2.55 CPU and 5.6 GiB\n")
+	testutil.Contains(t, stdoutLabel, result.Stdout, "enough for the performance mode's 2.30 CPU and 4.1 GiB\n")
 	testutil.Equal(t, keyMode, data(cluster, keyMode), "performance")
 }
 
@@ -166,7 +170,7 @@ func TestInstallChartErrors(t *testing.T) {
 	cases := map[string]refusalCase{
 		"the CLI's own version, never published": {nil, unpublished},
 		"an archive that isn't a chart": {
-			[]string{versionFlag, broken}, "Error: load the chart from ghcr.io/telark/charts/telark:0.3.1-broken: ",
+			[]string{versionFlag, broken}, "Error: load the chart from ghcr.io/telark/charts/telark:1.3.1-broken: ",
 		},
 		"a missing chart directory": {[]string{directoryFlag, missing}, "Error: load the chart from " + missing + ": "},
 		"a chart directory without its subcharts": {[]string{directoryFlag, unbuiltDirectory},
@@ -219,6 +223,43 @@ func TestInstallSignature(t *testing.T) {
 			testutil.Equal(t, "cosign arguments", arguments(), fmt.Sprintf(cosignArguments, registry.Digest(previous)))
 		})
 	}
+}
+
+// A chart before 0.3.0 was signed from a branch: only the digest the CLI pins passes, and a cosign that would pass changes nothing.
+func TestInstallPinnedCharts(t *testing.T) {
+	mismatch := "× The 0.2.3 chart's digest is " + registry.Digest(pinned) + ", not the " +
+		"sha256:90b9f3fa735890966c70a8c174657350a933757d4b67c5ab021e67577fed237a this CLI pins for it: it isn't the published chart\n"
+	unlisted := "× 0.1.2 predates the charts signed on their release tag, and this CLI pins no digest for it: pick a newer release\n"
+	cases := map[string]pinCase{
+		"a pinned version at another digest":                   {version: pinned, line: mismatch},
+		"a pinned version at another digest, cosign installed": {version: pinned, cosign: true, line: mismatch},
+		"an older version":                   {version: unpinned, line: unlisted},
+		"an older version, cosign installed": {version: unpinned, cosign: true, line: unlisted},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			if c.cosign {
+				cosign(t, "exit 0")
+			}
+			cluster, kubeconfig := start(t)
+			result := install(t, kubeconfig, c.version)
+			testutil.Equal(t, stdoutLabel, result.Stdout, preChecks+c.line)
+			testutil.Equal(t, stderrLabel, result.Stderr, "Error: 1 of 1 checks failed\n")
+			testutil.Equal(t, codeLabel, result.Code, failed)
+			testutil.Equal(t, writesLabel, len(cluster.Writes()), none)
+		})
+	}
+}
+
+// A candidate of 0.3.0 is signed on its own tag, so cosign checks it with that identity like any later chart.
+func TestInstallFirstTagSignedCandidate(t *testing.T) {
+	arguments := cosign(t, "exit 0")
+	cluster, kubeconfig := start(t)
+	result := install(t, kubeconfig, firstCandidate)
+	testutil.Equal(t, codeLabel, result.Code, passed)
+	want := strings.ReplaceAll(fmt.Sprintf(cosignArguments, registry.Digest(firstCandidate)), previous, firstCandidate)
+	testutil.Equal(t, "cosign arguments", arguments(), want)
+	testutil.Equal(t, releaseLabel, status(cluster, firstRelease), deployed)
 }
 
 func TestInstallFromAChartDirectory(t *testing.T) {

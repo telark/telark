@@ -14,6 +14,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	utilversion "k8s.io/apimachinery/pkg/util/version"
+	"k8s.io/client-go/kubernetes"
 )
 
 var (
@@ -24,6 +25,7 @@ var (
 		constants.ModeStandard:    {cpuMillis: constants.StandardCPUMillis, memoryMiB: constants.StandardMemoryMiB},
 		constants.ModePerformance: {cpuMillis: constants.PerformanceCPUMillis, memoryMiB: constants.PerformanceMemoryMiB},
 	}
+	ollamaSize = modeSize{cpuMillis: constants.OllamaCPUMillis, memoryMiB: constants.OllamaMemoryMiB}
 )
 
 func (r *runner) preinstall(ctx context.Context) []Result {
@@ -171,20 +173,34 @@ func (r *runner) earlierInstall(ctx context.Context) Result {
 	return Warn(constants.CheckEarlierInstall, fmt.Sprintf(constants.MsgInstallLeftovers, strings.Join(left, constants.MsgLeftoverJoin)))
 }
 
-// Free means allocatable minus what running pods request, on the nodes a pod without tolerations can use.
 func (r *runner) capacity(ctx context.Context) Result {
-	nodes, err := r.core.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	need, label := modeSizes[r.opts.Mode], constants.CapacityMode
+	if r.opts.Ollama {
+		need.cpuMillis += ollamaSize.cpuMillis
+		need.memoryMiB += ollamaSize.memoryMiB
+		label = constants.CapacityModeRuntime
+	}
+	return roomFor(ctx, r.core, fmt.Sprintf(label, r.opts.Mode), need)
+}
+
+// A Telark that runs has its own requests counted as taken already, so turning Ollama on needs room for Ollama alone.
+func RuntimeCapacity(ctx context.Context, core kubernetes.Interface) Result {
+	return roomFor(ctx, core, constants.CapacityRuntime, ollamaSize)
+}
+
+// Free means allocatable minus what running pods request, on the nodes a pod without tolerations can use.
+func roomFor(ctx context.Context, core kubernetes.Interface, what string, need modeSize) Result {
+	nodes, err := core.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return ReadFailed(constants.CheckNodeCapacity, constants.ReadNodes, err)
 	}
-	pods, err := r.core.CoreV1().Pods(metav1.NamespaceAll).List(ctx, metav1.ListOptions{})
+	pods, err := core.CoreV1().Pods(metav1.NamespaceAll).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return ReadFailed(constants.CheckNodeCapacity, constants.ReadPods, err)
 	}
 	free := freeCapacity(nodes.Items, pods.Items)
-	need := modeSizes[r.opts.Mode]
 	args := []any{float64(free.cpuMillis) / constants.MillisPerCPU, float64(free.memoryBytes) / constants.BytesPerMiB / constants.MiBPerGiB,
-		r.opts.Mode, float64(need.cpuMillis) / constants.MillisPerCPU, float64(need.memoryMiB) / constants.MiBPerGiB}
+		what, float64(need.cpuMillis) / constants.MillisPerCPU, float64(need.memoryMiB) / constants.MiBPerGiB}
 	if free.cpuMillis >= need.cpuMillis && free.memoryBytes >= need.memoryMiB*constants.BytesPerMiB {
 		return Pass(constants.CheckNodeCapacity, fmt.Sprintf(constants.MsgCapacityOK, args...))
 	}

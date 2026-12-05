@@ -26,12 +26,15 @@ const (
 	waitFlag            = "--wait"
 	setFlag             = "--set"
 	chartDirectory      = "testdata/telark"
-	oldest              = "0.1.0"
-	previous            = "0.2.0"
-	current             = "0.2.1"
-	candidate           = "0.3.0-rc.1"
-	next                = "0.3.0"
-	broken              = "0.3.1-broken"
+	oldest              = "1.1.0"
+	previous            = "1.2.0"
+	current             = "1.2.1"
+	candidate           = "1.3.0-rc.1"
+	next                = "1.3.0"
+	broken              = "1.3.1-broken"
+	pinned              = "0.2.3"
+	unpinned            = "0.1.2"
+	firstCandidate      = "0.3.0-rc.1"
 	settings            = "telark-settings"
 	configMaps          = "configmaps"
 	secrets             = "secrets"
@@ -77,7 +80,8 @@ func TestMain(m *testing.M) {
 		}
 	}
 	registry = testutil.InstallRegistry()
-	registry.Publish(chartDirectory, oldest, previous, current, candidate, next)
+	// A chart before 0.3.0 passes only at the digest the CLI pins, which no test chart has, so the releases tests install come after.
+	registry.Publish(chartDirectory, unpinned, pinned, firstCandidate, oldest, previous, current, candidate, next)
 	registry.PublishBroken(broken)
 	m.Run()
 }

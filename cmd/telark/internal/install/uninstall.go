@@ -1,18 +1,17 @@
 package install
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/telark/telark/cmd/telark/internal/constants"
 	"github.com/telark/telark/cmd/telark/internal/kube"
+	"github.com/telark/telark/cmd/telark/internal/output"
 	"github.com/telark/telark/internal/data/metadata/base"
 	"github.com/telark/telark/internal/data/metadata/v1alpha1"
 	"github.com/telark/telark/internal/data/resources/finalizers"
@@ -82,7 +81,7 @@ func (o *uninstallOptions) run(ctx context.Context, stdin io.Reader, stdout, std
 		_, err := io.WriteString(stdout, constants.MsgDryRunUninstall)
 		return err
 	}
-	if !o.yes && !confirmed(stdin, stdout) {
+	if !o.yes && !output.Confirmed(stdin, stdout) {
 		return errNotConfirmed
 	}
 	if installed != nil {
@@ -101,12 +100,6 @@ func (o *uninstallOptions) clients() (kubernetes.Interface, dynamic.Interface, e
 	}
 	core, err := o.kube.Clientset()
 	return core, objects, err
-}
-
-func confirmed(stdin io.Reader, stdout io.Writer) bool {
-	_, _ = io.WriteString(stdout, constants.MsgUninstallConfirm)
-	answer, _ := bufio.NewReader(stdin).ReadString(constants.LineEnd)
-	return slices.Contains([]string{constants.AnswerY, constants.AnswerYes}, strings.ToLower(strings.TrimSpace(answer)))
 }
 
 func (o *uninstallOptions) uninstall(cfg *action.Configuration) error {

@@ -115,6 +115,7 @@ func (o *installOptions) settings() (map[string]any, check.Options, error) {
 	}
 	kyverno, set := valueAt(vals, constants.KeyKyverno, constants.KeyEnabled).(bool)
 	return vals, check.Options{Pre: true, Mode: mode, ExternalKyverno: set && !kyverno,
+		Ollama:       holds(vals, true, constants.KeyOllama, constants.KeyEnabled),
 		StorageClass: stringAt(vals, constants.KeyApp, constants.KeyPersistence, constants.KeyStorageClass)}, nil
 }
 
@@ -194,16 +195,26 @@ func (o *upgradeOptions) preflight(ctx context.Context, stdout io.Writer, cfg *a
 	renamed := renamedValues(installed.Config, vals, chart.Values, o.resetValues)
 	nats := movedValues(natsMoves, constants.NATSConfig, constants.ChartNATS, installed.Config, vals, chart.Values, o.resetValues)
 	valkey := movedValues(redisMoves, constants.ValkeyAuth, constants.ChartValkey, installed.Config, vals, chart.Values, o.resetValues)
+	runtime := keptRuntime(installed.Chart.Values, installed.Config, vals, chart.Values, o.resetValues)
 	redis := liveRedis(ctx, client, o.kube.Namespace)
 	server, manifest := o.serverChecks(ctx, cfg, client, installed, chart, probeValues(vals, chart.Values, redis))
 	keys, copies := planKeys(cfg, client, installed, manifest, redis, vals)
 	storage, moves := planStorage(ctx, cfg, client, installed, manifest)
 	report := check.NewReport(slices.Concat(
-		[]check.Result{signature, step(installed.Chart.Metadata.Version, chart.Metadata.Version, published)}, renamed, nats, valkey, server,
+		[]check.Result{signature, step(installed.Chart.Metadata.Version, chart.Metadata.Version, published)}, renamed, nats, valkey, runtime,
+		o.runtimeRoom(ctx, client),
+		server,
 		copies, moves,
 		[]check.Result{warnOnly(check.RecoveryRequest(ctx, client, o.kube.Namespace)), warnOnly(enforcePlans(ctx, client, o.kube.Namespace))}))
 	report.Print(stdout)
 	return chart, storage, keys, report.Err()
+}
+
+func (o *upgradeOptions) runtimeRoom(ctx context.Context, client kubernetes.Interface) []check.Result {
+	if !o.addsRuntime {
+		return nil
+	}
+	return []check.Result{check.RuntimeCapacity(ctx, client)}
 }
 
 // A client-side release never conflicts with another field manager, so its probe forces: a dry run persists nothing.
@@ -243,6 +254,19 @@ func renamedValues(stored, vals, defaults map[string]any, reset bool) []check.Re
 	}
 	setValue(vals, hours, renamed...)
 	return []check.Result{check.Pass(constants.CheckRenamedValues, fmt.Sprintf(constants.MsgValueMoved, hours))}
+}
+
+// 0.3.0 installs no Ollama by default. A release that runs it from the old default keeps it, since only a fresh install
+// should start without it; a value the user set, on the release or the command line, decides alone.
+func keptRuntime(installedDefaults, stored, vals, defaults map[string]any, reset bool) []check.Result {
+	enabled := []string{constants.KeyOllama, constants.KeyEnabled}
+	old := []string{constants.KeyApp, constants.KeyOllama, constants.KeyEnabled}
+	if reset || !holds(installedDefaults, true, enabled...) || !holds(defaults, false, enabled...) ||
+		valueAt(stored, enabled...) != nil || valueAt(stored, old...) != nil || given(vals, enabled...) || given(vals, old...) {
+		return nil
+	}
+	setValue(vals, true, enabled...)
+	return []check.Result{check.Pass(constants.CheckModelRuntime, constants.MsgRuntimeKept)}
 }
 
 // Bitnami's "-" (no class) and false (an emptyDir) mean something else in the official chart, and nats.resources replaced

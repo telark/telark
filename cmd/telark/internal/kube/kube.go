@@ -17,7 +17,8 @@ import (
 var errNoCluster = errors.New(constants.ErrNoCluster)
 
 func AddFlags(cmd *cobra.Command) *Flags {
-	f := &Flags{}
+	// kubectl's form: one "Warning: <text>" line on stderr per distinct warning, never client-go's klog line.
+	f := &Flags{warnings: rest.NewWarningWriter(cmd.ErrOrStderr(), rest.WarningWriterOptions{Deduplicate: true})}
 	flags := cmd.PersistentFlags()
 	flags.StringVar(&f.kubeconfig, constants.FlagKubeconfig, constants.EmptyString, constants.FlagKubeconfigUsage)
 	flags.StringVar(&f.kubeContext, constants.FlagContext, constants.EmptyString, constants.FlagContextUsage)
@@ -56,20 +57,23 @@ func (f *Flags) restConfig() (*rest.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	// client-go's default of 5 requests a second would throttle check --pre's one access review per kind.
-	config.QPS, config.Burst = constants.ClientQPS, constants.ClientBurst
-	return config, nil
+	return f.tune(config), nil
 }
 
 // Helm's SDK reads the cluster through cli-runtime, so it gets the same three flags.
 func (f *Flags) RESTClientGetter() genericclioptions.RESTClientGetter {
 	getter := genericclioptions.NewConfigFlags(true)
 	getter.KubeConfig, getter.Context, getter.Namespace = &f.kubeconfig, &f.kubeContext, &f.Namespace
-	getter.WrapConfigFn = func(config *rest.Config) *rest.Config {
-		config.QPS, config.Burst = constants.ClientQPS, constants.ClientBurst
-		return config
-	}
+	getter.WrapConfigFn = f.tune
 	return getter
+}
+
+// client-go's default of 5 requests a second would throttle check --pre's one access review per kind. Warnings print
+// once each as kubectl's "Warning:" lines, never as klog's.
+func (f *Flags) tune(config *rest.Config) *rest.Config {
+	config.QPS, config.Burst = constants.ClientQPS, constants.ClientBurst
+	config.WarningHandler = f.warnings
+	return config
 }
 
 func (f *Flags) clientConfig() clientcmd.ClientConfig {

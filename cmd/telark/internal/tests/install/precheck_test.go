@@ -27,28 +27,28 @@ func TestUpgradeStoredObjects(t *testing.T) {
 	legacy := category("legacy", map[string]any{"title": "Legacy", "icon": "star"})
 	expect(t, map[string]checkCase{
 		"objects that fit, one through a default": {
-			objects: []runtime.Object{valid, defaulted}, line: "✔ Every stored object (2) fits the 0.2.1 schemas\n",
+			objects: []runtime.Object{valid, defaulted}, line: "✔ Every stored object (2) fits the 1.2.1 schemas\n",
 		},
 		"objects the schema, its rules and its list types refuse": {
 			objects: []runtime.Object{valid, untitled, own, repeated, mistyped, legacy, doubled}, code: failed,
-			line: "× Stored objects that don't fit the 0.2.1 schemas (5): " +
+			line: "× Stored objects that don't fit the 1.2.1 schemas (5): " +
 				`accessroles/doubled: spec.rules[1]: Duplicate value: {"resource":"plans"}, ` +
 				"categories/untitled: spec.title: Required value, " +
 				"categories/own-parent: spec: Invalid value: a category can't be its own parent\n",
 		},
 		"a field the schema drops": {
 			objects: []runtime.Object{valid, legacy},
-			line:    "‼ The 0.2.1 schemas drop fields from stored objects (1): categories/legacy: spec.icon\n",
+			line:    "‼ The 1.2.1 schemas drop fields from stored objects (1): categories/legacy: spec.icon\n",
 		},
 		"a chart without its CRDs": {
 			objects: []runtime.Object{untitled}, args: []string{setFlag, "crds.enabled=false"},
 			line: "‼ The chart installs no CRDs (crds.enabled=false), so the stored objects aren't checked\n",
 		},
 		"a CRD the server doesn't have yet": {
-			refused: map[string]int32{listCategories: http.StatusNotFound}, line: "✔ Every stored object (0) fits the 0.2.1 schemas\n",
+			refused: map[string]int32{listCategories: http.StatusNotFound}, line: "✔ Every stored object (0) fits the 1.2.1 schemas\n",
 		},
 		"a chart object with fields a CRD types differently": {
-			args: []string{setFlag, "sample.versions=latest"}, line: "✔ Every stored object (0) fits the 0.2.1 schemas\n",
+			args: []string{setFlag, "sample.versions=latest"}, line: "✔ Every stored object (0) fits the 1.2.1 schemas\n",
 		},
 		"a CRD that doesn't read as one": {
 			args: []string{setFlag, "crds.conversion=none"}, code: failed,

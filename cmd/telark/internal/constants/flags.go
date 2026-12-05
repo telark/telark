@@ -11,6 +11,12 @@ const (
 )
 
 const (
+	FlagYes      = "yes"
+	FlagYesShort = "y"
+	FlagYesUsage = "Don't ask for confirmation"
+)
+
+const (
 	FlagOutput      = "output"
 	FlagOutputShort = "o"
 	FlagOutputUsage = "Output format: table, json or yaml"

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -20,6 +21,7 @@ const (
 	protobufType    = "application/vnd.kubernetes.protobuf"
 	mergePatchType  = "application/merge-patch+json"
 	dryRunParam     = "dryRun"
+	specField       = "spec"
 	missingObject   = -1
 	generatedFormat = "%s%05d"
 )
@@ -46,6 +48,7 @@ func (f *FakeCluster) change(r *http.Request, path apiPath) (code int, body any)
 	if err != nil {
 		return http.StatusBadRequest, failure(http.StatusBadRequest, metav1.StatusReasonBadRequest, err.Error())
 	}
+	f.prune(&object)
 	f.generateName(&object)
 	existing := f.index(apiPath{group: path.group, resource: path.resource, namespace: path.namespace, name: object.name})
 	if r.Header.Get(contentType) == mergePatchType && existing != missingObject {
@@ -95,6 +98,14 @@ func mergePatch(current, patch map[string]any) map[string]any {
 		merged[key] = value
 	}
 	return merged
+}
+
+func (f *FakeCluster) prune(object *storedObject) {
+	for _, pruned := range f.cluster.Pruned {
+		if resource, field, _ := strings.Cut(pruned, groupSeparator); resource == object.resource {
+			unstructured.RemoveNestedField(object.content, specField, field)
+		}
+	}
 }
 
 // The API server appends five random characters to generateName; a counter keeps the names predictable.

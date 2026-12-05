@@ -17,23 +17,30 @@ import (
 
 func NewCommand(kubeFlags *kube.Flags) *cobra.Command {
 	cmd := &cobra.Command{Use: constants.AuthUse, Short: constants.AuthShort, Long: constants.AuthLong}
-	cmd.AddCommand(newEnrollCommand(kubeFlags), newStatusCommand(kubeFlags))
+	cmd.AddCommand(
+		newRequestCommand(&options{kube: kubeFlags}, constants.EnrollUse, constants.EnrollShort, constants.EnrollLong),
+		newRequestCommand(&options{kube: kubeFlags, reset: true}, constants.ResetUse, constants.ResetShort, constants.ResetLong),
+		newStatusCommand(kubeFlags),
+	)
 	return cmd
 }
 
-func newEnrollCommand(kubeFlags *kube.Flags) *cobra.Command {
-	opts := &options{kube: kubeFlags}
+// enroll and reset create the same object and follow it the same way: a reset only adds spec.reset.
+func newRequestCommand(opts *options, use, short, long string) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   constants.EnrollUse,
-		Short: constants.EnrollShort,
-		Long:  constants.EnrollLong,
+		Use:   use,
+		Short: short,
+		Long:  long,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return opts.enroll(cmd.Context(), cmd.OutOrStdout())
+			return opts.enroll(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout())
 		},
 	}
 	cmd.Flags().StringVar(&opts.email, constants.FlagEmail, constants.EmptyString, constants.FlagEmailUsage)
 	_ = cmd.MarkFlagRequired(constants.FlagEmail)
+	if opts.reset {
+		cmd.Flags().BoolVarP(&opts.yes, constants.FlagYes, constants.FlagYesShort, false, constants.FlagYesUsage)
+	}
 	return cmd
 }
 

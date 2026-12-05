@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/Masterminds/semver/v3"
 	"github.com/telark/telark/cmd/telark/internal/check"
 	"github.com/telark/telark/cmd/telark/internal/constants"
 	"helm.sh/helm/v4/pkg/action"
@@ -40,7 +41,7 @@ func (s source) chart(ctx context.Context) (*chartv2.Chart, check.Result, error)
 	if err != nil {
 		return nil, check.Result{}, fmt.Errorf(constants.ErrLoadChart, ref, err)
 	}
-	return chart, verify(ctx, constants.ChartRepository+constants.ChartDigestSeparator+pulled.Manifest.Digest, chart.Metadata.Version), nil
+	return chart, verify(ctx, pulled.Manifest.Digest, chart.Metadata.Version), nil
 }
 
 // A checkout without make deps lacks its subcharts, and installing it would delete theirs from the release.
@@ -55,9 +56,30 @@ func dependencies(chart *chartv2.Chart, directory string) error {
 	return nil
 }
 
+// 0.2.x charts were signed from their release branch, an identity this CLI never accepts, so the CLI, signed itself, pins
+// their digests instead, and no other chart from before the tag signatures passes.
+var pinnedCharts = map[string]string{
+	constants.PinnedChart020: constants.PinnedDigest020,
+	constants.PinnedChart021: constants.PinnedDigest021,
+	constants.PinnedChart022: constants.PinnedDigest022,
+	constants.PinnedChart023: constants.PinnedDigest023,
+}
+
 // The release workflow signs each chart keyless from the run on its version's tag, so only that run's signature counts.
 // sigstore-go would add 19 MB to the CLI, so cosign checks it.
-func verify(ctx context.Context, ref, version string) check.Result {
+func verify(ctx context.Context, digest, version string) check.Result {
+	ref := constants.ChartRepository + constants.ChartDigestSeparator + digest
+	pinned, listed := pinnedCharts[version]
+	switch {
+	case listed && digest == pinned:
+		return check.Pass(constants.CheckSignature, fmt.Sprintf(constants.MsgSignaturePinned, version, ref))
+	case listed:
+		return check.Fail(constants.CheckSignature, fmt.Sprintf(constants.MsgSignatureMismatch, version, digest, pinned))
+	// Helm's loader has already parsed the version with the same semver package. The bound's -0 sorts below every
+	// 0.3.0 pre-release, which its own tag signs like a release.
+	case semver.MustParse(version).LessThan(semver.MustParse(constants.TagSignedSince)):
+		return check.Fail(constants.CheckSignature, fmt.Sprintf(constants.MsgSignatureUnpinned, version))
+	}
 	if _, err := exec.LookPath(constants.CosignCommand); err != nil {
 		return check.Warn(constants.CheckSignature, constants.MsgSignatureNoCosign)
 	}

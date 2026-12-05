@@ -1,18 +1,26 @@
 package kube
 
 import (
+	"bytes"
+	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/telark/telark/cmd/telark/internal/constants"
+	"github.com/telark/telark/cmd/telark/internal/kube"
 	"github.com/telark/telark/cmd/telark/internal/tests/testutil"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes"
 )
 
 const (
-	namespace   = "telark"
-	partOf      = "telark"
-	current     = "current"
-	other       = "other"
-	contextFlag = "--context"
+	namespace      = "telark"
+	partOf         = "telark"
+	current        = "current"
+	other          = "other"
+	contextFlag    = "--context"
+	kubeconfigFlag = "--kubeconfig"
+	twoWarnings    = 2
 )
 
 // Two clusters that report different Telark versions, so each test can tell which one the CLI reached.
@@ -44,7 +52,7 @@ func TestClusterSelection(t *testing.T) {
 			if c.env {
 				t.Setenv("KUBECONFIG", kubeconfig)
 			} else {
-				args = append(args, "--kubeconfig", kubeconfig)
+				args = append(args, kubeconfigFlag, kubeconfig)
 			}
 			result := testutil.Run(t, append(args, c.args...)...)
 			testutil.Equal(t, "code", result.Code, constants.ExitCodeSuccess)
@@ -54,7 +62,7 @@ func TestClusterSelection(t *testing.T) {
 }
 
 func TestCompleteContexts(t *testing.T) {
-	result := testutil.Run(t, "__complete", "--kubeconfig", twoClusters(t), contextFlag, "")
+	result := testutil.Run(t, "__complete", kubeconfigFlag, twoClusters(t), contextFlag, "")
 	testutil.Equal(t, "completions", result.Stdout, "current\nother\n:4\n")
 }
 
@@ -75,6 +83,47 @@ func TestNoClusterSelected(t *testing.T) {
 }
 
 func TestCompleteContextsWithoutKubeconfig(t *testing.T) {
-	result := testutil.Run(t, "__complete", "--kubeconfig", "/nonexistent/kubeconfig", contextFlag, "")
+	result := testutil.Run(t, "__complete", kubeconfigFlag, "/nonexistent/kubeconfig", contextFlag, "")
 	testutil.Equal(t, "completions", result.Stdout, ":1\n")
+}
+
+// Each distinct warning prints once, the way kubectl prints it, however many requests carried it: never as a klog line.
+func TestWarningsPrintOnceLikeKubectl(t *testing.T) {
+	cluster := testutil.StartCluster(t, testutil.Cluster{Objects: []runtime.Object{
+		testutil.Deployment(namespace, "exporter-service", partOf, "0.2.3", "ghcr.io/telark/exporter:0.2.3"),
+	}})
+	cluster.Warn(`unknown field "spec.reset"`)
+	cluster.Warn("deprecated API")
+	kubeconfig := testutil.Kubeconfig(t, current, map[string]string{current: cluster.URL})
+	result := testutil.Run(t, "version", kubeconfigFlag, kubeconfig)
+	testutil.Equal(t, "code", result.Code, constants.ExitCodeSuccess)
+	testutil.Contains(t, "stderr", result.Stderr, "Warning: unknown field \"spec.reset\"\nWarning: deprecated API\n")
+	testutil.Equal(t, "warnings", strings.Count(result.Stderr, "Warning: "), twoWarnings)
+}
+
+// Helm's action config reads the cluster through RESTClientGetter, so its clients print warnings the same way.
+func TestHelmClientsPrintWarningsLikeKubectl(t *testing.T) {
+	cluster := testutil.StartCluster(t, testutil.Cluster{})
+	cluster.Warn("Kyverno ClusterPolicy is deprecated")
+	var stderr bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.SetErr(&stderr)
+	flags := kube.AddFlags(cmd)
+	if err := cmd.ParseFlags([]string{kubeconfigFlag, testutil.Kubeconfig(t, current, map[string]string{current: cluster.URL})}); err != nil {
+		t.Fatal(err)
+	}
+	config, err := flags.RESTClientGetter().ToRESTConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := kubernetes.NewForConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range twoWarnings {
+		if _, err := client.Discovery().ServerVersion(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testutil.Equal(t, "stderr", stderr.String(), "Warning: Kyverno ClusterPolicy is deprecated\n")
 }

@@ -18,6 +18,13 @@ const (
 	WarnVersionSkew    = "The CLI (%s) and the server (%s) are from different releases: use the CLI that matches the server"
 )
 
+const (
+	MsgConfirm = "Proceed? [y/N]: "
+	AnswerYes  = "yes"
+	AnswerY    = "y"
+	LineEnd    = '\n'
+)
+
 // Both row formats put the value in column 15, so the client and server parts line up.
 const (
 	TableClient     = "Client:"

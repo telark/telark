@@ -29,7 +29,7 @@ Each archive also has a build provenance attestation, `gh attestation verify tel
 
 - `--kubeconfig` and `--context` select the cluster, in kubectl's order: the flag, then `$KUBECONFIG`, then `~/.kube/config`.
 - `-n, --namespace` is the namespace Telark runs in, `telark` by default.
-- `-o table|json|yaml` on `version`, `check` and `auth status`.
+- `-o table|json|yaml` on `version`, `check`, `auth status` and `insights status`.
 - Exit code 0 on success, 1 on a failed check or any error, which prints one `Error:` line on stderr.
 - Color only on a terminal, never with `NO_COLOR` set.
 - Ctrl-C cancels the command: an install or upgrade ends `failed` in Helm instead of staying `pending`, a stopped exporter starts again on its old claims, and a wait stops at once. A second Ctrl-C ends the CLI without that cleanup.
@@ -68,7 +68,7 @@ It reads Deployments, StatefulSets, pods, Telark's custom resources, CRDs, webho
 | StorageClass | A default class exists for the volume claims. Under `telark install`, the class `app.persistence.storageClass` names exists, and `-` passes |
 | Kyverno | No other Kyverno runs (its webhooks aren't registered). To use the one you run, install with `kyverno.enabled=false`, which `telark install` then requires |
 | Earlier install | Telark doesn't run in any namespace. ‼ when an earlier install left Telark's CRDs or volume claims behind, since a reinstall keeps that data |
-| Node capacity | The Ready nodes a pod without tolerations can use have room for the mode's requests (‼). With the chart's defaults, Ollama included: `minimal` 1.35 CPU and 2.9 GiB, `standard` 1.65 CPU and 3.3 GiB, `performance` 2.55 CPU and 5.6 GiB |
+| Node capacity | The Ready nodes a pod without tolerations can use have room for the mode's requests (‼). With the chart's defaults, which leave Ollama out: `minimal` 1.1 CPU and 1.4 GiB, `standard` 1.4 CPU and 1.8 GiB, `performance` 2.3 CPU and 4.1 GiB. `ollama.enabled=true` adds 0.25 CPU and 1.5 GiB, which `telark install` counts when its values set it |
 
 `--mode minimal|standard|performance` picks the mode to size for, `standard` by default. The checks assume the chart's default values, and `telark install` runs them with its own.
 
@@ -114,9 +114,10 @@ Before anything changes, it runs these checks and stops on any ×:
 
 | Check | Passes when |
 |---|---|
-| Signature | The chart's [signature](#the-chart-signature) verifies. ‼ without cosign, and for `--chart-directory` |
+| Signature | The chart's [signature](#the-chart-signature) verifies, or a 0.2.x chart has its pinned digest. ‼ without cosign from 0.3.0 on, and for `--chart-directory` |
 | Step | The target is the installed release or the next published one. × for a downgrade (go back with `helm rollback`) and when a published release would be skipped, since a rollback works one release back and the exporter refuses data two releases newer. ‼ when the registry can't list its releases |
 | Renamed values | Only shown for a release that still stores a key 0.3.0 renamed. `app.security.breakGlass`: its `waitHours` moves to `app.auth.request.waitHours` and the old block is dropped from the release's values. A key of Bitnami's NATS chart with a direct home in the official one (the volume's size, class and switch, the image, the pod's scheduling keys, labels and annotations, and a few StatefulSet, budget, ServiceAccount and Service keys, as the [key map](INSTALL.md#upgrade-notes) lists) moves to it and leaves the release's values. So does a key of Bitnami's Redis chart with a home in the Valkey chart (the claim's size and class, the resources, the pod's scheduling keys, labels and annotations). These moves run only when the target chart reads the new keys, so an upgrade to a chart before 0.3.0 (`--version 0.2.3`) leaves the stored keys as they are. A value you pass for the new key with `-f` or `--set`, or one the release already stores, wins. An old key you pass yourself is left alone, and so is a stored one with no direct home: the server dry run then stops on the chart's guard, which names it. `--reset-values` reuses no stored value, so it needs none of this |
+| Model runtime | Only shown for a release that runs Ollama from the default of the charts before 0.3.0 (✔): the upgrade keeps it, by adding `ollama.enabled=true` to the release's values, since the chart now leaves it out by default. A value you set decides instead, on the release or with `-f` or `--set` (`--set ollama.enabled=false` removes it), under the old key `app.ollama.enabled` too, and `--reset-values` takes the new default |
 | Server dry run | The chart renders against the cluster, its lookups and guards included (for a release that still runs Redis, with `app.upgrade.startValkeyEmpty=true` in this dry run only, since the [key copy](#moving-the-keys-to-valkey) the chart asks for comes after it), its objects fit the cluster's API schemas, and the server accepts each object as a dry-run server-side apply under Helm's field manager. × names the refused objects: a field another field manager owns (after a `kubectl set`, `kubectl edit` or `kubectl label`), a field Kubernetes can't change, or an admission policy |
 | Stored objects | Every Telark custom resource in the namespace fits the target's CRDs once their defaults apply: the schema, its CEL rules and its list types. ‼ when the new schemas would drop fields from stored objects, and when the chart installs no CRDs (`crds.enabled=false`) |
 | Recovery request | No recovery request is open (‼) |
@@ -161,7 +162,7 @@ When the copy fails or times out, nothing is upgraded: the claim's annotation is
 
 ### The chart signature
 
-The release workflow signs the telark chart keyless with cosign, from the workflow run on the chart's own tag. `telark install` and `telark upgrade` check the chart by the digest they pulled, so what they install is what was signed: they run `cosign verify ghcr.io/telark/charts/telark@<digest>` with that run's identity, `https://github.com/telark/telark/.github/workflows/release-charts.yaml@refs/tags/v<version>`, and GitHub's OIDC issuer. Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 2.6 or later to have this check: without it the line is a ‼ and the command goes on. The signature is a Sigstore bundle stored beside the chart, which cosign 2.5 and older can't find, so they report "no signatures found". A signature that doesn't verify is a ×. Charts published before 0.3.0 were signed from a branch, so they fail this check: install those with `helm`, and check them as [Publishing](PUBLISHING.md#5-sign-with-cosign) shows.
+The release workflow signs the telark chart keyless with cosign, from the workflow run on the chart's own tag. `telark install` and `telark upgrade` check the chart by the digest they pulled, so what they install is what was signed: they run `cosign verify ghcr.io/telark/charts/telark@<digest>` with that run's identity, `https://github.com/telark/telark/.github/workflows/release-charts.yaml@refs/tags/v<version>`, and GitHub's OIDC issuer. Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 2.6 or later to have this check: without it the line is a ‼ and the command goes on. The signature is a Sigstore bundle stored beside the chart, which cosign 2.5 and older can't find, so they report "no signatures found". A signature that doesn't verify is a ×. Charts published before 0.3.0 were signed from a branch, an identity the CLI never accepts. For 0.2.0 to 0.2.3, the CLI, signed itself, pins each chart's digest instead: the chart passes only at that digest, cosign or not, and a different digest is a ×. A version before 0.3.0 without a pin, such as 0.1.x, is a × too: install it with `helm`, and check it as [Publishing](PUBLISHING.md#5-sign-with-cosign) shows.
 
 ## telark uninstall
 
@@ -199,6 +200,21 @@ Enrolls the bootstrap admin, or recovers it once it is pinned, through an [`Auth
 
 When `app.auth.passkey.origin` is empty, the links start with `<dashboard-url>`: replace it with the address you open the dashboard at, `http://localhost:3000` with the port-forward. A Telark older than 0.3.0 serves no `AuthRequest` objects, so the command stops and prints the `kubectl exec` command that release uses instead.
 
+## telark auth reset
+
+```sh
+telark auth reset --email <the bootstrap admin> [-y]
+```
+
+The cluster owner's last resort, for a bootstrap account that lost every passkey or may be in someone else's hands and can't wait out a [recovery request](INSTALL.md#recovery-requests). It creates the same `AuthRequest` as `enroll` with `spec.reset: true`, and follows it the same way.
+
+- **Who may run it:** the admission policy admits the object only from a caller who may `create` the subresource `authrequests/reset` in the release namespace, next to the `telark-auth` role. A cluster admin may. The chart ships the ClusterRole `telark-auth-reset` for it and binds it to nobody, so anyone else needs the owner to bind it by hand.
+- **What it does, at once:** the pinned bootstrap account loses every passkey, passkey sign-in and session, and whatever it began before (a sign-in, a registration, an earlier link) is refused. The command then prints an enrollment link valid 10 minutes and waits for the passkey, which becomes the account's only one. There is no wait and no approval, and an open recovery request stays open.
+- **Before it creates anything:** a server dry run of the create shows what the API server would store. An `AuthRequest` CRD from before `spec.reset` drops the field, and the object would run as an enrollment, so the command stops there and tells you to upgrade the `telark-crds` chart first. A caller the policy refuses stops there too. It then says what the account loses and asks `Proceed? [y/N]`: anything but `y` or `yes` cancels with exit code 1, and `-y, --yes` skips the question, as a script must.
+- **One reset per object:** the exporter marks the object (`status.resetAt`) before it deletes anything and never resets for it again. A reset that failed after that mark ends `Failed`: run the command again.
+- **What it leaves behind:** the API server's audit log entry of the create, the `AuthRequest` object for 30 days, a line in the exporter's log, and a notice to every Admin, whatever the bootstrap account's alert setting says.
+- If the link expires unused, the account has no passkey: run `telark auth reset` again. Before any account is pinned there is nothing to reset, and the request ends `Denied`: use `telark auth enroll`.
+
 ## telark auth status
 
 ```sh
@@ -206,3 +222,18 @@ telark auth status [-o table|json|yaml]
 ```
 
 Prints whether the bootstrap account is pinned and since when, and the newest request in `TelarkConfig` `status.bootstrap`: its id, what it does, its state and reason, when it opened and the Kubernetes user who opened it. It reads `TelarkConfig default` and changes nothing.
+
+## telark insights
+
+```sh
+telark insights enable|disable [--chart-directory <dir>]
+telark insights status [-o table|json|yaml]
+```
+
+`enable` and `disable` turn the bundled model runtime of Insights, Ollama (`ollama.enabled`), on and off ([Analyzer runtime](INSTALL.md#analyzer-runtime)). Each upgrades the release `telark` in the `-n` namespace as [`telark upgrade`](#telark-upgrade) does, checks included, but to the chart version the release already runs and with every value it stores: only `ollama.enabled` changes. A release that still stores the old key `app.ollama.enabled` loses it, since it would win over the new one. A release older than 0.2.0 reads only that old key, so the command stops there: run `telark upgrade` first. The chart comes from the registry with its [signature](#the-chart-signature) checked (a 0.2.x chart by its pinned digest), or from `--chart-directory`, a checkout of the installed version. `enable` on a release that doesn't store the switch on also checks that the nodes have room for Ollama's own 0.25 CPU and 1.5 GiB, and warns (‼) when they don't. Afterward the command runs `telark check` until every check passes or five minutes go by, so `enable` waits for the Ollama pod to be ready. `disable` keeps the runtime's volume, and with it the models already pulled.
+
+Then pick the model and turn Insights on in Settings → Insights, which shows the runtime status and the model's download. With `app.ollama.runtimeUrl` set, the analyzer uses your own runtime and leaves the bundled one unused.
+
+`status` prints how many of the bundled runtime's pods are ready, or that it isn't installed, and whether Insights is on and with which model (`TelarkConfig` `spec.ai`). It reads the Deployments and `TelarkConfig default` and changes nothing. Whether the model is downloaded only the analyzer knows, and it tells a Telark login: Settings → Insights shows it.
+
+`enable` and `disable` need the rights of `telark upgrade`, `status` list on Deployments and get on `telarkconfigs` in the namespace.

@@ -14,6 +14,12 @@ type signatureCase struct {
 	code   int
 }
 
+type pinCase struct {
+	version string
+	cosign  bool
+	line    string
+}
+
 type stepCase struct {
 	installed string
 	target    string

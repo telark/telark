@@ -28,7 +28,7 @@ const (
 	finalizersLabel  = "finalizers"
 	oneLeft          = 1
 	untouched        = 2
-	uninstallPlan    = "The release telark (0.2.1) in namespace \"telark\" will be uninstalled.\n" + heldThree
+	uninstallPlan    = "The release telark (1.2.1) in namespace \"telark\" will be uninstalled.\n" + heldThree
 	heldThree        = "3 users, groups and access roles hold a cleanup finalizer, which will be removed.\n" + keeps
 	keeps            = "The CRDs, the custom resources, the Secrets and the volumes are kept.\n"
 	noRelease        = "No release telark in namespace \"telark\": only the cleanup finalizers are removed.\n"

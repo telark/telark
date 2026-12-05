@@ -18,14 +18,14 @@ import (
 
 const (
 	resetFlag     = "--reset-values"
-	upgradeChecks = `✔ 0.2.0 → 0.2.1 is the next release
+	upgradeChecks = `✔ 1.2.0 → 1.2.1 is the next release
 ✔ The server accepts every object of the upgrade (3, dry run)
-✔ Every stored object (0) fits the 0.2.1 schemas
+✔ Every stored object (0) fits the 1.2.1 schemas
 ✔ No recovery request is open
 ✔ No protection plan enforces now
 `
-	upgradedOutput = `Upgraded Telark to 0.2.1 in namespace "telark".
-✔ 10 CRDs are established (telark-crds 0.2.1)
+	upgradedOutput = `Upgraded Telark to 1.2.1 in namespace "telark".
+✔ 10 CRDs are established (telark-crds 1.2.1)
 ✔ Every Deployment (3) and StatefulSet (1) is available
 ✔ No pod restarted in the last hour
 ✔ The CLI (0.0.0-dev) and the server (0.0.0-dev) are from the same release
@@ -35,7 +35,7 @@ const (
 ✔ No recovery request is open
 ✔ No protection plan is drifted or degraded
 `
-	upgradeDryRun  = "Dry run of the upgrade to 0.2.1: nothing changed.\n"
+	upgradeDryRun  = "Dry run of the upgrade to 1.2.1: nothing changed.\n"
 	waitingMessage = "Waiting up to 5m0s for every check to pass\n"
 	crdRequest     = "PATCH customresourcedefinitions.apiextensions.k8s.io/categories.telark.io"
 	rolesRequest   = "PATCH customresourcedefinitions.apiextensions.k8s.io/accessroles.telark.io"
@@ -45,6 +45,8 @@ const (
 
 func TestUpgrade(t *testing.T) {
 	cluster, kubeconfig := released(t, previous)
+	// The CRDs the check reads afterward carry one version, the target's, as the chart's upgrade would leave them.
+	cluster.Add(t, testutil.CRDs(current)...)
 	result := upgrade(t, kubeconfig, current)
 	testutil.Equal(t, stdoutLabel, result.Stdout, noCosign+upgradeChecks+upgradedOutput)
 	testutil.Equal(t, stderrLabel, result.Stderr, waitingMessage)
@@ -102,7 +104,7 @@ func TestUpgradeKeepsTheValuesUnlessReset(t *testing.T) {
 	testutil.Equal(t, "kept mode", data(cluster, keyMode), "minimal")
 	testutil.Equal(t, "kept admin", data(cluster, "admin"), adminEmail)
 	result := upgrade(t, kubeconfig, current, resetFlag, setFlag, "app.auth.bootstrap.admin="+adminEmail)
-	testutil.Contains(t, stdoutLabel, result.Stdout, "✔ 0.2.1 is the release already installed\n")
+	testutil.Contains(t, stdoutLabel, result.Stdout, "✔ 1.2.1 is the release already installed\n")
 	testutil.Equal(t, codeLabel, result.Code, passed)
 	testutil.Equal(t, "reset mode", data(cluster, keyMode), "standard")
 }
@@ -117,6 +119,7 @@ func TestUpgradeRemovesWhatTheChartDrops(t *testing.T) {
 
 func TestUpgradeWaits(t *testing.T) {
 	cluster, kubeconfig := released(t, previous)
+	cluster.Add(t, testutil.CRDs(current)...)
 	result := upgrade(t, kubeconfig, current, waitFlag)
 	testutil.Equal(t, stdoutLabel, result.Stdout, noCosign+upgradeChecks+upgradedOutput)
 	testutil.Equal(t, codeLabel, result.Code, passed)
@@ -136,15 +139,15 @@ func TestUpgradeDryRun(t *testing.T) {
 
 func TestUpgradeStep(t *testing.T) {
 	cases := map[string]stepCase{
-		"the installed release": {installed: current, target: current, line: "✔ 0.2.1 is the release already installed\n"},
+		"the installed release": {installed: current, target: current, line: "✔ 1.2.1 is the release already installed\n"},
 		"an older release": {
 			installed: current, target: previous, code: failed,
-			line: "× 0.2.0 is older than the installed 0.2.1: go back with helm rollback instead\n",
+			line: "× 1.2.0 is older than the installed 1.2.1: go back with helm rollback instead\n",
 		},
-		"the next release, past its candidate": {installed: current, target: next, line: "✔ 0.2.1 → 0.3.0 is the next release\n"},
+		"the next release, past its candidate": {installed: current, target: next, line: "✔ 1.2.1 → 1.3.0 is the next release\n"},
 		"skipped releases": {
 			installed: oldest, target: next, code: failed,
-			line: "× 0.1.0 → 0.3.0 skips 0.2.0, 0.2.1: upgrade one release at a time\n",
+			line: "× 1.1.0 → 1.3.0 skips 1.2.0, 1.2.1: upgrade one release at a time\n",
 		},
 		"an unlisted registry": {
 			installed: oldest, target: next, unlisted: true,

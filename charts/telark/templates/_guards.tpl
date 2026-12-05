@@ -15,6 +15,11 @@ render instead, with the value to set.
 {{- if and (include "telark.modeValues" . | fromYaml).kyverno.enabled $failOpen (ne $failOpen $ignore) -}}
 {{- fail (printf "app.kyverno.failOpen=%s but kyverno.features.forceFailurePolicyIgnore.enabled=%s, which is the one Kyverno reads. Drop the deprecated app.kyverno.failOpen, or set it to the same value." $failOpen $ignore) -}}
 {{- end -}}
+{{- range $key := list "nameOverride" "fullnameOverride" "namespaceOverride" -}}
+{{- if and (include "telark.holdsValue" (get $.Values.kyverno $key)) (include "telark.modeValues" $ | fromYaml).kyverno.enabled -}}
+{{- fail (printf "kyverno.%s is set, but the uninstall hook finds the bundled Kyverno by its default names in the release namespace, so it would leave Kyverno running and its webhooks would come back. Remove it, as in --set kyverno.%s=null." $key $key) -}}
+{{- end -}}
+{{- end -}}
 {{- $oldRedis := list -}}
 {{- range $key, $value := .Values.redis | default dict -}}
 {{- if include "telark.holdsValue" $value -}}

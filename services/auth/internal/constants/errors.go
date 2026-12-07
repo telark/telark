@@ -180,6 +180,9 @@ const (
 	WarnBootstrapSignInCancel   errors.Error = "a sign-in by the bootstrap account did not cancel request %s: status %d: %s"
 	WarnBootstrapSignInNoStatus errors.Error = "a sign-in by the bootstrap account could not read its requests: %v"
 	ErrRecoveryPasskey          errors.Error = "this passkey comes from an auth request recovery that didn't finish: run telark auth enroll again"
+	ErrBootstrapSessionUnproven errors.Error = "this passkey isn't trusted for the bootstrap account: sign in with another of its " +
+		"passkeys, or run telark auth enroll to add one"
+	WarnBootstrapSessionRefused errors.Error = "the exporter refused the bootstrap session of identityHash=%s: %s"
 	ErrAuthRequestRunLost       errors.Error = "another run took over: let it finish"
 	// 15 minutes: a run's link window and its lock's TTL, rounded up.
 	ErrAuthRequestRunBusy      errors.Error = "another run is in progress: try again within 15 minutes"

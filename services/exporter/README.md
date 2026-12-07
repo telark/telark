@@ -201,7 +201,8 @@ Config (`PATCH config`, the `TelarkConfig` named `default`) is checked per field
 needs settings Contributor (deny `editdiscoveryconfig`), `snapshots` Contributor
 (deny `editsnapshotstorage`), `ai` Owner (deny `controlainsights`); `oidc`, `selfRegistration` and `authAlerts` are Internal
 (auth is their single writer and lets only the bootstrap account change them, so every session gets 403),
-and so is `cluster` (written by discovery, stored in `.status`). `GET config` shows all of them to settings
+and a service's token writes nothing else on this route. `cluster` (stored in `.status`) is refused here to every caller: discovery, its
+single writer, sends it to `PATCH config/cluster`, an Internal route that lists discovery alone and takes no other key. `GET config` shows all of them to settings
 readers. `oidc.googleJwkJson` is written to the
 Secret `telark-oidc-trust-secret` (or `app.auth.oidc.existingSecret`), not the CR, and `GET config` merges it
 back. A patch naming none of these fields needs settings ReadOnly, like `GET config`, since it answers

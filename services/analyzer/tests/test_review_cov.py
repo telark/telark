@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime
 
 import httpx
@@ -23,6 +24,7 @@ from analysis import insights, recommendations, review  # noqa: E402
 from core import exporter  # noqa: E402
 from core.models import AppInsights, Insight, Run  # noqa: E402
 from fakes import FakeRedis  # noqa: E402
+from redis import RedisError  # noqa: E402
 from tools import k8s_tools  # noqa: E402
 from tools.k8s_tools import K8s  # noqa: E402
 
@@ -298,6 +300,50 @@ def test_selector_string_and_service_probe_skips():
     assert inputs.selector_pods == {} and inputs.gets == 12
     inputs, _ = _gather(app=_app(services=(("infra", "x"), ("shop", "gone"))))
     assert inputs.selector_pods == {}
+
+
+def _images_redis(last_pass_ago=10, api=None):
+    redis = FakeRedis()
+    if last_pass_ago is not None:
+        redis.hashes["images:meta"] = {"lastPassAt": str(int(time.time()) - last_pass_ago), "complete": "1"}
+    if api is not None:
+        redis.hashes["images:wc:shop/deployment/api"] = api
+    return redis
+
+
+def test_gather_reads_the_image_records_of_each_reviewed_workload():
+    good = {"container": "api", "tag": "1.27", "newer": {"tag": "1.29", "workloads": 2}}
+    redis = _images_redis(api={"c/api": json.dumps(good), "i/big": json.dumps({"x": "y" * 8192}),
+                               "c/garbled": "{not json", "c/list": "[1]"})
+    inputs, _ = _gather(redis=redis)
+    assert "I" in inputs.complete
+    # Oversized and garbled values are skipped; the workload without a key has nothing to report.
+    assert inputs.images == {("shop", "deployment/api"): [good], ("shop-db", "statefulset/db"): []}
+
+
+class _FailingHashes(FakeRedis):
+    async def hgetall(self, name):
+        raise RedisError("NOPERM")
+
+
+@pytest.mark.parametrize("redis", [
+    _images_redis(last_pass_ago=None),  # the collector never ran (or is off)
+    _images_redis(last_pass_ago=1801),  # its last pass is stale: off or failing
+    _images_redis(last_pass_ago=-10**12),  # far ahead of this clock
+], ids=["missing", "stale", "future"])
+def test_gather_leaves_images_incomplete_without_a_fresh_pass(redis):
+    inputs, _ = _gather(redis=redis)
+    assert "I" not in inputs.complete
+
+
+def test_gather_leaves_images_incomplete_on_a_bad_meta_or_a_redis_error():
+    redis = _images_redis()
+    redis.hashes["images:meta"]["lastPassAt"] = "-5"
+    assert "I" not in _gather(redis=redis)[0].complete
+    redis = _FailingHashes()
+    redis.hashes["images:meta"] = {"lastPassAt": str(int(time.time()))}
+    inputs, _ = _gather(redis=redis)
+    assert "I" not in inputs.complete and "W" in inputs.complete
 
 
 def test_invalid_production_pattern_fails_import():

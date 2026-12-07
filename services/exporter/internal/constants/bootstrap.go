@@ -3,6 +3,7 @@ package constants
 import (
 	"time"
 
+	authdata "github.com/telark/telark/internal/data/auth"
 	"github.com/telark/telark/internal/data/errors"
 	"github.com/telark/telark/internal/data/messages"
 )
@@ -38,7 +39,7 @@ const (
 	ErrBootstrapUnsigned        errors.Error     = "the bootstrap account adds a passkey only with the co-sign of one it already has"
 	ErrBootstrapCoSign          errors.Error     = "the co-sign doesn't verify: one of the bootstrap account's passkeys must sign for this one"
 	ErrBootstrapApprovalProof   errors.Error     = "the approval doesn't verify: one of the bootstrap account's passkeys must sign for it"
-	ErrBootstrapSessionProof    errors.Error     = "the session doesn't verify: one of the bootstrap account's passkeys must sign in for it"
+	ErrBootstrapSessionProof    errors.Error     = authdata.ErrSessionUnproven
 	ErrBootstrapNoAnchor        errors.Error     = "only the pinned bootstrap account adds a co-signed passkey, once it has one anchored"
 	ErrBootstrapAnchored        errors.Error     = "this passkey is already anchored"
 	ErrBootstrapAnchorFull      errors.Error     = "the bootstrap account's anchor is full: delete a passkey first"
@@ -65,6 +66,7 @@ const (
 	ErrBootstrapAuthRequestName errors.Error = "authRequest is required"
 	ErrBootstrapAuthRequestOff  errors.Error = "the auth request names another email or has already run"
 	ErrAuthRequestWaitInvalid   errors.Error = "%s must be a whole number of hours, at least 1, not %q"
+	ErrSessionExpiryInvalid     errors.Error = "%s must be a whole number of hours, at least 1, not %q"
 	ErrBootstrapStatusRead      errors.Error = "reading the bootstrap status failed: %v"
 	ErrBootstrapStatusWrite     errors.Error = "writing the bootstrap status failed: %v"
 	ErrBootstrapStatusInvalid   errors.Error = "the stored bootstrap status is invalid: %v"
@@ -82,7 +84,7 @@ const (
 	WarnBootstrapNoticeFailed    messages.Message = "listing who an auth request notice goes to failed: %v"
 	WarnBootstrapReconcileFailed messages.Message = "[startup] reconciling the bootstrap pin failed, retried at the next start: %v"
 	InfBootstrapPinned           messages.Message = "pinned the bootstrap account %s"
-	InfBootstrapRequest          messages.Message = "auth request %s (%s, opened by %s): %s, cause: %s"
+	InfBootstrapRequest          messages.Message = "auth request %s (%s, opened by %q): %s, cause: %s"
 	MsgBootstrapStatusRead       messages.Message = "bootstrap status read"
 	MsgBootstrapRequestUpdated   messages.Message = "auth request updated"
 	ErrBootstrapFrozen           errors.Error     = "the bootstrap account is being recovered: only its enrollment link registers a passkey now"
@@ -96,7 +98,7 @@ const (
 	InfBootstrapThawed           messages.Message = "the freeze of generation %d ended"
 	MsgBootstrapFreezeUpdated    messages.Message = "bootstrap freeze updated"
 	ErrBootstrapNotReset         errors.Error     = "the auth request doesn't ask for a reset, names another account or has already run"
-	InfBootstrapReset            messages.Message = "reset the bootstrap account %s for auth request %s, created by %s: its passkeys, " +
+	InfBootstrapReset            messages.Message = "reset the bootstrap account %s for auth request %s, created by %q: its passkeys, " +
 		"sessions and anchor are gone, generation %d"
 	MsgBootstrapReset messages.Message = "bootstrap account reset"
 )

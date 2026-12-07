@@ -1,0 +1,1024 @@
+{
+ "app": {
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-07T15:19:11Z",
+    "reason": "Created",
+    "status": "True",
+    "type": "Published"
+   }
+  ],
+  "configMapRefs": [],
+  "createdAt": "2026-12-07T15:15:55Z",
+  "displayName": "Lab Regress",
+  "envVarKeys": [
+   "BACKEND_URL"
+  ],
+  "health": {
+   "readyReplicas": 0,
+   "reason": "0/2 replicas ready",
+   "status": "down",
+   "totalReplicas": 2
+  },
+  "history": {
+   "changeLog": [
+    {
+     "changeClass": "incident",
+     "changes": [
+      {
+       "changeType": "updated",
+       "description": "Health transitioned: healthy \u2192 down",
+       "field": "health",
+       "newValue": "down",
+       "oldValue": "healthy"
+      },
+      {
+       "changeType": "updated",
+       "description": "bench-lab/Deployment/lab-regress: spec.template.spec.containers[app].env[BACKEND_URL].value: http://backend-a:8080 \u2192 http://backend-b:8080",
+       "field": "bench-lab/Deployment/lab-regress spec.template.spec.containers[app].env[BACKEND_URL].value",
+       "newValue": "http://backend-b:8080",
+       "oldValue": "http://backend-a:8080"
+      },
+      {
+       "changeType": "added",
+       "description": "bench-lab/Deployment/lab-regress: spec.template.spec.readinessGates added: [{\"conditionType\":\"lab.example.com/backend-reachable\"}]",
+       "field": "bench-lab/Deployment/lab-regress spec.template.spec.readinessGates",
+       "newValue": "[{\"conditionType\":\"lab.example.com/backend-reachable\"}]"
+      }
+     ],
+     "detectedAt": "2026-12-07T15:16:55Z",
+     "fingerprint": "8e0f5978",
+     "generation": 2,
+     "isIncident": true,
+     "isRecovery": false,
+     "severity": "critical"
+    }
+   ],
+   "generation": 2,
+   "hasDrift": true,
+   "lastModifiedAt": "2026-12-07T15:16:55Z"
+  },
+  "id": "lab-regress",
+  "images": [
+   "busybox:1.37"
+  ],
+  "ingressRules": [],
+  "lastUpdated": "2026-12-07T15:15:55Z",
+  "managed": {
+   "by": "unknown"
+  },
+  "metadata": {
+   "name": "lab-regress",
+   "namespace": "telark"
+  },
+  "metrics": {
+   "derived": {
+    "changeVelocityPerDay": 0,
+    "changesByClass": {
+     "incident": 1
+    },
+    "changesBySeverity": {
+     "critical": 1
+    },
+    "firstChangeDetectedAt": "2026-12-07T15:16:55Z",
+    "lastChangeDetectedAt": "2026-12-07T15:16:55Z",
+    "snapshotCount": 2,
+    "totalChanges": 1,
+    "totalIncidents": 1,
+    "totalRecoveries": 0,
+    "uniqueFingerprints": 1
+   },
+   "workloads": [
+    {
+     "baseline": {
+      "fingerprint": "63f8e4d0",
+      "limits": {
+       "cpu": "",
+       "memory": ""
+      },
+      "replicas": 2,
+      "requests": {
+       "cpu": "",
+       "memory": ""
+      }
+     },
+     "namespace": "bench-lab",
+     "resourceKind": "Deployment",
+     "resourceName": "lab-regress",
+     "usage": {
+      "available": true,
+      "qos": "BestEffort",
+      "resources": {
+       "totalCpu": "0m",
+       "totalMemory": "672.00Ki",
+       "usagePerInstance": [
+        {
+         "containers": [
+          {
+           "cpu": "0m",
+           "memory": "340.00Ki",
+           "name": "app"
+          }
+         ],
+         "name": "lab-regress-659f9467dc-kkz75",
+         "totalCpu": "0m",
+         "totalMemory": "340.00Ki"
+        },
+        {
+         "containers": [
+          {
+           "cpu": "0m",
+           "memory": "332.00Ki",
+           "name": "app"
+          }
+         ],
+         "name": "lab-regress-659f9467dc-wmjj6",
+         "totalCpu": "0m",
+         "totalMemory": "332.00Ki"
+        }
+       ]
+      },
+      "timestamp": "2026-12-07T15:19:11Z"
+     }
+    }
+   ]
+  },
+  "name": "lab-regress",
+  "namespaces": {
+   "items": [
+    {
+     "name": "bench-lab",
+     "resourceCount": 1
+    }
+   ],
+   "total": 1
+  },
+  "ports": [],
+  "resourceCount": 1,
+  "resourceSummary": {
+   "ConfigMap": 0,
+   "CronJob": 0,
+   "DaemonSet": 0,
+   "Deployment": 1,
+   "HorizontalPodAutoscaler": 0,
+   "Ingress": 0,
+   "Job": 0,
+   "NetworkPolicy": 0,
+   "PersistentVolumeClaim": 0,
+   "Secret": 0,
+   "Service": 0,
+   "ServiceAccount": 0,
+   "StatefulSet": 0,
+   "VerticalPodAutoscaler": 0
+  },
+  "resources": [
+   {
+    "kind": "Deployment",
+    "name": "lab-regress",
+    "namespace": "bench-lab"
+   }
+  ],
+  "rollbacks": [],
+  "secretRefs": [],
+  "serviceMappings": [],
+  "snapshots": [
+   {
+    "changeClass": "initial",
+    "generation": 1,
+    "id": "snap-d8610fc2",
+    "namespace": "bench-lab",
+    "path": "/snapshots/apps/snap-d8610fc2/bench-lab/V1.json",
+    "severity": "low",
+    "takenAt": "2026-12-07T15:16:07.289693029Z"
+   },
+   {
+    "changeClass": "incident",
+    "generation": 2,
+    "id": "snap-7d139374",
+    "namespace": "bench-lab",
+    "path": "/snapshots/apps/snap-7d139374/bench-lab/V2.json",
+    "severity": "critical",
+    "takenAt": "2026-12-07T15:17:01.010086559Z"
+   }
+  ]
+ },
+ "k8s": {
+  "/api/v1/namespaces/bench-lab/events?fieldSelector=type%3DWarning&limit=200": {
+   "body": {
+    "apiVersion": "v1",
+    "items": [
+     {
+      "count": 6,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:06Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-crash-57b94b9b7-dpcd8",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:19Z",
+      "message": "Back-off restarting failed container app in pod lab-crash-57b94b9b7-dpcd8_bench-lab(d0c3749e-fd0e-43fa-b72a-83d9ed9e1b88)",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:06Z",
+       "name": "lab-crash-57b94b9b7-dpcd8.18ef01a0e9120ea0",
+       "namespace": "bench-lab"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 6,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:12Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-oom-659bcc9d59-zvr96",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:27Z",
+      "message": "Back-off restarting failed container app in pod lab-oom-659bcc9d59-zvr96_bench-lab(4919163f-02ec-49fa-9a29-7e26a3e41cf0)",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:12Z",
+       "name": "lab-oom-659bcc9d59-zvr96.18ef01a2211338f2",
+       "namespace": "bench-lab"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 25,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:01Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-probe-584d7955fd-64vl5",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:39Z",
+      "message": "Readiness probe failed: cat: can't open '/tmp/ready': No such file or directory\n",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:01Z",
+       "name": "lab-probe-584d7955fd-64vl5.18ef019f8ce206a5",
+       "namespace": "bench-lab"
+      },
+      "reason": "Unhealthy",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 4,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:58Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-pull-65647669fc-njshl",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:18:24Z",
+      "message": "Failed to pull image \"busybox:0.0.0-missing\": Error response from daemon: manifest for busybox:0.0.0-missing not found: manifest unknown: manifest unknown",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:58Z",
+       "name": "lab-pull-65647669fc-njshl.18ef01acdfd7a174",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 4,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:58Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-pull-65647669fc-njshl",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:18:24Z",
+      "message": "Error: ErrImagePull",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:58Z",
+       "name": "lab-pull-65647669fc-njshl.18ef01acdfda7669",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 11,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:59Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-pull-65647669fc-njshl",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:42Z",
+      "message": "Error: ImagePullBackOff",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:59Z",
+       "name": "lab-pull-65647669fc-njshl.18ef01ad0e9d4443",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 3,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:15:54Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "kind": "Pod",
+       "name": "lab-sched-77fd98d455-zgww2",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:17:26Z",
+      "message": "0/1 nodes are available: 1 Insufficient cpu. preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:15:54Z",
+       "name": "lab-sched-77fd98d455-zgww2.18ef019e1076547a",
+       "namespace": "bench-lab"
+      },
+      "reason": "FailedScheduling",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "",
+      "source": {
+       "component": "default-scheduler"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 5,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:01Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{cache}",
+       "kind": "Pod",
+       "name": "multi-cache-69965886df-jlg75",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:01Z",
+      "message": "Failed to pull image \"busybox:0.0.0-missing\": Error response from daemon: manifest for busybox:0.0.0-missing not found: manifest unknown: manifest unknown",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:01Z",
+       "name": "multi-cache-69965886df-jlg75.18ef019f8b8024d0",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 5,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:01Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{cache}",
+       "kind": "Pod",
+       "name": "multi-cache-69965886df-jlg75",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:01Z",
+      "message": "Error: ErrImagePull",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:01Z",
+       "name": "multi-cache-69965886df-jlg75.18ef019f8ca3670a",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 13,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:01Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{cache}",
+       "kind": "Pod",
+       "name": "multi-cache-69965886df-jlg75",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:40Z",
+      "message": "Error: ImagePullBackOff",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:01Z",
+       "name": "multi-cache-69965886df-jlg75.18ef019fa823fb73",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 6,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:06Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{web}",
+       "kind": "Pod",
+       "name": "multi-web-8498d76c6-tqqfw",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:14Z",
+      "message": "Back-off restarting failed container web in pod multi-web-8498d76c6-tqqfw_bench-lab(2ffe024d-5c36-4fdf-bd11-d59626b2d3fa)",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:06Z",
+       "name": "multi-web-8498d76c6-tqqfw.18ef01a0e754319e",
+       "namespace": "bench-lab"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 6,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:12Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{worker}",
+       "kind": "Pod",
+       "name": "multi-worker-8c8655bbc-zmc9v",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:17Z",
+      "message": "Back-off restarting failed container worker in pod multi-worker-8c8655bbc-zmc9v_bench-lab(0f116f3f-c6d7-49b7-a57b-9d31e07b035c)",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:12Z",
+       "name": "multi-worker-8c8655bbc-zmc9v.18ef01a21fb9021e",
+       "namespace": "bench-lab"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     }
+    ],
+    "kind": "EventList",
+    "metadata": {}
+   }
+  },
+  "/api/v1/namespaces/bench-lab/pods?labelSelector=app.kubernetes.io%2Fname%3Dlab-regress": {
+   "body": {
+    "apiVersion": "v1",
+    "items": [
+     {
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:17:26Z",
+       "generateName": "lab-regress-659f9467dc-",
+       "generation": 1,
+       "labels": {
+        "app.kubernetes.io/name": "lab-regress",
+        "pod-template-hash": "659f9467dc"
+       },
+       "name": "lab-regress-659f9467dc-kkz75",
+       "namespace": "bench-lab",
+       "ownerReferences": [
+        {
+         "apiVersion": "apps/v1",
+         "blockOwnerDeletion": true,
+         "controller": true,
+         "kind": "ReplicaSet",
+         "name": "lab-regress-659f9467dc"
+        }
+       ]
+      },
+      "spec": {
+       "containers": [
+        {
+         "command": [
+          "sleep",
+          "86400"
+         ],
+         "env": [
+          {
+           "name": "BACKEND_URL",
+           "value": "http://backend-b:8080"
+          }
+         ],
+         "image": "busybox:1.37",
+         "imagePullPolicy": "IfNotPresent",
+         "name": "app",
+         "resources": {},
+         "terminationMessagePath": "/dev/termination-log",
+         "terminationMessagePolicy": "File",
+         "volumeMounts": [
+          {
+           "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+           "name": "kube-api-access-zj67h",
+           "readOnly": true
+          }
+         ]
+        }
+       ],
+       "dnsPolicy": "ClusterFirst",
+       "enableServiceLinks": true,
+       "nodeName": "minikube",
+       "preemptionPolicy": "PreemptLowerPriority",
+       "priority": 0,
+       "readinessGates": [
+        {
+         "conditionType": "lab.example.com/backend-reachable"
+        }
+       ],
+       "restartPolicy": "Always",
+       "schedulerName": "default-scheduler",
+       "securityContext": {},
+       "serviceAccount": "default",
+       "serviceAccountName": "default",
+       "terminationGracePeriodSeconds": 30,
+       "tolerations": [
+        {
+         "effect": "NoExecute",
+         "key": "node.kubernetes.io/not-ready",
+         "operator": "Exists",
+         "tolerationSeconds": 300
+        },
+        {
+         "effect": "NoExecute",
+         "key": "node.kubernetes.io/unreachable",
+         "operator": "Exists",
+         "tolerationSeconds": 300
+        }
+       ],
+       "volumes": [
+        {
+         "name": "kube-api-access-zj67h",
+         "projected": {
+          "defaultMode": 420,
+          "sources": [
+           {
+            "serviceAccountToken": {
+             "expirationSeconds": 3607,
+             "path": "token"
+            }
+           },
+           {
+            "configMap": {
+             "items": [
+              {
+               "key": "ca.crt",
+               "path": "ca.crt"
+              }
+             ],
+             "name": "kube-root-ca.crt"
+            }
+           },
+           {
+            "downwardAPI": {
+             "items": [
+              {
+               "fieldRef": {
+                "apiVersion": "v1",
+                "fieldPath": "metadata.namespace"
+               },
+               "path": "namespace"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "status": {
+       "conditions": [
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:17:27Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "PodReadyToStartContainers"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:17:26Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "Initialized"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:17:26Z",
+         "message": "corresponding condition of pod readiness gate \"lab.example.com/backend-reachable\" does not exist.",
+         "observedGeneration": 1,
+         "reason": "ReadinessGatesNotReady",
+         "status": "False",
+         "type": "Ready"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:17:28Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "ContainersReady"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:17:26Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "PodScheduled"
+        }
+       ],
+       "containerStatuses": [
+        {
+         "image": "busybox:1.37",
+         "lastState": {},
+         "name": "app",
+         "ready": true,
+         "resources": {},
+         "restartCount": 0,
+         "started": true,
+         "state": {
+          "running": {
+           "startedAt": "2026-12-07T15:17:27Z"
+          }
+         },
+         "volumeMounts": [
+          {
+           "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+           "name": "kube-api-access-zj67h",
+           "readOnly": true,
+           "recursiveReadOnly": "Disabled"
+          }
+         ]
+        }
+       ],
+       "observedGeneration": 1,
+       "phase": "Running",
+       "qosClass": "BestEffort",
+       "resources": {},
+       "startTime": "2026-12-07T15:17:26Z"
+      }
+     },
+     {
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:17:26Z",
+       "generateName": "lab-regress-659f9467dc-",
+       "generation": 1,
+       "labels": {
+        "app.kubernetes.io/name": "lab-regress",
+        "pod-template-hash": "659f9467dc"
+       },
+       "name": "lab-regress-659f9467dc-wmjj6",
+       "namespace": "bench-lab",
+       "ownerReferences": [
+        {
+         "apiVersion": "apps/v1",
+         "blockOwnerDeletion": true,
+         "controller": true,
+         "kind": "ReplicaSet",
+         "name": "lab-regress-659f9467dc"
+        }
+       ]
+      },
+      "spec": {
+       "containers": [
+        {
+         "command": [
+          "sleep",
+          "86400"
+         ],
+         "env": [
+          {
+           "name": "BACKEND_URL",
+           "value": "http://backend-b:8080"
+          }
+         ],
+         "image": "busybox:1.37",
+         "imagePullPolicy": "IfNotPresent",
+         "name": "app",
+         "resources": {},
+         "terminationMessagePath": "/dev/termination-log",
+         "terminationMessagePolicy": "File",
+         "volumeMounts": [
+          {
+           "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+           "name": "kube-api-access-cjlb7",
+           "readOnly": true
+          }
+         ]
+        }
+       ],
+       "dnsPolicy": "ClusterFirst",
+       "enableServiceLinks": true,
+       "nodeName": "minikube",
+       "preemptionPolicy": "PreemptLowerPriority",
+       "priority": 0,
+       "readinessGates": [
+        {
+         "conditionType": "lab.example.com/backend-reachable"
+        }
+       ],
+       "restartPolicy": "Always",
+       "schedulerName": "default-scheduler",
+       "securityContext": {},
+       "serviceAccount": "default",
+       "serviceAccountName": "default",
+       "terminationGracePeriodSeconds": 30,
+       "tolerations": [
+        {
+         "effect": "NoExecute",
+         "key": "node.kubernetes.io/not-ready",
+         "operator": "Exists",
+         "tolerationSeconds": 300
+        },
+        {
+         "effect": "NoExecute",
+         "key": "node.kubernetes.io/unreachable",
+         "operator": "Exists",
+         "tolerationSeconds": 300
+        }
+       ],
+       "volumes": [
+        {
+         "name": "kube-api-access-cjlb7",
+         "projected": {
+          "defaultMode": 420,
+          "sources": [
+           {
+            "serviceAccountToken": {
+             "expirationSeconds": 3607,
+             "path": "token"
+            }
+           },
+           {
+            "configMap": {
+             "items": [
+              {
+               "key": "ca.crt",
+               "path": "ca.crt"
+              }
+             ],
+             "name": "kube-root-ca.crt"
+            }
+           },
+           {
+            "downwardAPI": {
+             "items": [
+              {
+               "fieldRef": {
+                "apiVersion": "v1",
+                "fieldPath": "metadata.namespace"
+               },
+               "path": "namespace"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "status": {
+       "conditions": [
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:17:27Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "PodReadyToStartContainers"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:17:26Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "Initialized"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:17:26Z",
+         "message": "corresponding condition of pod readiness gate \"lab.example.com/backend-reachable\" does not exist.",
+         "observedGeneration": 1,
+         "reason": "ReadinessGatesNotReady",
+         "status": "False",
+         "type": "Ready"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:17:28Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "ContainersReady"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:17:26Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "PodScheduled"
+        }
+       ],
+       "containerStatuses": [
+        {
+         "image": "busybox:1.37",
+         "lastState": {},
+         "name": "app",
+         "ready": true,
+         "resources": {},
+         "restartCount": 0,
+         "started": true,
+         "state": {
+          "running": {
+           "startedAt": "2026-12-07T15:17:27Z"
+          }
+         },
+         "volumeMounts": [
+          {
+           "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+           "name": "kube-api-access-cjlb7",
+           "readOnly": true,
+           "recursiveReadOnly": "Disabled"
+          }
+         ]
+        }
+       ],
+       "observedGeneration": 1,
+       "phase": "Running",
+       "qosClass": "BestEffort",
+       "resources": {},
+       "startTime": "2026-12-07T15:17:26Z"
+      }
+     }
+    ],
+    "kind": "PodList",
+    "metadata": {}
+   }
+  },
+  "/apis/apps/v1/namespaces/bench-lab/deployments/lab-regress?": {
+   "body": {
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+     "creationTimestamp": "2026-12-07T15:15:55Z",
+     "generation": 2,
+     "labels": {
+      "app.kubernetes.io/name": "lab-regress"
+     },
+     "name": "lab-regress",
+     "namespace": "bench-lab"
+    },
+    "spec": {
+     "progressDeadlineSeconds": 600,
+     "replicas": 2,
+     "revisionHistoryLimit": 10,
+     "selector": {
+      "matchLabels": {
+       "app.kubernetes.io/name": "lab-regress"
+      }
+     },
+     "strategy": {
+      "type": "Recreate"
+     },
+     "template": {
+      "metadata": {
+       "labels": {
+        "app.kubernetes.io/name": "lab-regress"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "command": [
+          "sleep",
+          "86400"
+         ],
+         "env": [
+          {
+           "name": "BACKEND_URL",
+           "value": "http://backend-b:8080"
+          }
+         ],
+         "image": "busybox:1.37",
+         "imagePullPolicy": "IfNotPresent",
+         "name": "app",
+         "resources": {},
+         "terminationMessagePath": "/dev/termination-log",
+         "terminationMessagePolicy": "File"
+        }
+       ],
+       "dnsPolicy": "ClusterFirst",
+       "readinessGates": [
+        {
+         "conditionType": "lab.example.com/backend-reachable"
+        }
+       ],
+       "restartPolicy": "Always",
+       "schedulerName": "default-scheduler",
+       "securityContext": {},
+       "terminationGracePeriodSeconds": 30
+      }
+     }
+    },
+    "status": {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-07T15:16:55Z",
+       "lastUpdateTime": "2026-12-07T15:16:55Z",
+       "message": "Deployment does not have minimum availability.",
+       "reason": "MinimumReplicasUnavailable",
+       "status": "False",
+       "type": "Available"
+      },
+      {
+       "lastTransitionTime": "2026-12-07T15:15:55Z",
+       "lastUpdateTime": "2026-12-07T15:17:26Z",
+       "message": "ReplicaSet \"lab-regress-659f9467dc\" is progressing.",
+       "reason": "ReplicaSetUpdated",
+       "status": "True",
+       "type": "Progressing"
+      }
+     ],
+     "observedGeneration": 2,
+     "replicas": 2,
+     "terminatingReplicas": 0,
+     "unavailableReplicas": 2,
+     "updatedReplicas": 2
+    }
+   }
+  }
+ },
+ "name": "lab-regress",
+ "namespace": "bench-lab",
+ "recordedAt": "2026-12-07T15:19:50.583879Z"
+}

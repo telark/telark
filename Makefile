@@ -5,6 +5,7 @@ GO_DIRS      := $(addprefix services/,$(GO_SERVICES)) $(addprefix internal/,$(GO
 CHART_DIR    := charts/telark
 CRDS_DIR     := charts/telark-crds
 REGISTRY     ?= oci://ghcr.io/telark/charts
+PYTHON       ?= python3
 HELM_DOCS    := go run github.com/norwoodj/helm-docs/cmd/helm-docs@v1.14.2
 GOLANGCI_CONFIG := $(CURDIR)/.golangci.yml
 
@@ -12,7 +13,7 @@ GOLANGCI_CONFIG := $(CURDIR)/.golangci.yml
 # validation use a placeholder one.
 RENDER_SET   := --set app.auth.bootstrap.admin=test@example.com
 
-.PHONY: help build cli test lint fmt vet helm-lint helm-template helm-validate deps values-docs changelog publish-charts check
+.PHONY: help build cli test lint fmt vet helm-lint helm-template helm-validate deps values-docs models-docs changelog publish-charts check
 
 help: ## List targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-14s %s\n", $$1, $$2}'
@@ -100,6 +101,9 @@ helm-validate: deps ## Schema-validate the rendered manifests for every mode and
 
 values-docs: ## Regenerate each chart's VALUES.md index from values.yaml (helm-docs)
 	$(HELM_DOCS) --chart-search-root charts --output-file VALUES.md
+
+models-docs: ## Regenerate the model table (chart README) and the notices row from the analyzer's catalog; PYTHON = its venv
+	cd services/analyzer && $(PYTHON) -c "from pathlib import Path; from core.catalog import write_docs; write_docs(Path('../../charts/telark/README.md'), Path('../../THIRD-PARTY-NOTICES.md'))"
 
 # cliff.toml reads PR links + contributors from the GitHub API, which needs GITHUB_TOKEN;
 # without one the preview runs offline and leaves them out.

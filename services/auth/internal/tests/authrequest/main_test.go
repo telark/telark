@@ -259,8 +259,8 @@ func refuse(fake http.Handler, method, part string, status int) http.Handler {
 	})
 }
 
-// A failed read's error names only the status: the rest client keeps the body of a GET to itself.
-var failedRead = fmt.Sprintf(string(restconstants.ErrStatus), http.StatusInternalServerError)
+// A 5xx read keeps the exporter's body out, as a refused write does: its reason names the status alone.
+var failedRead = fmt.Sprintf(string(restconstants.HTTPStatus), http.StatusInternalServerError, restconstants.PeerServerErrorMessage)
 
 func writeRefusal(w http.ResponseWriter, status int) {
 	w.WriteHeader(status)

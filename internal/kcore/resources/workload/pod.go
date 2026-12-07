@@ -1,6 +1,7 @@
 package workload
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/telark/telark/internal/kcore/constants"
@@ -8,44 +9,33 @@ import (
 	"github.com/telark/telark/internal/kcore/resilience/timeout"
 	k8scorev1 "k8s.io/api/core/v1"
 	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 )
 
-func GetQualityOfService(namespace string, selectors map[string]string) (string, error) {
-	pods, err := GetPodsBySelectors(namespace, selectors)
+func ListWorkloadPods(
+	ctx context.Context,
+	client kubernetes.Interface,
+	namespace, kind, name string,
+) ([]k8scorev1.Pod, string, error) {
+	selector, err := PodSelector(ctx, client, namespace, kind, name)
 	if err != nil {
-		k8sclient.GetLogger().Error(fmt.Sprintf(string(constants.ErrFailedToGetPodQoS), namespace, err))
-		return constants.EmptyString, err
+		return nil, constants.EmptyString, err
 	}
 
-	if len(pods) == constants.EmptySliceLength {
-		return constants.EmptyString, nil
-	}
-
-	return string(pods[constants.EmptySliceLength].Status.QOSClass), nil
-}
-
-func GetPodsBySelectors(namespace string, selectors map[string]string) ([]k8scorev1.Pod, error) {
-	client, err := k8sclient.InitKubernetesClient()
+	pods, err := client.CoreV1().Pods(namespace).List(ctx, k8smetav1.ListOptions{LabelSelector: selector})
 	if err != nil {
-		return nil, err
+		err = fmt.Errorf(string(constants.ErrFailedToListWorkloadPods), kind, namespace, name, err)
+		k8sclient.GetLogger().Error(err.Error())
+		return nil, constants.EmptyString, err
 	}
 
-	labelSelector := k8smetav1.LabelSelector{
-		MatchLabels: selectors,
+	owned := make([]k8scorev1.Pod, constants.EmptySliceLength, len(pods.Items))
+	for i := range pods.Items {
+		if OwnedBy(&pods.Items[i], kind, name) {
+			owned = append(owned, pods.Items[i])
+		}
 	}
-
-	ctx, cancel := timeout.ContextWithTimeoutCause(constants.PodListTimeout)
-	defer cancel()
-
-	pods, err := client.CoreV1().Pods(namespace).List(ctx, k8smetav1.ListOptions{
-		LabelSelector: k8smetav1.FormatLabelSelector(&labelSelector),
-	})
-	if err != nil {
-		k8sclient.GetLogger().Error(fmt.Sprintf(string(constants.ErrFailedToFetchPods), namespace, err))
-		return nil, err
-	}
-
-	return pods.Items, nil
+	return owned, selector, nil
 }
 
 func GetPodsByNamespace(namespace string) ([]k8scorev1.Pod, error) {

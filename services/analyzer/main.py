@@ -87,6 +87,8 @@ from core.constants import (
     FAMILY_EVENTS,
     FIELD_GENERATION,
     GROUP_START_ID,
+    IMAGES_MOVED_KEY,
+    IMAGES_MOVED_LOOKBACK_S,
     INDEX_KEY,
     INFLIGHT_RETRY_S,
     INDEX_SCORE_MAX,
@@ -121,6 +123,7 @@ from core.constants import (
     REVIEW_WALL_S,
     RUNNING_JOB_MESSAGES,
     RUN_ERROR_APP_NOT_FOUND,
+    RUN_ERROR_INSUFFICIENT_MEMORY,
     RUN_ERROR_INTERNAL,
     RUN_ERROR_JOB_DROPPED,
     RUN_ERROR_JOB_EXPIRED,
@@ -156,6 +159,7 @@ from core.events import Broadcaster
 from core.exporter import AppNotFound, ExporterUnavailable
 from core.helpers import app_ref, now_rfc3339, primary_namespace, stream_id_ms
 from core.models import AnalyzerConfig, AppInsights, Job, LastRun, MergeStats, RecStats, Run
+from providers.ollama import InsufficientMemory
 from providers.runtime import Runtime
 from tools.k8s_tools import K8s
 
@@ -264,6 +268,7 @@ async def _run_fast(state, job: Job, running: LastRun, cfg: AnalyzerConfig, run:
     elif candidates:
         with state.runtime.using_model():
             narrated, reason = await analyzer.narrate(state.ollama_client, cfg.model, candidates)
+        state.runtime.set_load_refused(cfg.model, reason == InsufficientMemory.__name__)
         texts = [(n.title, n.summary) for n in narrated or []]
     narrate_s = time.monotonic() - narrate_start
     # Only this run's cards: an id validate() dropped may name an older, resolved card.
@@ -396,6 +401,7 @@ async def _run(state, job: Job, running: LastRun, cfg: AnalyzerConfig, sleep: Sl
 
     with state.runtime.using_model():
         outcome = await analyzer.run_analysis(job, run, state.ollama_client, state.k8s, cfg.model)
+    state.runtime.set_load_refused(cfg.model, outcome.error == RUN_ERROR_INSUFFICIENT_MEMORY)
     if outcome.error:
         # Insights stay untouched: only lastRun records the failure.
         await _fail(state, job, running, outcome.error, outcome.steps, outcome.tool_calls)
@@ -541,14 +547,31 @@ async def worker_loop(
             await sleep(WORKER_BACKOFF_S)
 
 
-def _due(listed: dict[str, dict], records: dict[str, str], now_s: float) -> list[str]:
-    """Apps to review, in order: generation changed since their last review, then the oldest review first."""
+async def _moved(redis, now_s: float) -> dict[str, float]:
+    """Namespace -> the newest image tag move in it within the lookback; {} when Valkey fails."""
+    try:
+        entries = await redis.zrangebyscore(IMAGES_MOVED_KEY, now_s - IMAGES_MOVED_LOOKBACK_S, INDEX_SCORE_MAX,
+                                            withscores=True)
+    except RedisError:
+        return {}
+    newest: dict[str, float] = {}
+    for member, score in entries:
+        namespace = member.partition("/")[0]
+        newest[namespace] = max(score, newest.get(namespace, score))
+    return newest
+
+
+def _due(listed: dict[str, dict], records: dict[str, str], now_s: float, moved: dict[str, float]) -> list[str]:
+    """Apps to review, in order: generation changed or an image tag moved in one of their namespaces since their last
+    review, then the oldest review first."""
     changed, stale = [], []
     for key, app in listed.items():
         generation = str((app.get("history") or {}).get(FIELD_GENERATION) or 0)
         seen, _, epoch = (records.get(key) or "").partition(REVIEW_RECORD_SEPARATOR)
         last = float(epoch) if epoch.isdigit() else 0.0
-        if seen and seen != generation:
+        # The listing's summary view carries no resources: a move is matched to the apps of its namespace.
+        namespaces = [n.get("name") for n in (app.get("namespaces") or {}).get("items") or []]
+        if (seen and seen != generation) or any(moved.get(n, 0) > last for n in namespaces):
             changed.append((last, key))
         elif now_s - last >= ANALYZER_REVIEW_INTERVAL_SEC:
             stale.append((last, key))
@@ -609,7 +632,8 @@ async def review_tick(state, missing: dict[str, int], clock: Callable[[], float]
     records = await state.redis.hgetall(REVIEW_KEY)
     indexed = await state.redis.zrangebyscore(INDEX_KEY, INDEX_SCORE_MIN, INDEX_SCORE_MAX)
     removed = await _cleanup(state, listed, set(records) | set(indexed), missing)
-    due = _due(listed, records, clock())
+    now_s = clock()
+    due = _due(listed, records, now_s, await _moved(state.redis, now_s))
     budget = math.ceil(ANALYZER_REVIEW_APPS_PER_MIN * ANALYZER_REVIEW_TICK_SEC / S_PER_MINUTE)
     reviewed, ns_cache = 0, {}
     for key in due[:budget]:

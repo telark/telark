@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -604,16 +606,20 @@ func TestWrongServiceTokenIsUnauthorized(t *testing.T) {
 }
 
 // A verified service is a peer only on the routes that list it: on any other its token is refused before the
-// handler, so neither the user it names nor a guard's skip for a peer counts there.
+// handler, so neither the user it names nor a guard's skip for a peer counts there. The refusal is logged without the token.
 func TestServiceOutsideItsRoutesIsForbidden(t *testing.T) {
 	cases := []struct {
-		name, route, token string
-		want               int
+		name, route, token, logged string
+		want                       int
 	}{
-		{"its own route", testInternalKey, testServiceToken, http.StatusOK},
-		{"a route two services share", testRouteKey, testPeerToken, http.StatusOK},
-		{"a route of another service", testInternalKey, testPeerToken, http.StatusForbidden},
-		{"a route no service calls", testAuthedKey, testServiceToken, http.StatusForbidden},
+		{"its own route", testInternalKey, testServiceToken, "", http.StatusOK},
+		{"a route two services share", testRouteKey, testPeerToken, "", http.StatusOK},
+		{"a route of another service", testInternalKey, testPeerToken,
+			`[WARNING] authz: refused service "discovery" on route "session:create", which doesn't list it as a caller` + "\n",
+			http.StatusForbidden},
+		{"a route no service calls", testAuthedKey, testServiceToken,
+			`[WARNING] authz: refused service "auth" on route "permissions:get", which doesn't list it as a caller` + "\n",
+			http.StatusForbidden},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -621,13 +627,40 @@ func TestServiceOutsideItsRoutesIsForbidden(t *testing.T) {
 			r.Header.Set(dataconstants.HeaderServiceToken, c.token)
 			r.Header.Set(dataconstants.HeaderUserID, testUserID)
 
-			rec, got := serve(t, newTestConfig(stubResolver{}), r)
+			var rec *httptest.ResponseRecorder
+			var got *captured
+			out := captureStdout(t, func() { rec, got = serve(t, newTestConfig(stubResolver{}), r) })
 
 			if rec.Code != c.want || got.called != (c.want == http.StatusOK) {
 				t.Errorf("status = %d, handler ran = %t, want %d", rec.Code, got.called, c.want)
 			}
+			if !strings.HasSuffix(out, c.logged) || (c.logged == "") != (out == "") || strings.Contains(out, c.token) {
+				t.Errorf("logged %q, want a line ending %q", out, c.logged)
+			}
 		})
 	}
+}
+
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := os.Stdout
+	os.Stdout = writer
+	func() {
+		defer func() { os.Stdout = original }()
+		fn()
+	}()
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
 
 // A receiver that lists no callers refuses every service, a verified one included.

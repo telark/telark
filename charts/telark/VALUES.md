@@ -23,7 +23,7 @@ Kubernetes: `>=1.34.0-0`
 | Repository | Name | Version |
 |------------|------|---------|
 | https://charts.fairwinds.com/stable | vpa | 5.1.0 |
-| https://helm.otwld.com/ | ollama | 1.50.0 |
+| https://helm.otwld.com/ | ollama | 1.96.0 |
 | https://kubernetes-sigs.github.io/metrics-server/ | metrics-server | 3.12.2 |
 | https://kyverno.github.io/kyverno/ | kyverno | 3.10.0 |
 | https://nats-io.github.io/k8s/helm/charts/ | nats | 2.15.3 |
@@ -305,6 +305,9 @@ Kubernetes: `>=1.34.0-0`
 | services.analyzer.env.OLLAMA_HOST | string | `"{{ default (printf \"http://%s-ollama:11434\" .Release.Name) .Values.app.ollama.runtimeUrl }}"` |  |
 | services.analyzer.env.OLLAMA_PRUNE_MODELS | string | `"{{ and (dig \"ollama\" \"enabled\" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) }}"` |  |
 | services.analyzer.env.REDIS_POOL_SIZE | string | `"10"` |  |
+| services.analyzer.env.RUNTIME_GPU | string | `"{{ dig \"ollama\" \"gpu\" \"enabled\" false .Values.ollama }}"` |  |
+| services.analyzer.env.RUNTIME_MEMORY_REQUEST | string | `"{{ if and (dig \"ollama\" \"enabled\" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) }}{{ dig \"requests\" \"memory\" \"\" .Values.ollama.resources }}{{ end }}"` |  |
+| services.analyzer.env.RUNTIME_VOLUME_SIZE | string | `"{{ if and (dig \"ollama\" \"enabled\" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) .Values.ollama.persistentVolume.enabled (not .Values.ollama.persistentVolume.existingClaim) }}{{ .Values.ollama.persistentVolume.size }}{{ end }}"` |  |
 | services.analyzer.name | string | `"analyzer-service"` |  |
 | services.analyzer.pdb.enabled | bool | `false` |  |
 | services.analyzer.repository | string | `"analyzer"` |  |
@@ -373,6 +376,8 @@ Kubernetes: `>=1.34.0-0`
 | services.discovery.env.DISCOVERY_AUTO_CLEANUP_ENABLED | string | `"true"` |  |
 | services.discovery.env.DISCOVERY_AUTO_CLEANUP_GRACE_PERIOD_SEC | string | `"0"` |  |
 | services.discovery.env.DISCOVERY_COALESCE_BUFFER_MAX_ENTRIES | string | `"500"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_INTERVAL_SEC | string | `"300"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_RETENTION_HOURS | string | `"168"` |  |
 | services.discovery.env.DISCOVERY_INFORMER_COALESCING_MAX_WAIT_SEC | string | `"10"` |  |
 | services.discovery.env.DISCOVERY_INFORMER_COALESCING_WINDOW_SEC | string | `"5"` |  |
 | services.discovery.env.DISCOVERY_INFORMER_RESYNC_JITTER_FRACTION | string | `"0.2"` |  |
@@ -430,6 +435,7 @@ Kubernetes: `>=1.34.0-0`
 | services.exporter.env.REPORTS_PATH | string | `"/reports"` |  |
 | services.exporter.env.REPORTS_PVC_NAME | string | `"{{ include \"telark.exporterReportsPvcName\" . }}"` |  |
 | services.exporter.env.REPORTS_PVC_NAMESPACE | string | `"{{ .Values.app.namespace }}"` |  |
+| services.exporter.env.SESSION_EXPIRY | string | `"{{ dig \"auth\" \"env\" \"SESSION_EXPIRY\" \"\" .Values.services }}"` |  |
 | services.exporter.env.SNAPSHOTS_PATH | string | `"/snapshots"` |  |
 | services.exporter.env.SNAPSHOTS_PVC_NAME | string | `"{{ include \"telark.exporterSnapshotsPvcName\" . }}"` |  |
 | services.exporter.env.SNAPSHOTS_PVC_NAMESPACE | string | `"{{ .Values.app.namespace }}"` |  |
@@ -492,10 +498,10 @@ Kubernetes: `>=1.34.0-0`
 | services.ui.volumes[0].name | string | `"nginx-cache"` |  |
 | services.ui.volumes[1].emptyDir | object | `{}` |  |
 | services.ui.volumes[1].name | string | `"tmp"` |  |
-| valkey.auth.aclUsers.analyzer.permissions | string | `"resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs"` |  |
+| valkey.auth.aclUsers.analyzer.permissions | string | `"resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs %R~images:*"` |  |
 | valkey.auth.aclUsers.auth.permissions | string | `"resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.default.permissions | string | `"resetchannels -@all +ping"` |  |
-| valkey.auth.aclUsers.discovery.permissions | string | `"resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~forcesync:* ~force_sync:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~rollback:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~health_check ~connectivity:service:*"` |  |
+| valkey.auth.aclUsers.discovery.permissions | string | `"resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~forcesync:* ~force_sync:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~rollback:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.exporter.permissions | string | `"resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.notifier.permissions | string | `"resetchannels +@all -@admin -@dangerous ~webhook:* ~notif:events ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.enabled | bool | `true` |  |

@@ -70,6 +70,7 @@ const (
 	BootstrapAdminEnv        = "BOOTSTRAP_ADMIN"
 	DeviceBoundOnlyEnv       = "BOOTSTRAP_DEVICE_BOUND_ONLY"
 	AuthRequestWaitHoursEnv  = "AUTH_REQUEST_WAIT_HOURS"
+	SessionExpiryEnv         = "SESSION_EXPIRY"
 	// Under the 30 s a create's caller waits (auth's REST client, the create route's deadline), so it gets the 503.
 	CreateSlotWait = 20 * time.Second
 	// A full list is megabytes of marshal buffer; beyond this many renders at
@@ -77,6 +78,7 @@ const (
 	DefaultListRenderConcurrency                = 2
 	MinListRenderConcurrency                    = 1
 	DefaultAuthRequestWaitHours                 = 24
+	DefaultSessionExpiryHours                   = 24
 	ListRenderRetryAfter                        = "2"
 	HeaderRetryAfter                            = "Retry-After"
 	HeaderContentLength                         = "Content-Length"
@@ -202,6 +204,7 @@ const (
 	FieldValidity                               = "validity"
 	FieldAutoRevoke                             = "autoRevoke"
 	FieldExpiresTimestamp                       = "expiresTimestamp"
+	FieldSessionProof                           = "proof"
 	FieldUserRefs                               = "userRefs"
 	FieldRoleRefs                               = "roleRefs"
 	FieldGroupRefs                              = "groupRefs"

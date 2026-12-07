@@ -54,19 +54,15 @@ func alertsOn(config *unstructured.Unstructured) bool {
 	return on || !found || err != nil
 }
 
-// Runs prove on the mirrored status, which costs no apiserver call. The mirror may trail a write, the one that anchored
-// the key included, so a refusal is confirmed once against the apiserver.
-func Proved(prove func(*telarkconfig.BootstrapStatus) error) error {
-	if config, found := informers.GetTelarkConfig(); found {
-		if status, err := decode(config); err == nil && prove(status) == nil {
-			return nil
-		}
+// Whether the mirror, synced and readable, pins an account other than userID's. It is read only to spare that
+// account's sessions an API server call: it may trail a write, so it never proves or refuses a pinned session.
+func unpinnedOnMirror(userID string) bool {
+	config, found := informers.GetTelarkConfig()
+	if !found {
+		return false
 	}
-	status, err := Status()
-	if err != nil {
-		return err
-	}
-	return prove(status)
+	status, err := decode(config)
+	return err == nil && (!status.Pinned() || status.UserID != userID)
 }
 
 // The resourceVersion returned is the one a write must carry.

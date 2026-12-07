@@ -882,9 +882,8 @@ func TestRecordOutlivesNotices(t *testing.T) {
 		t.Fatalf("GET bootstrap = %d %s, want the request listed", w.Code, w.Body.String())
 	}
 	forged := `{"bootstrap":{"pinnedAt":null}}`
-	for name, identity := range map[string]xauthz.Identity{"service": internal, "session": adminSession(adminID)} {
-		equal(t, name+" config patch", serveAs(t, identity, http.MethodPatch, configPath, forged).Code, http.StatusBadRequest)
-	}
+	equal(t, "session config patch", serveAs(t, adminSession(adminID), http.MethodPatch, configPath, forged).Code, http.StatusBadRequest)
+	equal(t, "service config patch", serveAs(t, internal, http.MethodPatch, configPath, forged).Code, http.StatusForbidden)
 }
 
 // Admins on ALL read the record; only peers move a request, so a session, the bootstrap account's included, approves

@@ -20,7 +20,9 @@ def copied_sources():
 
 def test_image_copies_every_module():
     modules = {p.name for p in ROOT.glob("*.py")}
-    packages = {f"{p.name}/" for p in ROOT.iterdir() if p.is_dir() and p.name != "tests" and any(p.glob("*.py"))}
+    # bench/ is a dev tool the image never ships (.dockerignore).
+    packages = {f"{p.name}/" for p in ROOT.iterdir()
+                if p.is_dir() and p.name not in ("tests", "bench") and any(p.glob("*.py"))}
     missing = (modules | packages) - copied_sources()
     assert not missing, f"add to the Dockerfile COPY list: {sorted(missing)}"
 

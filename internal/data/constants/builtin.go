@@ -2,7 +2,7 @@ package constants
 
 const BuiltinCreationDate = "2024-01-01T00:00:00Z"
 
-const DefaultAnalyzerModel = "granite4:350m"
+const DefaultAnalyzerModel = "granite4:350m-h"
 
 const (
 	RoleIDAdmin       = "r-00000-0000-0001"

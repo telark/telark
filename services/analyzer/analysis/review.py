@@ -3,7 +3,8 @@
 GET only, like the tools: the app's workloads and their pods (reused from this run's
 status reads when present), four lists per app namespace (Services, PodDisruptionBudgets,
 HorizontalPodAutoscalers, NetworkPolicies), one pod probe per selector Service, the
-protection plans from the exporter and the analyzer's own usage samples. A read that
+protection plans from the exporter, the analyzer's own usage samples and discovery's image
+records of each reviewed workload (Valkey, read-only). A read that
 fails, times out, is truncated or comes after the review wall leaves its family
 incomplete: its rules then neither create nor resolve a card. A workload GET that
 answers 404 is no failure: the workload is gone, and its cards resolve.
@@ -27,10 +28,16 @@ from core.constants import (
     FAMILY_APP,
     FAMILY_DOCUMENT,
     FAMILY_EVENTS,
+    FAMILY_IMAGES,
     FAMILY_PLANS,
     FAMILY_SERVICES,
     FAMILY_USAGE,
     FAMILY_WORKLOADS,
+    IMAGES_META_KEY,
+    IMAGES_META_LAST_PASS,
+    IMAGES_STALE_S,
+    IMAGES_VALUE_MAX_BYTES,
+    IMAGES_WC_KEY,
     INSIGHT_CATEGORY_RECOMMENDATION,
     INSIGHT_STATUS_RESOLVED,
     JSON_COMPACT_SEPARATORS,
@@ -95,6 +102,8 @@ class ReviewInputs:
     selector_pods: dict[tuple[str, str], int | None] = field(default_factory=dict)
     # (namespace, subject) -> usage samples, oldest first
     usage: dict[tuple[str, str], list[dict]] = field(default_factory=dict)
+    # (namespace, subject) -> discovery's container image records ([] = no key: nothing to report)
+    images: dict[tuple[str, str], list[dict]] = field(default_factory=dict)
     plans: list[dict] | None = None
     env_names: dict[str, str] | None = None
     events: list[dict] = field(default_factory=list)
@@ -196,6 +205,31 @@ async def _selector_pods(inputs: ReviewInputs, reader: _Reader, excluded: list[s
         inputs.selector_pods[(namespace, name)] = None if body is None else len(body.get("items") or [])
 
 
+def _image_record(raw: str) -> dict | None:
+    if len(raw.encode()) > IMAGES_VALUE_MAX_BYTES:
+        return None
+    try:
+        record = json.loads(raw)
+    except ValueError:
+        return None
+    return record if isinstance(record, dict) else None
+
+
+async def _images(inputs: ReviewInputs, redis, now_s: float) -> bool:
+    """The image records of every reviewed workload; False when Valkey fails or the collector's last pass is stale."""
+    try:
+        last = await redis.hget(IMAGES_META_KEY, IMAGES_META_LAST_PASS)
+        # A lastPassAt far ahead of this clock would keep a dead collector's records complete forever.
+        if not (last or "").isdigit() or abs(now_s - int(last)) > IMAGES_STALE_S:
+            return False
+        for key, wl in inputs.workloads.items():
+            fields = await redis.hgetall(IMAGES_WC_KEY.format(namespace=wl.namespace, kind=wl.kind, name=wl.name))
+            inputs.images[key] = [r for raw in fields.values() if (r := _image_record(raw)) is not None]
+    except RedisError:
+        return False
+    return True
+
+
 def _sample(usage: dict) -> dict | None:
     """One sample of a workload: per container, the max over its instances; None when nothing parses."""
     t = iso_epoch(usage.get("timestamp"))
@@ -288,5 +322,7 @@ async def gather(app: dict, doc: AppInsights, run: Run, k8s: K8s | None, exporte
     inputs.capped = len(entries) > ANALYZER_REVIEW_WORKLOADS_MAX
     if await _workloads(inputs, reader, run, entries[:ANALYZER_REVIEW_WORKLOADS_MAX]):
         inputs.complete.add(FAMILY_WORKLOADS)
+    if await _images(inputs, redis, time.time()):
+        inputs.complete.add(FAMILY_IMAGES)
     await _selector_pods(inputs, reader, run.excluded)
     return inputs

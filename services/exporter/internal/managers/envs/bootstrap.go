@@ -14,6 +14,7 @@ var (
 	deviceBoundOnly      bool
 	authRequestWait      = time.Duration(constants.DefaultAuthRequestWaitHours) * time.Hour
 	authRequestRetention = constants.DefaultAuthRequestRetentionDays * constants.AuthRequestDay
+	sessionExpiry        = time.Duration(constants.DefaultSessionExpiryHours) * time.Hour
 )
 
 // The mailbox auth reserves for the bootstrap admin, compared trimmed and lowercased.
@@ -61,6 +62,26 @@ func InitAuthRequestWait() error {
 
 func GetAuthRequestWait() time.Duration {
 	return authRequestWait
+}
+
+// Auth's session lifetime, read from the same value, so the exporter bounds a pinned session by it. Empty means the
+// default; anything but a whole number of hours, at least 1, stops the exporter.
+func InitSessionExpiry() error {
+	envVal := getEnv(constants.SessionExpiryEnv)
+	if envVal == constants.EmptyString {
+		sessionExpiry = time.Duration(constants.DefaultSessionExpiryHours) * time.Hour
+		return nil
+	}
+	n, err := strconv.Atoi(envVal)
+	if err != nil || n < constants.DefaultIncrementValue {
+		return fmt.Errorf(string(constants.ErrSessionExpiryInvalid), constants.SessionExpiryEnv, envVal)
+	}
+	sessionExpiry = time.Duration(n) * time.Hour
+	return nil
+}
+
+func GetSessionExpiry() time.Duration {
+	return sessionExpiry
 }
 
 // Empty means the default; anything but a whole number of days, at least 1, stops the exporter.

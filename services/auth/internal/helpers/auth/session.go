@@ -169,9 +169,20 @@ func OpenSession(session *authdata.Session, userID string, meta *authdata.Device
 	}
 	resp := clients.GetSessionClient().CreateSessionByUser(userID, session, stamp)
 	if resp.Status >= constants.HTTPBadRequest {
-		return fmt.Errorf(string(constants.ErrFailedCreateSession), shared.ExporterMessage(resp.Message))
+		return sessionRefused(userID, resp.Status, shared.ExporterMessage(resp.Message))
 	}
 	return nil
+}
+
+// The exporter's refusal of a bootstrap session that no anchored passkey proves is named to the person signing in,
+// matched on its exact text, since the assertion already verified against the account's passkeys. Any other refusal,
+// a capability or service identity 403 included, stays a fault.
+func sessionRefused(userID string, status int, message string) error {
+	if status == http.StatusForbidden && message == string(authdata.ErrSessionUnproven) {
+		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapSessionRefused), shared.IdentityHash(userID), message))
+		return shared.Refuse(constants.RefusalBootstrapSessionUnproven, errors.New(string(constants.ErrBootstrapSessionUnproven)))
+	}
+	return fmt.Errorf(string(constants.ErrFailedCreateSession), message)
 }
 
 // The session leaves auth only in this cookie: HttpOnly, so no script reads it, Strict and host-only, and Secure,

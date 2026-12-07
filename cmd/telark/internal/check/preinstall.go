@@ -184,8 +184,8 @@ func (r *runner) capacity(ctx context.Context) Result {
 }
 
 // A Telark that runs has its own requests counted as taken already, so turning Ollama on needs room for Ollama alone.
-func RuntimeCapacity(ctx context.Context, core kubernetes.Interface) Result {
-	return roomFor(ctx, core, constants.CapacityRuntime, ollamaSize)
+func RuntimeCapacity(ctx context.Context, core kubernetes.Interface, cpuMillis, memoryMiB int64) Result {
+	return roomFor(ctx, core, constants.CapacityRuntime, modeSize{cpuMillis: cpuMillis, memoryMiB: memoryMiB})
 }
 
 // Free means allocatable minus what running pods request, on the nodes a pod without tolerations can use.

@@ -293,6 +293,7 @@ def test_tool_timeout_truncates(monkeypatch):
         (httpx.RemoteProtocolError("reset"), "runtime_unreachable"),
         ((400, '{"error":"registry.ollama.ai/library/x does not support tools"}'), "model_unsupported"),
         ((404, '{"error":"model not found"}'), "model_not_installed"),
+        ((500, '{"error":"model requires more system memory (3.1 GiB) than is available"}'), "insufficient_memory"),
     ],
 )
 def test_runtime_failures_map_to_codes(monkeypatch, step, code):
@@ -549,9 +550,11 @@ def test_narrate_timeout_returns_none():
 
 
 def test_narrate_generic_ollama_error_returns_none():
-    # A 500 with an unclassified body (a memory refusal) is the OllamaError base: never raised.
+    # A 500 with an unclassified body is the OllamaError base: never raised.
+    assert _narrate(Ollama((500, '{"error":"llama runner process has terminated"}'))) == (None, "OllamaError")
+    # A memory refusal has its own name, which the fast run reports to the runtime.
     script = Ollama((500, '{"error":"model requires more system memory (3.1 GiB) than is available"}'))
-    assert _narrate(script) == (None, "OllamaError")
+    assert _narrate(script) == (None, "InsufficientMemory")
 
 
 def test_narrate_busy_retried_once():

@@ -211,6 +211,7 @@ func addNotifications(r map[string]authz.Requirement) {
 func addConfig(r map[string]authz.Requirement) {
 	r[router.Key(base.Get, configendpoints.GetConfig)] = authz.Read(roledata.ScopeSettings)
 	r[router.Key(base.Patch, configendpoints.PatchConfig)] = authz.Authenticated
+	r[router.Key(base.Patch, configendpoints.PatchCluster)] = authz.Internal
 }
 
 // Admins on ALL read the pin and the record. Only an auth request and auth's approval ceremony move a request,

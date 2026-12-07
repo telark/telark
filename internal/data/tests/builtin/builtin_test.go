@@ -39,6 +39,7 @@ func TestBuiltinRoleScopes(t *testing.T) {
 		role.ScopeSettings,
 		role.ScopeProtectionPlans,
 		role.ScopeInsights,
+		role.ScopeImages,
 	}
 	uniform := map[string]role.PermissionLevel{
 		constants.RoleIDOwner:       role.PermissionLevelOwner,

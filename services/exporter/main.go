@@ -54,7 +54,9 @@ func main() {
 	initReportsConfig()
 	lg.Info(fmt.Sprintf(string(constants.InfListRenderConcurrencyConfigured), envmanager.InitListRenderConcurrency()))
 	envmanager.InitBootstrapAdmin()
-	if err := errors.Join(envmanager.InitAuthRequestWait(), envmanager.InitAuthRequestRetention(), envmanager.InitDeviceBoundOnly()); err != nil {
+	err := errors.Join(envmanager.InitAuthRequestWait(), envmanager.InitAuthRequestRetention(), envmanager.InitDeviceBoundOnly(),
+		envmanager.InitSessionExpiry())
+	if err != nil {
 		lg.Error(err.Error())
 		os.Exit(constants.ExitCodeFailure)
 	}

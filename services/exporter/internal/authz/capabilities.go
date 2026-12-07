@@ -119,7 +119,7 @@ func discoveryRoutes() []string {
 
 		router.Key(base.Get, categoryendpoints.GetAllCategories),
 		router.Key(base.Get, configendpoints.GetConfig),
-		router.Key(base.Patch, configendpoints.PatchConfig),
+		router.Key(base.Patch, configendpoints.PatchCluster),
 		router.Key(base.Post, notificationsendpoints.Emit),
 	}
 }

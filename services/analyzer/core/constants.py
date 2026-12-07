@@ -14,6 +14,9 @@ ENV_REDIS_POOL_SIZE = "REDIS_POOL_SIZE"
 ENV_OLLAMA_HOST = "OLLAMA_HOST"
 ENV_OLLAMA_AUTO_PULL = "OLLAMA_AUTO_PULL"
 ENV_OLLAMA_PRUNE_MODELS = "OLLAMA_PRUNE_MODELS"
+ENV_RUNTIME_MEMORY_REQUEST = "RUNTIME_MEMORY_REQUEST"
+ENV_RUNTIME_VOLUME_SIZE = "RUNTIME_VOLUME_SIZE"
+ENV_RUNTIME_GPU = "RUNTIME_GPU"
 ENV_LOG_LEVEL = "LOG_LEVEL"
 ENV_API_PORT = "API_PORT"
 ENV_AUTH_SERVICE_URL = "AUTH_SERVICE_URL"
@@ -57,6 +60,7 @@ DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 DEFAULT_OLLAMA_AUTO_PULL = True
 # Only the chart's bundled runtime is Telark's to clean; a runtimeUrl the user runs never is.
 DEFAULT_OLLAMA_PRUNE_MODELS = False
+DEFAULT_RUNTIME_GPU = False
 # The chart sets it when every passkey origin is https; an install without it keeps the plain cookie name.
 DEFAULT_SESSION_COOKIE_HOST_PREFIX = False
 ENV_TRUE_VALUES = ("1", "true", "yes")
@@ -199,7 +203,7 @@ MAX_INSIGHT_PARAMS = 16
 MAX_INSIGHT_PARAM_LENGTH = 120
 
 # internal/data/constants/builtin.go:5
-DEFAULT_ANALYZER_MODEL = "granite4:350m"
+DEFAULT_ANALYZER_MODEL = "granite4:350m-h"
 
 # '/api/v1/' + internal/rest/endpoints/insights/def.go:7-11
 API_V1_PREFIX = "/api/v1/"
@@ -208,6 +212,7 @@ EVENTS_PATH = API_V1_PREFIX + "insights/events"
 RUNTIME_PATH = API_V1_PREFIX + "insights/runtime"
 RUNTIME_VALIDATE_PATH = API_V1_PREFIX + "insights/runtime/validate"
 RUNTIME_PULL_PATH = API_V1_PREFIX + "insights/runtime/pull"
+RUNTIME_MODELS_PATH = API_V1_PREFIX + "insights/runtime/models"
 # internal/rest/endpoints/insights/def.go Triage
 TRIAGE_PATH = API_V1_PREFIX + "insights/applications/{namespace}/{name}/insights/{id}/triage"
 
@@ -259,6 +264,7 @@ RUN_ERROR_CONTEXT_OVERFLOW = "context_overflow"
 RUN_ERROR_INVALID_TOOL_CALLS = "invalid_tool_calls"
 RUN_ERROR_INVALID_OUTPUT = "invalid_output"
 RUN_ERROR_BUSY = "busy"
+RUN_ERROR_INSUFFICIENT_MEMORY = "insufficient_memory"
 RUN_ERROR_APP_NOT_FOUND = "app_not_found"
 RUN_ERROR_STORAGE_UNAVAILABLE = "storage_unavailable"
 RUN_ERROR_JOB_EXPIRED = "job_expired"
@@ -308,6 +314,7 @@ API_ERROR_QUEUE_FULL = "queue_full"
 API_ERROR_AUTO_PULL_DISABLED = "auto_pull_disabled"
 API_ERROR_INVALID_REQUEST = "invalid_request"
 API_ERROR_MODEL_NOT_ALLOWED = "model_not_allowed"
+API_ERROR_INSUFFICIENT_DISK = "insufficient_disk"
 API_ERROR_TOO_MANY_STREAMS = "too_many_streams"
 # The Go services' refusal codes for the same rules; the dashboard explains each in a sentence of its own.
 API_ERROR_CSRF_HEADER_MISSING = "csrf_header_missing"
@@ -392,13 +399,15 @@ TOOL_TYPE_FUNCTION = "function"
 CAPABILITY_TOOLS = "tools"
 PULL_STATUS_SUCCESS = "success"
 OLLAMA_FIELD_MODELS = "models"
-OLLAMA_FIELD_NAME = "name"
 OLLAMA_FIELD_CAPABILITIES = "capabilities"
 OLLAMA_FIELD_ERROR = "error"
+OLLAMA_FIELD_LICENSE = "license"
 # Matched against the lower-cased error body.
 OLLAMA_UNSUPPORTED_TOOLS_MARKER = "does not support tools"
 OLLAMA_CONTEXT_MARKER = "context"
 OLLAMA_OVERFLOW_MARKERS = ("exceed", "too long", "truncat")
+OLLAMA_MEMORY_MARKER = "requires more system memory"
+OLLAMA_NO_SPACE_MARKER = "no space left"
 OLLAMA_PULL_INCOMPLETE = "pull stream ended without success"
 
 # -----------------------------------------------------------------------------
@@ -949,6 +958,7 @@ FAMILY_APP = "A"
 FAMILY_DOCUMENT = "D"
 FAMILY_PLANS = "X"
 FAMILY_EVENTS = "E"
+FAMILY_IMAGES = "I"
 # family -> the per-namespace list path
 NAMESPACE_LISTS = {
     FAMILY_SERVICES: K8S_SERVICES_PATH,
@@ -969,9 +979,21 @@ USAGE_SAMPLE_TIME = "t"
 USAGE_SAMPLE_CONTAINERS = "containers"
 USAGE_CPU_MILLI = "cpu_m"
 USAGE_MEM_BYTES = "mem_b"
+# Discovery's image inventory (read-only here): mirrors internal/data/images' keys and record fields.
+IMAGES_WORKLOAD_TEMPLATE = "{namespace}/{kind}/{name}"
+IMAGES_WC_KEY = "images:wc:" + IMAGES_WORKLOAD_TEMPLATE
+IMAGES_META_KEY = "images:meta"
+IMAGES_MOVED_KEY = "images:moved"
+IMAGES_META_LAST_PASS = "lastPassAt"
+IMAGES_VALUE_MAX_BYTES = 8 * 1024
+IMAGES_TAG_MOVED_WINDOW_S = 7 * 86400
+# A collector that is off or failing stops refreshing lastPassAt: older than this, the family is incomplete.
+IMAGES_STALE_S = 1800
+IMAGES_MOVED_LOOKBACK_S = 86400
+IMAGES_SHORT_DIGEST = 12
 
 # -----------------------------------------------------------------------------
-# Recommendations (recommendations.py): the 60 v1 rules and their server texts
+# Recommendations (recommendations.py): the 62 v1 rules and their server texts
 # -----------------------------------------------------------------------------
 NEAR_LIMIT_RATIO = 0.9
 OVERPROVISION_RATIO = 0.3
@@ -1073,7 +1095,7 @@ RECOMMENDATION_MEMORY_NEAR_LIMIT = "resources.memory_near_limit"
 RECOMMENDATION_CPU_NEAR_LIMIT = "resources.cpu_near_limit"
 RECOMMENDATION_OVERPROVISIONED = "resources.overprovisioned"
 RECOMMENDATION_UNDERPROVISIONED = "resources.underprovisioned"
-# reason -> (title, summary): the 60 v1 rules.
+# reason -> (title, summary): the 62 v1 rules.
 RECOMMENDATION_TEXT = {
     "reliability.single_replica": ("{workload} runs a single replica",
         "{workload} runs 1 replica, so a restart, a node drain or a rollout leaves it unavailable."),
@@ -1164,6 +1186,12 @@ RECOMMENDATION_TEXT = {
     "images.mutable_tag": ("{workload} uses a moving image tag",
         "Container {containers} of {workload} uses {image}, so each restart may run a different build and "
         "rollbacks cannot restore the old one."),
+    "images.tag_moved": ("{workload}'s image tag {tag} now points to a different build",
+        "Container {containers} of {workload} runs tag {tag}, which moved from {from} to {to} at {at} without a spec "
+        "change, so pods started before and after it run different code."),
+    "images.version_behind_in_cluster": ("{workload} runs an older image version than the cluster",
+        "Container {containers} of {workload} runs tag {tag}, while {newerTag} of the same image already runs in "
+        "other workloads of the cluster ({workloads}), so it may miss their fixes."),
     "images.pull_policy_mismatch": ("{workload}'s nodes may run different builds",
         "Container {containers} of {workload} pulls {image} only when missing ({pullPolicy}), so each node keeps "
         "whichever build it pulled first."),
@@ -1277,7 +1305,7 @@ INFLIGHT_RETRY_S = 0.5
 REVIEW_RECORD_TEMPLATE = "{generation}:{epoch}"
 REVIEW_RECORD_SEPARATOR = ":"
 REVIEW_FAMILIES = frozenset({FAMILY_WORKLOADS, FAMILY_SERVICES, FAMILY_PDBS, FAMILY_HPAS, FAMILY_NETPOLS, FAMILY_USAGE,
-                             FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_EVENTS})
+                             FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_EVENTS, FAMILY_IMAGES})
 FAMILIES_SEPARATOR = ","
 INDEX_SCORE_MAX = "+inf"
 SWEEP_MISSING_LISTINGS = 2
@@ -1304,19 +1332,66 @@ LOG_PRUNE_FAILED = "model delete failed: {}"
 PULL_DEADLINE_S = 3600
 MODEL_IN_USE_POLL_S = 1
 
-LICENSE_APACHE_2 = "Apache-2.0"
-LICENSE_QWEN_RESEARCH = "Qwen Research (non-commercial)"
-LICENSE_RESEARCH_WARNING = "This model is licensed for research use only; commercial use is not allowed."
-# model -> (license, warning); an unlisted model has no known license.
-# The license table validate() reads for any typed tag, not the UI catalog: the research row stays.
-LICENSES = {
-    DEFAULT_ANALYZER_MODEL: (LICENSE_APACHE_2, ""),
-    "qwen3:1.7b": (LICENSE_APACHE_2, ""),
-    "qwen3:4b-instruct": (LICENSE_APACHE_2, ""),
-    "qwen3:4b": (LICENSE_APACHE_2, ""),
-    "qwen2.5:7b": (LICENSE_APACHE_2, ""),
-    "qwen2.5:3b": (LICENSE_QWEN_RESEARCH, LICENSE_RESEARCH_WARNING),
+# The catalog file beside core/catalog.py: the one list of tags, licenses, digests, sizes and needs.
+CATALOG_FILE = "catalog.json"
+DIGEST_PATTERN = r"^(sha256:[0-9a-f]{64})?$"
+DIGEST_PREFIX = "sha256:"
+# The first hex digits of a digest, as `ollama list` shows its ID.
+DIGEST_ID_LENGTH = 12
+# License categories: OSI-approved with open data, permissive open weights, custom terms, unsuitable.
+LICENSE_CATEGORY_OPEN_SOURCE = 1
+LICENSE_CATEGORY_PERMISSIVE = 2
+LICENSE_CATEGORY_CUSTOM = 3
+LICENSE_CATEGORY_UNSUITABLE = 4
+LICENSE_WARNINGS = {
+    LICENSE_CATEGORY_CUSTOM: "This model's license has custom terms. Review them before use.",
+    LICENSE_CATEGORY_UNSUITABLE: "This model's license does not allow commercial use.",
 }
+MODEL_STATUS_AVAILABLE = "available"
+MODEL_STATUS_DEPRECATED = "deprecated"
+MODEL_STATUS_BLOCKED = "blocked"
+# An installed model the catalog doesn't list.
+MODEL_STATUS_CUSTOM = "custom"
+CATALOG_ERROR_DEFAULT = "the default model must be a pullable catalog entry"
+CATALOG_ERROR_PULLABLE = "an entry with a digest needs sizeBytes and needs"
+LICENSE_LINE_MAX = 80
+
+FIT_FITS = "fits"
+FIT_TIGHT = "tight"
+FIT_NEEDS_MEMORY = "needs_memory"
+FIT_NEEDS_GPU = "needs_gpu"
+FIT_NEEDS_DISK = "needs_disk"
+FIT_UNKNOWN = "unknown"
+# The runtime has no memory limit and may burst, so up to twice its request still loads.
+FIT_TIGHT_FACTOR = 2
+BYTES_PER_MIB = 1024 * 1024
+MIB_PER_GIB = 1024
+# A model the catalog has no measured need for: its file, a runtime overhead and a tenth on top.
+CUSTOM_MEMORY_OVERHEAD_MIB = 512
+CUSTOM_MEMORY_MARGIN = 1.1
+QUANTITY_UNITS = {
+    "Ki": 1024, "Mi": 1024 ** 2, "Gi": 1024 ** 3, "Ti": 1024 ** 4,
+    "k": 1000, "M": 1000 ** 2, "G": 1000 ** 3, "T": 1000 ** 4,
+}
+RUNTIME_REASON_PULL_FAILED = "pull_failed"
+RUNTIME_REASON_DISK_FULL = "disk_full"
+
+MODELS_DOC_START = "<!-- models:start -->"
+MODELS_DOC_END = "<!-- models:end -->"
+MODELS_DOC_HEADER = "| Model | License | Download | Memory | ID | Note |\n|---|---|---|---|---|---|"
+MODELS_DOC_ROW = "| `{}` | {} | {} | {} | `{}` | {} |"
+MODELS_DOC_BLOCKED = "Never pulled, and checking one in Settings shows a license warning: {}."
+MODELS_DOC_BLOCKED_ITEM = "`{}` ({})"
+NOTICES_ROW_PREFIX = "| Analyzer models |"
+NOTICES_ROW = ("| Analyzer models | the Ollama registry, at runtime | The catalog models ({}) are {}. A tag you type can "
+               "carry other terms, and the analyzer warns about the non-commercial ones ({}). |")
+DOC_LIST_SEPARATOR = ", "
+DOC_TAG = "`{}`"
+SIZE_GB = "{:.1f} GB"
+SIZE_MB = "{:.0f} MB"
+SIZE_GIB = "{:.1f} GiB"
+BYTES_PER_GB = 1000 ** 3
+BYTES_PER_MB = 1000 ** 2
 
 VALIDATE_REASON_INVALID_MODEL_NAME = "invalid_model_name"
 VALIDATE_REASON_MODEL_LACKS_TOOLS = "model_lacks_tools"

@@ -475,17 +475,17 @@ You rarely touch these. The table lists the on/off switches and the values the c
 
 ## Analyzer runtime
 
-Insights needs no model runtime: rules decide every insight, and a model, when one is installed, rewords its title and summary. Ollama, the bundled in-cluster runtime, keeps analysis data in the cluster and is off by default, so a first install brings no model: turn it on with `telark insights enable` or `ollama.enabled=true`, the commands Settings → Insights shows. A fresh install turns the analyzer on with `granite4:350m`, which answers in seconds on 2 vCPU, and leaves automatic analysis off. Change either, or turn the analyzer off, in Settings; upgrades keep the existing settings.
+Insights needs no model runtime: rules decide every insight, and a model, when one is installed, rewords its title and summary. Ollama, the bundled in-cluster runtime, keeps analysis data in the cluster and is off by default, so a first install brings no model: turn it on with `telark insights enable` or `ollama.enabled=true`, the commands Settings → Insights shows. A fresh install turns the analyzer on with `granite4:350m-h`, which answers in seconds on 2 vCPU, and leaves automatic analysis off. Change either, or turn the analyzer off, in Settings; upgrades keep the existing settings.
 
-The runtime has the same size in every mode ([Sizing modes](#sizing-modes)): requests `250m` CPU and `1536Mi` memory, a 2-CPU limit and no memory limit. That fits `granite4:350m`, and `minimal` still fits one 2 vCPU / 8 GiB node. Models live on a 6Gi volume kept on uninstall, so they survive restarts and reinstalls.
+The runtime has the same size in every mode ([Sizing modes](#sizing-modes)): requests `250m` CPU and `1536Mi` memory, a 2-CPU limit and no memory limit. That fits `granite4:350m-h`, and `minimal` still fits one 2 vCPU / 8 GiB node. Models live on a 6Gi volume kept on uninstall, so they survive restarts and reinstalls.
 
 | Setup | Flags | Behavior |
 |---|---|---|
-| Connected | `ollama.enabled=true` | The analyzer pulls the chosen model right after start when the runtime lacks it (708 MB for `granite4:350m`), and the Ollama pod gets HTTPS egress for it. Until the pull finishes, an analysis shows the rule text without the model's rewording; **Install model** in Settings starts the pull right away |
+| Connected | `ollama.enabled=true` | The analyzer pulls the chosen model right after start when the runtime lacks it (366 MB for `granite4:350m-h`), and the Ollama pod gets HTTPS egress for it. Until the pull finishes, an analysis shows the rule text without the model's rewording; **Install model** in Settings starts the pull right away |
 | Air-gapped | `ollama.enabled=true`, `app.ollama.autoPull=false` | Nothing is pulled and the Ollama pod gets no HTTPS egress. Pre-load the model on a seeded volume or a baked image |
 | Your own runtime | `app.ollama.runtimeUrl=http://<host>:11434` | The analyzer uses an Ollama-API endpoint you run (URL only, no key) |
 
-On a running release, `telark insights enable` turns the bundled runtime on and `telark insights disable` off, at the installed chart version with only `ollama.enabled` changed, and `telark insights status` shows it ([telark insights](CLI.md#telark-insights)). Settings → Insights shows that command first and Helm as the alternative. With Helm, pass the installed version so nothing else changes: `helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark --version <installed version> --reset-then-reuse-values --set ollama.enabled=true`.
+On a running release, `telark insights enable` turns the bundled runtime on and `telark insights disable` off, at the installed chart version with only `ollama.enabled` changed, and `telark insights status` shows it ([telark insights](CLI.md#telark-insights)). Settings → Insights shows that command first and Helm as the alternative. With Helm, pass the installed version so nothing else changes: `helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark --version <installed version> --reset-then-reuse-values --set ollama.enabled=true`. `telark insights enable --profile cpu4` (or `tiny`, `cpu8`, `gpu`) also resizes the runtime for a bigger model, and Settings → Insights shows the command when the picked model doesn't fit.
 
 Larger profiles (4 vCPU CPU, GPU and deep mode), model licenses and the air-gapped procedure are in the chart README, [Analyzer runtime (ollama)](../charts/telark/README.md#analyzer-runtime-ollama).
 
@@ -535,6 +535,21 @@ By default, discovery skips the release namespace, so Telark's own components (t
 - The value maps to discovery's `SELF_MONITORING_ENABLED` env var.
 - While it is off, auto-cleanup removes Application CRs already created in that namespace (for example while it was on). That needs `DISCOVERY_AUTO_CLEANUP_ENABLED` and `DISCOVERY_AUTO_CLEANUP_DELETE_ENABLED` (both `"true"` in the chart by default) and takes about two cleanup cycles.
 - Protection plans can never target the release namespace, whatever the value.
+
+## Image inventory
+
+The Images page lists every image the cluster's Running pods use, by the digest the container runtime reports, with the tags, workloads and digest changes of each. Discovery's leader collects it every five minutes and keeps it in Valkey. Excluded namespaces are left out, and so is the release namespace unless [self-monitoring](#self-monitoring) is on.
+
+```sh
+--set-string services.discovery.env.DISCOVERY_IMAGES_INTERVAL_SEC=600 \
+--set-string services.discovery.env.DISCOVERY_IMAGES_RETENTION_HOURS=72
+```
+
+- `DISCOVERY_IMAGES_INTERVAL_SEC` (default 300) is the time between two passes, held between 60 and 3600. `0` turns the inventory off: the page says so, and the two image insights that read it stop firing.
+- `DISCOVERY_IMAGES_RETENTION_HOURS` (default 168) is how long a version no pod runs any more stays listed, held between 1 and 720.
+- The inventory is bounded: 1000 repositories, 32 versions per repository and 20,000 workload containers. Past a bound it keeps the entries with the most pods and the page shows a warning.
+- After a change of the excluded namespaces (or of self-monitoring), the page is empty until the next pass, which rebuilds the inventory without them: versions no pod runs any more are dropped at that point.
+- Reading it needs the `images` scope, which the built-in roles hold.
 
 ## Monitoring (Prometheus)
 
@@ -752,7 +767,7 @@ kubectl create secret generic telark-nats-publisher -n telark \
   --from-literal=username=publisher --from-literal=password="$(openssl rand -hex 24)"
 kubectl create secret generic telark-nats-consumer -n telark \
   --from-literal=username=consumer --from-literal=password="$(openssl rand -hex 24)"
-kubectl create secret generic telark-valkey-users -n telark \
+kubectl create secret generic telark-gitops-valkey-users -n telark \
   --from-literal=default="$(openssl rand -hex 24)" --from-literal=auth="$(openssl rand -hex 24)" \
   --from-literal=discovery="$(openssl rand -hex 24)" --from-literal=exporter="$(openssl rand -hex 24)" \
   --from-literal=notifier="$(openssl rand -hex 24)" --from-literal=analyzer="$(openssl rand -hex 24)"
@@ -763,7 +778,7 @@ kubectl create secret generic telark-valkey-users -n telark \
 --set app.security.signingKeys.events=telark-events-key \
 --set nats.existingSecrets.publisher=telark-nats-publisher \
 --set nats.existingSecrets.consumer=telark-nats-consumer \
---set valkey.auth.usersExistingSecret=telark-valkey-users
+--set valkey.auth.usersExistingSecret=telark-gitops-valkey-users
 ```
 
 The Valkey Secret holds one key per user of `valkey.auth.aclUsers`. A Secret of the default name `telark-valkey-users` needs no flag, but then the chart renders its own on top: give yours another name.
@@ -819,7 +834,26 @@ velero backup create telark-before-upgrade --include-namespaces telark --wait
 
 Telark keeps state in `.status` (plan phases and approvals, application history, the migration record), and a Velero restore leaves it out unless it names those resources: `--status-include-resources applications.telark.io,protectionplans.telark.io,telarkconfigs.telark.io`.
 
-Restore before Telark is installed in the namespace, then install. Into an installed release, the policy `telark-bootstrap-anchor` refuses Velero's write of the `TelarkConfig` status whenever its `status.bootstrap` differs from the stored one, so none of that status is restored, the migration record included, and the restore ends `PartiallyFailed`. With the [CRD write guard](#crd-write-guard) on, Velero's creates there also need its ServiceAccount in `app.security.crdGuard.extraAllowedUsers`.
+Restore into a namespace without Telark, then install the Telark version the backup came from:
+
+```sh
+velero restore create telark-restore --from-backup telark-before-upgrade \
+  --status-include-resources applications.telark.io,protectionplans.telark.io,telarkconfigs.telark.io \
+  --exclude-resources authrequests.telark.io,sessions.telark.io --wait
+```
+
+Leave out `AuthRequest` and `Session` objects, as above. A restored `AuthRequest` comes back without its status, so auth runs it again, and a restored `telark auth reset` removes the bootstrap account's passkeys once more. A restored `Session` brings back a session that was signed out, so everyone signs in again after a restore. An open recovery or replacement request is kept in the `TelarkConfig` status and doesn't need its `AuthRequest`: `telark auth enroll` continues it.
+
+Into an installed release, uninstall first. The policy `telark-bootstrap-anchor` lets only the exporter change `status.bootstrap` or delete the `TelarkConfig`, with no exception for a restore, so Velero's write of the `TelarkConfig` status is refused, none of that status is restored (the migration record included), and the restore ends `PartiallyFailed`. Velero also skips a `TelarkConfig` that still exists, and its newer anchor and migration record don't match the restored data. The uninstall removes the policy, and deleting the namespace removes the `TelarkConfig`:
+
+```sh
+telark uninstall
+kubectl delete namespace telark
+```
+
+Then restore and install as above. With the [CRD write guard](#crd-write-guard) on, Velero's creates in a namespace where Telark runs also need its ServiceAccount in `app.security.crdGuard.extraAllowedUsers`.
+
+After any restore, the bootstrap account's anchor is the one in the backup: a passkey of that account deleted since the backup is trusted and stored again. Delete each of them again, or run `telark auth reset` and enroll again ([Recovery requests](#recovery-requests)).
 
 Read the [upgrade notes](#upgrade-notes) of every version between yours and the target, then upgrade:
 
@@ -855,6 +889,8 @@ Each minor version lists here the CRD schema changes and the exporter migration 
   - The hook finds the bundled policy engine by its default names in the release namespace, so the chart now refuses `kyverno.nameOverride`, `kyverno.fullnameOverride` and `kyverno.namespaceOverride`: an upgrade of a release that sets one of them stops until you remove it, as in `--set kyverno.nameOverride=null`.
   - The exporter image runs no subcommand anymore. `migrate-storage` and the init container that ran it are gone: when `app.persistence.storageClass` or the replica count moves the exporter to new claims, `telark upgrade` copies the data with a one-off Job before it upgrades, and a plain `helm upgrade` leaves the copy to you ([Exporter storage](#exporter-storage)). Let a storage move started on 0.2.x finish before this upgrade.
   - Ollama, the bundled model runtime, is off by default (`ollama.enabled=false`). `telark upgrade` keeps it on a release that runs it from the old default and says so, in `--dry-run` too. A plain `helm upgrade` removes it unless you pass `--set ollama.enabled=true`; its model volume is kept, so turning it on again reuses the models. Insights keeps working without it, on its rules.
+  - The bundled Ollama moves from 0.17.7 to 0.40.17 (subchart 1.50.0 → 1.96.0), which runs llama.cpp's `llama-server`. The chart's Ollama values render the same objects, and the models on the kept volume load with the same ID. Ollama's [0.40.2 notes](https://github.com/ollama/ollama/releases/tag/v0.40.2) say a model pulled by an older version may be converted at its first load, with the original kept on the volume as a backup until you delete it.
+  - A fresh install seeds `granite4:350m-h` (366 MB) as the analyzer's model, in place of `granite4:350m`. An existing `TelarkConfig` keeps its model, and `granite4:350m` stays in the catalog.
   - A recovery or replacement request that is open at upgrade time survives the upgrade: `telark auth enroll` continues it.
   - `TelarkConfig` gets `status.bootstrap.passkeys` (the anchor), `status.bootstrap.generation` and `status.bootstrap.freeze`, all optional and written only by the exporter. Its first 0.3.0 start copies the pinned bootstrap account's passkeys into the anchor. The new ValidatingAdmissionPolicy `telark-bootstrap-anchor`, with its binding `telark-bootstrap-anchor-binding`, lets only the exporter's ServiceAccount change `status.bootstrap` or delete the `TelarkConfig`, with the CRD guard on or off. A `kubectl delete` of the `TelarkConfig` answers Forbidden while the release is installed ([Full teardown](#full-teardown)).
   - A recovery no longer waits about 45 seconds before its link: the exporter freezes the bootstrap account in `TelarkConfig` and refuses every passkey, session or sign-in write that began before the freeze. The Redis key `auth:webauthn:frozen:<user>` is gone. While the upgrade rolls out, an auth pod from 0.2.x knows of no freeze, so the exporter refuses its writes on the bootstrap account during a recovery and for 45 seconds after one: sign in again. A sign-in or registration begun on an old auth pod and finished on a new one starts again too. After a rollback, 0.2.x ignores the new fields and freezes in Redis as before, and a recovery the rollback cut ends `Failed`: run `telark auth enroll` again.
@@ -866,6 +902,8 @@ Each minor version lists here the CRD schema changes and the exporter migration 
     - A passkey the bootstrap account adds while a rollback to 0.2.x runs doesn't join the anchor when you upgrade again, since the exporter fills only an empty anchor, so it can't sign in: sign in with another passkey, delete it and add it again.
     - After a replacement completes, the new bootstrap account's existing sessions end, and it signs in again.
     - A rollback to 0.2.x leaves `spec.proof` in stored sessions, which 0.2.x ignores.
+    - The exporter also holds a bootstrap session to auth's session lifetime, `services.auth.env.SESSION_EXPIRY` (24 hours by default), which the chart now passes to the exporter as its own `SESSION_EXPIRY`: a session that lasts longer, or starts ahead of the exporter's clock, isn't opened, and ends at its next request. Lowering the value ends the bootstrap account's longer sessions at once, while other accounts keep theirs until they expire. Set the value under auth only, so both services read the same one.
+    - A `--reuse-values` upgrade keeps the old chart's exporter variables, without `SESSION_EXPIRY`, so the exporter uses 24 hours. If auth's value is above 24, every bootstrap sign-in is refused (403) until the exporter gets the key: upgrade with `--reset-then-reuse-values` or your full values.
   - `app.auth.bootstrap.deviceBoundOnly` is new and off: turned on, the bootstrap account takes only passkeys that can't be synced ([Device-bound bootstrap passkeys](#device-bound-bootstrap-passkeys)). The exporter gets `BOOTSTRAP_DEVICE_BOUND_ONLY`.
   - `TelarkConfig` `status.bootstrap.passkeys[].addedBy` takes the new value `co-sign`, and `AuthRequest` gets the optional `status.resetAt`, the exporter's mark of the reset it ran for the object: it never resets on that object again, so a reset that failed after the mark ends `Failed` and needs a new `telark auth reset`. The command now asks for confirmation: pass `-y` in a script.
   - Each service proves who it is with a token of its own ServiceAccount, and the shared service token is gone at once, with no release that accepts both ([security model](security/README.md#service-identities)):
@@ -877,6 +915,11 @@ Each minor version lists here the CRD schema changes and the exporter migration 
     - An install that gives two Telark services one ServiceAccount (`services.<svc>.serviceAccount.name`) no longer starts: the exporter and discovery refuse a ServiceAccount listed for two services. Give each service its own.
   - `kubectl exec`, `kubectl attach` and `kubectl debug` on the pods of the release namespace are refused unless your username is in `app.security.exec.allowedUsers`, empty by default, and `kubectl create token` for a Telark ServiceAccount is refused to everyone ([Exec into Telark pods](#exec-into-telark-pods)). The upgrade creates the ValidatingAdmissionPolicies `telark-pod-exec` and `telark-service-account-token` with their bindings. `kubectl logs` and `kubectl port-forward` work as before.
   - `telark auth reset` is new: the cluster owner's reset of the bootstrap account, with no request and no wait ([Recovery requests](#recovery-requests)). It sets the new optional field `spec.reset` of `AuthRequest`, which the policy `telark-auth-request` admits only from someone who may create `authrequests/reset`. The upgrade creates the ClusterRole `telark-auth-reset` for that right and binds it to nobody. It replaces the `kubectl patch` of `status.bootstrap.pinnedAt` the 0.2.x docs gave, which the policy `telark-bootstrap-anchor` now refuses.
+  - The image inventory is new ([Image inventory](#image-inventory)) and changes no CRD:
+    - The built-in roles gain the `images` scope when the exporter starts. A custom role doesn't: its users see a no-permission page under Images until an admin adds the scope to the role.
+    - Discovery's Valkey user gains `~images:*` and the analyzer's the read-only `%R~images:*`. If you set `valkey.auth.aclUsers` yourself, add both, or discovery's passes fail with `NOPERM` and the image insights stay off. Valkey restarts to load the new rules.
+    - A `--reuse-values` upgrade keeps the old users without these rules: upgrade with `--reset-then-reuse-values` or your full values.
+  - A workload's CPU and memory usage now comes from the pods its full selector lists and it controls, no longer from pods matched by name. Workloads whose pods were missed (coredns, Kyverno) now show usage, and one whose name starts another's (`web` and `web-api`) no longer counts the other's pods, so its numbers can drop.
   - What the rename moved, and what to do:
     - **Chart:** `app.security.breakGlass.waitHours` → `app.auth.request.waitHours`. `telark upgrade` moves the value a release still stores to the new key, drops the old block and says so, in `--dry-run` too ([CLI](CLI.md#telark-upgrade)). A values file that still sets the old key fails `helm upgrade`, and `telark upgrade -f`, with a schema error that names it, so move it first. An override of `services.auth.env.BREAK_GLASS_WAIT_HOURS` or `services.exporter.env.BREAK_GLASS_WAIT_HOURS` becomes `AUTH_REQUEST_WAIT_HOURS`.
     - **TelarkConfig:** `spec.breakGlassAlerts.notifyAdmins` → `spec.authAlerts.notifyAdmins`. The setting doesn't carry over: the API server drops the old field with the 0.3.0 CRD, so the alerts are on again, the default. If you had turned them off, turn them off again in Settings → Authentication after the upgrade. A rollback to 0.2.3 resets it the same way.

@@ -61,6 +61,8 @@ const (
 	fakeKeyMessage    = "message"
 	// What the exporter says when a request route has no answer.
 	RequestRefusal = "the request is no longer pending"
+	// What the exporter says about a user only the cleanup finalizer still holds.
+	UserGone = "user is being deleted"
 )
 
 // Seed the exported fields before StubBackend: once it serves, only the locking methods touch them. Credentials are
@@ -149,7 +151,8 @@ func (f *FakeExporter) serveUser(w http.ResponseWriter, r *http.Request, id stri
 	user, found := f.Users[id]
 	switch {
 	case f.Gone[id]:
-		fakeReply(w, http.StatusGone, nil)
+		w.WriteHeader(http.StatusGone)
+		_ = json.NewEncoder(w).Encode(map[string]any{fakeKeyStatus: http.StatusGone, fakeKeyMessage: UserGone})
 	case !found:
 		fakeReply(w, http.StatusNotFound, nil)
 	case r.Method == http.MethodPatch:

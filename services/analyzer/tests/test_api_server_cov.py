@@ -28,6 +28,7 @@ from core import exporter  # noqa: E402
 from core.constants import (  # noqa: E402
     ANALYZE_PATH,
     EVENTS_PATH,
+    RUNTIME_MODELS_PATH,
     RUNTIME_PATH,
     RUNTIME_PULL_PATH,
     RUNTIME_VALIDATE_PATH,
@@ -39,6 +40,7 @@ from core.events import Broadcaster  # noqa: E402
 from core.exporter import AppNotFound, ExporterUnavailable  # noqa: E402
 from core.models import AnalyzerConfig, AppInsights, Insight  # noqa: E402
 from fakes import FakeOllama, FakeRedis, dns_error  # noqa: E402
+from providers import runtime as runtime_module  # noqa: E402
 from providers.runtime import Runtime  # noqa: E402
 
 NS, NAME = "shop", "api"
@@ -47,6 +49,7 @@ EVENTS = "/api/v1/insights/events"
 RUNTIME = "/api/v1/insights/runtime"
 VALIDATE = "/api/v1/insights/runtime/validate"
 PULL = "/api/v1/insights/runtime/pull"
+MODELS = "/api/v1/insights/runtime/models"
 STREAM = "insights:jobs"
 APP = {"name": NAME, "namespaces": {"items": [{"name": NS}]}, "history": {"generation": 7}}
 
@@ -165,6 +168,7 @@ def test_route_requirements(monkeypatch):
             ("insights", "Contributor", "analyzeinsights"),),
         ("GET", "/api/v1/insights/events"): read,
         ("GET", "/api/v1/insights/runtime"): read,
+        ("GET", "/api/v1/insights/runtime/models"): read,
         ("POST", "/api/v1/insights/runtime/validate"): (("settings", "Owner", "controlainsights"),),
         ("POST", "/api/v1/insights/runtime/pull"): (("settings", "Owner", "controlainsights"),),
         ("POST", "/api/v1/insights/applications/{namespace}/{name}/insights/{id}/triage"): (
@@ -177,17 +181,17 @@ def test_route_requirements(monkeypatch):
 def test_insights_scope_matrix(monkeypatch):
     guards = A.create_app(FakeRedis()).state.guards
     analyze, triage = ("POST", ANALYZE_PATH), ("POST", TRIAGE_PATH)
-    events, runtime = ("GET", EVENTS_PATH), ("GET", RUNTIME_PATH)
+    events, runtime, models = ("GET", EVENTS_PATH), ("GET", RUNTIME_PATH), ("GET", RUNTIME_MODELS_PATH)
     validate, pull = ("POST", RUNTIME_VALIDATE_PATH), ("POST", RUNTIME_PULL_PATH)
     no_analyze, no_triage = ["insights.analyzeinsights.deny"], ["insights.triageinsights.deny"]
     cases = [
         ("applications only", ("applications", "Admin", []), set()),
-        ("insights reader", ("insights", "ReadOnly", []), {events, runtime}),
-        ("insights contributor", ("insights", "Contributor", []), {analyze, triage, events, runtime}),
-        ("settings owner", ("settings", "Owner", []), {events, runtime, validate, pull}),
+        ("insights reader", ("insights", "ReadOnly", []), {events, runtime, models}),
+        ("insights contributor", ("insights", "Contributor", []), {analyze, triage, events, runtime, models}),
+        ("settings owner", ("settings", "Owner", []), {events, runtime, models, validate, pull}),
         ("admin via ALL", ("ALL", "Admin", []), set(guards)),
-        ("insights admin denied analyze", ("insights", "Admin", no_analyze), {triage, events, runtime}),
-        ("insights admin denied triage", ("insights", "Admin", no_triage), {analyze, events, runtime}),
+        ("insights admin denied analyze", ("insights", "Admin", no_analyze), {triage, events, runtime, models}),
+        ("insights admin denied triage", ("insights", "Admin", no_triage), {analyze, events, runtime, models}),
         ("ALL admin denied analyze", ("ALL", "Admin", no_analyze), set(guards) - {analyze}),
     ]
     for name, (scope, level, rules), want in cases:
@@ -431,8 +435,9 @@ def test_validate_codes(monkeypatch):
 
     r = env.client.post(VALIDATE, json={"model": "qwen3:4b"})
     assert r.status_code == 200
-    assert r.json()["data"] == {"ok": True, "model": "qwen3:4b", "license": "Apache-2.0", "warning": "",
-                                "reason": "", "capabilities": ["completion", "tools"]}
+    assert r.json()["data"] == {"ok": True, "model": "qwen3:4b", "license": "Apache-2.0",
+                                "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0", "category": 2, "aup": "",
+                                "warning": "", "reason": "", "capabilities": ["completion", "tools"]}
 
     env.ollama.capabilities = ["completion"]
     r = env.client.post(VALIDATE, json={"model": "qwen3:4b"})
@@ -463,8 +468,9 @@ def test_pull(monkeypatch):
 
     r = env.client.post(PULL, json={"model": "Bad Name"})
     assert r.status_code == 400 and _code(r) == "invalid_model_name"
-    r = env.client.post(PULL, json={"model": "llama3.1:405b"})
-    assert r.status_code == 400 and _code(r) == "model_not_allowed"
+    for model in ("llama3.1:405b", "codestral:22b", "qwen3:4b"):
+        r = env.client.post(PULL, json={"model": model})
+        assert r.status_code == 400 and _code(r) == "model_not_allowed"
 
     monkeypatch.setattr(A, "OLLAMA_AUTO_PULL", False)
     r = env.client.post(PULL, json={"model": "qwen2.5:7b"})
@@ -477,6 +483,44 @@ def test_pull(monkeypatch):
     assert r.json()["data"] == {"state": "pulling", "model": "qwen2.5:7b", "reason": "", "mode": "deep",
                                 "autoPull": True, "enabled": False}
     assert started == ["qwen2.5:7b"]
+
+
+def test_pull_larger_than_the_volume_is_refused_before_it_starts(monkeypatch):
+    env = _env(monkeypatch)
+    started = []
+    monkeypatch.setattr(env.state.runtime, "start_pull", started.append)
+    # 4.7 GB plus the kept default never fit a 4Gi volume.
+    monkeypatch.setattr(runtime_module, "RUNTIME_VOLUME_MIB", 4096)
+    r = env.client.post(PULL, json={"model": "qwen2.5:7b"})
+    assert r.status_code == 409 and _code(r) == "insufficient_disk"
+    assert started == []
+
+    monkeypatch.setattr(runtime_module, "RUNTIME_VOLUME_MIB", 6144)
+    assert env.client.post(PULL, json={"model": "qwen2.5:7b"}).status_code == 202
+    assert started == ["qwen2.5:7b"]
+
+
+def test_runtime_models_lists_the_catalog_for_this_runtime(monkeypatch):
+    env = _env(monkeypatch)
+    monkeypatch.setattr(runtime_module, "RUNTIME_MEMORY_MIB", 1536)
+    r = env.client.get(MODELS)
+    assert r.status_code == 200
+    data = r.json()["data"]
+    assert data["managed"] is True
+    assert [p["name"] for p in data["profiles"]] == ["tiny", "cpu4", "cpu8", "gpu"]
+    rows = {m["tag"]: m for m in data["models"]}
+    assert list(rows) == ["granite4:350m-h", "granite4:350m", "qwen3:1.7b", "qwen3:4b-instruct", "qwen3:4b",
+                          "qwen2.5:7b"]
+    assert rows["granite4:350m-h"] == {
+        "tag": "granite4:350m-h", "publisher": "IBM", "tier": "lightweight", "status": "available",
+        "license": {"name": "Apache-2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0", "category": 2},
+        "aup": "", "warning": "",
+        "digest": "sha256:7145075ed3d6da48bd41cafd8bed8171936abe0ece819aa1e516fd98881aa6a4",
+        "sizeBytes": 366000000, "memoryMiB": 995, "gpu": False, "capabilities": ["tools"],
+        "note": "Default; CPU tiny", "installed": False, "digestMatches": None, "fit": "fits", "profile": "",
+        "recommended": True,
+    }
+    assert rows["qwen3:4b"]["installed"] is True
 
 
 def test_pull_while_pulling_returns_the_running_pull(monkeypatch):

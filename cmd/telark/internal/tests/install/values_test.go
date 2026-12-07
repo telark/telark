@@ -353,6 +353,7 @@ func TestUpgradeKeepsTheRuntimeOfTheOldDefault(t *testing.T) {
 		"the old default":                       {want: true, kept: true},
 		"turned off on the release":             {stored: map[string]any{keyOllama: off}, want: false},
 		"turned off on the command line":        {args: []string{setFlag, "ollama.enabled=false"}, want: false},
+		"kept on the command line":              {args: []string{setFlag, "ollama.enabled=true"}, want: true},
 		"the pre-0.2.0 key on the release":      {stored: map[string]any{keyApp: map[string]any{keyOllama: off}}},
 		"the pre-0.2.0 key on the command line": {args: []string{setFlag, "app.ollama.enabled=false"}},
 		"reset to the chart's new defaults":     {args: []string{resetFlag, setFlag, "app.auth.bootstrap.admin=" + adminEmail}},
@@ -367,6 +368,8 @@ func TestUpgradeKeepsTheRuntimeOfTheOldDefault(t *testing.T) {
 			result := upgrade(t, kubeconfig, current, c.args...)
 			testutil.Equal(t, codeLabel, result.Code, passed)
 			testutil.Equal(t, "keeps the runtime", strings.Contains(result.Stdout, kept), c.kept)
+			// A kept runtime already runs, so its requests count as taken.
+			testutil.Equal(t, "node capacity line", strings.Contains(result.Stdout, runtimeRoom), false)
 			value, _ := runtimeSwitch(t, cluster, secondRelease, keyOllama, keyEnabled)
 			testutil.Equal(t, "ollama.enabled", value, c.want)
 		})
@@ -380,4 +383,25 @@ func TestUpgradeFromAChartWithoutTheRuntimeDefaultChangesNothing(t *testing.T) {
 	testutil.Equal(t, "names the runtime", strings.Contains(result.Stdout, "Ollama"), false)
 	_, held := runtimeSwitch(t, cluster, secondRelease, keyOllama)
 	testutil.Equal(t, "stores ollama", held, false)
+}
+
+// An upgrade that turns Ollama on asks the nodes for its room, as install and insights enable do; one that keeps it on doesn't.
+func TestUpgradeThatTurnsTheRuntimeOnAsksForRoom(t *testing.T) {
+	cases := map[string]struct {
+		install []string
+		room    bool
+	}{
+		"a release without the runtime": {room: true},
+		"a release that runs it":        {install: []string{setFlag, "ollama.enabled=true"}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			cluster, kubeconfig := released(t, previous, c.install...)
+			result := upgrade(t, kubeconfig, current, setFlag, "ollama.enabled=true")
+			testutil.Equal(t, codeLabel, result.Code, passed)
+			testutil.Equal(t, "node capacity line", strings.Contains(result.Stdout, runtimeRoom), c.room)
+			value, _ := runtimeSwitch(t, cluster, secondRelease, keyOllama, keyEnabled)
+			testutil.Equal(t, "ollama.enabled", value, any(true))
+		})
+	}
 }

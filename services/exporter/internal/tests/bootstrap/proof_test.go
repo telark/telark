@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,9 @@ import (
 	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	exporterauthz "github.com/telark/telark/services/exporter/internal/authz"
+	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
+	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -30,6 +33,7 @@ const (
 	approvalBody     = `{"assertion":%s}`
 	unsignedApproval = `{"assertion":{}}`
 	selfSessionPath  = "/api/v1/auth/sessions/self"
+	deviceListPath   = "/api/v1/auth/sessions?user="
 	approverName     = "approver-passkey"
 	sessionToken     = "the-session-token"
 	otherToken       = "another-session-token"
@@ -37,6 +41,8 @@ const (
 	sessionsLabel    = "sessions stored"
 	resolvedLabel    = "resolved"
 	readLabel        = "read by a service"
+	sessionAnswer    = "session = %d %s"
+	testExpiryHours  = 8
 )
 
 // Anchors one more passkey of the pinned account, as the exporter would have, and returns its authenticator.
@@ -155,7 +161,7 @@ func selfSession(t *testing.T, token string) *httptest.ResponseRecorder {
 func TestBootstrapSessionLivesOnItsProof(t *testing.T) {
 	client, add := anchoredAccount(t, asStored)
 	if w := signInWith(add.signer).send(t); w.Code != http.StatusOK {
-		t.Fatalf("session = %d %s", w.Code, w.Body.String())
+		t.Fatalf(sessionAnswer, w.Code, w.Body.String())
 	}
 	equal(t, sessionsLabel, countOf(t, client, v1alpha1.SessionMetadata), one)
 	userID, err := exporterauthz.NewResolver().UserIDForToken(sessionToken)
@@ -242,7 +248,7 @@ func TestUnreadableStatusProvesNoSession(t *testing.T) {
 	client, add := anchoredAccount(t, asStored)
 	attempt := signInWith(add.signer)
 	if w := attempt.send(t); w.Code != http.StatusOK {
-		t.Fatalf("session = %d %s", w.Code, w.Body.String())
+		t.Fatalf(sessionAnswer, w.Code, w.Body.String())
 	}
 	failing(client, verbGet, v1alpha1.TelarkConfigMetadata.Plural)
 	_, err := exporterauthz.NewResolver().UserIDForToken(sessionToken)
@@ -304,4 +310,283 @@ func TestReplacementEndsTheTargetsSessions(t *testing.T) {
 			equal(t, "another account's sessions", sessionsOf(t, client, adminID), one)
 		})
 	}
+}
+
+// The session that a sign-in asks for, as the exporter decodes it from the stored object.
+func (s signIn) session(t *testing.T) *authdata.Session {
+	t.Helper()
+	proof, _, _ := unstructured.NestedString(s.spec(t), constants.FieldSessionProof)
+	return &authdata.Session{UserID: s.userID, CreatedTimestamp: s.createdAt, ExpiresTimestamp: s.expiresAt, Proof: proof}
+}
+
+func (s signIn) prove(t *testing.T) error {
+	t.Helper()
+	return bootstrap.ProveSession(authdata.SessionName(s.token), s.session(t))
+}
+
+func (s signIn) open(t *testing.T) error {
+	t.Helper()
+	return bootstrap.OpenSession(authdata.SessionName(s.token), s.session(t))
+}
+
+// The configured session expiry for the test, back to the environment's after it.
+func withSessionExpiry(t *testing.T, hours string) {
+	t.Helper()
+	t.Cleanup(func() { _ = envmanager.InitSessionExpiry() })
+	t.Setenv(constants.SessionExpiryEnv, hours)
+	if err := envmanager.InitSessionExpiry(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Empty means 24 hours, auth's default; anything but a whole number of hours, at least 1, stops the exporter and
+// names the variable.
+func TestSessionExpiryFromTheEnvironment(t *testing.T) {
+	t.Cleanup(func() { _ = envmanager.InitSessionExpiry() })
+	cases := []struct {
+		value string
+		want  time.Duration
+		fails bool
+	}{
+		{constants.EmptyString, constants.DefaultSessionExpiryHours * time.Hour, false},
+		{strconv.Itoa(testExpiryHours), testExpiryHours * time.Hour, false},
+		{"0", none, true},
+		{"-1", none, true},
+		{"1.5", none, true},
+		{"x", none, true},
+	}
+	for _, c := range cases {
+		t.Run(c.value, func(t *testing.T) {
+			t.Setenv(constants.SessionExpiryEnv, c.value)
+			err := envmanager.InitSessionExpiry()
+			if c.fails {
+				if err == nil {
+					t.Fatal("no refusal")
+				}
+				equal(t, "refusal", err.Error(), fmt.Sprintf(string(constants.ErrSessionExpiryInvalid), constants.SessionExpiryEnv, c.value))
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			equal(t, "expiry", envmanager.GetSessionExpiry(), c.want)
+		})
+	}
+}
+
+// A pinned session's times are held to what auth makes, even under a valid proof: an end at most the configured
+// expiry after a start, and a start that isn't ahead of the exporter's clock. Both the create and every resolve check.
+func TestBootstrapSessionTimesAreBounded(t *testing.T) {
+	expiry := testExpiryHours * time.Hour
+	signedFor := func(created, expires string) func(*signIn) {
+		return func(s *signIn) {
+			s.createdAt, s.signedCreated, s.expiresAt, s.signedUntil = created, created, expires, expires
+		}
+	}
+	now := time.Now()
+	start := stamp(now)
+	ahead := now.Add(10 * time.Minute)
+	soon := now.Add(constants.BootstrapCoSignWindow / 2)
+	cases := []struct {
+		name            string
+		change          func(*signIn)
+		opens, resolves bool
+	}{
+		{"the configured expiry", signedFor(start, stamp(now.Add(expiry))), true, true},
+		{"a second past it", signedFor(start, stamp(now.Add(expiry+time.Second))), false, false},
+		{"no end", signedFor(start, constants.EmptyString), false, false},
+		{"an end that is no time", signedFor(start, "tomorrow"), false, false},
+		{"no start", signedFor(constants.EmptyString, stamp(now.Add(time.Hour))), false, false},
+		{"a start that is no time", signedFor("today", stamp(now.Add(time.Hour))), false, false},
+		{"an end at the start", signedFor(start, start), false, false},
+		{"an end before the start", signedFor(start, stamp(now.Add(-time.Hour))), false, false},
+		{"a start ahead of the clock", signedFor(stamp(ahead), stamp(ahead.Add(time.Hour))), false, false},
+		{"a start ahead within the clocks' allowance", signedFor(stamp(soon), stamp(soon.Add(expiry))), true, true},
+		{"an end centuries away", signedFor(start, "9999-12-31T23:59:59Z"), false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			withSessionExpiry(t, strconv.Itoa(testExpiryHours))
+			_, add := anchoredAccount(t, asStored)
+			attempt := signInWith(add.signer)
+			c.change(&attempt)
+			if err := attempt.open(t); (err == nil) != c.opens || err != nil && !errors.Is(err, bootstrap.ErrSessionProof) {
+				t.Fatalf("open = %v, want opened %t", err, c.opens)
+			}
+			if err := attempt.prove(t); (err == nil) != c.resolves || err != nil && !errors.Is(err, bootstrap.ErrSessionProof) {
+				t.Fatalf("prove = %v, want proven %t", err, c.resolves)
+			}
+		})
+	}
+}
+
+// The bound is the pinned account's alone: another account's session stays on auth's word, end or none.
+func TestOtherSessionTimesAreUnbounded(t *testing.T) {
+	anchoredAccount(t, asStored)
+	attempt := signIn{userID: otherID, token: otherToken, createdAt: stamp(time.Now()), proofless: true}
+	if err := attempt.open(t); err != nil {
+		t.Fatalf("open = %v", err)
+	}
+	if err := attempt.prove(t); err != nil {
+		t.Fatalf("prove = %v", err)
+	}
+}
+
+// Counts the reads of the TelarkConfig the fake API server answers.
+func countReads(client *dynamicfake.FakeDynamicClient) *int {
+	reads := new(int)
+	client.PrependReactor(verbGet, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+		*reads++
+		return false, nil, nil
+	})
+	return reads
+}
+
+func asMap(t *testing.T, status *telarkconfig.BootstrapStatus) map[string]any {
+	t.Helper()
+	var out map[string]any
+	if err := json.Unmarshal([]byte(marshaled(t, status)), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// The mirror decides nothing about the pinned account's sessions: they are proven on the API server's status, so a
+// passkey taken out of the anchor ends its session at the next request even while the mirror still holds it. Only a
+// proofless session of an account the synced mirror doesn't pin is taken without an API server read.
+func TestPinnedSessionsAreProvenOnTheAPIServer(t *testing.T) {
+	type mirror func(*testing.T, *telarkconfig.BootstrapStatus)
+	stored := func(synced bool) mirror {
+		return func(t *testing.T, status *telarkconfig.BootstrapStatus) { mirrorStatus(t, asMap(t, status), synced) }
+	}
+	holding := func(status any) mirror {
+		return func(t *testing.T, _ *telarkconfig.BootstrapStatus) { mirrorStatus(t, status, true) }
+	}
+	cases := []struct {
+		name            string
+		userID          string
+		proofless       bool
+		mirror          mirror
+		unanchor, down  bool
+		reads           int
+		refused, failed bool
+	}{
+		{name: "the mirror anchors it, the API server no longer does", userID: pinnedID, mirror: stored(true),
+			unanchor: true, reads: one, refused: true},
+		{name: "both anchor it", userID: pinnedID, mirror: stored(true), reads: one},
+		{name: "the pinned account without a proof", userID: pinnedID, proofless: true, mirror: stored(true), reads: one,
+			refused: true},
+		{name: "another account without a proof", userID: otherID, proofless: true, mirror: stored(true)},
+		{name: "a mirror that pins nobody", userID: pinnedID, proofless: true, mirror: holding(map[string]any{})},
+		{name: "another account with a proof", userID: otherID, mirror: stored(true), reads: one},
+		{name: "no mirror", userID: otherID, proofless: true, reads: one},
+		{name: "a mirror not synced", userID: otherID, proofless: true, mirror: stored(false), reads: one},
+		{name: "a mirror that can't be read", userID: otherID, proofless: true, mirror: holding("garbled"), reads: one},
+		{name: "an API server that can't be read", userID: pinnedID, mirror: stored(true), down: true, reads: one,
+			failed: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			client, add := anchoredAccount(t, asStored)
+			attempt := signInWith(add.signer)
+			attempt.userID, attempt.proofless = c.userID, c.proofless
+			if c.mirror != nil {
+				c.mirror(t, storedStatus(t, client))
+			}
+			if c.unanchor {
+				status := storedStatus(t, client)
+				status.Passkeys = nil
+				setStatus(t, client, status)
+			}
+			if c.down {
+				failing(client, verbGet, v1alpha1.TelarkConfigMetadata.Plural)
+			}
+			reads := countReads(client)
+			err := attempt.prove(t)
+			equal(t, "API server reads", *reads, c.reads)
+			equal(t, "refused", errors.Is(err, bootstrap.ErrSessionProof), c.refused)
+			equal(t, "failed", err != nil && !c.refused, c.failed)
+		})
+	}
+}
+
+// A session the API server's status no longer proves ends for every service at once, while the mirror still trails
+// the unanchoring, and a status that can't be read stays an outage.
+func TestUnanchoredSessionEndsBeforeTheMirrorCatchesUp(t *testing.T) {
+	client, add := anchoredAccount(t, asStored)
+	if w := signInWith(add.signer).send(t); w.Code != http.StatusOK {
+		t.Fatalf(sessionAnswer, w.Code, w.Body.String())
+	}
+	mirrorStatus(t, asMap(t, storedStatus(t, client)), true)
+	status := storedStatus(t, client)
+	status.Passkeys = nil
+	setStatus(t, client, status)
+	if _, err := exporterauthz.NewResolver().UserIDForToken(sessionToken); !errors.Is(err, xauthz.ErrSessionExpired) {
+		t.Fatalf("resolve = %v, want %v", err, xauthz.ErrSessionExpired)
+	}
+	equal(t, readLabel, selfSession(t, sessionToken).Code, http.StatusGone)
+	failing(client, verbGet, v1alpha1.TelarkConfigMetadata.Plural)
+	if _, err := exporterauthz.NewResolver().UserIDForToken(sessionToken); err == nil || errors.Is(err, xauthz.ErrSessionExpired) {
+		t.Fatalf("resolve = %v, want an outage", err)
+	}
+}
+
+// What a session read answers in data: one session, or the device list's items.
+func dataOf(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var envelope struct {
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	return envelope.Data
+}
+
+func hasProof(record any) bool {
+	fields, ok := record.(map[string]any)
+	_, found := fields[constants.FieldSessionProof]
+	return ok && found
+}
+
+// The sign-in's assertion proves a session to the exporter alone: neither a session read nor the device list hands it
+// out, while the stored session keeps it and goes on resolving. A session without one reads as before.
+func TestSessionReadsLeaveOutTheProof(t *testing.T) {
+	client, add := anchoredAccount(t, asStored)
+	if w := signInWith(add.signer).send(t); w.Code != http.StatusOK {
+		t.Fatalf(sessionAnswer, w.Code, w.Body.String())
+	}
+	create(t, client, cr(t, v1alpha1.SessionMetadata, authdata.SessionName(otherToken), map[string]any{
+		constants.UserIDParam: otherID, "createdTimestamp": stamp(time.Now()), "expiresTimestamp": stamp(time.Now().Add(sessionTTL))}))
+
+	w := selfSession(t, sessionToken)
+	equal(t, readLabel, w.Code, http.StatusOK)
+	equal(t, "proof in the session read", hasProof(dataOf(t, w)), false)
+
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, deviceListPath+pinnedID, http.NoBody)
+	w = serve(t, r.WithContext(xauthz.WithIdentity(r.Context(), internal)))
+	equal(t, "device list", w.Code, http.StatusOK)
+	items, ok := dataOf(t, w)[constants.FieldItems].([]any)
+	if !ok {
+		t.Fatalf("device list items = %v", dataOf(t, w)[constants.FieldItems])
+	}
+	equal(t, "devices", len(items), one)
+	equal(t, "proof in the device list", slices.ContainsFunc(items, hasProof), false)
+
+	md := v1alpha1.SessionMetadata
+	stored, err := client.Resource(gvrOf(md)).Namespace(md.Namespace).Get(t.Context(), authdata.SessionName(sessionToken), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, _, _ := unstructured.NestedString(stored.Object, constants.SpecField, constants.FieldSessionProof)
+	equal(t, "proof kept on the stored session", proof != constants.EmptyString, true)
+	userID, err := exporterauthz.NewResolver().UserIDForToken(sessionToken)
+	if err != nil {
+		t.Fatalf("resolve after the list = %v", err)
+	}
+	equal(t, resolvedLabel, userID, pinnedID)
+
+	w = selfSession(t, otherToken)
+	equal(t, "a session without a proof", w.Code, http.StatusOK)
+	equal(t, "its owner", dataOf(t, w)[constants.UserIDParam], any(otherID))
 }

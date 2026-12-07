@@ -56,7 +56,6 @@ const (
 	RoleSourceInherited           = "inherited"
 	JWTHeaderAlg                  = "alg"
 	JWTHeaderKid                  = "kid"
-	NotFoundStatusMarker          = "status: 404"
 	JSONObjectStart               = "{"
 	SyntheticRequestPath          = "/"
 )
@@ -77,5 +76,6 @@ const (
 	RefusalAccountSuspended            = "account_suspended"
 	RefusalAccountNotActive            = "account_not_active"
 	RefusalBootstrapPasskeyOnly        = "bootstrap_passkey_only"
+	RefusalBootstrapSessionUnproven    = "bootstrap_session_unproven"
 	RefusalUserNotFound                = "user_not_found"
 )

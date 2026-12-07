@@ -106,7 +106,7 @@ When you are done, cancel the plan from its page. Telark removes its Kyverno pol
 
 ## 6. Optional: turn on automatic analysis
 
-[Insights](concepts.md#insights) is on by default. Its model (708 MB) downloads in the background after install; until it finishes, cards show the rule text without the model's rewording. To have incidents analyzed as they happen:
+[Insights](concepts.md#insights) is on by default. Its model (366 MB) downloads in the background after install; until it finishes, cards show the rule text without the model's rewording. To have incidents analyzed as they happen:
 
 1. Open **Settings**, then **Insights**, and turn on **Automatic analysis**.
 2. Break the demo application:

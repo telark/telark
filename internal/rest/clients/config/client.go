@@ -36,6 +36,14 @@ func (c *Client) GetConfig() (*telarkconfig.TelarkConfig, error) {
 }
 
 func (c *Client) PatchConfig(body map[string]any) *response.GenericResponse {
+	return c.patch(eps.PatchConfig, body)
+}
+
+func (c *Client) PatchCluster(cluster telarkconfig.Cluster) *response.GenericResponse {
+	return c.patch(eps.PatchCluster, map[string]any{telarkconfig.FieldCluster: cluster})
+}
+
+func (c *Client) patch(endpoint base.Endpoint, body map[string]any) *response.GenericResponse {
 	for attempt := range constants.ConfigPatchRetryAttempts {
 		resourceVersion, err := c.getResourceVersion()
 		if err != nil {
@@ -43,7 +51,7 @@ func (c *Client) PatchConfig(body map[string]any) *response.GenericResponse {
 		}
 
 		payload := withResourceVersion(body, resourceVersion)
-		resp := c.Update(eps.PatchConfig, payload)
+		resp := c.Update(endpoint, payload)
 		if !isConflictResponse(resp) {
 			return resp
 		}

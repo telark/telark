@@ -111,7 +111,12 @@ func doHTTPRequest(
 		}
 	}()
 
-	body, readErr := io.ReadAll(resp.Body)
+	// A refusal is a short envelope, so a peer that answers one with more is cut off, not buffered whole.
+	reader := io.Reader(resp.Body)
+	if resp.StatusCode >= constants.HTTPErrorCode {
+		reader = io.LimitReader(reader, constants.PeerErrorBodyLimit)
+	}
+	body, readErr := io.ReadAll(reader)
 	return &base.HTTPResult{Status: resp.StatusCode, Body: body, ReadErr: readErr}, nil
 }
 
@@ -151,7 +156,7 @@ var (
 
 func decodeOKBody(result *base.HTTPResult, out any) error {
 	if result.Status != http.StatusOK {
-		return fmt.Errorf(string(constants.ErrStatus), result.Status)
+		return stderrors.New(responseutils.FailedStatusMessage(result))
 	}
 
 	body, err := resultBody(result)

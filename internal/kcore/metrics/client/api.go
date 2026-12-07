@@ -65,7 +65,10 @@ func GetContainerMetricsAPI(
 	return &containerMetrics, nil
 }
 
-func ListPodMetrics(mc *metricstypes.MetricsClient, namespace string) ([]*metricstypes.PodMetrics, error) {
+func ListPodMetrics(
+	mc *metricstypes.MetricsClient,
+	namespace, labelSelector string,
+) ([]*metricstypes.PodMetrics, error) {
 	if !shared.IsClientAvailable(mc) {
 		return nil, fmt.Errorf(constants.ErrorFormatString, constants.InfoMetricsAPIUnavailable)
 	}
@@ -79,7 +82,7 @@ func ListPodMetrics(mc *metricstypes.MetricsClient, namespace string) ([]*metric
 
 		var apiErr error
 		podMetricsList, apiErr = mc.Client.MetricsV1beta1().PodMetricses(namespace).List(
-			ctx, metav1.ListOptions{})
+			ctx, metav1.ListOptions{LabelSelector: labelSelector})
 		return apiErr
 	})
 	if err != nil {

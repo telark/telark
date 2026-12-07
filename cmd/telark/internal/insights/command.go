@@ -17,16 +17,19 @@ func NewCommand(kubeFlags *kube.Flags) *cobra.Command {
 }
 
 func newSwitchCommand(kubeFlags *kube.Flags, use, short string, enabled bool) *cobra.Command {
-	var directory string
+	var directory, profile string
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return install.SetModelRuntime(cmd.Context(), kubeFlags, directory, enabled, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			return install.SetModelRuntime(cmd.Context(), kubeFlags, directory, profile, enabled, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
 	cmd.Flags().StringVar(&directory, constants.FlagChartDirectory, constants.EmptyString, constants.FlagRuntimeChartDirectoryUsage)
+	if enabled {
+		cmd.Flags().StringVar(&profile, constants.FlagProfile, constants.EmptyString, constants.FlagProfileUsage)
+	}
 	return cmd
 }
 

@@ -81,7 +81,7 @@ def test_unknown_fields_ignored_and_defaults():
     assert json.loads(to_json(AnalyzeResponse(runId="1-0", status="queued"))) == {"runId": "1-0", "status": "queued"}
     assert ValidateModelRequest(model="qwen3:4b").model == "qwen3:4b"
     assert list(json.loads(to_json(ValidateModelResponse()))) == [
-        "ok", "model", "license", "warning", "reason", "capabilities",
+        "ok", "model", "license", "licenseUrl", "category", "aup", "warning", "reason", "capabilities",
     ]
 
 

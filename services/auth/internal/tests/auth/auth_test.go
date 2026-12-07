@@ -391,6 +391,55 @@ func TestCreateUserSessionRefusesTerminatingOrInactiveUser(t *testing.T) {
 	}
 }
 
+// The exporter's 403 for a bootstrap session no anchored passkey proves is the one refusal of a session create that
+// auth names to the person signing in, matched on the status and the exact text. Every other answer stays a fault.
+func TestOpenSessionNamesAnUnprovenBootstrapSession(t *testing.T) {
+	active := `{"data":{"id":"uid","status":{"phase":"active"}}}`
+	answer := func(message string) string {
+		raw, err := json.Marshal(map[string]any{"error": true, "message": message})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	unproven := string(authdata.ErrSessionUnproven)
+	cases := []struct {
+		name    string
+		status  int
+		message string
+		want    int
+	}{
+		{"the proof refusal", http.StatusForbidden, unproven, http.StatusForbidden},
+		{"another 403", http.StatusForbidden, "the caller may not create sessions", http.StatusInternalServerError},
+		{"a 409", http.StatusConflict, unproven, http.StatusInternalServerError},
+		{"a 400", http.StatusBadRequest, unproven, http.StatusInternalServerError},
+		{"a 500", http.StatusInternalServerError, unproven, http.StatusInternalServerError},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			testutil.StubBackend(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					w.WriteHeader(c.status)
+					_, _ = w.Write([]byte(answer(c.message)))
+					return
+				}
+				_, _ = w.Write([]byte(active))
+			}))
+			err := authhelper.OpenSession(&authdata.Session{}, testUserID, nil, authdata.Stamp{})
+			if err == nil {
+				t.Fatal("OpenSession opened a refused session")
+			}
+			testutil.Equal(t, "status", shared.GetStatusCodeForSessionError(err), c.want)
+			refusal, coded := errors.AsType[*shared.RefusalError](err)
+			testutil.Equal(t, "coded", coded, c.want == http.StatusForbidden)
+			if coded {
+				testutil.Equal(t, "code", refusal.Code, constants.RefusalBootstrapSessionUnproven)
+				testutil.Equal(t, "message", err.Error(), string(constants.ErrBootstrapSessionUnproven))
+			}
+		})
+	}
+}
+
 // The last-login stamp names no phase, so the exporter keeps the stored one: a login
 // that read the account before an admin suspended it can never switch it back on.
 func TestUpdateUserLastLoginLeavesThePhase(t *testing.T) {

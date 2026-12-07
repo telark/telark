@@ -167,11 +167,33 @@ def test_show_and_tags():
             assert json.loads(request.content) == {"model": "m"}
             return httpx.Response(200, json={"capabilities": ["completion", "tools"], "license": "x"})
         assert request.url.path == "/api/tags"
-        return httpx.Response(200, json={"models": [{"name": "qwen3:4b"}, {"name": "llama3.2:3b"}]})
+        return httpx.Response(200, json={"models": [{"name": "qwen3:4b", "size": 2500, "digest": "abc", "x": 1},
+                                                    {"name": "llama3.2:3b"}]})
 
     assert _call(handler, lambda c: ollama.show(c, "m")) == ["completion", "tools"]
-    assert _call(handler, ollama.tags) == ["qwen3:4b", "llama3.2:3b"]
+    assert [m.model_dump() for m in _call(handler, ollama.tags)] == [
+        {"name": "qwen3:4b", "size": 2500, "digest": "abc"}, {"name": "llama3.2:3b", "size": 0, "digest": ""}]
     assert _call(lambda r: httpx.Response(200, json={}), ollama.tags) == []
+
+
+@pytest.mark.parametrize("text,want", [
+    ("\n\n   Apache License\n  Version 2.0, January 2004\n", "Apache License"),
+    ("L" * 200, "L" * 80),
+    ("", ""),
+    (None, ""),
+])
+def test_show_license_is_the_first_line_cut_to_a_label(text, want):
+    def handler(request):
+        assert request.url.path == "/api/show" and json.loads(request.content) == {"model": "m"}
+        return httpx.Response(200, json={"license": text})
+
+    assert _call(handler, lambda c: ollama.show_license(c, "m")) == want
+
+
+def test_memory_refusal_has_its_own_error():
+    body = '{"error":"model requires more system memory (3.1 GiB) than is available (1.2 GiB)"}'
+    with pytest.raises(ollama.InsufficientMemory):
+        _call(_respond(500, body), lambda c: ollama.show(c, "m"))
 
 
 def _connect_error(cause):

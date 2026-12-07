@@ -67,7 +67,7 @@ The tables below explain the values that matter. [VALUES.md](VALUES.md) is the g
 | Key | Default | Description |
 |---|---|---|
 | `app.name` | `telark` | Source of truth for the app identity / resource-name prefix |
-| `app.namespace` | `telark` | Install namespace; bootstrap CRs land here. Must match the release namespace (`-n`): the subcharts follow `-n`, so a mismatch splits redis/nats away from the services. Any namespace works when the two match, since the services read and write Telark's objects in their own pods' namespace |
+| `app.namespace` | `telark` | Install namespace; bootstrap CRs land here. Must match the release namespace (`-n`): the subcharts follow `-n`, so a mismatch splits Valkey/NATS away from the services. Any namespace works when the two match, since the services read and write Telark's objects in their own pods' namespace |
 | `app.mode` | `standard` | Sizes every Telark service (replicas, resources, rate limits, PDBs). `minimal` \| `standard` \| `performance`. Subcharts keep production-grade defaults across all modes. |
 | `app.image.registry` | `ghcr.io/telark` | Registry and namespace hosting the per-service repos |
 | `app.image.pullPolicy` | `Always` | Image pull policy for every service container |
@@ -79,7 +79,7 @@ The tables below explain the values that matter. [VALUES.md](VALUES.md) is the g
 | `app.security.crdGuard.extraAllowedUsers` | `[]` | Emergency-access usernames also allowed to write Telark CRs and the OIDC trust Secret |
 | `app.security.networkPolicy.enabled` | `true` | Ingress NetworkPolicies: default deny for Telark pods, APIs only from Telark pods, dashboard from anywhere, NATS 4222 only from discovery and notifier. Needs an enforcing CNI. See [Network policies](../../docs/INSTALL.md#network-policies) |
 | `app.selfMonitoring.enabled` | `false` | `false`: discovery skips Telark's own namespace (its services, Valkey, NATS, Ollama, Kyverno, metrics-server), so none of it shows under Applications, and Application CRs already there are cleaned up. `true`: they show like any application. Plans never target that namespace. → `SELF_MONITORING_ENABLED` on discovery. See [Self-monitoring](../../docs/INSTALL.md#self-monitoring) |
-| `app.security.signingKeys.auth` / `events` | `""` / `""` | Secrets (key `key`) you manage instead of the generated `<fullname>-auth-signing-key` (auth's Redis entries) and `<fullname>-events-signing-key` (the webhook events the exporter queues for the notifier), for cluster-less renders. Empty = generated on install, read back on upgrade, kept on uninstall. See [GitOps](../../docs/INSTALL.md#gitops-cluster-less-renders) |
+| `app.security.signingKeys.auth` / `events` | `""` / `""` | Secrets (key `key`) you manage instead of the generated `<fullname>-auth-signing-key` (auth's Valkey entries) and `<fullname>-events-signing-key` (the webhook events the exporter queues for the notifier), for cluster-less renders. Empty = generated on install, read back on upgrade, kept on uninstall. See [GitOps](../../docs/INSTALL.md#gitops-cluster-less-renders) |
 | `app.security.exec.allowedUsers` | `[]` | The only usernames (exact) the always-on ValidatingAdmissionPolicy `<app.name>-pod-exec` lets exec into, attach to or debug any pod of the release namespace; empty refuses everyone. See [Exec into Telark pods](../../docs/INSTALL.md#exec-into-telark-pods) |
 | `app.webhooks.targets` | `[]` | Endpoints the notifier sends signed events to (`name`, `url`, `secret`, optional `previousSecret`, `events`, `allowPrivate`), rendered into the Secret `<app.name>-webhooks`. See [Webhooks](../../docs/INSTALL.md#webhooks) |
 | `app.webhooks.existingSecret` | `""` | Secret you manage instead (key `targets.json`, the same list as JSON), for cluster-less renders. See [Webhooks](../../docs/INSTALL.md#webhooks) |
@@ -173,8 +173,8 @@ Pod-level config selectively applied via per-service gates.
 | `startupProbe.path` | `/api/v1/status/live` | Startup HTTP path; liveness and readiness wait until it answers |
 | `livenessProbe.path` | `/api/v1/status/live` | Liveness HTTP path |
 | `readinessProbe.path` | `/api/v1/status/ready` | Readiness HTTP path |
-| `*.initialDelaySeconds` / `periodSeconds` / `timeoutSeconds` | startup `0` / `5` / `5`; liveness `15` / `15` / `15`; readiness `5` / `5` / `15` | Probe timings; readiness only checks the pod's own Redis link, so it turns Ready seconds after start and rollouts do not wait on other services |
-| `*.failureThreshold` | startup `60`; others `3` | Consecutive failures before unhealthy. The exporter, notifier and auth open their port only once Redis answers, so startup allows 5 minutes (Redis moving with its volume after a node loss) before liveness can restart them |
+| `*.initialDelaySeconds` / `periodSeconds` / `timeoutSeconds` | startup `0` / `5` / `5`; liveness `15` / `15` / `15`; readiness `5` / `5` / `15` | Probe timings; readiness only checks the pod's own Valkey link, so it turns Ready seconds after start and rollouts do not wait on other services |
+| `*.failureThreshold` | startup `60`; others `3` | Consecutive failures before unhealthy. The exporter, notifier and auth open their port only once Valkey answers, so startup allows 5 minutes (Valkey moving with its volume after a node loss) before liveness can restart them |
 
 **`app.shared.podSecurityContext`** / **`app.shared.containerSecurityContext`**: pod- and container-level securityContext, applied when a service has `includeSecurity: true` (default). Set `enabled: false` on either to omit it.
 
@@ -268,6 +268,7 @@ Image tags are `services.<svc>.version` in `values.yaml`, bumped by the release 
 | `REPORTS_PATH` | `/reports` | Filesystem mount path for protection plan report files |
 | `BOOTSTRAP_ADMIN` | `{{ .Values.app.auth.bootstrap.admin }}` (tpl) | Same email as auth; a session may not create or edit a user with it (403), see [First admin](../../docs/INSTALL.md#2-first-admin) |
 | `BOOTSTRAP_DEVICE_BOUND_ONLY` | `{{ dig "auth" "bootstrap" "deviceBoundOnly" false .Values.app }}` (tpl, `false` on a `--reuse-values` upgrade from 0.2.x) | `true`: the bootstrap account takes no passkey that can be synced; empty is off, and a value that isn't a boolean stops the exporter at start. See [Device-bound bootstrap passkeys](../../docs/INSTALL.md#device-bound-bootstrap-passkeys) |
+| `SESSION_EXPIRY` | `{{ dig "auth" "env" "SESSION_EXPIRY" "" .Values.services }}` (tpl, empty on a `--reuse-values` upgrade from 0.2.x) | Auth's session lifetime in hours, read from `services.auth.env.SESSION_EXPIRY`: the exporter refuses a bootstrap account session that lasts longer. Empty means 24, and a value that isn't a whole number of hours, at least 1, stops the exporter at start. See [Upgrade notes](../../docs/INSTALL.md#upgrade-notes) |
 | `AUTH_REQUEST_RETENTION_DAYS` | `30` | Age in days at which the exporter deletes `AuthRequest` objects (a whole number, at least 1). See [AuthRequest objects](../../docs/INSTALL.md#authrequest-objects) |
 | `OIDC_TRUST_SECRET_NAME` | `{{ include "telark.oidcTrustSecretName" . }}` (tpl) | Secret the exporter writes the pinned OIDC keys to; follows `app.auth.oidc.existingSecret` |
 
@@ -343,10 +344,12 @@ Auto-cleanup of empty application CRDs:
 | Variable | Default | Description |
 |---|---|---|
 | `DISCOVERY_AUTO_CLEANUP_ENABLED` | `"true"` | Master switch. `false` = detector goroutine never runs (zero overhead). |
-| `DISCOVERY_AUTO_CLEANUP_DELETE_ENABLED` | `"true"` | Action gate. `false` = dry-run (logs intent only). `true` = destructive cleanup (Redis purge, snapshot dir removal, CRD delete). |
+| `DISCOVERY_AUTO_CLEANUP_DELETE_ENABLED` | `"true"` | Action gate. `false` = dry-run (logs intent only). `true` = destructive cleanup (Valkey purge, snapshot dir removal, CRD delete). |
 | `DISCOVERY_AUTO_CLEANUP_CYCLE_INTERVAL_SEC` | `60` | Detector wake interval; each cycle lists every application once (`performance` 120) |
 | `DISCOVERY_AUTO_CLEANUP_EMPTY_CYCLES_REQUIRED` | `2` | Consecutive empty cycles before a CRD becomes cleanup-eligible |
 | `DISCOVERY_AUTO_CLEANUP_GRACE_PERIOD_SEC` | `0` | Wall-clock floor from first-empty observation to eligibility; `0` = none |
+| `DISCOVERY_IMAGES_INTERVAL_SEC` | `300` | Seconds between two passes of the [image inventory](../../docs/INSTALL.md#image-inventory), held to 60–3600; `0` = off |
+| `DISCOVERY_IMAGES_RETENTION_HOURS` | `168` | Hours a version no pod runs stays in the inventory, held to 1–720 |
 
 Misc:
 
@@ -366,7 +369,7 @@ Insights page index (see [Insights page](#insights-page)):
 
 #### `services.analyzer.env`
 
-The analyzer's on/off switch, model and auto-analyze setting live on the TelarkConfig CR (set in Settings; a fresh install seeds it on, with `granite4:350m` and auto-analyze off, and an existing CR is never rewritten); only runtime limits live here. Probes use the shared `/api/v1/status/{live,ready}` paths; readiness fails while Redis is unreachable.
+The analyzer's on/off switch, model and auto-analyze setting live on the TelarkConfig CR (set in Settings; a fresh install seeds it on, with `granite4:350m-h` and auto-analyze off, and an existing CR is never rewritten); only runtime limits live here. Probes use the shared `/api/v1/status/{live,ready}` paths; readiness fails while Valkey is unreachable.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -374,6 +377,7 @@ The analyzer's on/off switch, model and auto-analyze setting live on the TelarkC
 | `OLLAMA_HOST` | `app.ollama.runtimeUrl`, else `http://<release>-ollama:11434` (tpl) | Model runtime URL |
 | `CORS_ALLOWED_ORIGINS` | `""` | Comma-separated exact browser origins answered with CORS headers; empty sends none (the dashboard proxies the analyzer on its own origin). See [CORS](../../docs/INSTALL.md#cors) |
 | `OLLAMA_AUTO_PULL` | `{{ .Values.app.ollama.autoPull }}` (tpl) | Pull a missing model on demand |
+| `RUNTIME_MEMORY_REQUEST` / `RUNTIME_VOLUME_SIZE` / `RUNTIME_GPU` | `ollama.resources.requests.memory` / `ollama.persistentVolume.size` / `ollama.ollama.gpu.enabled` (tpl) | The bundled runtime's size, from which the analyzer tells how each model fits. Empty with `app.ollama.runtimeUrl` or without the runtime, and the volume size also with an `existingClaim`: fits are then unknown |
 | `ANALYZER_MODE` | `fast` | `fast` = rules + one short narration; `deep` = the multi-step tool loop (4+ vCPU or GPU) |
 | `ANALYZER_NUM_THREAD` | `2` | Threads per model request; = `ollama.resources.limits.cpu`, never above the node's vCPU (oversubscription makes a run minutes long) |
 | `ANALYZER_NARRATE_TIMEOUT_SEC` | `45` | Fast mode: timeout of the narration call; on timeout the rule text stays |
@@ -403,35 +407,40 @@ RBAC: the analyzer ClusterRole is read-only (`get`, `list`). Besides pods, event
 
 #### Analyzer runtime (ollama)
 
-`ollama.enabled=true` installs the ollama subchart as the analyzer's model runtime. It is off by default: without a runtime the analyzer still decides every insight on its rules, and Settings → Insights shows the commands that install it (`telark insights enable` first, Helm as the alternative). A NetworkPolicy admits only the analyzer pods on port 11434 and allows HTTPS egress only while `app.ollama.autoPull=true`. The chart pulls no model at start: `ollama.ollama.models.pull` stays empty, because the subchart pulls in a `postStart` hook that ignores `app.ollama.autoPull`, and a failed pull there restarts the container in a loop. With `app.ollama.autoPull=true` and the analyzer enabled (the fresh-install default), the analyzer pulls the model chosen in Settings (default `granite4:350m`, 708 MB) at its first config poll when the runtime lacks it, retrying every `ANALYZER_CONFIG_POLL_SEC`; until the pull finishes, a fast-mode analysis keeps the rule text and skips the narration. Models live on a volume with `helm.sh/resource-policy: keep`, so they survive pod restarts, disabling and uninstalling. Its 6Gi (on the cluster's default class) hold the default model plus any one catalog model, since a model switch deletes the other catalog models (never on a `runtimeUrl` you run); use 20Gi to trial 8B models.
+`ollama.enabled=true` installs the ollama subchart as the analyzer's model runtime. It is off by default: without a runtime the analyzer still decides every insight on its rules, and Settings → Insights shows the commands that install it (`telark insights enable` first, Helm as the alternative). A NetworkPolicy admits only the analyzer pods on port 11434 and allows HTTPS egress only while `app.ollama.autoPull=true`. The chart pulls no model at start: `ollama.ollama.models.pull` stays empty, because the subchart pulls in a `postStart` hook that ignores `app.ollama.autoPull`, and a failed pull there restarts the container in a loop. With `app.ollama.autoPull=true` and the analyzer enabled (the fresh-install default), the analyzer pulls the model chosen in Settings (default `granite4:350m-h`, 366 MB) at its first config poll when the runtime lacks it, retrying every `ANALYZER_CONFIG_POLL_SEC`; until the pull finishes, a fast-mode analysis keeps the rule text and skips the narration. Models live on a volume with `helm.sh/resource-policy: keep`, so they survive pod restarts, disabling and uninstalling. Its 6Gi (on the cluster's default class) hold the default model plus any one catalog model, since a model switch deletes the other catalog models (never on a `runtimeUrl` you run); use 20Gi to trial 8B models.
 
-Sizing does not follow `app.mode`: Helm resolves a subchart's values before the mode preset applies, so `ollama.resources` is one value for every mode. The default (requests `250m` / `1536Mi`, limit cpu `2`) is the CPU tiny profile below. Measured with `granite4:350m` loaded at a 4k context, ollama holds about 1.1Gi and idles near 0 CPU, and a narration bursts to the 2-core limit for a few seconds. The low request lets `minimal` fit one 2 vCPU / 8 GiB node; raise it with the profile values on bigger nodes.
+Sizing does not follow `app.mode`: Helm resolves a subchart's values before the mode preset applies, so `ollama.resources` is one value for every mode. The default (requests `250m` / `1536Mi`, limit cpu `2`) is the CPU tiny profile below. Measured with `granite4:350m-h` loaded at a 4k context, ollama holds about 1Gi and idles near 0 CPU, and a narration bursts to the 2-core limit for a few seconds. The low request lets `minimal` fit one 2 vCPU / 8 GiB node; raise it with the profile values on bigger nodes.
 
 How a run works (`ANALYZER_MODE=fast`, default): the analyzer reads the app's overview, change history, workload status and warning events, and deterministic rules turn them into insight cards within about 2 s. One short schema-constrained model call then rewrites only their title and summary; if it fails or times out, the rule text stays and the run still completes ("rules only"). `ANALYZER_MODE=deep` runs the multi-step tool loop instead.
 
-Profiles (one slot):
+Profiles (one slot). `telark insights enable --profile tiny|cpu4|cpu8|gpu` sets one on the installed release, every other value kept ([CLI](../../docs/CLI.md#telark-insights)): `ollama.resources`, `ollama.ollama.gpu.enabled` and `ANALYZER_NUM_THREAD`. `cpu8` requests cpu 2 and memory 8Gi with a cpu limit of 8. Mode, context and wall time stay Helm values, so the `gpu` profile sets only the first three values of the GPU / deep row. When a model doesn't fit, Settings shows the profile's command and its Helm equivalent:
 
 | Profile | Model | Requests | Limits | Values | Latency |
 |---|---|---|---|---|---|
-| CPU tiny (default) | `granite4:350m` | cpu 250m, memory 1536Mi | cpu 2 | chart defaults | about 8 s per insight |
+| CPU tiny (default) | `granite4:350m-h` | cpu 250m, memory 1536Mi | cpu 2 | chart defaults | p50 3 s, p95 7 s per rewrite |
 | CPU 4 vCPU | `qwen3:1.7b` | cpu 1, memory 4Gi | cpu 4 | `ollama.resources.requests.cpu=1`, `ollama.resources.requests.memory=4Gi`, `ollama.resources.limits.cpu=4`, `services.analyzer.env.ANALYZER_NUM_THREAD=4` | 20–45 s |
 | GPU / deep | `qwen3:4b-instruct` | cpu 1, memory 3Gi, `nvidia.com/gpu` 1 | cpu 2, `nvidia.com/gpu` 1 | `ollama.resources.requests.cpu=1`, `ollama.resources.requests.memory=3Gi`, `ollama.ollama.gpu.enabled=true`, `ANALYZER_MODE=deep`, `ANALYZER_CONTEXT_TOKENS=8192` and `OLLAMA_CONTEXT_LENGTH=8192`, `ANALYZER_WALL_SEC=480` | minutes on CPU; seconds on GPU |
 
-Models (all Apache-2.0; the Settings model picker offers only these, and Telark never pulls a non-commercial model such as `qwen2.5:3b`). Fast mode accepts any installed model; deep mode requires the `tools` capability:
+Models (the Settings model picker offers only these, grouped by size and marked with how each fits the runtime, and the analyzer pulls only these tags). The table is generated from the analyzer's catalog (`make models-docs`). Memory is what the model holds once loaded: up to the runtime's request it fits, up to twice the request it is tight (the pod has no memory limit), and beyond that Settings asks before installing it. A model that needs a GPU the runtime lacks, or more room than the volume has beside the default model, can't be installed (`POST runtime/pull` answers 409 `insufficient_disk`). The ID is the first 12 hex digits of the manifest digest each tag had when its license was checked, as `ollama list` shows it: a different ID means the tag has moved, and Settings says so. Fast mode accepts any installed model; deep mode requires the `tools` capability:
 
-| Model | License | Note |
-|---|---|---|
-| `granite4:350m` | Apache-2.0 | Default; CPU tiny |
-| `qwen3:1.7b` | Apache-2.0 | CPU 4 vCPU; better prose |
-| `qwen3:4b-instruct` | Apache-2.0 | GPU / deep |
-| `qwen2.5:7b` | Apache-2.0 | GPU; 4.7 GB, raise memory |
+<!-- models:start -->
+| Model | License | Download | Memory | ID | Note |
+|---|---|---|---|---|---|
+| `granite4:350m-h` | Apache-2.0 | 366 MB | 1.0 GiB | `7145075ed3d6` | Default; CPU tiny |
+| `granite4:350m` | Apache-2.0 | 708 MB | 0.9 GiB | `5eee845b49c4` | CPU tiny; the default before 0.3.0 |
+| `qwen3:1.7b` | Apache-2.0 | 1.4 GB | 2.4 GiB | `8f68893c685c` | CPU 4 vCPU; better prose |
+| `qwen3:4b-instruct` | Apache-2.0 | 2.5 GB | 3.6 GiB | `0edcdef34593` | GPU / deep |
+| `qwen2.5:7b` | Apache-2.0 | 4.7 GB | 8.0 GiB | `845dbda0ea48` | Deprecated: kept for installs that run it, no longer offered |
+
+Never pulled, and checking one in Settings shows a license warning: `qwen2.5:3b` (Qwen Research (non-commercial)), `command-r7b` (CC-BY-NC-4.0 (non-commercial)), `exaone3.5` (EXAONE AI Model License (non-commercial)), `exaone-deep` (EXAONE AI Model License (non-commercial)), `codestral` (Mistral AI Non-Production License).
+<!-- models:end -->
 
 Modes:
 
 - **Connected** (`app.ollama.autoPull=true`): the analyzer pulls the chosen model; the ollama pod gets port-443 egress. On Cilium or Calico you can narrow it with an FQDN policy (e.g. `CiliumNetworkPolicy` `toFQDNs: registry.ollama.ai`).
 - **Air-gapped** (`app.ollama.autoPull=false`): no pulls, no HTTPS egress; provide the model one of two ways:
   - **Pre-seeded volume:** `ollama.persistentVolume.existingClaim=<pvc>`, a claim whose root holds `models/` (blobs and manifests) copied from `~/.ollama/models` on a connected machine.
-  - **Baked image:** build `FROM ollama/ollama:0.17.7` with `COPY models /models`, then set `ollama.image.repository` / `ollama.image.tag`, `ollama.persistentVolume.enabled=false` and add `{name: OLLAMA_MODELS, value: /models}` to `ollama.extraEnv` (a values file replaces the whole list, so copy the chart's entries too). Never bake under `/root/.ollama`: the subchart always mounts a volume there, which hides the model.
+  - **Baked image:** build `FROM ollama/ollama:0.40.17` with `COPY models /models`, then set `ollama.image.repository` / `ollama.image.tag`, `ollama.persistentVolume.enabled=false` and add `{name: OLLAMA_MODELS, value: /models}` to `ollama.extraEnv` (a values file replaces the whole list, so copy the chart's entries too). Never bake under `/root/.ollama`: the subchart always mounts a volume there, which hides the model.
 - **Self-hosted endpoint** (`app.ollama.runtimeUrl=http://<host>:11434`, with `ollama.enabled` left `false`): the analyzer talks to an Ollama you run (for example on a GPU host). It must speak the Ollama API; no key, no Secret. No ollama NetworkPolicy is rendered; the analyzer pod's egress follows your cluster's policies. Set `ANALYZER_NUM_THREAD` to that host's cores.
 
 Memory: `ollama.resources` has no memory limit on purpose. Ollama computes free memory as the cgroup limit minus usage, and usage counts the page cache of pulled model files, so any limit eventually refuses model loads. Without a limit it reads the node's cache-aware available memory; `OLLAMA_KEEP_ALIVE=-1` keeps the loaded model resident. The pod is Burstable, and the 1536Mi request still reserves memory. For Guaranteed QoS set requests = limits with memory ≥ 3 × model size + 1Gi and re-check after every pull. Deleting unused models (`DELETE /api/delete`) frees the cache.
@@ -450,7 +459,7 @@ A rule fires only when its reads were complete; a failed or truncated read neith
 
 #### Insights page
 
-The dashboard's Insights page lists every app's incidents and recommendations: discovery filters and pages them in a fixed order (`GET /api/v1/insights/get`, Read on insights, excluded namespaces hidden) and the dashboard sorts and groups them. Each discovery replica keeps an in-memory index refreshed every `INSIGHTS_INDEX_REFRESH_SEC` from the analyzer's index key, so requests never touch Redis and the page stays readable while the analyzer is off. Until the first load the route answers 503. Environments come from the protection plans that cover each app.
+The dashboard's Insights page lists every app's incidents and recommendations: discovery filters and pages them in a fixed order (`GET /api/v1/insights/get`, Read on insights, excluded namespaces hidden) and the dashboard sorts and groups them. Each discovery replica keeps an in-memory index refreshed every `INSIGHTS_INDEX_REFRESH_SEC` from the analyzer's index key, so requests never touch Valkey and the page stays readable while the analyzer is off. Until the first load the route answers 503. Environments come from the protection plans that cover each app.
 
 #### `services.notifier.env`
 
@@ -488,7 +497,7 @@ WebAuthn / passkey (templated from `app.auth.passkey`):
 | `RP_ORIGIN` | `{{ .Values.app.auth.passkey.origin }}` | Allowed origin(s), comma-separated; empty follows the request `Origin` |
 | `ENROLL_INVITE_TTL_SEC` | inline (`"3600"`) | Lifetime (seconds) of an enrollment link created from Members (an auth request's link always lives 10 minutes); a new link revokes the previous one. See [Enrollment links](../../docs/INSTALL.md#enrollment-links) |
 | `CHALLENGE_TIMEOUT` | inline (`"60"`) | Challenge TTL (seconds) |
-| `SESSION_EXPIRY` | inline (`"24"`) | Session TTL (hours) |
+| `SESSION_EXPIRY` | inline (`"24"`) | Session TTL (hours); the exporter reads the same value and bounds the bootstrap account's sessions by it |
 
 Sign-in rate limits, per minute on each public start (passkey sign-in and registration, auth request approval, Google nonce), then 429 with `Retry-After: 60` ([Sign-in rate limits](../../docs/INSTALL.md#sign-in-rate-limits)):
 

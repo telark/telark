@@ -152,6 +152,7 @@ func configRoutes() []router.Route {
 	return []router.Route{
 		router.CreateRoute(base.Get, configendpoints.GetConfig, confighandler.GetConfig()),
 		router.CreateRoute(base.Patch, configendpoints.PatchConfig, confighandler.PatchConfig()),
+		router.CreateRoute(base.Patch, configendpoints.PatchCluster, confighandler.PatchCluster()),
 	}
 }
 

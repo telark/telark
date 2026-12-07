@@ -27,7 +27,7 @@ const (
 	ErrAuthRequestRetentionInvalid    errors.Error     = "%s must be a whole number of days, at least 1, not %q"
 	WarnAuthRequestInformerNotSynced  messages.Message = "auth request informer not synced after %s: pending requests are listed from the apiserver"
 	InfAuthRequestInformerSynced      messages.Message = "auth request informer synced: %d requests in %s"
-	InfAuthRequestStatus              messages.Message = "auth request %s for %s, by %s: %s"
+	InfAuthRequestStatus              messages.Message = "auth request %s for %q, by %q: %s"
 	InfAuthRequestsCleaned            messages.Message = "deleted %d auth requests older than %d days"
 	MsgAuthRequestsListed             messages.Message = "pending auth requests listed"
 	MsgAuthRequestStatusUpdated       messages.Message = "auth request status updated"

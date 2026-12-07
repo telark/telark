@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -171,5 +172,39 @@ func assertJSON(t *testing.T, w *httptest.ResponseRecorder, wantCode int, key st
 	}
 	if body[key] != wantVal {
 		t.Fatalf("body[%q] = %v, want %v", key, body[key], wantVal)
+	}
+}
+
+// A refused session is a verdict with its own status, and the OIDC callback, which wraps the error before it answers,
+// keeps that status and the refusal's code. Anything else is a fault.
+func TestGetStatusCodeForSessionError(t *testing.T) {
+	unproven := shared.Refuse(constants.RefusalBootstrapSessionUnproven, errors.New(string(constants.ErrBootstrapSessionUnproven)))
+	cases := []struct {
+		err  error
+		want int
+	}{
+		{unproven, http.StatusForbidden},
+		{errors.New(string(constants.ErrUserSuspended)), http.StatusForbidden},
+		{errors.New(string(constants.ErrUserNotFound)), http.StatusNotFound},
+		{errors.New(string(constants.ErrAccountRecovering)), http.StatusConflict},
+		{errors.New(string(constants.ErrFailedCreateSession)), http.StatusInternalServerError},
+	}
+	for _, c := range cases {
+		if got := shared.GetStatusCodeForSessionError(c.err); got != c.want {
+			t.Errorf("status of %q = %d, want %d", c.err, got, c.want)
+		}
+	}
+
+	w := httptest.NewRecorder()
+	shared.SendErrorResponse(w, shared.GetStatusCodeForSessionError(unproven), fmt.Errorf(string(constants.ErrOIDCCreateSessionFailed), unproven))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("callback status = %d, want %d", w.Code, http.StatusForbidden)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body[refusalCodeKey] != constants.RefusalBootstrapSessionUnproven {
+		t.Fatalf("callback code = %v, want %s", body[refusalCodeKey], constants.RefusalBootstrapSessionUnproven)
 	}
 }

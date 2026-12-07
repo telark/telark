@@ -11,14 +11,21 @@ import os
 import sys
 
 import httpx
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from core.catalog import CATALOG  # noqa: E402
 from core.events import Broadcaster  # noqa: E402
+from core.models import InstalledModel  # noqa: E402
 from fakes import FakeOllama, dns_error  # noqa: E402
 from providers import runtime as R  # noqa: E402
 
 MODEL = "qwen3:4b"
+# The default model.
+GRANITE = "granite4:350m-h"
+GRANITE_DIGEST = "7145075ed3d6da48bd41cafd8bed8171936abe0ece819aa1e516fd98881aa6a4"
+GRANITE_SIZE = 366_000_000
 
 
 def _drain(sub):
@@ -130,7 +137,7 @@ def test_pull_error_sets_reason_until_the_next_pull():
         return after_error
 
     after_error, rt, _ = _run(fake, scenario)
-    assert (after_error.state, after_error.reason) == ("model_missing", "pull model manifest: file does not exist")
+    assert (after_error.state, after_error.reason) == ("model_missing", "pull_failed")
     assert (rt.status.state, rt.status.reason) == ("ready", "")
 
 
@@ -164,7 +171,19 @@ def test_pull_transport_failure_reports_type():
         return None
 
     _, rt, _ = _run(fake, scenario)
-    assert (rt.status.state, rt.status.reason) == ("model_missing", "RemoteProtocolError")
+    assert (rt.status.state, rt.status.reason) == ("model_missing", "pull_failed")
+
+
+def test_pull_onto_a_full_volume_reports_disk_full():
+    fake = FakeOllama(models=())
+    fake.pull_lines = [{"error": "write /root/.ollama/models/blobs/sha256-1-partial: No space left on device"}]
+
+    async def scenario(rt):
+        rt.start_pull(MODEL)
+        return None
+
+    _, rt, _ = _run(fake, scenario)
+    assert (rt.status.state, rt.status.reason) == ("model_missing", "disk_full")
 
 
 def test_ensure_model_pulls_only_a_missing_model_with_auto_pull(monkeypatch):
@@ -318,9 +337,11 @@ def test_validate_research_license_warning_kept():
         return await rt.validate("qwen2.5:3b")
 
     resp, _, _ = _run(fake, scenario, mode="fast")
-    assert (resp.ok, resp.license) == (True, "Qwen Research (non-commercial)") and resp.warning
+    assert (resp.ok, resp.license, resp.category) == (True, "Qwen Research (non-commercial)", 4) and resp.warning
     for model in ("granite4:350m", "qwen3:1.7b", "qwen3:4b-instruct", "qwen3:4b", "qwen2.5:7b"):
-        assert R.LICENSES[model] == ("Apache-2.0", "")
+        entry = CATALOG.get(model)
+        assert (entry.license.name, entry.license.category, entry.warning) == ("Apache-2.0", 2, "")
+        assert entry.license.url == "https://www.apache.org/licenses/LICENSE-2.0"
 
 
 def test_undecodable_runtime_is_unreachable():
@@ -339,7 +360,7 @@ def test_ensure_model_pulls_catalog_models_only(monkeypatch):
     fake = FakeOllama(models=())
 
     async def scenario(rt):
-        for model in ("llama3.1:405b", MODEL):
+        for model in ("llama3.1:405b", MODEL, "qwen3:4b-instruct"):
             await rt.check(model)
             rt.ensure_model(model)
             if rt.pull_task:
@@ -347,8 +368,42 @@ def test_ensure_model_pulls_catalog_models_only(monkeypatch):
 
     _run(fake, scenario)
     assert fake.count("/api/pull") == 1
-    assert R.pull_allowed(MODEL) and not R.pull_allowed("llama3.1:405b")
+    assert R.pull_allowed("qwen3:4b-instruct") and not R.pull_allowed("llama3.1:405b")
+    assert not R.pull_allowed(MODEL), "a moved alias: known license, never downloaded"
     assert not R.pull_allowed("qwen2.5:3b"), "non-commercial: validate() warns, Telark never downloads it"
+
+
+def test_every_pullable_tag_has_a_digest_and_a_commercial_license():
+    pullable = [m for m in CATALOG.models if R.pull_allowed(m.tag)]
+    assert [m.tag for m in pullable] == ["granite4:350m-h", "granite4:350m", "qwen3:1.7b", "qwen3:4b-instruct",
+                                         "qwen2.5:7b"]
+    for entry in pullable:
+        assert entry.digest.startswith("sha256:") and len(entry.digest) == 71
+        assert (entry.license.name, entry.warning) == ("Apache-2.0", "")
+
+
+@pytest.mark.parametrize("model", ["command-r7b", "command-r7b:7b", "exaone3.5:7.8b", "exaone-deep:latest",
+                                   "codestral:22b", "qwen2.5:3b"])
+def test_non_commercial_tags_warn_and_are_never_pulled(model):
+    fake = FakeOllama(models=(model,))
+
+    async def scenario(rt):
+        return await rt.validate(model)
+
+    resp, _, _ = _run(fake, scenario, mode="fast")
+    assert resp.license and resp.category == 4
+    assert resp.warning == "This model's license does not allow commercial use."
+    assert not R.pull_allowed(model)
+
+
+def test_unknown_tag_has_no_license():
+    fake = FakeOllama(models=("qwen3:8b",))
+
+    async def scenario(rt):
+        return await rt.validate("qwen3:8b")
+
+    resp, _, _ = _run(fake, scenario, mode="fast")
+    assert (resp.ok, resp.license, resp.licenseUrl, resp.category, resp.warning) == (True, "", "", 0, "")
 
 
 def test_pull_past_its_deadline_is_canceled(monkeypatch):
@@ -366,18 +421,18 @@ def test_pull_past_its_deadline_is_canceled(monkeypatch):
         return rt.status.state, rt.status.reason
 
     (state, reason), rt, _ = _run(fake, scenario)
-    assert (state, reason) == ("model_missing", "TimeoutError") and not rt.pulling
+    assert (state, reason) == ("model_missing", "pull_failed") and not rt.pulling
 
 
 def test_pull_first_deletes_other_catalog_models_on_the_bundled_runtime(monkeypatch):
     monkeypatch.setattr(R, "OLLAMA_PRUNE_MODELS", True)
-    fake = FakeOllama(models=("granite4:350m", "qwen2.5:7b", "qwen2.5:3b", "llama3.1:8b"))
+    fake = FakeOllama(models=(GRANITE, "granite4:350m", "qwen2.5:7b", "qwen2.5:3b", "llama3.1:8b"))
 
     async def scenario(rt):
         rt.start_pull(MODEL)
 
     _, rt, _ = _run(fake, scenario)
-    assert fake.models == {"granite4:350m", MODEL, "llama3.1:8b"}, "the default and non-catalog models stay"
+    assert fake.models == {GRANITE, MODEL, "llama3.1:8b"}, "the default and non-catalog models stay"
     last_delete = max(i for i, path in enumerate(fake.paths) if path == "/api/delete")
     assert fake.paths.index("/api/pull") > last_delete, "the old models go before the download"
     assert rt.status.state == "ready"
@@ -427,7 +482,7 @@ def test_prune_404_counts_as_deleted_and_a_failure_ends_the_pull(monkeypatch):
 
     ready, rt, _ = _run(fake, scenario)
     assert ready == "ready" and fake.count("/api/pull") == 1, "the failed delete skips the pull; the poll retries it"
-    assert (rt.status.state, rt.status.reason) == ("model_missing", "500")
+    assert (rt.status.state, rt.status.reason) == ("model_missing", "pull_failed")
 
 
 def test_prune_idle_deletes_leftovers_once_the_configured_model_is_ready(monkeypatch):
@@ -478,3 +533,168 @@ def test_prune_idle_failure_logs_once_per_streak(monkeypatch):
 
     _run(fake, scenario, mode="fast")
     assert len(warnings) == 1 and fake.models == {"granite4:350m"}
+
+
+GIB = 1024 ** 3
+
+
+def _capacity(monkeypatch, memory=1536, volume=6144, gpu=False):
+    monkeypatch.setattr(R, "RUNTIME_MEMORY_MIB", memory)
+    monkeypatch.setattr(R, "RUNTIME_VOLUME_MIB", volume)
+    monkeypatch.setattr(R, "RUNTIME_GPU", gpu)
+
+
+@pytest.mark.parametrize("memory,gpu,need,needs_gpu,short,want", [
+    (None, False, 995, False, False, "unknown"),
+    (None, False, 8192, True, True, "unknown"),
+    (1536, False, 8192, True, False, "needs_gpu"),
+    (1536, False, 8192, True, True, "needs_gpu"),
+    (1536, False, 995, False, True, "needs_disk"),
+    (1536, False, 1536, False, False, "fits"),
+    (1536, False, 1537, False, False, "tight"),
+    (1536, False, 3072, False, False, "tight"),
+    (1536, False, 3073, False, False, "needs_memory"),
+    (1536, False, None, False, False, "unknown"),
+    (3072, True, 8192, True, False, "fits"),
+    (3072, True, None, False, False, "fits"),
+    (3072, True, 8192, True, True, "needs_disk"),
+])
+def test_fit_rules(monkeypatch, memory, gpu, need, needs_gpu, short, want):
+    _capacity(monkeypatch, memory=memory, gpu=gpu)
+    assert R.fit_of(need, needs_gpu, short) == want
+
+
+def test_memory_need_is_the_catalogs_figure_else_an_estimate_from_the_file():
+    assert R.memory_need(CATALOG.get(GRANITE), 5 * GIB) == 995
+    # 1024 MiB of weights, 512 MiB of runtime and a tenth on top.
+    assert R.memory_need(None, GIB) == 1689
+    assert R.memory_need(CATALOG.get("qwen3:4b"), GIB) == 1689
+    assert R.memory_need(None, 0) is None
+
+
+def test_disk_short_counts_the_kept_default_and_the_models_a_pull_never_prunes(monkeypatch):
+    custom = InstalledModel(name="llama3.2:3b", size=2 * GIB)
+    catalog_model = InstalledModel(name="qwen3:1.7b", size=2 * GIB)
+    _capacity(monkeypatch, volume=4096)
+    # 2.5 GB plus the default's 366 MB fit 4Gi, and a catalog model beside them is pruned first.
+    assert not R.disk_short("qwen3:4b-instruct", 2_500_000_000, [catalog_model])
+    assert R.disk_short("qwen3:4b-instruct", 2_500_000_000, [custom])
+    assert R.disk_short("qwen2.5:7b", 4_700_000_000, [])
+    # The default itself needs only its own room, and an installed model needs none.
+    _capacity(monkeypatch, volume=1024)
+    assert not R.disk_short(GRANITE, GRANITE_SIZE, [])
+    assert R.disk_short(GRANITE, GRANITE_SIZE, [InstalledModel(name="llama3.2:3b", size=GIB)])
+    assert not R.disk_short("qwen2.5:7b", 4_700_000_000, [InstalledModel(name="qwen2.5:7b", size=5 * GIB)])
+    _capacity(monkeypatch, volume=None)
+    assert not R.disk_short("qwen2.5:7b", 4_700_000_000, [])
+
+
+def _models(fake, monkeypatch, **capacity):
+    _capacity(monkeypatch, **capacity)
+
+    async def scenario(rt):
+        return await rt.models()
+
+    resp, _, _ = _run(fake, scenario)
+    return resp, {m.tag: m for m in resp.models}
+
+
+def test_models_on_the_tiny_profile(monkeypatch):
+    fake = FakeOllama(models=(GRANITE, "qwen3:1.7b"))
+    fake.details = {GRANITE: {"size": GRANITE_SIZE, "digest": GRANITE_DIGEST},
+                    "qwen3:1.7b": {"size": 1_400_000_000, "digest": "sha256:" + "0" * 64}}
+    resp, rows = _models(fake, monkeypatch)
+    assert resp.managed and [p.name for p in resp.profiles] == ["tiny", "cpu4", "cpu8", "gpu"]
+    assert list(rows) == [GRANITE, "granite4:350m", "qwen3:1.7b", "qwen3:4b-instruct", "qwen3:4b", "qwen2.5:7b"]
+    got = {tag: (m.status, m.installed, m.digestMatches, m.fit, m.profile, m.recommended) for tag, m in rows.items()}
+    assert got == {
+        GRANITE: ("available", True, True, "fits", "", True),
+        "granite4:350m": ("available", False, None, "fits", "", False),
+        # A tag that moved since its license was checked: a warning, never a block.
+        "qwen3:1.7b": ("available", True, False, "tight", "cpu4", False),
+        "qwen3:4b-instruct": ("available", False, None, "needs_memory", "cpu4", False),
+        "qwen3:4b": ("deprecated", False, None, "unknown", "", False),
+        "qwen2.5:7b": ("deprecated", False, None, "needs_gpu", "gpu", False),
+    }
+    assert (rows["qwen2.5:7b"].memoryMiB, rows["qwen2.5:7b"].gpu, rows["qwen2.5:7b"].sizeBytes) == (
+        8192, True, 4_700_000_000)
+
+
+@pytest.mark.parametrize("capacity,recommended,fits", [
+    (dict(memory=4096), "qwen3:4b-instruct", ["fits", "fits", "fits"]),
+    (dict(memory=3072), "qwen3:1.7b", ["fits", "fits", "tight"]),
+    (dict(memory=3072, gpu=True), "qwen3:4b-instruct", ["fits", "fits", "fits"]),
+    (dict(memory=512), GRANITE, ["tight", "needs_memory", "needs_memory"]),
+    (dict(memory=None), GRANITE, ["unknown", "unknown", "unknown"]),
+    (dict(memory=8192, volume=1024), GRANITE, ["fits", "needs_disk", "needs_disk"]),
+])
+def test_models_recommend_the_largest_offered_model_that_fits(monkeypatch, capacity, recommended, fits):
+    resp, rows = _models(FakeOllama(models=()), monkeypatch, **capacity)
+    assert [m.tag for m in resp.models if m.recommended] == [recommended]
+    assert [rows[tag].fit for tag in (GRANITE, "qwen3:1.7b", "qwen3:4b-instruct")] == fits
+    assert resp.managed == (capacity["memory"] is not None)
+
+
+def test_models_list_installed_tags_the_catalog_does_not(monkeypatch):
+    fake = FakeOllama(models=("llama3.2:3b", "command-r7b:7b", "qwen2.5:3b", "phi4:14b"))
+    fake.details = {"llama3.2:3b": {"size": 2 * GIB}, "command-r7b:7b": {"size": 5 * GIB}}
+    fake.licenses = {"llama3.2:3b": "LLAMA 3.2 COMMUNITY LICENSE AGREEMENT\nVersion Release Date"}
+    resp, rows = _models(fake, monkeypatch, memory=4096)
+    custom = rows["llama3.2:3b"]
+    assert (custom.status, custom.installed, custom.license.name, custom.license.category, custom.warning) == (
+        "custom", True, "LLAMA 3.2 COMMUNITY LICENSE AGREEMENT", 0, "")
+    assert (custom.sizeBytes, custom.memoryMiB, custom.fit) == (2 * GIB, 2816, "fits")
+    family = rows["command-r7b:7b"]
+    assert (family.status, family.license.name, family.license.category, family.publisher) == (
+        "blocked", "CC-BY-NC-4.0 (non-commercial)", 4, "Cohere")
+    assert family.warning == "This model's license does not allow commercial use."
+    assert (family.memoryMiB, family.fit, family.profile) == (6195, "tight", "cpu8")
+    # A blocked tag is listed only once installed, and a model without a size has no known fit.
+    assert (rows["qwen2.5:3b"].status, rows["qwen2.5:3b"].installed) == ("blocked", True)
+    assert (rows["phi4:14b"].license.name, rows["phi4:14b"].fit) == ("", "unknown")
+    assert "command-r7b" not in rows and "codestral" not in rows
+
+
+def test_models_without_a_runtime_and_a_license_the_runtime_cannot_show(monkeypatch):
+    fake = FakeOllama(models=("llama3.2:3b",))
+    fake.overrides["/api/show"] = httpx.Response(500, text="boom")
+    _, rows = _models(fake, monkeypatch)
+    assert (rows["llama3.2:3b"].status, rows["llama3.2:3b"].license.name) == ("custom", "")
+    fake.overrides["/api/tags"] = dns_error()
+    resp, rows = _models(fake, monkeypatch)
+    assert not any(m.installed for m in resp.models) and "llama3.2:3b" not in rows
+
+
+def test_auto_pull_skips_a_model_the_volume_cannot_hold(monkeypatch):
+    monkeypatch.setattr(R, "OLLAMA_AUTO_PULL", True)
+    _capacity(monkeypatch, volume=4096)
+    fake = FakeOllama(models=())
+
+    async def scenario(rt):
+        await rt.check("qwen2.5:7b")
+        rt.ensure_model("qwen2.5:7b")
+        blocked = (rt.pull_task, await rt.check("qwen2.5:7b"), rt.status.reason)
+        monkeypatch.setattr(R, "RUNTIME_VOLUME_MIB", 6144)
+        rt.ensure_model("qwen2.5:7b")
+        return blocked
+
+    blocked, rt, _ = _run(fake, scenario)
+    assert blocked == (None, "model_missing", "insufficient_disk")
+    assert (rt.status.state, rt.status.reason, fake.count("/api/pull")) == ("ready", "", 1)
+
+
+def test_a_refused_load_is_the_reason_until_one_succeeds():
+    async def scenario(rt):
+        await rt.check(MODEL)
+        rt.set_load_refused(MODEL, True)
+        refused = rt.status.reason
+        # The next probe keeps it, and another model's result changes nothing here.
+        rechecked = (await rt.check(MODEL), rt.status.reason)
+        rt.set_load_refused("qwen3:1.7b", True)
+        rt.set_load_refused(MODEL, False)
+        return refused, rechecked
+
+    (refused, rechecked), rt, events = _run(FakeOllama(), scenario)
+    assert refused == "insufficient_memory" and rechecked == ("ready", "insufficient_memory")
+    assert (rt.status.state, rt.status.reason) == ("ready", "")
+    assert [data["reason"] for _, data in events] == ["", "insufficient_memory", ""]

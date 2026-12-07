@@ -56,6 +56,8 @@ const (
 	signatureSeparator            = "."
 	// Part of every Redis entry signature: changing it invalidates every signed entry.
 	signatureLabel = "telark:authz-cache:v1:"
+	// A verified service on a route it doesn't call is a missing capability entry or a misused token.
+	logCallerRefused = "authz: refused service %q on route %q, which doesn't list it as a caller"
 )
 
 const (

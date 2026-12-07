@@ -56,9 +56,18 @@ func recent(named string, at time.Time) bool {
 }
 
 // A session is the pinned account's only while a passkey of the anchor signed in for its name and its times: one
-// written on auth's word, or straight to the API server, resolves to nobody. Any other account's needs no proof.
+// written on auth's word, or straight to the API server, resolves to nobody. Any other account's needs no proof, and
+// only that answer is taken from the mirror: a proofless session of an account it doesn't pin. Every other one is
+// decided on the API server's status, so a passkey taken out of the anchor ends its sessions at their next request.
 func ProveSession(name string, session *authdata.Session) error {
-	return Proved(func(status *telarkconfig.BootstrapStatus) error { return sessionProof(status, name, session) })
+	if session.Proof == constants.EmptyString && unpinnedOnMirror(session.UserID) {
+		return nil
+	}
+	status, err := Status()
+	if err != nil {
+		return err
+	}
+	return sessionProof(status, name, session, time.Now().UTC())
 }
 
 // A proof opens its session only while the sign-in it names is recent, so a kept one can't bring back a session that
@@ -68,21 +77,37 @@ func OpenSession(name string, session *authdata.Session) error {
 	if err != nil {
 		return err
 	}
-	if status.Pinned() && status.UserID == session.UserID && !recent(session.CreatedTimestamp, time.Now().UTC()) {
+	at := time.Now().UTC()
+	if status.Pinned() && status.UserID == session.UserID && !recent(session.CreatedTimestamp, at) {
 		return ErrSessionProof
 	}
-	return sessionProof(status, name, session)
+	return sessionProof(status, name, session, at)
 }
 
-func sessionProof(status *telarkconfig.BootstrapStatus, name string, session *authdata.Session) error {
+func sessionProof(status *telarkconfig.BootstrapStatus, name string, session *authdata.Session, at time.Time) error {
 	if !status.Pinned() || status.UserID != session.UserID {
 		return nil
+	}
+	if !bounded(session, at) {
+		return ErrSessionProof
 	}
 	binding := authdata.BindingOf(name, eps.ActionSignIn, session.CreatedTimestamp, session.ExpiresTimestamp)
 	if _, ok := proven(status.Passkeys, []byte(session.Proof), binding, false); !ok {
 		return ErrSessionProof
 	}
 	return nil
+}
+
+// A pinned session's times are held to what auth makes, whoever signed for them: a start that isn't ahead of the
+// exporter's clock by more than BootstrapCoSignWindow, and an end after it by at most the configured session expiry.
+func bounded(session *authdata.Session, at time.Time) bool {
+	created, err := time.Parse(time.RFC3339, session.CreatedTimestamp)
+	if err != nil {
+		return false
+	}
+	expires, err := time.Parse(time.RFC3339, session.ExpiresTimestamp)
+	return err == nil && !created.After(at.Add(constants.BootstrapCoSignWindow)) && expires.After(created) &&
+		expires.Sub(created) <= envmanager.GetSessionExpiry()
 }
 
 func signedBy(publicKey string, parsed *protocol.ParsedCredentialAssertionData) bool {

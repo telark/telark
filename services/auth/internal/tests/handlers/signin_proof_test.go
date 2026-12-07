@@ -29,6 +29,7 @@ const (
 	heldToken        = 0
 	heldStart        = 1
 	heldEnd          = 2
+	sessionsSuffix   = "/sessions"
 )
 
 // The chart's SESSION_COOKIE_HOST_PREFIX value and the name the sign-in cookie then goes by.
@@ -176,6 +177,47 @@ func TestBootstrapSignInOpensNoOtherSession(t *testing.T) {
 			testutil.Equal(t, "sessions", fake.SessionsIssued(), constants.DefaultInitValue)
 			testutil.Equal(t, "session cookie set", slices.ContainsFunc(rec.Result().Cookies(), func(c *http.Cookie) bool {
 				return c.Name == dataconstants.CookieSession
+			}), false)
+		})
+	}
+}
+
+// When the exporter refuses the bootstrap account's session as unproven, the finish answers that refusal with its
+// status, its text and its code, and sets no session cookie. Any other 403 of the create stays a fault.
+func TestUnprovenBootstrapSessionIsNamed(t *testing.T) {
+	initWebAuthn(t)
+	t.Setenv(constants.EnvRPName, rpName)
+	cases := []struct {
+		name, message, code string
+		want                int
+	}{
+		{"the proof refusal", string(authdata.ErrSessionUnproven), constants.RefusalBootstrapSessionUnproven, http.StatusForbidden},
+		{"another 403", "the caller may not create sessions", constants.EmptyString, http.StatusInternalServerError},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			priv := testutil.NewP256Key(t)
+			fake := pinnedDirectory(t, priv, telarkconfig.BootstrapStateCompleted)
+			testutil.StubBackend(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, sessionsSuffix) {
+					fake.ServeHTTP(w, r)
+					return
+				}
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(marshal(t, map[string]any{"error": true, "message": c.message})))
+			}))
+			started := signInChallenge(t)
+			body := assertionBody(t, priv, flagVerified, started.challenge, map[string]any{"email": bootstrapEmail})
+			rec := httptest.NewRecorder()
+			authhandler.LoginFinish(rec, started.finish(body))
+			testutil.Equal(t, "login", rec.Code, c.want)
+			answer := decoded(t, rec.Body.String())
+			if c.code != constants.EmptyString {
+				testutil.Equal(t, "message", answer["message"], any(string(constants.ErrBootstrapSessionUnproven)))
+				testutil.Equal(t, "code", answer["code"], any(c.code))
+			}
+			testutil.Equal(t, "session cookie set", slices.ContainsFunc(rec.Result().Cookies(), func(cookie *http.Cookie) bool {
+				return cookie.Name == dataconstants.CookieSession && cookie.MaxAge > constants.DefaultInitValue
 			}), false)
 		})
 	}

@@ -101,7 +101,7 @@ func TestSweeperRun(t *testing.T) {
 	sweeper.Run(ctx) // synchronous; returns when ctx expires
 }
 
-// A live resource that lost its cleanup finalizer (the uninstall hook strips them)
+// A live resource that lost its cleanup finalizer (an uninstall clears them)
 // gets it back from the sweeper; one that still has it, or is being deleted, is left alone.
 func TestSweeperRestoresMissingFinalizer(t *testing.T) {
 	rdb, _ := testutil.RedisClient(t)

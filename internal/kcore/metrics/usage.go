@@ -11,30 +11,13 @@ import (
 	"github.com/telark/telark/internal/kcore/metrics/client"
 	"github.com/telark/telark/internal/kcore/metrics/metricstypes"
 	"github.com/telark/telark/internal/kcore/metrics/metricsutils"
-	"github.com/telark/telark/internal/kcore/resources/workload"
+	corev1 "k8s.io/api/core/v1"
 )
 
 var usageLogger = logger.NewCustomLogger(constants.LoggerPrefixWorkloadUsage)
 
-func GetWorkloadQualityOfService(namespace string, selectors map[string]string) string {
-	if namespace == constants.EmptyString || selectors == nil {
-		return constants.EmptyString
-	}
-
-	qos, err := workload.GetQualityOfService(namespace, selectors)
-	if err != nil {
-		return constants.EmptyString
-	}
-
-	return qos
-}
-
-func BuildWorkloadUsage(
-	namespace, qos string,
-	selectors map[string]string,
-) *usage.Usage {
+func BuildWorkloadUsage(namespace, selector string, pods []corev1.Pod) *usage.Usage {
 	ug := &usage.Usage{
-		QoS:       qos,
 		Timestamp: time.Now().Format(time.RFC3339),
 		Available: false,
 		Resources: usage.ResourceUsage{
@@ -43,6 +26,11 @@ func BuildWorkloadUsage(
 			UsagePerInstance: []usage.UsagePerInstance{},
 		},
 	}
+	if len(pods) == constants.EmptySliceLength {
+		return ug
+	}
+	ug.QoS = string(pods[constants.EmptySliceLength].Status.QOSClass)
+	owned := podNames(pods)
 
 	metricsAdapter, err := client.NewMetricsAdapter()
 	if err != nil {
@@ -54,7 +42,7 @@ func BuildWorkloadUsage(
 		return ug
 	}
 
-	podMetricsList, err := client.GetAllPodMetrics(metricsAdapter, namespace, selectors)
+	podMetricsList, err := client.GetAllPodMetrics(metricsAdapter, namespace, selector, owned)
 	if err != nil {
 		return ug
 	}
@@ -67,6 +55,14 @@ func BuildWorkloadUsage(
 	ug.Resources = buildResourceFromPodMetricsList(podMetricsList)
 
 	return ug
+}
+
+func podNames(pods []corev1.Pod) map[string]struct{} {
+	names := make(map[string]struct{}, len(pods))
+	for i := range pods {
+		names[pods[i].Name] = struct{}{}
+	}
+	return names
 }
 
 func buildResourceFromPodMetricsList(

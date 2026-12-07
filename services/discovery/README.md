@@ -254,10 +254,11 @@ sequenceDiagram
 | `internal/core/{applications,plans}` | Core application + protection-plan domain logic |
 | `internal/core/applications/insights` | Best-effort XADD of incident/recovery analysis jobs to `insights:jobs` |
 | `internal/core/insightsindex` | Per-replica insights row index (ZSET delta + MGET), plan environments, list query + ETag, Critical incident notifications |
+| `internal/core/images` | Image inventory: the leader's pass over Running pods, the Valkey records, and the two reads |
 | `internal/controllers/{plans}` | Protection-plan reconcile |
 | `internal/coordination/{forcesync,leadergate}` | Leader election, claim queue, force-sync |
 | `internal/publisher` · `internal/helpers/nats` | NATS JetStream publishing |
-| `internal/handlers/{analyze,resources,plans,rollback,insights,namespaces,cleanup,status}` | HTTP handlers |
+| `internal/handlers/{analyze,resources,plans,rollback,insights,images,namespaces,cleanup,status}` | HTTP handlers |
 | `internal/clients` | Exporter REST client wrappers |
 | `internal/state` · `internal/startup` · `internal/circuitbreaker` | Watch state, boot wiring, resiliency |
 
@@ -272,7 +273,7 @@ sequenceDiagram
 The full env reference is in the
 [chart README](../../charts/telark/README.md#servicesdiscoveryenv): K8s client rate limits,
 informer resync/coalescing, coordination TTLs, snapshot writer, protection-plan tick,
-force-sync, auto-cleanup, the insights row index (`INSIGHTS_INDEX_REFRESH_SEC`, default `15`; `INSIGHTS_INDEX_RESYNC_SEC`, default `300`; `INSIGHTS_STALE_AFTER_SEC`, default `86400`), and protection plan reports (`PROTECTION_PLAN_REPORT_MAX_VIOLATIONS`, default `5000`, bounds the per-plan ledger; `PROTECTION_PLAN_REPORT_CHECKPOINT_SEC`, default `900`, clamped to 60–1800). Per-cluster sizing comes from the
+force-sync, auto-cleanup, the image inventory (`DISCOVERY_IMAGES_INTERVAL_SEC`, default `300`, `0` = off; `DISCOVERY_IMAGES_RETENTION_HOURS`, default `168`), the insights row index (`INSIGHTS_INDEX_REFRESH_SEC`, default `15`; `INSIGHTS_INDEX_RESYNC_SEC`, default `300`; `INSIGHTS_STALE_AFTER_SEC`, default `86400`), and protection plan reports (`PROTECTION_PLAN_REPORT_MAX_VIOLATIONS`, default `5000`, bounds the per-plan ledger; `PROTECTION_PLAN_REPORT_CHECKPOINT_SEC`, default `900`, clamped to 60–1800). Per-cluster sizing comes from the
 [install mode](../../docs/INSTALL.md#sizing-modes) (`--set app.mode`), not this service's defaults.
 
 The Redis client signs in to Valkey as `REDIS_USERNAME` (chart: `discovery`, a user limited to this service's key prefixes) with
@@ -285,7 +286,7 @@ REST under `/api/v1/`: `cluster/namespaces` and `cluster/namespaces/{ns}/{worklo
 `applications/{name}/{sync,reset}`, `applications/{name}/rollbacks` (trigger) and
 `applications/{name}/rollbacks/{rollbackId}/abort`, `discovery/status`, `policytemplates`,
 `protectionplans/prepare` and `protectionplans/{id}/{cancel,duplicate,reactivate,clear,decision,revise,status,violations,reports}`,
-`insights/applications`, `insights`, and `/api/v1/status/{live,ready}`. Plan and rollback bodies are
+`insights/applications`, `insights`, `images`, `images/repository`, and `/api/v1/status/{live,ready}`. Plan and rollback bodies are
 capped at 1 MiB (413) and unknown fields are refused (400). A cancel `reason` and the sync
 `?reason` are trimmed and at most 500 characters; a longer one, or one with a control or invisible
 character, is a 400 naming `reason`.
@@ -331,6 +332,48 @@ per-app read. A weak `ETag` changes with the index, the query, the excluded name
 turning stale; `If-None-Match` returns 304. 400 names the invalid parameter; 503 with
 `Retry-After: 5` until the replica's first index load (or while the excluded namespaces are
 unknown).
+
+**Image inventory.** A leader-gated collector (`internal/core/images`) runs one pass when it takes
+leadership and one every `DISCOVERY_IMAGES_INTERVAL_SEC`. A pass lists the Running pods of the
+cluster in pages of 500, skips the excluded namespaces, and reads each container's spec image and
+the digest in its status `imageID` (`internal/kcore/images`); a container without a sha256 or
+sha512 digest counts as unresolved and is not stored. A pod's workload comes from its controller
+owner reference (`workload.PodController`). The pass writes, under `images:`:
+
+| Key | Content | Bound |
+|---|---|---|
+| `images:sum` (hash) | one list row per repository | 1000 repositories |
+| `images:repo:<repository>` (hash) | one version per digest: tags, pods, workload refs | 32 versions, 8 tags and 20 refs each |
+| `images:wc:<ns>/<kind>/<name>` (hash) | one record per container of a Deployment, StatefulSet or DaemonSet: digest, previous digest, `tagMovedAt`, `newer` | 32 containers, 20,000 in all |
+| `images:hist:<repository>` (list) | digest changes, newest first | 50 events, 30 days |
+| `images:moved` (sorted set) | workloads whose tag moved, by time | 24 hours |
+| `images:meta` (hash) | the last pass: time, counts, `complete`, `truncated`, and a hash of the excluded namespaces it left out | |
+
+- A value is at most 8 KiB and a pass holds at most 16 MiB. Past a bound the entries with the most
+  pods stay, the rest are dropped, and `truncated` is set, which the page shows.
+- Every key but the history and `images:moved` expires after `DISCOVERY_IMAGES_RETENTION_HOURS`, and
+  a version no pod runs stays that long. Only fields whose value changed are rewritten, and
+  `lastSeen` moves once an hour.
+- A container's digest is the one most of its pods run, among the pods of its most common spec
+  image, so a rollout in progress changes nothing until the new digest holds the majority. A new
+  spec image is recorded as a change. The same tag with no `@digest` pin resolving to another
+  registry digest is a moved tag: it sets `tagMovedAt`, adds a history event and an `images:moved`
+  entry, which the analyzer's `images.tag_moved` rule and review trigger read. `newer` holds the
+  highest version of the same flavor (`1.25-alpine` against `1.27-alpine`) that another workload
+  runs, as a tag and a count, for `images.version_behind_in_cluster`.
+- A pass that can't read the excluded namespaces is skipped. One that fails to list every page
+  (an expired continue token included) writes and prunes nothing and sets `complete` to 0. Only a
+  complete pass deletes the `images:wc:` keys of workloads it no longer saw.
+
+`GET images` and `GET images/repository?name=<repository>` need Read on the `images` scope. The
+list returns every row (the dashboard sorts and filters); the repository read returns its versions, newest first when every version has a
+tag that parses with one flavor (`orderKnown`), and its history. Both carry an `ETag`, the hash of the answer the reader
+gets, and answer 304 on a matching `If-None-Match`. Stored versions and rows count every namespace the pass listed, so when the excluded namespaces
+differ from the ones the last pass left out, the list reads as not collected yet and a repository
+as a 404 until the next pass, which then rebuilds the versions and rows from the pods it lists
+(earlier versions and first-seen times are dropped). Both also leave out excluded namespaces
+(a repository seen only there is a 404) and answer 503 with `Retry-After` when the excluded
+namespaces or Valkey can't be read. The repository name is a query parameter because it holds `/`.
 
 **Critical incident notifications.** Each index read also tells every user with Read on `insights`
 (the readers of `GET insights`) about each incident that is open or updated at `critical`, once per

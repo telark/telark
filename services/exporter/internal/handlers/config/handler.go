@@ -40,13 +40,22 @@ func GetConfig() func(http.ResponseWriter, *http.Request) {
 }
 
 func PatchConfig() func(http.ResponseWriter, *http.Request) {
+	return patchGuardedBy(authz.GuardConfigPatch)
+}
+
+func PatchCluster() func(http.ResponseWriter, *http.Request) {
+	return patchGuardedBy(authz.GuardClusterPatch)
+}
+
+// One write path for both routes: only the guard, which says what the body may hold, differs.
+func patchGuardedBy(guard func(http.ResponseWriter, *http.Request, map[string]any) bool) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := sharedutils.GetSpec(w, r)
 		if err != nil {
 			return
 		}
 		specPatch := extractSpecPatch(body)
-		if !authz.GuardConfigPatch(w, r, specPatch) {
+		if !guard(w, r, specPatch) {
 			return
 		}
 		if !canonicalSpecKeys(w, specPatch) {

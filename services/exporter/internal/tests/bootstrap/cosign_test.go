@@ -8,7 +8,6 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -24,7 +23,6 @@ import (
 	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
-	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -462,9 +460,8 @@ func TestDeletedPasskeyLeavesTheAnchor(t *testing.T) {
 	}
 }
 
-var errNoKey = errors.New("no anchored key")
-
-func mirrorStatus(t *testing.T, status any) {
+// Feeds the watch-fed copy of the TelarkConfig with status, as an informer that has synced or not yet.
+func mirrorStatus(t *testing.T, status any, synced bool) {
 	t.Helper()
 	config := configWith(t, nil).obj
 	config.Object[constants.FieldStatus] = map[string]any{telarkconfig.FieldBootstrap: status}
@@ -472,55 +469,6 @@ func mirrorStatus(t *testing.T, status any) {
 	if err := store.Add(config); err != nil {
 		t.Fatal(err)
 	}
-	informers.UseTelarkConfig(store, func() bool { return true })
+	informers.UseTelarkConfig(store, func() bool { return synced })
 	t.Cleanup(func() { informers.UseTelarkConfig(nil, nil) })
-}
-
-// A proof is checked on the mirrored status, with no call to the API server while it passes. The mirror may trail the
-// write that anchored a key, so a refusal, or a mirror that can't be read, is settled by one read of the API server.
-func TestProvedConfirmsARefusalAgainstTheAPIServer(t *testing.T) {
-	anchoredStatus := map[string]any{"userID": pinnedID, "passkeys": []any{map[string]any{"credentialId": "cred"}}}
-	bare := map[string]any{"userID": pinnedID}
-	stored := func(anchored bool) *telarkconfig.BootstrapStatus {
-		status := pinned()
-		if anchored {
-			status.Passkeys = []telarkconfig.BootstrapPasskey{{CredentialID: "cred", PublicKey: "key", AddedAt: stamp(time.Now())}}
-		}
-		return status
-	}
-	cases := []struct {
-		name     string
-		mirrored any
-		stored   *telarkconfig.BootstrapStatus
-		down     bool
-		refused  bool
-		failed   bool
-	}{
-		{"the mirror proves it, the API server down", anchoredStatus, stored(false), true, false, false},
-		{"the mirror trails the anchoring write", bare, stored(true), false, false, false},
-		{"neither holds the key", bare, stored(false), false, true, false},
-		{"the mirror can't be read", "garbled", stored(true), false, false, false},
-		{"no mirror", nil, stored(true), false, false, false},
-		{"a refusal the API server can't confirm", bare, stored(true), true, false, true},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			client := installFake(t, configWith(t, c.stored))
-			if c.mirrored != nil {
-				mirrorStatus(t, c.mirrored)
-			}
-			if c.down {
-				failing(client, verbGet, v1alpha1.TelarkConfigMetadata.Plural)
-			}
-			err := bootstrap.Proved(func(status *telarkconfig.BootstrapStatus) error {
-				if len(status.Passkeys) == none {
-					return errNoKey
-				}
-				return nil
-			})
-			if errors.Is(err, errNoKey) != c.refused || (err != nil) != (c.refused || c.failed) {
-				t.Fatalf("proved = %v, want refused %t, failed %t", err, c.refused, c.failed)
-			}
-		})
-	}
 }

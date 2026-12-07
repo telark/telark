@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	roledata "github.com/telark/telark/internal/data/resources/role"
 	kshared "github.com/telark/telark/internal/kcore/shared"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -114,21 +115,26 @@ func TestInvalidFieldsNamesCauses(t *testing.T) {
 
 // A key the config does not declare would be pruned by the API server and answered 200.
 func TestPatchConfigRejectsUnknownKeys(t *testing.T) {
+	service := xauthz.Identity{Internal: true}
+	admin := xauthz.Identity{Grants: xauthz.Grants{
+		Levels: map[string]roledata.PermissionLevel{roledata.ScopeAll: roledata.PermissionLevelAdmin},
+	}}
 	cases := []struct {
-		body    string
-		refused bool
+		body     string
+		identity xauthz.Identity
+		refused  bool
 	}{
-		{`{"foo":1}`, true},
-		{`{"spec":{"snapshots":{"maxPerAp":3}}}`, true},
-		{`{"snapshots":{"maxPerApp":3},"metadata":{"resourceVersion":"1"}}`, false},
-		{`{"spec":{"oidc":{"googleJwkJson":""}},"metadata":{"resourceVersion":"1"}}`, false},
+		{`{"foo":1}`, admin, true},
+		{`{"spec":{"snapshots":{"maxPerAp":3}}}`, admin, true},
+		{`{"snapshots":{"maxPerApp":3},"metadata":{"resourceVersion":"1"}}`, admin, false},
+		{`{"spec":{"oidc":{"googleJwkJson":""}},"metadata":{"resourceVersion":"1"}}`, service, false},
 	}
 	for _, tc := range cases {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodPatch, "/config", strings.NewReader(tc.body))
-		r = r.WithContext(xauthz.WithIdentity(r.Context(), xauthz.Identity{Internal: true}))
+		r = r.WithContext(xauthz.WithIdentity(r.Context(), tc.identity))
 		rec := httptest.NewRecorder()
 		confighandler.PatchConfig()(rec, r)
-		if (rec.Code == http.StatusBadRequest) != tc.refused {
+		if (rec.Code == http.StatusBadRequest) != tc.refused || rec.Code == http.StatusForbidden {
 			t.Errorf("%s: code = %d, refused want %v", tc.body, rec.Code, tc.refused)
 		}
 	}

@@ -25,8 +25,7 @@ var (
 )
 
 func isNotFoundError(err error) bool {
-	return errors.Is(err, restshared.ErrNotFound) ||
-		(err != nil && strings.Contains(err.Error(), constants.NotFoundStatusMarker))
+	return errors.Is(err, restshared.ErrNotFound)
 }
 
 // Reached only when no user carries the token's subject. Attaching by email binds

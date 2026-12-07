@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"unicode"
 
 	"github.com/telark/telark/internal/data/errors"
 	"github.com/telark/telark/internal/rest/base"
@@ -59,6 +60,28 @@ func WithCause(message string, err error) string {
 	return fmt.Sprintf("%s: %v", message, err)
 }
 
+// A refused call keeps the peer's own words; a 5xx body stays out (internal detail).
+func FailedStatusMessage(result *base.HTTPResult) string {
+	detail := constants.PeerServerErrorMessage
+	if result.Status < constants.HTTPServerErrorCode {
+		detail = printable(result.Body)
+	}
+	return fmt.Sprintf(string(constants.HTTPStatus), result.Status, detail)
+}
+
+// The message can reach a log line, a response or a CR status: it stays short and holds no control character.
+func printable(body []byte) string {
+	if len(body) > constants.PeerErrorMessageLimit {
+		body = body[:constants.PeerErrorMessageLimit]
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return constants.DropRune
+		}
+		return r
+	}, strings.ToValidUTF8(string(body), constants.EmptyString))
+}
+
 func ReadAndParseGenericResponse(result *base.HTTPResult) *response.GenericResponse {
 	body := result.Body
 	if result.ReadErr != nil {
@@ -72,18 +95,9 @@ func ReadAndParseGenericResponse(result *base.HTTPResult) *response.GenericRespo
 	}
 
 	// Only 200 OK and 202 Accepted are considered success. The peer's body stays
-	// out of the log (it can carry PII), and out of a 5xx message (internal detail).
+	// out of the log (it can carry PII).
 	if result.Status != http.StatusOK && result.Status != http.StatusAccepted {
-		detail := string(body)
-		if result.Status >= constants.HTTPServerErrorCode {
-			detail = constants.PeerServerErrorMessage
-		}
-		return response.NewGenericResponse(
-			result.Status,
-			response.OperationError,
-			nil,
-			fmt.Sprintf(string(constants.HTTPStatus), result.Status, detail),
-		)
+		return response.NewGenericResponse(result.Status, response.OperationError, nil, FailedStatusMessage(result))
 	}
 
 	if len(body) == constants.EmptySliceLength {

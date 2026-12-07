@@ -2,12 +2,14 @@ package authz
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
 
 	dataconstants "github.com/telark/telark/internal/data/constants"
 	dataerrors "github.com/telark/telark/internal/data/errors"
+	"github.com/telark/telark/internal/rest/base"
 	"github.com/telark/telark/internal/rest/response"
 )
 
@@ -165,6 +167,7 @@ func (m *middleware) identifyService(r *http.Request, route, token string) *deni
 	case err != nil:
 		return &denial{status: http.StatusServiceUnavailable, message: string(dataerrors.ErrAuthzResolverUnavailable)}
 	case !slices.Contains(m.config.Callers[route], service):
+		base.GetLogger().Warn(fmt.Sprintf(logCallerRefused, service, route))
 		return &denial{status: http.StatusForbidden, message: string(dataerrors.ErrAuthzForbidden)}
 	}
 	return nil

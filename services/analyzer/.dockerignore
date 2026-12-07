@@ -10,8 +10,9 @@ Dockerfile
 !LICENSE.md
 !THIRD-PARTY-NOTICES.md
 
-# Tests, caches and virtualenvs
+# Tests, the benchmark, caches and virtualenvs
 tests/
+bench/
 requirements-test.*
 **/__pycache__/
 **/*.py[cod]

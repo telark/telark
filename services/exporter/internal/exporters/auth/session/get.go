@@ -31,6 +31,8 @@ func GetSessionByToken(w http.ResponseWriter, token string) {
 		return
 	}
 
+	// The sign-in's assertion proves the session to the exporter alone, so no reader gets it.
+	session.Proof = constants.EmptyString
 	// A typed session always marshals to a JSON object and back.
 	sessionMap, _ := sharedutils.StructToSpecMap(session)
 

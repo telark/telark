@@ -20,6 +20,7 @@ import (
 	"helm.sh/helm/v4/pkg/cli/values"
 	helmkube "helm.sh/helm/v4/pkg/kube"
 	releasev1 "helm.sh/helm/v4/pkg/release/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -192,6 +193,7 @@ func (o *upgradeOptions) preflight(ctx context.Context, stdout io.Writer, cfg *a
 		return nil, nil, nil, err
 	}
 	published := func() ([]string, error) { return registry.Tags(constants.ChartRepository) }
+	room := runtimeRoom(ctx, client, installed.Chart.Values, installed.Config, vals)
 	renamed := renamedValues(installed.Config, vals, chart.Values, o.resetValues)
 	nats := movedValues(natsMoves, constants.NATSConfig, constants.ChartNATS, installed.Config, vals, chart.Values, o.resetValues)
 	valkey := movedValues(redisMoves, constants.ValkeyAuth, constants.ChartValkey, installed.Config, vals, chart.Values, o.resetValues)
@@ -202,7 +204,7 @@ func (o *upgradeOptions) preflight(ctx context.Context, stdout io.Writer, cfg *a
 	storage, moves := planStorage(ctx, cfg, client, installed, manifest)
 	report := check.NewReport(slices.Concat(
 		[]check.Result{signature, step(installed.Chart.Metadata.Version, chart.Metadata.Version, published)}, renamed, nats, valkey, runtime,
-		o.runtimeRoom(ctx, client),
+		room,
 		server,
 		copies, moves,
 		[]check.Result{warnOnly(check.RecoveryRequest(ctx, client, o.kube.Namespace)), warnOnly(enforcePlans(ctx, client, o.kube.Namespace))}))
@@ -210,11 +212,49 @@ func (o *upgradeOptions) preflight(ctx context.Context, stdout io.Writer, cfg *a
 	return chart, storage, keys, report.Err()
 }
 
-func (o *upgradeOptions) runtimeRoom(ctx context.Context, client kubernetes.Interface) []check.Result {
-	if !o.addsRuntime {
+// A release whose switch is on, stored or from its chart's default, runs Ollama, whose requests the free capacity has
+// left out. Read before keptRuntime, which turns the switch on for a release that runs Ollama from the old default.
+func runtimeRoom(ctx context.Context, client kubernetes.Interface, installedDefaults, stored, vals map[string]any) []check.Result {
+	enabled := []string{constants.KeyOllama, constants.KeyEnabled}
+	installed := stored
+	if valueAt(stored, enabled...) == nil {
+		installed = installedDefaults
+	}
+	if !holds(vals, true, enabled...) {
 		return nil
 	}
-	return []check.Result{check.RuntimeCapacity(ctx, client)}
+	cpuMillis, memoryMiB := runtimeRequests(vals, stored, installedDefaults)
+	if holds(installed, true, enabled...) {
+		// A runtime that runs has its requests counted as taken: only what a bigger size adds needs room.
+		hadCPU, hadMemory := runtimeRequests(stored, installedDefaults)
+		cpuMillis, memoryMiB = max(cpuMillis-hadCPU, constants.DefaultInitValue), max(memoryMiB-hadMemory, constants.DefaultInitValue)
+		if cpuMillis == constants.DefaultInitValue && memoryMiB == constants.DefaultInitValue {
+			return nil
+		}
+	}
+	return []check.Result{check.RuntimeCapacity(ctx, client, cpuMillis, memoryMiB)}
+}
+
+// The first source that sets a request names it; a chart without one gets the size its defaults render.
+func runtimeRequests(sources ...map[string]any) (cpuMillis, memoryMiB int64) {
+	cpuMillis, memoryMiB = constants.OllamaCPUMillis, constants.OllamaMemoryMiB
+	if cpu, set := runtimeRequest(constants.KeyCPU, sources); set {
+		cpuMillis = cpu.MilliValue()
+	}
+	if memory, set := runtimeRequest(constants.KeyMemory, sources); set {
+		memoryMiB = memory.Value() / constants.BytesPerMiB
+	}
+	return cpuMillis, memoryMiB
+}
+
+func runtimeRequest(key string, sources []map[string]any) (resource.Quantity, bool) {
+	for _, source := range sources {
+		if value := valueAt(source, constants.KeyOllama, constants.KeyResources, constants.KeyRequests, key); value != nil {
+			quantity, err := resource.ParseQuantity(fmt.Sprint(value))
+			return quantity, err == nil
+		}
+	}
+	return resource.Quantity{}, false
 }
 
 // A client-side release never conflicts with another field manager, so its probe forces: a dry run persists nothing.

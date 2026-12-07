@@ -769,14 +769,32 @@ var configFields = map[string]xauthz.Requirement{
 		MinLevel: roledata.PermissionLevelOwner,
 		Rule:     xauthz.RuleKey(roledata.ScopeSettings, roledata.ActionControlAIInsights),
 	},
-	// Written by discovery at startup; no session ever Allows an Internal
-	// requirement, since no level covers its empty MinLevel.
+	// Written by discovery through its own route; no session ever Allows an
+	// Internal requirement, since no level covers its empty MinLevel.
 	telarkconfig.FieldCluster: xauthz.Internal,
 	// Who can authenticate: auth is the single writer and lets only the bootstrap account change these.
 	telarkconfig.FieldOIDC:             xauthz.Internal,
 	telarkconfig.FieldSelfRegistration: xauthz.Internal,
 	// Who hears of auth requests: auth writes it for the bootstrap account alone.
 	telarkconfig.FieldAuthAlerts: xauthz.Internal,
+}
+
+// All a service may send on each config route: auth is the one service listed on
+// PATCH config, discovery the one on PATCH config/cluster.
+var (
+	configAuthKeys = []string{
+		constants.MetadataField, telarkconfig.FieldOIDC, telarkconfig.FieldSelfRegistration, telarkconfig.FieldAuthAlerts,
+	}
+	configClusterKeys = []string{constants.MetadataField, telarkconfig.FieldCluster}
+)
+
+func holdsOnly(spec map[string]any, keys []string) bool {
+	for key := range spec {
+		if !slices.Contains(keys, key) {
+			return false
+		}
+	}
+	return true
 }
 
 // A patch touching no governed field still answers with the whole config, so
@@ -793,6 +811,10 @@ func GuardConfigPatch(w http.ResponseWriter, r *http.Request, spec map[string]an
 	}
 
 	if identity.Internal {
+		if !holdsOnly(spec, configAuthKeys) {
+			denyForbidden(w, constants.ErrAuthzConfigDenied)
+			return false
+		}
 		return true
 	}
 
@@ -801,6 +823,21 @@ func GuardConfigPatch(w http.ResponseWriter, r *http.Request, spec map[string]an
 			denyForbidden(w, constants.ErrAuthzConfigDenied)
 			return false
 		}
+	}
+
+	return true
+}
+
+// The route answers discovery alone, and this keeps its body to the cluster view key.
+func GuardClusterPatch(w http.ResponseWriter, r *http.Request, spec map[string]any) bool {
+	identity, ok := callerIdentity(w, r)
+	if !ok {
+		return false
+	}
+
+	if !identity.Internal || !holdsOnly(spec, configClusterKeys) {
+		denyForbidden(w, constants.ErrAuthzConfigDenied)
+		return false
 	}
 
 	return true

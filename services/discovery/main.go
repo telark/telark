@@ -36,11 +36,13 @@ import (
 	"github.com/telark/telark/services/discovery/internal/coordination/forcesync"
 	"github.com/telark/telark/services/discovery/internal/coordination/leadergate"
 	"github.com/telark/telark/services/discovery/internal/core/applications/insights"
+	"github.com/telark/telark/services/discovery/internal/core/images"
 	"github.com/telark/telark/services/discovery/internal/core/insightsindex"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	"github.com/telark/telark/services/discovery/internal/discovery/listing"
 	"github.com/telark/telark/services/discovery/internal/discovery/prewarm"
 	"github.com/telark/telark/services/discovery/internal/handlers/cleanup/autoclean"
+	imageshandler "github.com/telark/telark/services/discovery/internal/handlers/images"
 	insightshandler "github.com/telark/telark/services/discovery/internal/handlers/insights"
 	protectionhandler "github.com/telark/telark/services/discovery/internal/handlers/plans/protection"
 	applicationhandler "github.com/telark/telark/services/discovery/internal/handlers/resources/applications"
@@ -251,6 +253,7 @@ func startDiscoveryWatchers(ctx context.Context, rdb *goredis.Client, replicaID 
 	coordination.CancelCoalesceFn = informers.CancelAppCoalesce
 	insights.Init(rdb, lg)
 	startInsightsIndex(ctx, rdb)
+	startImageInventory(ctx, rdb)
 	prewarm.PrewarmDiscovery(ctx, rdb)
 	go informers.Run(ctx, informers.Config{
 		RDB:          rdb,
@@ -275,6 +278,32 @@ func startInsightsIndex(ctx context.Context, rdb *goredis.Client) {
 	})
 	insightshandler.InitIndex(idx)
 	go idx.Run(ctx, rdb, clients.NewProtectionPlanClient().List)
+}
+
+func startImageInventory(ctx context.Context, rdb *goredis.Client) {
+	kubeClient, err := k8sclient.InitKubernetesClient()
+	if err != nil || kubeClient == nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnImagesKubeClient), err))
+		return
+	}
+	interval, intervalClamped := config.ImagesInterval()
+	retention, retentionClamped := config.ImagesRetention()
+	collector := images.New(images.Settings{
+		Kube: kubeClient, Redis: rdb, Excluded: tcfghelper.ExcludedNamespaces, Logger: lg, Interval: interval, Retention: retention,
+	})
+	imageshandler.InitService(collector)
+	if interval == constants.ImagesIntervalOff {
+		lg.Info(string(constants.InfImagesOff))
+		return
+	}
+	if intervalClamped {
+		lg.Warn(fmt.Sprintf(string(constants.WarnImagesIntervalClamped), constants.ImagesIntervalMinSec, constants.ImagesIntervalMaxSec))
+	}
+	if retentionClamped {
+		lg.Warn(fmt.Sprintf(string(constants.WarnImagesRetentionClamped), constants.ImagesRetentionMinHours, constants.ImagesRetentionMaxHours))
+	}
+	lg.Info(fmt.Sprintf(string(constants.InfImagesSettings), interval, retention))
+	leadergate.Start(ctx, collector, leaderElectionForInformers)
 }
 
 func runStandaloneBootstrap(ctx context.Context, rdb *goredis.Client, conn *connectivity.ConnectivityManager) {

@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+
+	"github.com/telark/telark/internal/data/errors"
 )
 
 const (
@@ -11,6 +13,9 @@ const (
 	SessionDigestLength = 64
 	// Path ref a caller may use for the session its own X-Session-Token names.
 	SessionRefSelf = "self"
+	// The exporter's refusal of a pinned session that no anchored passkey signed in for. Auth matches it exactly to
+	// tell that refusal from any other 403, so both read this one text.
+	ErrSessionUnproven errors.Error = "the session doesn't verify: one of the bootstrap account's passkeys must sign in for it"
 )
 
 // The token is never persisted and never travels in a URL: its digest names the resource, so

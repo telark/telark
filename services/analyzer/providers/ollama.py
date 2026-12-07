@@ -15,14 +15,16 @@ import httpx
 from core.config import ANALYZER_CONTEXT_TOKENS, ANALYZER_NUM_THREAD
 from core.constants import (
     CHAT_TEMPERATURE,
+    LICENSE_LINE_MAX,
     OLLAMA_CHAT_PATH,
     OLLAMA_CONTEXT_MARKER,
     OLLAMA_DELETE_PATH,
     OLLAMA_FIELD_CAPABILITIES,
     OLLAMA_FIELD_ERROR,
+    OLLAMA_FIELD_LICENSE,
     OLLAMA_FIELD_MODELS,
-    OLLAMA_FIELD_NAME,
     OLLAMA_KEEP_ALIVE,
+    OLLAMA_MEMORY_MARKER,
     OLLAMA_META_TIMEOUT_S,
     OLLAMA_OVERFLOW_MARKERS,
     OLLAMA_PULL_INCOMPLETE,
@@ -32,7 +34,7 @@ from core.constants import (
     OLLAMA_UNSUPPORTED_TOOLS_MARKER,
     PULL_STATUS_SUCCESS,
 )
-from core.models import ChatMessage, ChatResponse, PullProgress
+from core.models import ChatMessage, ChatResponse, InstalledModel, PullProgress
 
 
 class OllamaError(Exception):
@@ -67,6 +69,10 @@ class ContextOverflow(OllamaError):
     pass
 
 
+class InsufficientMemory(OllamaError):
+    """A load the runtime refused: the model needs more memory than the node has free."""
+
+
 def _is_dns_failure(exc: BaseException) -> bool:
     seen: set[int] = set()
     cur: BaseException | None = exc
@@ -95,6 +101,8 @@ def _check(resp: httpx.Response) -> None:
         raise OllamaBusy(status)
     if OLLAMA_UNSUPPORTED_TOOLS_MARKER in body:
         raise ModelUnsupported(status)
+    if OLLAMA_MEMORY_MARKER in body:
+        raise InsufficientMemory(status)
     if status in (httpx.codes.BAD_REQUEST, httpx.codes.INTERNAL_SERVER_ERROR) and (
         OLLAMA_CONTEXT_MARKER in body and any(m in body for m in OLLAMA_OVERFLOW_MARKERS)
     ):
@@ -117,15 +125,22 @@ async def _request(client: httpx.AsyncClient, method: str, path: str, **kwargs) 
         raise OllamaError(type(e).__name__) from e
 
 
-async def tags(client: httpx.AsyncClient) -> list[str]:
+async def tags(client: httpx.AsyncClient) -> list[InstalledModel]:
     body = await _request(client, "GET", OLLAMA_TAGS_PATH, timeout=OLLAMA_META_TIMEOUT_S)
-    return [m[OLLAMA_FIELD_NAME] for m in body.get(OLLAMA_FIELD_MODELS) or []]
+    return [InstalledModel.model_validate(m) for m in body.get(OLLAMA_FIELD_MODELS) or []]
 
 
 async def show(client: httpx.AsyncClient, model: str) -> list[str]:
     """The model's capabilities."""
     body = await _request(client, "POST", OLLAMA_SHOW_PATH, json={"model": model}, timeout=OLLAMA_META_TIMEOUT_S)
     return body.get(OLLAMA_FIELD_CAPABILITIES) or []
+
+
+async def show_license(client: httpx.AsyncClient, model: str) -> str:
+    """The first line of the license text the model ships, cut to a label's length."""
+    body = await _request(client, "POST", OLLAMA_SHOW_PATH, json={"model": model}, timeout=OLLAMA_META_TIMEOUT_S)
+    lines = str(body.get(OLLAMA_FIELD_LICENSE) or "").split("\n")
+    return next((line.strip() for line in lines if line.strip()), "")[:LICENSE_LINE_MAX]
 
 
 def chat_payload(

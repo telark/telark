@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/telark/telark/internal/data/images"
 	"github.com/telark/telark/internal/data/insights"
 	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
 	restconstants "github.com/telark/telark/internal/rest/constants"
@@ -19,6 +20,8 @@ const (
 	probeUser     = "default"
 	probeRules    = "resetchannels -@all +ping"
 	keyRule       = "~"
+	readKeyRule   = "%R~"
+	selectorRule  = "%"
 	prefixSuffix  = "*"
 	globChars     = "?[\\"
 	userAuth      = "auth"
@@ -85,7 +88,18 @@ func keyOwners(t *testing.T) map[string][]string {
 	for _, key := range append(discovery, streamKeys(t)...) {
 		owners[key] = []string{userDiscover}
 	}
+	for _, key := range imageKeys() {
+		owners[key] = insightUsers
+	}
 	return owners
+}
+
+// Discovery's image inventory, which the analyzer only reads.
+func imageKeys() []string {
+	return []string{
+		images.WorkloadKey("billing", "deployment", "invoices"), images.RepositoryKey("docker.io/library/nginx"),
+		images.HistoryKey("docker.io/library/nginx"), images.SummaryKey, images.MovedKey, images.MetaKey,
+	}
 }
 
 // The keys of x-ware's operation state, dedup and scale grace clients, which only discovery uses, as their commands name them.
@@ -124,12 +138,24 @@ func loadACL(t *testing.T) map[string][]string {
 	return rules
 }
 
+// A key rule is `~pattern` (read and write) or `%R~pattern` (read only).
+func keyPattern(rule string) (pattern string, isKey bool) {
+	if pattern, isKey = strings.CutPrefix(rule, readKeyRule); isKey {
+		return pattern, true
+	}
+	return strings.CutPrefix(rule, keyRule)
+}
+
 func allows(rules []string, key string) bool {
 	return slices.ContainsFunc(rules, func(rule string) bool {
-		pattern, isKey := strings.CutPrefix(rule, keyRule)
+		pattern, isKey := keyPattern(rule)
 		prefix, isPrefix := strings.CutSuffix(pattern, prefixSuffix)
 		return isKey && (pattern == key || isPrefix && strings.HasPrefix(key, prefix))
 	})
+}
+
+func writeRules(rules []string) []string {
+	return slices.DeleteFunc(slices.Clone(rules), func(rule string) bool { return strings.HasPrefix(rule, selectorRule) })
 }
 
 func TestChartACLUsers_EachServiceReachesOnlyItsKeys(t *testing.T) {
@@ -152,10 +178,11 @@ func TestChartACLUsers_EveryPatternIsChecked(t *testing.T) {
 	keys := slices.Collect(maps.Keys(keyOwners(t)))
 	for user, userRules := range loadACL(t) {
 		for _, rule := range userRules {
-			if !strings.HasPrefix(rule, keyRule) {
+			pattern, isKey := keyPattern(rule)
+			if !isKey {
 				continue
 			}
-			if strings.ContainsAny(rule, globChars) || strings.Count(rule, prefixSuffix) > one || rule == keyRule+prefixSuffix {
+			if strings.ContainsAny(rule, globChars) || strings.Count(rule, prefixSuffix) > one || pattern == prefixSuffix {
 				t.Errorf("user %s: %s is wider than one key or one prefix", user, rule)
 			}
 			if !slices.ContainsFunc(keys, func(key string) bool { return allows([]string{rule}, key) }) {
@@ -180,8 +207,28 @@ func TestChartACLUsers_NoUserAdministersTheServer(t *testing.T) {
 		}
 		for _, rule := range userRules {
 			if slices.Contains([]string{"allkeys", "allchannels", "allcommands", "nopass", "+@admin", "+@dangerous"}, rule) ||
-				strings.HasPrefix(rule, "&") || strings.HasPrefix(rule, "%") {
+				strings.HasPrefix(rule, "&") || strings.HasPrefix(rule, selectorRule) && !strings.HasPrefix(rule, readKeyRule) {
 				t.Errorf("user %s holds %s", user, rule)
+			}
+		}
+	}
+}
+
+// Only discovery writes the image inventory: the analyzer's rule is the read-only form, and no other read-only rule exists.
+func TestChartACLUsers_AnalyzerOnlyReadsImages(t *testing.T) {
+	rules := loadACL(t)
+	for _, key := range imageKeys() {
+		if !allows(rules[userAnalyzer], key) || allows(writeRules(rules[userAnalyzer]), key) {
+			t.Errorf("analyzer on key %q: want a read-only rule and no write rule", key)
+		}
+		if !allows(writeRules(rules[userDiscover]), key) {
+			t.Errorf("discovery on key %q: want a write rule", key)
+		}
+	}
+	for user, userRules := range rules {
+		for _, rule := range userRules {
+			if strings.HasPrefix(rule, selectorRule) && (user != userAnalyzer || !allows([]string{rule}, images.MetaKey)) {
+				t.Errorf("user %s holds the read-only rule %s, want only the analyzer's on the image inventory", user, rule)
 			}
 		}
 	}

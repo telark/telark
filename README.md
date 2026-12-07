@@ -68,7 +68,7 @@ Guide: [Let AI agents work on your cluster](https://docs.telark.io/guides/ai-age
 
 ## Insights: decision support, not autopilot
 
-When an application degrades, Telark reads its events, pod status and recent changes and writes one card per affected workload: crash loop, out of memory, image pull failure, scheduling, failing probes, stuck rollout, or a regression right after a config change. Each card cites the evidence and the change it followed, and resolves itself when the workload recovers. Telark also reviews every application's setup against 60 rules and lists what to fix, such as a single replica with no disruption budget in production.
+When an application degrades, Telark reads its events, pod status and recent changes and writes one card per affected workload: crash loop, out of memory, image pull failure, scheduling, failing probes, stuck rollout, or a regression right after a config change. Each card cites the evidence and the change it followed, and resolves itself when the workload recovers. Telark also reviews every application's setup against 62 rules and lists what to fix, such as a single replica with no disruption budget in production.
 
 How it stays trustworthy:
 

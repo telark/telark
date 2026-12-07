@@ -81,6 +81,7 @@ const (
 	ScopeSettings        = "settings"
 	ScopeProtectionPlans = "protection-plans"
 	ScopeInsights        = "insights"
+	ScopeImages          = "images"
 )
 
 type Protection struct {

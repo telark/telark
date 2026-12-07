@@ -50,6 +50,7 @@ discovery reaches the exporter through the wrappers in `services/discovery/inter
 | discovery | `forcesync:*`, `lock:plan-name:*`, `lock:plan-decision:*`, `lock:reports:ledger:*`, `lock:rollback:*` | force sync queue and per-object locks |
 | discovery | `coalesce:buf:<app>` (5 min TTL) | the app's coalesced informer pre-images and flush deadline, so a new leader finishes the flush; the prewarm tick defers while it exists |
 | discovery | `coalesce:held:<app>` (5 min TTL) | pre-images of a flush that found no inputs (every workload deleted), taken once by the app's next event, on this leader or the next |
+| discovery | `images:sum`, `images:repo:<repository>`, `images:wc:<ns>/<kind>/<name>`, `images:hist:<repository>`, `images:moved`, `images:meta` | the image inventory the leader collects from Running pods every `DISCOVERY_IMAGES_INTERVAL_SEC`, capped and expiring ([discovery README](../../services/discovery/README.md#api)); the analyzer reads it and never writes it |
 | discovery | `history:floor:<app>` (10 min TTL) | last generation the leader published; a stored copy behind it is stale |
 | discovery | `history:recorded:<app>` (hash, 24 h TTL, refreshed by the reconcile tick) | per resource, the fingerprint of the object the last flush diffed against |
 | discovery | `history:post:<app>` (hash, same TTL as `history:recorded:`) | compared roots of each resource the last flush changed, and the `generation` whose flush wrote them |

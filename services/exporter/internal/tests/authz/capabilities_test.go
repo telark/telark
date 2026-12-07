@@ -8,6 +8,7 @@ import (
 	dataconstants "github.com/telark/telark/internal/data/constants"
 	"github.com/telark/telark/internal/rest/base"
 	authendpoints "github.com/telark/telark/internal/rest/endpoints/auth"
+	configendpoints "github.com/telark/telark/internal/rest/endpoints/config"
 	userendpoints "github.com/telark/telark/internal/rest/endpoints/users"
 	"github.com/telark/telark/internal/rest/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
@@ -67,6 +68,21 @@ func TestAnalyzerOnlyReadsAndCredentialRoutesAnswerAuthAlone(t *testing.T) {
 		credential := strings.Contains(key, "/auth/") || strings.Contains(key, "/bootstrap/")
 		if credential && requirements[key].Access == xauthz.AccessInternal && !slices.Equal(listed, []string{dataconstants.ServiceAuth}) {
 			t.Errorf("credential route %q lists %v, want auth alone", key, listed)
+		}
+	}
+}
+
+// The config guards can't tell one service's token from another's: each lets a service write the keys of the one
+// service its route lists, so a second service on either route would write them too.
+func TestEachConfigWriteAnswersOneService(t *testing.T) {
+	callers := authz.Callers()
+	for endpoint, service := range map[base.Endpoint]string{
+		configendpoints.PatchConfig:  dataconstants.ServiceAuth,
+		configendpoints.PatchCluster: dataconstants.ServiceDiscovery,
+	} {
+		key := router.Key(base.Patch, endpoint)
+		if listed := callers[key]; !slices.Equal(listed, []string{service}) {
+			t.Errorf("route %q lists %v, want %s alone", key, listed, service)
 		}
 	}
 }

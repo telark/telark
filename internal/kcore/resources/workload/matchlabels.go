@@ -2,65 +2,54 @@ package workload
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/telark/telark/internal/kcore/constants"
-	"github.com/telark/telark/internal/kcore/k8sclient"
-	"github.com/telark/telark/internal/kcore/resilience/timeout"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
 
-func WorkloadPodMatchLabels(namespace, kind, name string) map[string]string {
-	if namespace == constants.EmptyString || name == constants.EmptyString {
-		return nil
-	}
-	client, err := k8sclient.InitKubernetesClient()
+func PodSelector(ctx context.Context, client kubernetes.Interface, namespace, kind, name string) (string, error) {
+	spec, err := workloadSelector(ctx, client, namespace, kind, name)
 	if err != nil {
-		return nil
+		return constants.EmptyString, fmt.Errorf(string(constants.ErrWorkloadPodSelector), kind, namespace, name, err)
 	}
-	ctx, cancel := timeout.ContextWithTimeoutCause(constants.WorkloadGetTimeout)
-	defer cancel()
-
-	return returnMatchLabels(ctx, client, namespace, kind, name)
+	selector, err := metav1.LabelSelectorAsSelector(spec)
+	if err != nil {
+		return constants.EmptyString, fmt.Errorf(string(constants.ErrWorkloadPodSelector), kind, namespace, name, err)
+	}
+	// A nil selector converts to "nothing" and an empty one to "everything": neither names a workload's pods.
+	if spec == nil || selector.Empty() {
+		return constants.EmptyString, fmt.Errorf(string(constants.ErrWorkloadPodSelectorEmpty), kind, namespace, name)
+	}
+	return selector.String(), nil
 }
 
-func returnMatchLabels(
+func workloadSelector(
 	ctx context.Context,
-	client kubernetes.Interface,
-	namespace, kind, name string,
-) map[string]string {
+	c kubernetes.Interface,
+	ns, kind, name string,
+) (*metav1.LabelSelector, error) {
 	switch kind {
 	case KindDeployment:
-		return deploymentMatchLabels(ctx, client, namespace, name)
+		d, err := c.AppsV1().Deployments(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return nil, err
+		}
+		return d.Spec.Selector, nil
 	case KindStatefulSet:
-		return statefulSetMatchLabels(ctx, client, namespace, name)
+		s, err := c.AppsV1().StatefulSets(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return nil, err
+		}
+		return s.Spec.Selector, nil
 	case KindDaemonSet:
-		return daemonSetMatchLabels(ctx, client, namespace, name)
+		d, err := c.AppsV1().DaemonSets(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return nil, err
+		}
+		return d.Spec.Selector, nil
 	default:
-		return nil
+		return nil, fmt.Errorf(string(constants.ErrUnsupportedWorkloadKind), kind)
 	}
-}
-
-func deploymentMatchLabels(ctx context.Context, c kubernetes.Interface, ns, name string) map[string]string {
-	d, err := c.AppsV1().Deployments(ns).Get(ctx, name, metav1.GetOptions{})
-	if err != nil || d.Spec.Selector == nil {
-		return nil
-	}
-	return d.Spec.Selector.MatchLabels
-}
-
-func statefulSetMatchLabels(ctx context.Context, c kubernetes.Interface, ns, name string) map[string]string {
-	s, err := c.AppsV1().StatefulSets(ns).Get(ctx, name, metav1.GetOptions{})
-	if err != nil || s.Spec.Selector == nil {
-		return nil
-	}
-	return s.Spec.Selector.MatchLabels
-}
-
-func daemonSetMatchLabels(ctx context.Context, c kubernetes.Interface, ns, name string) map[string]string {
-	d, err := c.AppsV1().DaemonSets(ns).Get(ctx, name, metav1.GetOptions{})
-	if err != nil || d.Spec.Selector == nil {
-		return nil
-	}
-	return d.Spec.Selector.MatchLabels
 }

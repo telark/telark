@@ -16,6 +16,7 @@ import (
 	notificationsclient "github.com/telark/telark/internal/rest/clients/notifications"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
+	"github.com/telark/telark/services/auth/internal/helpers/shared"
 	"github.com/telark/telark/services/auth/internal/tests/testutil"
 )
 
@@ -229,6 +230,8 @@ func TestFailsBeforeTheLink(t *testing.T) {
 		{"the bootstrap read fails", nil, refusing(http.MethodGet, bootstrapPath, http.StatusInternalServerError),
 			fmt.Sprintf(string(constants.ErrAuthRequestStatusFailed), failedRead)},
 		{"the lookup fails", nil, refusing(http.MethodGet, byEmailPath, http.StatusInternalServerError), lookup},
+		{"the lookup is refused", nil, refusing(http.MethodGet, byEmailPath, http.StatusForbidden),
+			fmt.Sprintf(string(constants.ErrAuthRequestLookupFailed), adminMailbox, refusal)},
 		{"the create is refused", nil, refusing(http.MethodPost, usersPath, http.StatusNotFound),
 			fmt.Sprintf(create, adminMailbox, fmt.Sprintf(constants.AuthRequestCreateStatus, http.StatusNotFound, refusal))},
 		{"the created account never shows", nil, refusing(http.MethodPost, usersPath, http.StatusCreated),
@@ -242,8 +245,9 @@ func TestFailsBeforeTheLink(t *testing.T) {
 			return fake
 		}, fmt.Sprintf(constants.AuthRequestPinMissing, adminMailbox)},
 		{"the promotion is refused", member, gone,
-			fmt.Sprintf(string(constants.ErrAuthRequestPatchFailed), adminMailbox, http.StatusGone, anyText)},
-		{"the link's record is refused", markedAdmin(), gone, fmt.Sprintf(string(constants.ErrAuthRequestLinkFailed), anyText)},
+			fmt.Sprintf(string(constants.ErrAuthRequestPatchFailed), adminMailbox, http.StatusGone, testutil.UserGone)},
+		{"the link's record is refused", markedAdmin(), gone, fmt.Sprintf(string(constants.ErrAuthRequestLinkFailed),
+			fmt.Sprintf(string(constants.ErrFailedSetInvite), shared.IdentityHash(pinnedUser), http.StatusGone))},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

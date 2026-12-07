@@ -221,6 +221,7 @@ services:
       BOOTSTRAP_ADMIN: '{{ .Values.app.auth.bootstrap.admin }}'
       # dig: a --reuse-values upgrade from 0.2.x lacks the key, and empty means the service default (24)
       AUTH_REQUEST_WAIT_HOURS: '{{ dig "auth" "request" "waitHours" "" .Values.app }}'
+      SESSION_EXPIRY: '{{ dig "auth" "env" "SESSION_EXPIRY" "" .Values.services }}'   # auth's value bounds the bootstrap account's sessions
       BOOTSTRAP_DEVICE_BOUND_ONLY: '{{ dig "auth" "bootstrap" "deviceBoundOnly" false .Values.app }}'   # dig: as above
       AUTH_REQUEST_RETENTION_DAYS: "30"   # AuthRequest objects older than this are deleted
       OIDC_TRUST_SECRET_NAME: '{{ include "telark.oidcTrustSecretName" . }}'
@@ -267,6 +268,8 @@ services:
       DISCOVERY_AUTO_CLEANUP_CYCLE_INTERVAL_SEC: "60"
       DISCOVERY_AUTO_CLEANUP_EMPTY_CYCLES_REQUIRED: "2"
       DISCOVERY_AUTO_CLEANUP_GRACE_PERIOD_SEC: "0"
+      DISCOVERY_IMAGES_INTERVAL_SEC: "300"
+      DISCOVERY_IMAGES_RETENTION_HOURS: "168"
       COORDINATION_BATCH_SIZE: "10"
       COORDINATION_BATCH_BLOCK_SEC: "2"
       COORDINATION_MAX_RETRY_ATTEMPTS: "5"
@@ -326,6 +329,10 @@ services:
       OLLAMA_AUTO_PULL: '{{ .Values.app.ollama.autoPull }}'
       # Only the bundled runtime: models on a runtimeUrl you run are never deleted.
       OLLAMA_PRUNE_MODELS: '{{ and (dig "ollama" "enabled" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) }}'
+      # The bundled runtime's size, for each model's fit in Settings; empty for a runtimeUrl you run.
+      RUNTIME_MEMORY_REQUEST: '{{ if and (dig "ollama" "enabled" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) }}{{ dig "requests" "memory" "" .Values.ollama.resources }}{{ end }}'
+      RUNTIME_VOLUME_SIZE: '{{ if and (dig "ollama" "enabled" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) .Values.ollama.persistentVolume.enabled (not .Values.ollama.persistentVolume.existingClaim) }}{{ .Values.ollama.persistentVolume.size }}{{ end }}'
+      RUNTIME_GPU: '{{ dig "ollama" "gpu" "enabled" false .Values.ollama }}'
       ANALYZER_MODE: "fast"
       ANALYZER_NUM_THREAD: "2"           # = ollama.resources.limits.cpu; never above the node's vCPU
       ANALYZER_CONTEXT_TOKENS: "4096"    # = OLLAMA_CONTEXT_LENGTH; deep: 8192
@@ -491,13 +498,13 @@ valkey:
       auth:
         permissions: "resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"
       discovery:
-        permissions: "resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~forcesync:* ~force_sync:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~rollback:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~health_check ~connectivity:service:*"
+        permissions: "resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~forcesync:* ~force_sync:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~rollback:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~health_check ~connectivity:service:*"
       exporter:
         permissions: "resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"
       notifier:
         permissions: "resetchannels +@all -@admin -@dangerous ~webhook:* ~notif:events ~health_check ~connectivity:service:*"
       analyzer:
-        permissions: "resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs"
+        permissions: "resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs %R~images:*"
   # Opt in with a Secret you fill (keys tls.crt, tls.key, ca.crt) or with app.security.valkeyTLS.certManager.
   tls:
     enabled: false
@@ -760,7 +767,7 @@ ollama:
     storageClass: ""
     annotations:
       helm.sh/resource-policy: keep
-  # CPU tiny profile (granite4:350m, 4k context: ~1.1Gi resident, idle CPU): minimal fits one
+  # CPU tiny profile (granite4:350m-h, 4k context: ~1Gi resident, idle CPU): minimal fits one
   # 2 vCPU / 8 GiB node. Other profiles: README.
   resources:
     requests:

@@ -36,7 +36,6 @@ const (
 	ExpectedMetricsAdapterStructNotCreated        = "MetricsAdapter struct not created"
 	ExpectedErrorForNilAdapter                    = "Expected error for nil adapter %v"
 	ExpectedErrorForNilAdapterFormat              = "Expected error '%s' for nil adapter, got: %v"
-	ExpectedEmptyStringForEmptyNamespace          = "Expected empty string for empty namespace, got %q"
 	ExpectedUsageToBeUnavailableForEmptyNamespace = "Expected usage to be unavailable for empty namespace"
 	ExpectedFormatCPUReturnedEmptyString          = "FormatCPU(%d) returned empty string"
 	ExpectedFormatMemoryReturnedEmptyString       = "FormatMemory(%d) returned empty string"
@@ -48,4 +47,4 @@ const (
 	ExpectedConvertToPodMetrics                   = "ConvertToPodMetrics = %+v, want pod %q in namespace %q with no containers"
 )
 
-var TestSelectors = map[string]string{TestSelectorKey: TestSelectorValue}
+const TestSelector = TestSelectorKey + "=" + TestSelectorValue

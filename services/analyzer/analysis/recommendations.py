@@ -1,4 +1,4 @@
-"""The 60 deterministic v1 recommendation rules. Pure: reads review.ReviewInputs, calls nothing.
+"""The 62 deterministic v1 recommendation rules. Pure: reads review.ReviewInputs, calls nothing.
 
 Each rule declares the input families it needs; it runs only when all of them are
 complete, and returns the keys it evaluated with a finding or None. A key that was
@@ -15,7 +15,7 @@ import math
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from analysis import messages
 from analysis.review import ReviewInputs, WorkloadInput, sufficient
@@ -68,6 +68,7 @@ from core.constants import (
     FAMILY_DOCUMENT,
     FAMILY_EVENTS,
     FAMILY_HPAS,
+    FAMILY_IMAGES,
     FAMILY_NETPOLS,
     FAMILY_PDBS,
     FAMILY_PLANS,
@@ -83,6 +84,8 @@ from core.constants import (
     HPA_METRIC_RESOURCE,
     HPA_TARGET_UTILIZATION,
     IMAGE_TAG_LATEST,
+    IMAGES_SHORT_DIGEST,
+    IMAGES_TAG_MOVED_WINDOW_S,
     INSIGHT_CATEGORY_RECOMMENDATION,
     INSIGHT_KIND_OOM,
     INSIGHT_SEVERITY_CRITICAL,
@@ -1174,6 +1177,47 @@ def _image_skew(ctx: _Ctx, wl: WorkloadInput) -> Result:
                        namespaces=_join(w.namespace for w in twins), images=_join(shown))
 
 
+def _short_digest(digest: str) -> str:
+    return digest.rpartition(":")[2][:IMAGES_SHORT_DIGEST]
+
+
+def _image_names(records: list[dict]) -> list[str]:
+    return sorted(r["container"] for r in records)
+
+
+def _has_texts(record: dict, *keys: str) -> bool:
+    # Discovery's records are display data: one missing a field the card states is skipped like a garbled one.
+    return all(isinstance(record.get(k), str) and record[k] for k in keys)
+
+
+def _tag_moved(ctx: _Ctx, wl: WorkloadInput) -> Result:
+    now = ctx.now.timestamp()
+    moved = [r for r in ctx.inputs.images.get((wl.namespace, wl.subject), [])
+             if isinstance(r.get("tagMovedAt"), int) and abs(now - r["tagMovedAt"]) <= IMAGES_TAG_MOVED_WINDOW_S
+             and _has_texts(r, "container", "tag", "prevDigest", "digest")]
+    if not moved:
+        return _none(wl)
+    names = _image_names(moved)
+    last = max(moved, key=lambda r: r["tagMovedAt"])
+    return _wl_finding("images.tag_moved", wl, INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH,
+                       _container_refs(wl, names, "image"), containers=_join(names), tag=last["tag"],
+                       **{"from": _short_digest(last["prevDigest"]), "to": _short_digest(last["digest"])},
+                       at=datetime.fromtimestamp(last["tagMovedAt"], UTC).strftime(RFC3339_FORMAT))
+
+
+def _version_behind(ctx: _Ctx, wl: WorkloadInput) -> Result:
+    behind = [r for r in ctx.inputs.images.get((wl.namespace, wl.subject), [])
+              if _has_texts(r, "container", "tag") and isinstance(newer := r.get("newer"), dict)
+              and _has_texts(newer, "tag") and isinstance(newer.get("workloads"), int)]
+    if not behind:
+        return _none(wl)
+    names = _image_names(behind)
+    first = min(behind, key=lambda r: r["container"])
+    return _wl_finding("images.version_behind_in_cluster", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_MEDIUM,
+                       _container_refs(wl, names, "image"), containers=_join(names), tag=first["tag"],
+                       newerTag=first["newer"]["tag"], workloads=first["newer"]["workloads"])
+
+
 # ---- v1 rules, continued ------------------------------------------------------------------------------------
 def _revision_history_zero(ctx: _Ctx, wl: WorkloadInput) -> Result:
     if wl.kind != WORKLOAD_DEPLOYMENT or _spec(wl).get("revisionHistoryLimit") != 0:
@@ -1362,8 +1406,8 @@ def _rule(families: str, scope: str, fn: Callable) -> Rule:
     return Rule(frozenset(families), scope, fn)
 
 
-W, S, P, H, N, U, A, D, X = (FAMILY_WORKLOADS, FAMILY_SERVICES, FAMILY_PDBS, FAMILY_HPAS, FAMILY_NETPOLS,
-                             FAMILY_USAGE, FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS)
+W, S, P, H, N, U, A, D, X, I = (FAMILY_WORKLOADS, FAMILY_SERVICES, FAMILY_PDBS, FAMILY_HPAS, FAMILY_NETPOLS,
+                                FAMILY_USAGE, FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_IMAGES)
 RULES: dict[str, Rule] = {
     "reliability.single_replica": _rule(W + H, SCOPE_WORKLOAD, _single_replica),
     "reliability.no_pdb": _rule(W + P + H, SCOPE_WORKLOAD, _no_pdb),
@@ -1429,6 +1473,8 @@ RULES: dict[str, Rule] = {
     "config.subpath_no_reload": _rule(W, SCOPE_WORKLOAD, _subpath_no_reload),
     "scaling.hpa_scale_down_disabled": _rule(H, SCOPE_WORKLOAD, _hpa_scale_down_disabled),
     "networking.network_policy_allows_all": _rule(W + N, SCOPE_WORKLOAD, _network_policy_allows_all),
+    "images.tag_moved": _rule(W + I, SCOPE_WORKLOAD, _tag_moved),
+    "images.version_behind_in_cluster": _rule(W + I, SCOPE_WORKLOAD, _version_behind),
 }
 USAGE_RULES = (RECOMMENDATION_MEMORY_NEAR_LIMIT, RECOMMENDATION_CPU_NEAR_LIMIT, RECOMMENDATION_OVERPROVISIONED,
                RECOMMENDATION_UNDERPROVISIONED)

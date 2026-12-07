@@ -3,6 +3,7 @@ package writes
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -117,7 +118,7 @@ func TestOverLimitFieldsAnswer400BeforeAnyWrite(t *testing.T) {
 				seeds = c.seeds(t)
 			}
 			client := installFake(t, seeds...)
-			w := serviceCall(t, c.method, c.path, c.body)
+			w := inputCall(t, c.name, c.method, c.path, c.body)
 			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), c.field) {
 				t.Fatalf("%s = %d %s, want 400 naming %s", c.name, w.Code, w.Body.String(), c.field)
 			}
@@ -170,7 +171,7 @@ func TestWritesStoreTrimmedValues(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			client := installFake(t, c.seeds...)
 			k8sclient.SetDynamicClient(jsonCreates{client})
-			if w := serviceCall(t, c.method, c.path, c.body); w.Code != http.StatusOK {
+			if w := inputCall(t, c.name, c.method, c.path, c.body); w.Code != http.StatusOK {
 				t.Fatalf("%s = %d %s", c.name, w.Code, w.Body.String())
 			}
 			got, _, _ := unstructured.NestedFieldNoCopy(onlyObject(t, client, c.md), c.keys...)
@@ -179,6 +180,17 @@ func TestWritesStoreTrimmedValues(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A service's token writes only auth's config fields, so the cases on a session-governed one come from an Admin on ALL.
+var sessionCases = []string{"config patch", "config snapshots"}
+
+func inputCall(t *testing.T, name, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	if slices.Contains(sessionCases, name) {
+		return serveAs(t, adminCaller(), method, path, body)
+	}
+	return serviceCall(t, method, path, body)
 }
 
 func equalJSON(t *testing.T, got, want any) bool {

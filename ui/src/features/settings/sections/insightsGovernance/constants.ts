@@ -26,6 +26,52 @@ export const INSIGHTS_GOVERNANCE_CONSTANTS = {
     MODEL_NEEDS_LABEL: 'Resources',
     MODEL_LICENSE_LABEL: 'License',
     MODEL_SOURCE_LABEL: 'Source',
+    MODEL_DEPRECATED: 'Deprecated',
+    MODEL_RECOMMENDED: 'Recommended',
+    MODEL_LICENSE_UNKNOWN: 'License unknown',
+    MODEL_TIERS: {
+      lightweight: 'Lightweight',
+      balanced: 'Balanced',
+      capable: 'Most capable',
+    } as Record<string, string>,
+    MODEL_TIER_OTHER: 'Other models',
+    MODEL_FIT_LABELS: {
+      fits: 'Fits',
+      tight: 'Tight',
+      needs_memory: 'Needs more memory',
+      needs_gpu: 'Needs a GPU',
+      needs_disk: 'Not enough disk',
+    },
+    MODEL_FIT_NOTES: {
+      tight:
+        'This model needs more memory than the runtime requests. It runs while the node has memory to spare.',
+      needs_memory:
+        'This model needs much more memory than the runtime requests, and may fail to load.',
+      needs_gpu: 'This model needs a GPU, and the runtime has none. It cannot be installed here.',
+      needs_disk:
+        'The runtime volume has no room for this model. It cannot be installed until the volume is larger.',
+    },
+    MODEL_NEEDS: (memory: string, gpu: boolean) =>
+      gpu ? `About ${memory} of memory and a GPU` : `About ${memory} of memory`,
+    MODEL_UNMANAGED_HINT: 'Resources are managed where the runtime runs.',
+    MODEL_DIGEST_WARNING:
+      'The installed copy is not the one whose license was checked. The tag has moved since.',
+    PROFILE_CLI_TEXT: 'Give the runtime more room with the telark CLI:',
+    PROFILE_CLI_COMMAND: (profile: string) => `telark insights enable --profile ${profile}`,
+    PROFILE_HELM_COMMAND: (set: string[]) =>
+      `helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark --reset-then-reuse-values --set ${set.join(',')}`,
+    INSTALL_CONFIRM_TITLE: 'Install this model?',
+    INSTALL_CONFIRM_BODY: (model: string, memory: string) =>
+      `${model} needs about ${memory} of memory, much more than the runtime requests. It may fail to load, and insights then keep their rule text.`,
+    INSTALL_CONFIRM_NOTE: (command: string) =>
+      `To give the runtime more memory first, run ${command}.`,
+    RUNTIME_REASONS: {
+      insufficient_memory:
+        'The model needs more memory than the runtime has free, so insights keep their rule text.',
+      insufficient_disk: 'The runtime volume has no room for this model.',
+      disk_full: 'The runtime volume is full.',
+      pull_failed: 'The download failed. Telark tries again.',
+    } as Record<string, string>,
     MODE_LABELS: {
       fast: 'Fast (rules + short narration)',
       deep: 'Deep (multi-step investigation)',
@@ -49,7 +95,6 @@ export const INSIGHTS_GOVERNANCE_CONSTANTS = {
     HELM_HINT_TEXT: 'Or with Helm:',
     HELM_HINT_COMMAND:
       'helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark --reset-then-reuse-values --set ollama.enabled=true',
-    LICENSE_WARNING: 'This model is licensed for research use only.',
     COPY_BUTTON: 'Copy',
     SAVE_BUTTON: 'Save',
     SAVE_PULLING_TOOLTIP: 'Available once the model installation finishes.',
@@ -110,42 +155,15 @@ export const INSIGHTS_GOVERNANCE_CONSTANTS = {
   // The "Custom" choice of the snapshots-per-app select, beside the numeric presets.
   SNAPSHOTS_CUSTOM_VALUE: 'custom',
   MODELS: {
-    DEFAULT: 'granite4:350m',
+    DEFAULT: 'granite4:350m-h',
     NAME_PATTERN: /^[a-z0-9][a-z0-9._-]*(:[a-z0-9._-]+)?$/,
-    // Sizes are Ollama's download sizes; needs follow the chart README's runtime profiles.
-    OPTIONS: [
-      {
-        value: 'granite4:350m',
-        license: 'Apache-2.0',
-        research: false,
-        size: '708 MB',
-        needs: 'Any node: about 0.25 CPU and 1.5 GiB memory',
-        source: 'https://ollama.com/library/granite4:350m',
-      },
-      {
-        value: 'qwen3:1.7b',
-        license: 'Apache-2.0',
-        research: false,
-        size: '1.4 GB',
-        needs: 'A 4 vCPU node: about 1 CPU (up to 4) and 4 GiB memory',
-        source: 'https://ollama.com/library/qwen3:1.7b',
-      },
-      {
-        value: 'qwen3:4b-instruct',
-        license: 'Apache-2.0',
-        research: false,
-        size: '2.5 GB',
-        needs: 'Best on a GPU node: 1 GPU, about 1 CPU and 3 GiB memory',
-        source: 'https://ollama.com/library/qwen3:4b-instruct',
-      },
-      {
-        value: 'qwen2.5:7b',
-        license: 'Apache-2.0',
-        research: false,
-        size: '4.7 GB',
-        needs: 'A GPU node: 1 GPU and about 8 GiB memory',
-        source: 'https://ollama.com/library/qwen2.5:7b',
-      },
-    ],
+    SOURCE_URL: 'https://ollama.com/library/',
+    TIER_ORDER: ['lightweight', 'balanced', 'capable'],
+    BYTES_PER_GB: 1e9,
+    BYTES_PER_MB: 1e6,
+    MIB_PER_GIB: 1024,
+    FACTS_SEPARATOR: ' · ',
+    // The picker's options are two lines tall, so its list shows fewer rows than antd's default.
+    LIST_HEIGHT: 320,
   },
 } as const;

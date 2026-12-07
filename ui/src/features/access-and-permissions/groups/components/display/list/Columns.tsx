@@ -1,7 +1,14 @@
+import type React from 'react';
 import { Tag } from 'antd';
 import type { TableColumnType } from 'antd';
 import { GROUPS_CONSTANTS as GC } from '../../../constants';
-import { DEFAULT_COLORS, EMPTY_VALUE, TAG_CLASS, FONT_WEIGHT } from '../../../../../../constants';
+import {
+  DEFAULT_COLORS,
+  EMPTY_VALUE,
+  TAG_CLASS,
+  FONT_WEIGHT,
+  TRUNCATED_CELL_STYLE,
+} from '../../../../../../constants';
 import { ROLES_CONSTANTS as RPC } from '../../../../roles/constants';
 import { generateColumn } from '../../../../../../components/display/table/utils';
 import type { GenerateColumnCtx } from '../../../../../../interfaces/layout/table';
@@ -19,6 +26,12 @@ import TimeAgo from '../../../../../../components/display/time/TimeAgo';
 import { getCategoryName } from '../../../../categories/utils';
 import { ActorDisplay } from '../../../../../../components/display/users';
 import type { User } from '../../../../users/models';
+
+const titleStyle: React.CSSProperties = {
+  ...TRUNCATED_CELL_STYLE,
+  fontWeight: FONT_WEIGHT.BOLD,
+  color: DEFAULT_COLORS.TEXT_PRIMARY,
+};
 
 interface ColumnsContext extends GenerateColumnCtx {
   categories?: Category[];
@@ -50,7 +63,7 @@ const Columns = (ctx: ColumnsContext): TableColumnType<Group>[] => {
         align: 'left',
         width: GC.SIZES.COLUMNS.NAME,
         render: (_: unknown, record: Group) => (
-          <span style={{ fontWeight: FONT_WEIGHT.BOLD, color: DEFAULT_COLORS.TEXT_PRIMARY }}>
+          <span style={titleStyle} title={record.name}>
             {record.name}
           </span>
         ),

@@ -94,6 +94,12 @@ export const INSIGHTS_UI = {
     INVALID_APP: 'The application name is not valid.',
     AUTO_PULL_DISABLED:
       'Automatic model installation is off. Install the model on the runtime, then check it again.',
+    INSUFFICIENT_DISK:
+      'The runtime volume has no room for this model. Give the volume more space, then install it again.',
+    INSUFFICIENT_MEMORY:
+      'The model needs more memory than the runtime has free. Pick a smaller model or give the runtime more memory.',
+    MODEL_NOT_ALLOWED:
+      'Telark installs only the models in its list. Pick one of them, or install this model on the runtime yourself.',
     TRIAGE_FAILED: 'The action failed.',
   },
   PANEL: {

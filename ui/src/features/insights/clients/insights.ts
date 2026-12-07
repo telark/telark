@@ -4,6 +4,7 @@ import { CLUSTER_INSIGHTS } from '../constants/insights';
 import type { ResourceDetailsResponse } from '../../../interfaces/http';
 import type {
   AnalyzeResponse,
+  AnalyzerModels,
   AnalyzerRuntime,
   AppInsights,
   ClusterInsightsPage,
@@ -49,6 +50,14 @@ export const analyzeApplication = async (
 export const fetchAnalyzerRuntime = async (): Promise<AnalyzerRuntime> => {
   const { path, method } = Endpoints.INSIGHTS.RUNTIME;
   const res = await Client<ResourceDetailsResponse<AnalyzerRuntime>>(analyzerApiClient, path, {
+    method,
+  });
+  return res.data;
+};
+
+export const fetchAnalyzerModels = async (): Promise<AnalyzerModels> => {
+  const { path, method } = Endpoints.INSIGHTS.RUNTIME_MODELS;
+  const res = await Client<ResourceDetailsResponse<AnalyzerModels>>(analyzerApiClient, path, {
     method,
   });
   return res.data;

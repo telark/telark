@@ -9,6 +9,7 @@ export const API_PATHS = {
   // Insights are produced out of band and read windowed to the apps on screen,
   // so they sit outside the resource CRUD paths.
   INSIGHTS: 'insights',
+  IMAGES: 'images',
   CLUSTER_NAMESPACES: 'cluster/namespaces',
   CATEGORIES: 'categories',
   DISCOVERY_STATUS: 'discovery/status',

@@ -191,7 +191,8 @@ export const GROUPS_CONSTANTS = {
       LAST_UPDATE: 160,
       CREATED_BY: 140,
       LAST_UPDATED_BY: 180,
-      MEMBERS: 110,
+      // Its header label, icon and sort (measured).
+      MEMBERS: 124,
       // Two row buttons with their gap, plus the cell padding (measured).
       ACTIONS: 80,
     },

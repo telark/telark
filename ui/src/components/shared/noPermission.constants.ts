@@ -12,6 +12,7 @@ export const SCOPE_LABELS: Record<string, string> = {
   ALL: 'all scopes',
   applications: MENU_LABELS.APPLICATIONS,
   insights: MENU_LABELS.INSIGHTS,
+  images: MENU_LABELS.IMAGES,
   'protection-plans': MENU_LABELS.PROTECTION_PLANS,
   users: MENU_LABELS.USERS,
   groups: MENU_LABELS.GROUPS,

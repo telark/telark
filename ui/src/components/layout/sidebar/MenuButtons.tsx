@@ -15,6 +15,7 @@ const HOME_ICON = <Icons.Home />;
 const ROLE_ICON = <Icons.Role />;
 const APPLICATION_ICON = <Icons.Application />;
 const INSIGHTS_ICON = <Icons.Insights />;
+const IMAGES_ICON = <Icons.Container />;
 const USER_ICON = <Icons.User />;
 const GROUP_ICON = <Icons.Group />;
 const CATEGORIES_ICON = <Icons.Category />;
@@ -79,6 +80,25 @@ export const InsightsMenuButton: React.FC<MenuButtonProps> = memo(({ isCollapsed
 });
 
 InsightsMenuButton.displayName = 'InsightsMenuButton';
+
+export const ImagesMenuButton: React.FC<MenuButtonProps> = memo(({ isCollapsed = false }) => {
+  const location = useLocation();
+  const pathname = location.pathname;
+
+  return (
+    <SidebarButton
+      text={MENU_LABELS.IMAGES}
+      railLabel={MENU_RAIL_LABELS.IMAGES}
+      icon={IMAGES_ICON}
+      active={pathname.startsWith(APP_ROUTES.IMAGES)}
+      route={APP_ROUTES.IMAGES}
+      isCollapsed={isCollapsed}
+      isNew={MENU_NEW_ITEMS.IMAGES}
+    />
+  );
+});
+
+ImagesMenuButton.displayName = 'ImagesMenuButton';
 
 export const UsersMenuButton: React.FC<MenuButtonProps> = memo(({ isCollapsed = false }) => {
   const location = useLocation();

@@ -33,6 +33,9 @@ export const APP_ROUTES = {
   APPLICATIONS: '/applications',
   APPLICATION_DETAILS: '/applications/:name',
   INSIGHTS: '/insights',
+  IMAGES: '/images',
+  // The repository goes in the query (`name`), since a repository holds slashes.
+  IMAGE_DETAILS: '/images/repository',
   PROTECTION_PLANS: '/protection-plans',
   PROTECTION_PLAN_DETAILS: '/protection-plans/:name',
   // access-and-permissions

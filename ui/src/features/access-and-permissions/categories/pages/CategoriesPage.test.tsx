@@ -11,6 +11,7 @@ import {
   mockServerError,
   permissionsSeed,
   renderApp,
+  setLayoutWidth,
   type StoreSeed,
 } from '../../../../test';
 import { confirmDialog, findRow } from '../../../../test/contracts/accessPage';
@@ -61,6 +62,26 @@ describe('categories page', () => {
 
     expect(await findRow('ops_category')).toBeInTheDocument();
   });
+
+  // The page's widths at 1440px with the sidebar open, at 1280px, and at 1024px.
+  const COLUMNS = CC.LABELS.COLUMNS;
+  it.each([
+    [1084, [COLUMNS.TYPE, COLUMNS.SCOPE, COLUMNS.CREATED], []],
+    [924, [COLUMNS.TYPE, COLUMNS.SCOPE], [COLUMNS.CREATED]],
+    [668, [COLUMNS.TYPE], [COLUMNS.SCOPE, COLUMNS.CREATED]],
+  ])(
+    'fits the table in %ipx by dropping its least important columns',
+    async (width, kept, dropped) => {
+      setLayoutWidth(width);
+      renderScope(GROUPS);
+
+      await findRow('ops_category');
+      const header = (label: string) =>
+        screen.queryByRole('columnheader', { name: new RegExp(label) });
+      for (const label of kept) expect(header(label)).toBeInTheDocument();
+      for (const label of dropped) expect(header(label)).not.toBeInTheDocument();
+    },
+  );
 
   it('opens the first type for a type the page does not know', async () => {
     mockScope(GROUPS, [categoryIn(GROUPS)]);

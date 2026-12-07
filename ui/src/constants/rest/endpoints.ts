@@ -60,6 +60,10 @@ export const Endpoints = {
       path: `${API_PATHS.INSIGHTS}/runtime`,
       method: 'GET',
     },
+    RUNTIME_MODELS: {
+      path: `${API_PATHS.INSIGHTS}/runtime/models`,
+      method: 'GET',
+    },
     RUNTIME_VALIDATE: {
       path: `${API_PATHS.INSIGHTS}/runtime/validate`,
       method: 'POST',
@@ -74,6 +78,16 @@ export const Endpoints = {
     }),
     LIST: {
       path: API_PATHS.INSIGHTS,
+      method: 'GET',
+    },
+  },
+  IMAGES: {
+    LIST: {
+      path: API_PATHS.IMAGES,
+      method: 'GET',
+    },
+    REPOSITORY: {
+      path: `${API_PATHS.IMAGES}/repository`,
       method: 'GET',
     },
   },

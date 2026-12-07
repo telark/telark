@@ -86,6 +86,19 @@ describe('create role panel', () => {
     expect(view.onClose).toHaveBeenCalled();
   });
 
+  it('lists Images among the scopes and sends it read-only by default', async () => {
+    const images = RC.SCOPE.DEFAULT_AREAS.find((area) => area.key === 'images');
+    const body = await postedRole(({ panel }) =>
+      expect(within(panel).getByText(images?.label ?? '')).toBeInTheDocument(),
+    );
+
+    expect(body.scopesAndPermissions).toContainEqual({
+      scope: 'images',
+      level: 'ReadOnly',
+      rules: [],
+    });
+  });
+
   it('sends the level picked for a scope', async () => {
     const body = await postedRole(async ({ user, panel }) => {
       const [, , groupsLevel] = within(panel).getAllByRole('combobox');

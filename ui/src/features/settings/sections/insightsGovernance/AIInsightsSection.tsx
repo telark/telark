@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
-import { App as AntdApp, Button, Input, Progress, Select, Space } from 'antd';
-import { CloseCircleFilled, CopyOutlined } from '@ant-design/icons';
+import { App as AntdApp, Progress, Select } from 'antd';
+import { CloseCircleFilled } from '@ant-design/icons';
 import { useDispatch, useSelector } from 'react-redux';
 import SettingsCard from '../../components/SettingsCard';
 import {
@@ -17,13 +17,7 @@ import type { ToolbarConfig } from '../../../../interfaces/layout/toolbar';
 import type { ResourceDetailsResponse } from '../../../../interfaces/http';
 import type { ExtendedAxiosError } from '../../../../api/client/normalize';
 import { Client, exporterApiClient } from '../../../../api';
-import {
-  Endpoints,
-  DEFAULT_COLORS,
-  FONT_WEIGHT,
-  FORM_LABEL_GAP,
-  SPACING,
-} from '../../../../constants';
+import { Endpoints, DEFAULT_COLORS, FONT_WEIGHT, SPACING } from '../../../../constants';
 import logger from '../../../../logging';
 import type { AppDispatch } from '../../../../store';
 import { fetchGlobalConfigThunk, selectGlobalConfigState } from '../../../globalconfig/store';
@@ -36,13 +30,25 @@ import {
   INSIGHT_ERROR_CODES,
   INSIGHT_ERROR_MESSAGES,
   pullAnalyzerModel,
+  useAnalyzerModels,
   useAnalyzerRuntime,
   validateAnalyzerModel,
+  type AnalyzerModel,
   type AnalyzerRuntime,
   type ValidateModelResponse,
 } from '../../../insights';
 import { SETTINGS_CONSTANTS } from '../../constants';
+import CommandHint from './CommandHint';
 import { INSIGHTS_GOVERNANCE_CONSTANTS as C } from './constants';
+import {
+  InstallConfirm,
+  ModelFitNotes,
+  buildModelOptions,
+  fitNote,
+  installBlocked,
+  modelDetailsOf,
+  renderModelOption,
+} from './ModelPicker';
 
 const CONTROL_AI_PERMISSION = ACTION_PERMISSIONS.settings.controlAiInsights;
 
@@ -78,7 +84,9 @@ const validateErrorData = (error: unknown): ValidateError | undefined =>
     ? error.response?.data?.data
     : undefined;
 
-type ModelOption = (typeof C.MODELS.OPTIONS)[number];
+// The catalog's own warning shows with the model's facts: only a model outside it needs the check's.
+const checkWarningOf = (model: AnalyzerModel | undefined, check: ModelCheck | null) =>
+  model ? undefined : check?.warning;
 
 const aiFormChanged = (form: AiForm, initial: AiForm | null): boolean =>
   initial !== null &&
@@ -122,7 +130,10 @@ const RuntimeStatus: React.FC<{ runtime: AnalyzerRuntime | null }> = ({ runtime 
         {C.LABELS.RUNTIME_STATE_LABELS[runtimeState]}
       </span>
       {runtime?.reason ? (
-        <span style={{ color: DEFAULT_COLORS.TEXT_MUTED }}> {runtime.reason}</span>
+        <span style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>
+          {' '}
+          {C.LABELS.RUNTIME_REASONS[runtime.reason] ?? runtime.reason}
+        </span>
       ) : null}
     </>
   );
@@ -145,28 +156,11 @@ const runtimeDetailsOf = (
           : []),
       ];
 
-const modelDetailsOf = (selectedInfo: ModelOption | undefined): SettingsDetail[] =>
-  selectedInfo
-    ? [
-        { label: C.LABELS.MODEL_DOWNLOAD_LABEL, value: selectedInfo.size },
-        { label: C.LABELS.MODEL_NEEDS_LABEL, value: selectedInfo.needs },
-        { label: C.LABELS.MODEL_LICENSE_LABEL, value: selectedInfo.license },
-        {
-          label: C.LABELS.MODEL_SOURCE_LABEL,
-          value: (
-            <a href={selectedInfo.source} target="_blank" rel="noreferrer">
-              {selectedInfo.source.replace('https://', '')}
-            </a>
-          ),
-        },
-      ]
-    : [];
-
 interface RuntimeNotesProps {
   absent: boolean;
   isLoading: boolean;
   check: ModelCheck | null;
-  researchLicensed: boolean;
+  licenseWarning?: string;
   pull: AnalyzerRuntime['pull'];
   pullPercent: number;
   modelMissing: boolean;
@@ -174,34 +168,12 @@ interface RuntimeNotesProps {
   onCopyCommand: (command: string) => void;
 }
 
-interface CommandHintProps {
-  text: string;
-  command: string;
-  onCopy: (command: string) => void;
-}
-
-const CommandHint: React.FC<CommandHintProps> = ({ text, command, onCopy }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: FORM_LABEL_GAP }}>
-    <div style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>{text}</div>
-    <Space.Compact style={{ width: '100%' }}>
-      <Input readOnly aria-label={text} value={command} />
-      <Button
-        icon={<CopyOutlined />}
-        aria-label={`${C.LABELS.COPY_BUTTON} ${command}`}
-        onClick={() => onCopy(command)}
-      >
-        {C.LABELS.COPY_BUTTON}
-      </Button>
-    </Space.Compact>
-  </div>
-);
-
 // What the runtime and the last check need the admin to know, under the details.
 const RuntimeNotes: React.FC<RuntimeNotesProps> = ({
   absent,
   isLoading,
   check,
-  researchLicensed,
+  licenseWarning,
   pull,
   pullPercent,
   modelMissing,
@@ -231,9 +203,7 @@ const RuntimeNotes: React.FC<RuntimeNotesProps> = ({
     ) : (
       <FieldError message={check?.text} />
     )}
-    {researchLicensed ? (
-      <div style={{ color: DEFAULT_COLORS.WARNING_TEXT }}>{C.LABELS.LICENSE_WARNING}</div>
-    ) : null}
+    <FieldError warning message={licenseWarning} />
     {pull ? (
       <div>
         <div style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>{pull.model}</div>
@@ -256,6 +226,7 @@ const AIInsightsSection: React.FC = memo(() => {
   );
   const { message } = AntdApp.useApp();
   const { runtime, isLoading, refresh: refreshRuntime } = useAnalyzerRuntime();
+  const catalog = useAnalyzerModels(`${runtime?.state}/${runtime?.model}`);
 
   const [initialAi, setInitialAi] = useState<AiForm | null>(null);
   const [form, setForm] = useState<AiForm>({
@@ -267,6 +238,7 @@ const AIInsightsSection: React.FC = memo(() => {
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmInstallOpen, setConfirmInstallOpen] = useState(false);
   // The model whose pull this page started, until that pull ends.
   const installRef = useRef<string | null>(null);
 
@@ -289,9 +261,7 @@ const AIInsightsSection: React.FC = memo(() => {
   const pulling = runtimeState === 'pulling';
   const modelValid = C.MODELS.NAME_PATTERN.test(form.model);
   const currentCheck = check?.model === form.model ? check : null;
-  const researchLicensed =
-    Boolean(currentCheck?.warning) ||
-    C.MODELS.OPTIONS.some((o) => o.value === form.model && o.research);
+  const selectedInfo = catalog?.models.find((m) => m.tag === form.model);
   const modelMissing =
     canControlAiInsights &&
     modelValid &&
@@ -303,20 +273,7 @@ const AIInsightsSection: React.FC = memo(() => {
 
   const hasChanges = aiFormChanged(form, initialAi);
 
-  const selectedInfo = C.MODELS.OPTIONS.find((o) => o.value === form.model);
-
-  const modelOptions = useMemo(() => {
-    // Selection only: the saved model still shows when it is not in the list.
-    const values = new Set<string>(C.MODELS.OPTIONS.map((o) => o.value));
-    values.add(form.model);
-    return [...values].map((value) => {
-      const license =
-        (check?.model === value && check.license) ||
-        C.MODELS.OPTIONS.find((o) => o.value === value)?.license;
-      const size = C.MODELS.OPTIONS.find((o) => o.value === value)?.size;
-      return { value, label: [value, license, size].filter(Boolean).join(' · ') };
-    });
-  }, [check, form.model]);
+  const modelOptions = useMemo(() => buildModelOptions(catalog, form.model), [catalog, form.model]);
 
   const onModelChange = useCallback((model: string) => {
     setForm((prev) => ({ ...prev, model }));
@@ -423,6 +380,16 @@ const AIInsightsSection: React.FC = memo(() => {
   // Nothing to check when the picked model is the one already running, or it just checked fine.
   const selectedReady = currentCheck?.ok === true || (ready && runtime?.model === form.model);
   const canInstall = modelMissing && !airGapped;
+  const blocked = installBlocked(selectedInfo);
+  // A model far beyond the runtime's memory installs only after the admin confirms it.
+  const onInstallClick = useCallback(() => {
+    if (selectedInfo?.fit === 'needs_memory') setConfirmInstallOpen(true);
+    else void installModel();
+  }, [selectedInfo, installModel]);
+  const confirmInstall = useCallback(async () => {
+    setConfirmInstallOpen(false);
+    await installModel();
+  }, [installModel]);
 
   const modelToolbarConfig: ToolbarConfig = useMemo(
     () => ({
@@ -443,7 +410,9 @@ const AIInsightsSection: React.FC = memo(() => {
                 label: C.LABELS.INSTALL_MODEL_BUTTON,
                 variant: 'primary' as const,
                 loading: installing,
-                onClick: installModel,
+                disabled: blocked,
+                tooltip: fitNote(selectedInfo),
+                onClick: onInstallClick,
               },
             ]
           : []),
@@ -459,7 +428,9 @@ const AIInsightsSection: React.FC = memo(() => {
       checkModel,
       canInstall,
       installing,
-      installModel,
+      blocked,
+      selectedInfo,
+      onInstallClick,
     ],
   );
 
@@ -501,6 +472,8 @@ const AIInsightsSection: React.FC = memo(() => {
         value={form.model}
         notFoundContent={C.LABELS.MODELS_EMPTY}
         options={modelOptions}
+        optionRender={renderModelOption}
+        listHeight={C.MODELS.LIST_HEIGHT}
         onChange={onModelChange}
         allowClear={false}
         disabled={!canControlAiInsights || pulling}
@@ -550,11 +523,17 @@ const AIInsightsSection: React.FC = memo(() => {
             absent={runtimeState === 'absent'}
             isLoading={isLoading}
             check={currentCheck}
-            researchLicensed={researchLicensed}
+            licenseWarning={checkWarningOf(selectedInfo, currentCheck)}
             pull={pull}
             pullPercent={pullPercent}
             modelMissing={modelMissing}
             airGapped={airGapped}
+            onCopyCommand={copyCommand}
+          />
+          <ModelFitNotes
+            absent={runtimeState === 'absent'}
+            model={selectedInfo}
+            catalog={catalog}
             onCopyCommand={copyCommand}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
@@ -565,6 +544,12 @@ const AIInsightsSection: React.FC = memo(() => {
           </div>
         </SettingsStack>
       </SettingsStack>
+      <InstallConfirm
+        open={confirmInstallOpen}
+        model={selectedInfo}
+        onClose={() => setConfirmInstallOpen(false)}
+        onConfirm={confirmInstall}
+      />
     </SettingsCard>
   );
 });

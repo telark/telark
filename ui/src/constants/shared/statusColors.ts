@@ -115,6 +115,8 @@ export const STATUS_COLORS = {
   // No accent is the neutral pill: Info wears the same one as the category tag.
   INSIGHT_SEVERITY_PILL: { critical: DANGER, warning: WARNING, info: undefined },
   INSIGHT_TRIAGE: { acknowledged: SUCCESS, dismissed: undefined },
+  // A local image ID wears the neutral pill.
+  IMAGE_MARKER: { tagMoved: WARNING, running: SUCCESS, local: undefined },
   // Text with a dot, never red or amber: those, and the gray pill, mean severity.
   INSIGHT_STATE: {
     open: NEUTRAL_TEXT,

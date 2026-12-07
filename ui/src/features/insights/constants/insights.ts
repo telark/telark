@@ -189,6 +189,8 @@ export const INSIGHT_REASONS = [
   'images.pull_policy_mismatch',
   'images.pull_policy_never',
   'images.digest_not_pinned_production',
+  'images.tag_moved',
+  'images.version_behind_in_cluster',
   'config.duplicate_env',
   'config.subpath_no_reload',
   'networking.service_selector_mismatch',
@@ -316,6 +318,9 @@ export const INSIGHT_ERROR_MESSAGES: Record<string, string> = {
   invalid_request: T.ERRORS.INVALID_REQUEST,
   invalid_app: T.ERRORS.INVALID_APP,
   auto_pull_disabled: T.ERRORS.AUTO_PULL_DISABLED,
+  model_not_allowed: T.ERRORS.MODEL_NOT_ALLOWED,
+  insufficient_disk: T.ERRORS.INSUFFICIENT_DISK,
+  insufficient_memory: T.ERRORS.INSUFFICIENT_MEMORY,
 };
 
 // An unknown code must never render a blank label.

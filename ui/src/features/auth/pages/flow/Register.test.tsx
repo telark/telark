@@ -29,6 +29,7 @@ import {
   webAuthnError,
   type WebAuthnMock,
 } from '../../../../test/helpers/webauthn';
+import { SentenceCase } from '../../../../utils/helpers/format';
 import { BOOTSTRAP_TEXTS } from '../../../bootstrap';
 import { AUTH_ERROR_MESSAGES, AUTH_SUCCESS_MESSAGES } from '../../constants';
 import { LOGIN_CONSTANTS } from '../../constants/login';
@@ -39,6 +40,8 @@ const UI = REGISTER_CONSTANTS.UI;
 const EMAIL = 'test@example.com';
 const DEVICE = 'release_laptop';
 const REFUSED_LINK = { message: REGISTER_CONSTANTS.ERROR_PATTERNS.ENROLL_LINK_REFUSED };
+const DEVICE_BOUND_REFUSAL =
+  'the bootstrap account takes only device-bound passkeys: this one can be synced or backed up';
 const ENROLL_FIELDS = { [UI.DEVICE_NAME_PLACEHOLDER]: DEVICE };
 const ALL_FIELDS = { [UI.EMAIL_PLACEHOLDER]: EMAIL, ...ENROLL_FIELDS };
 const enrollRoute = `${APP_ROUTES.REGISTER}#${REGISTER_CONSTANTS.QUERY.ENROLL}=link-token&${REGISTER_CONSTANTS.QUERY.EMAIL}=${EMAIL}`;
@@ -158,6 +161,32 @@ describe('register page', () => {
 
       expect(await screen.findByText(UI.ENROLL_LINK_INVALID)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: new RegExp(UI.BUTTON_TEXT) })).toBeDisabled();
+    });
+
+    it.each([
+      {
+        shown: "the exporter's reason and blocks further tries",
+        body: { message: DEVICE_BOUND_REFUSAL },
+        expected: UI.ENROLL_REFUSED(SentenceCase(DEVICE_BOUND_REFUSAL)),
+        final: true,
+      },
+      {
+        shown: 'the retry hint without a reason',
+        body: {},
+        expected: UI.ENROLL_RETRY,
+        final: false,
+      },
+    ])('shows a refused save with $shown', async ({ body, expected, final }) => {
+      mockEndpoint('auth', Endpoints.AUTH.REGISTER.START, buildRegisterStart());
+      mockEndpoint('auth', Endpoints.AUTH.PASSKEYS.CREATE, body, { status: 409 });
+      const { user } = renderRegister(enrollRoute);
+      await screen.findByText(UI.ENROLL_TITLE);
+
+      await submitDevice(user, ENROLL_FIELDS);
+
+      expect(await screen.findByText(expected)).toBeInTheDocument();
+      const button = screen.getByRole('button', { name: new RegExp(UI.BUTTON_TEXT) });
+      expect(button.matches(':disabled')).toBe(final);
     });
 
     it('allows retrying after the browser prompt is dismissed', async () => {

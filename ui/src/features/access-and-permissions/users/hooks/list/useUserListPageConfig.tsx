@@ -17,6 +17,15 @@ import { useUserListConfig } from '../../config/userListConfig';
 import { usePermission, ACTION_PERMISSIONS } from '../../../../auth/hooks';
 import type { User } from '../../models';
 
+// Least important first: they leave while the columns overflow the page.
+const DROPPABLE_COLUMNS = [
+  UC.KEYS.CREATION_DATE,
+  UC.KEYS.EMAIL,
+  UC.KEYS.FULLNAME,
+  UC.KEYS.ROLES,
+  UC.KEYS.INVITE,
+];
+
 const UserIcon = Icons.User;
 
 // Table props stay stable (PageLayout re-renders the table only when one changes), so opening a
@@ -207,6 +216,7 @@ export const useUserListPageConfig = ({
       breadcrumbs: [],
       listToolbar,
       columns,
+      droppableColumns: DROPPABLE_COLUMNS,
       data: paginatedUsers,
       rowKey,
       pagination: {

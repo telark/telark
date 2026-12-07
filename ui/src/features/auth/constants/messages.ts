@@ -27,6 +27,7 @@ export const AUTH_ERROR_MESSAGES = {
   MISSING_DEVICE_NAME: 'Device name is required',
   MISSING_EMAIL: 'Email is required',
   PASSKEY_ALREADY_EXISTS: 'A passkey with this name already exists',
+  PASSKEY_REFUSED: (reason: string) => `${reason}. Your passkey was not saved.`,
   ORPHANED_PASSKEY_CLEANUP_FAILED: 'Failed to cleanup orphaned passkey',
   ORPHANED_PASSKEYS_MODAL: {
     TITLE: 'Authentication Failed',

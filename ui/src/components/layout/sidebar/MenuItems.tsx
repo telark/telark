@@ -5,6 +5,7 @@ import {
   HomeMenuButton,
   ApplicationsMenuButton,
   InsightsMenuButton,
+  ImagesMenuButton,
   UsersMenuButton,
   GroupsMenuButton,
   RolesMenuButton,
@@ -32,6 +33,7 @@ const MenuItems = memo(({ isCollapsed = false }: MenuItemsProps) => {
       <ApplicationsMenuButton isCollapsed={isCollapsed} />
       <ProtectionPlansMenuButton isCollapsed={isCollapsed} />
       <InsightsMenuButton isCollapsed={isCollapsed} />
+      <ImagesMenuButton isCollapsed={isCollapsed} />
       <SidebarSectionLabel label={MENU_LABELS.ADMINISTRATION} isCollapsed={isCollapsed} />
       <UsersMenuButton isCollapsed={isCollapsed} />
       <GroupsMenuButton isCollapsed={isCollapsed} />

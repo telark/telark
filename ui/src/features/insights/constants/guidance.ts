@@ -683,6 +683,22 @@ export const INSIGHT_GUIDANCE: Record<InsightReason, InsightGuidance> = {
       'A tag can be pushed again: the same spec may run different code after a node pulls {image} again.',
     steps: ['Pin {image} by digest (@sha256:…) in {workload}, and keep the tag for readability.'],
   },
+  'images.tag_moved': {
+    cause:
+      'Tag {tag} was pushed again ({from} to {to}) with no spec change, so pods pulled before and after the push run different builds.',
+    steps: [
+      'Open the image in Images to see which pods run each build of {tag}.',
+      'Pin {containers} by digest (@sha256:…), or push each build under a new tag.',
+    ],
+  },
+  'images.version_behind_in_cluster': {
+    cause:
+      '{containers} runs {tag} while {newerTag} of the same image already runs elsewhere in the cluster (workloads: {workloads}), so it may miss their fixes.',
+    steps: [
+      'Check what changed between {tag} and {newerTag} before upgrading.',
+      'Move {containers} to {newerTag}, or record why it stays on {tag}.',
+    ],
+  },
   'config.duplicate_env': {
     cause:
       'Kubernetes keeps the last duplicate silently, so an edit to the first one has no effect.',

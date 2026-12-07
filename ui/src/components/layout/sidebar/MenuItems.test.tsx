@@ -4,25 +4,29 @@ import { MENU_LABELS, NEW_TAG_TEXT, SIDEBAR_LAYOUT } from '../../../constants';
 import { renderApp } from '../../../test';
 import MenuItems from './MenuItems';
 
-const CATEGORIES_NAME = `${MENU_LABELS.CATEGORIES}, ${NEW_TAG_TEXT}`;
+const withNewTag = (label: string) => `${label}, ${NEW_TAG_TEXT}`;
+const NEW_ITEMS = [MENU_LABELS.CATEGORIES, MENU_LABELS.IMAGES];
 
 describe('MenuItems', () => {
-  it('shows the New tag on Categories only', () => {
+  it('shows the New tag on Categories and Images only', () => {
     renderApp(<MenuItems />);
 
-    const tag = screen.getByText(NEW_TAG_TEXT);
-    const categories = screen.getByRole('button', { name: CATEGORIES_NAME });
-    expect(tag).toBeVisible();
-    expect(within(categories).getByText(NEW_TAG_TEXT)).toBe(tag);
+    const tags = screen.getAllByText(NEW_TAG_TEXT);
+    expect(tags).toHaveLength(NEW_ITEMS.length);
+    tags.forEach((tag) => expect(tag).toBeVisible());
+    NEW_ITEMS.forEach((label) => {
+      const item = screen.getByRole('button', { name: withNewTag(label) });
+      expect(tags).toContain(within(item).getByText(NEW_TAG_TEXT));
+    });
   });
 
-  it('hides the New tag on the collapsed rail', () => {
+  it('hides the New tags on the collapsed rail', () => {
     renderApp(<MenuItems isCollapsed />);
 
-    expect(screen.getByText(NEW_TAG_TEXT)).not.toBeVisible();
+    screen.getAllByText(NEW_TAG_TEXT).forEach((tag) => expect(tag).not.toBeVisible());
   });
 
-  it('leaves the New tag off the phone rail', () => {
+  it('leaves the New tags off the phone rail', () => {
     const matchMedia = globalThis.matchMedia;
     vi.spyOn(globalThis, 'matchMedia').mockImplementation((query) => ({
       ...matchMedia(query),
@@ -31,16 +35,27 @@ describe('MenuItems', () => {
     renderApp(<MenuItems isCollapsed />);
 
     expect(screen.queryByText(NEW_TAG_TEXT)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: MENU_LABELS.CATEGORIES })).toBeInTheDocument();
+    NEW_ITEMS.forEach((label) =>
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument(),
+    );
   });
 
   it.each([
-    ['expanded, with its tag', false, CATEGORIES_NAME],
-    ['collapsed, without the hidden tag', true, MENU_LABELS.CATEGORIES],
-  ])('names Categories %s, and no other item', (_state, isCollapsed, name) => {
+    ['expanded, with their tags', false, withNewTag],
+    ['collapsed, without the hidden tags', true, (label: string) => label],
+  ])('names the new items %s, and no other item', (_state, isCollapsed, name) => {
     renderApp(<MenuItems isCollapsed={isCollapsed} />);
 
-    expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    NEW_ITEMS.forEach((label) =>
+      expect(screen.getByRole('button', { name: name(label) })).toBeInTheDocument(),
+    );
     expect(screen.getByRole('button', { name: MENU_LABELS.ROLES })).toBeInTheDocument();
+  });
+
+  it('places Images right after Insights in Operations', () => {
+    renderApp(<MenuItems isCollapsed />);
+
+    const names = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+    expect(names[names.indexOf(MENU_LABELS.INSIGHTS) + 1]).toBe(MENU_LABELS.IMAGES);
   });
 });

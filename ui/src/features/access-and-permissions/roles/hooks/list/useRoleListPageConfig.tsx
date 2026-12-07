@@ -17,6 +17,17 @@ import { useUsers } from '../../../users/hooks';
 import { useFetchGroups } from '../../../groups/hooks';
 import { useUsernamesByIds } from '../../../../../hooks/useUsernamesByIds';
 
+// Least important first: they leave while the columns overflow the page.
+const DROPPABLE_COLUMNS = [
+  RC.KEYS.VERSION,
+  RC.KEYS.CREATED_BY,
+  RC.KEYS.LAST_UPDATE,
+  RC.KEYS.CATEGORY,
+  RC.KEYS.CREATED_AT,
+  RC.KEYS.VALIDITY,
+  RC.KEYS.TYPE,
+];
+
 const RoleIcon = Icons.Role;
 
 // Table props stay stable (PageLayout re-renders the table only when one changes), so opening a
@@ -196,6 +207,7 @@ export const useRoleListPageConfig = ({
       subtitle: RC.LABELS.HEADER_SUBTITLE,
       listToolbar,
       columns,
+      droppableColumns: DROPPABLE_COLUMNS,
       data: paginatedRoles,
       rowKey,
       pagination: {

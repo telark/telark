@@ -2,6 +2,7 @@ export const MENU_LABELS = {
   HOME: 'Home',
   APPLICATIONS: 'Applications',
   INSIGHTS: 'Insights',
+  IMAGES: 'Images',
   INSIGHTS_ATTENTION: (count: number) =>
     `${count} ${count === 1 ? 'incident needs' : 'incidents need'} attention`,
   USERS: 'Members',
@@ -20,6 +21,7 @@ export const MENU_RAIL_LABELS = {
   APPLICATIONS: 'Apps',
   PROTECTION_PLANS: 'Plans',
   INSIGHTS: MENU_LABELS.INSIGHTS,
+  IMAGES: MENU_LABELS.IMAGES,
   USERS: MENU_LABELS.USERS,
   GROUPS: MENU_LABELS.GROUPS,
   ROLES: MENU_LABELS.ROLES,
@@ -29,4 +31,4 @@ export const MENU_RAIL_LABELS = {
 
 // Items that wear the "New" tag in the expanded sidebar, each read by its own button's isNew:
 // drop the entry and that prop once it is no longer new.
-export const MENU_NEW_ITEMS = { CATEGORIES: true } as const;
+export const MENU_NEW_ITEMS = { CATEGORIES: true, IMAGES: true } as const;

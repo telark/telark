@@ -8,10 +8,12 @@ import { APP_CONFIGS, APP_ROUTES, HEADER_LAYOUT, MENU_LABELS } from '../constant
 import type { RequiredPermission } from '../interfaces/shared';
 import { isEnrollLink, isSignedIn } from '../features/auth/utils';
 import { PermissionGate, ACTION_PERMISSIONS } from '../features/auth/hooks';
+import { IMAGES_PERMISSIONS } from '../features/images/constants/images';
 
 const { view: viewApplications } = ACTION_PERMISSIONS.applications;
 const { view: viewPlans } = ACTION_PERMISSIONS.protectionPlans;
 const { view: viewInsights } = ACTION_PERMISSIONS.insights;
+const viewImages = IMAGES_PERMISSIONS.VIEW;
 const { view: viewRoles } = ACTION_PERMISSIONS.roles;
 const { view: viewUsers } = ACTION_PERMISSIONS.users;
 const { view: viewGroups } = ACTION_PERMISSIONS.groups;
@@ -36,6 +38,8 @@ const ApplicationDetailsView = lazy(
   () => import('../features/applications/pages/details/DetailsView'),
 );
 const InsightsPage = lazy(() => import('../features/insights/pages/InsightsPage'));
+const ImagesPage = lazy(() => import('../features/images/pages/ImagesPage'));
+const ImageDetailPage = lazy(() => import('../features/images/pages/ImageDetailPage'));
 
 // access-and-permissions
 const RolesMainPage = lazy(() => import('../features/access-and-permissions/roles/pages/MainPage'));
@@ -139,6 +143,38 @@ const AppRoutes: React.FC = () => {
               >
                 <FeatureErrorBoundary featureName="Insights">
                   <InsightsPage />
+                </FeatureErrorBoundary>
+              </PermissionGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={APP_ROUTES.IMAGES}
+          element={
+            <ProtectedRoute>
+              <PermissionGate
+                requiredScope={viewImages.scope}
+                requiredLevel={viewImages.level}
+                fallback={noAccess(MENU_LABELS.IMAGES, viewImages)}
+              >
+                <FeatureErrorBoundary featureName="Images">
+                  <ImagesPage />
+                </FeatureErrorBoundary>
+              </PermissionGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={APP_ROUTES.IMAGE_DETAILS}
+          element={
+            <ProtectedRoute>
+              <PermissionGate
+                requiredScope={viewImages.scope}
+                requiredLevel={viewImages.level}
+                fallback={noAccess(MENU_LABELS.IMAGES, viewImages)}
+              >
+                <FeatureErrorBoundary featureName="Image Details">
+                  <ImageDetailPage />
                 </FeatureErrorBoundary>
               </PermissionGate>
             </ProtectedRoute>

@@ -1,4 +1,5 @@
 import React from 'react';
+import type { TableColumnType } from 'antd';
 import SortHeader from './Sort';
 import { TABLE_DEFAULTS } from './constants';
 import type { GenerateColumnCtx } from '../../../interfaces/layout/table';
@@ -77,3 +78,25 @@ export const generateActionsColumn = <T,>(
   onHeaderCell: () => ({ style: { background: TABLE_DEFAULTS.HEADER_BG } }),
   render: (_: unknown, record: T) => render(record),
 });
+
+const widthOf = (column: { width?: string | number }): number =>
+  typeof column.width === 'number' ? column.width : 0;
+
+/** The `droppable` keys (least important first) to leave out until the widths fit `available`. */
+export const overflowingColumnKeys = <T,>(
+  columns: TableColumnType<T>[],
+  droppable: readonly string[],
+  available: number,
+  reserved: number,
+): string[] => {
+  let used = reserved + columns.reduce((sum, column) => sum + widthOf(column), 0);
+  const dropped: string[] = [];
+  for (const key of droppable) {
+    if (available <= 0 || used <= available) break;
+    const column = columns.find((c) => c.key === key);
+    if (!column) continue;
+    used -= widthOf(column);
+    dropped.push(key);
+  }
+  return dropped;
+};

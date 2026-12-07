@@ -11,6 +11,9 @@ export interface PageLayoutConfig<T = unknown> {
   tabs?: React.ReactNode;
   listToolbar: ListToolbarProps;
   columns: TableColumnType<T>[];
+  /** Column keys, least important first, that leave while the columns' widths overflow the
+   *  measured box: the table never runs wider than the page. */
+  droppableColumns?: readonly string[];
   data: T[];
   rowKey: string | ((record: T) => string);
   pagination: TablePaginationConfig;

@@ -3,13 +3,14 @@ import { http, HttpResponse } from 'msw';
 import { ANALYZER_API, DISCOVERY_API, Endpoints } from '../../constants';
 import { CATEGORIES_CONSTANTS } from '../../features/access-and-permissions/categories/constants';
 import type {
+  AnalyzerModels,
   AnalyzerRuntime,
   AppInsights,
   ClusterInsightsPage,
   InsightRow,
 } from '../../features/insights/models';
 import { mockEmptyLists, mockEndpoint } from '../api';
-import { buildClusterPage, buildRuntime } from '../factories/insights';
+import { buildClusterPage, buildModels, buildRuntime } from '../factories/insights';
 import { server } from '../server';
 import { mockEventStream } from './eventStream';
 
@@ -19,6 +20,7 @@ interface InsightsApiOptions {
   /** Stored documents, keyed `namespace/app`. */
   documents?: Record<string, AppInsights>;
   runtime?: AnalyzerRuntime;
+  models?: AnalyzerModels;
   namespaces?: string[];
 }
 
@@ -28,6 +30,7 @@ export const mockInsightsApi = ({
   page = buildClusterPage(rows),
   documents = {},
   runtime = buildRuntime(),
+  models = buildModels(),
   namespaces = ['payments'],
 }: InsightsApiOptions = {}) => {
   mockEmptyLists('exporter', [
@@ -35,6 +38,7 @@ export const mockInsightsApi = ({
   ]);
   mockEndpoint('discovery', Endpoints.NAMESPACES.GET, { data: namespaces });
   mockEndpoint('analyzer', Endpoints.INSIGHTS.RUNTIME, { data: runtime as never });
+  mockEndpoint('analyzer', Endpoints.INSIGHTS.RUNTIME_MODELS, { data: models as never });
   return {
     list: mockEndpoint('discovery', Endpoints.INSIGHTS.LIST, { data: page as never }),
     documents: mockEndpoint('discovery', Endpoints.INSIGHTS.GET_APPLICATIONS, {

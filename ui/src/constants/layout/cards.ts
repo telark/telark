@@ -58,6 +58,15 @@ export const TRUNCATE_STYLE: CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+// A table cell's text: width 0 keeps it out of the table's width, so it ellipsizes in the room
+// its column gets instead of widening it.
+export const TRUNCATED_CELL_STYLE: CSSProperties = {
+  ...TRUNCATE_STYLE,
+  display: 'block',
+  width: 0,
+  minWidth: '100%',
+};
+
 export const CARD_HEADER_STYLE: CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',

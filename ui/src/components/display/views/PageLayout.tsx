@@ -2,13 +2,17 @@ import React, { memo, useDeferredValue, useMemo } from 'react';
 import { HEADER_LAYOUT, SPACING } from '../../../constants';
 import { LIST_PAGE } from '../../../constants/shared/pages';
 import DataTable from '../table/DataTable';
+import { overflowingColumnKeys } from '../table/utils';
 import { ListToolbar } from '../toolbar';
 import { TablePagination } from '../table';
 import type { PageLayoutConfig } from '../../../interfaces/layout/page';
 import { DataViewError, PageContainer } from '../../shared';
 import { FancySpinner } from '../../animation';
 import { useDataViewState } from '../../../hooks/layout/useDataViewState';
+import { useElementWidth } from '../../../hooks/layout';
 import FullPageLoader from './FullPageLoader';
+
+const NO_DROPPABLE: readonly string[] = [];
 
 const PageLayoutComponent = <T = unknown,>({ config }: { config: PageLayoutConfig<T> }) => {
   // The toolbar follows each keystroke at once; everything below renders from a deferred copy that
@@ -16,7 +20,8 @@ const PageLayoutComponent = <T = unknown,>({ config }: { config: PageLayoutConfi
   const view = useDeferredValue(config);
   const { title, subtitle, breadcrumbs, tabs, listToolbar } = config;
   const {
-    columns,
+    columns: allColumns,
+    droppableColumns = NO_DROPPABLE,
     data,
     rowKey,
     pagination,
@@ -35,6 +40,15 @@ const PageLayoutComponent = <T = unknown,>({ config }: { config: PageLayoutConfi
     hasData: loaded && Array.isArray(data) && data.length > 0,
   });
   const isReady = dataState.phase === 'empty' || dataState.phase === 'ready';
+  const { ref, width } = useElementWidth<HTMLDivElement>();
+  const reserved = rowSelection ? LIST_PAGE.TABLE_SELECTION_COLUMN_WIDTH_PX : 0;
+  // Keyed on the dropped keys, not the width: a resize that keeps them skips the table render.
+  const dropped = overflowingColumnKeys(allColumns, droppableColumns, width, reserved).join();
+  const columns = useMemo(
+    () =>
+      dropped ? allColumns.filter((c) => !dropped.split(',').includes(String(c.key))) : allColumns,
+    [allColumns, dropped],
+  );
   const table = useMemo(
     () => (
       <DataTable<T>
@@ -92,7 +106,7 @@ const PageLayoutComponent = <T = unknown,>({ config }: { config: PageLayoutConfi
         {...listToolbar}
         unreachable={dataState.phase === 'error' && Boolean(dataState.connectivity)}
       />
-      <div style={{ marginTop: LIST_PAGE.CONTENT_OFFSET_PX }}>
+      <div ref={ref} style={{ marginTop: LIST_PAGE.CONTENT_OFFSET_PX }}>
         {dataState.phase === 'error' ? (
           <DataViewError
             variant="table"

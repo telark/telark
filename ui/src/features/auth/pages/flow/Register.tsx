@@ -11,9 +11,11 @@ import {
 } from '../../utils/flow/register';
 import { handleUserLogout } from '../../utils/logout/logout';
 import { isSignedIn } from '../../utils/session/token';
-import { handleAuthError } from '../../utils/shared/errors';
+import { handleAuthError, serverMessage } from '../../utils/shared/errors';
 import { isWebAuthnSupported } from '../../utils/webauthn/core';
-import { APP_ROUTES, SPACING } from '../../../../constants';
+import { SentenceCase } from '../../../../utils/helpers/format';
+import type { ExtendedAxiosError } from '../../../../api/client/normalize';
+import { APP_ROUTES, HTTP_STATUS, SPACING } from '../../../../constants';
 import { FieldError } from '../../../../components/display/inputs';
 import { LOGIN_CONSTANTS } from '../../constants/login';
 import { REGISTER_CONSTANTS } from '../../constants/register';
@@ -41,6 +43,12 @@ const enrollFailureOf = (error: unknown): EnrollFailure => {
   }
   if (isEnrollLinkRefused(error)) {
     return { text: REGISTER_CONSTANTS.UI.ENROLL_LINK_INVALID, final: true };
+  }
+  // A 409 carries the exporter's reason, and most come after auth spent the link.
+  const conflict = (error as ExtendedAxiosError).normalized?.status === HTTP_STATUS.CONFLICT;
+  const reason = conflict ? serverMessage(error) : undefined;
+  if (reason) {
+    return { text: REGISTER_CONSTANTS.UI.ENROLL_REFUSED(SentenceCase(reason)), final: true };
   }
   return { text: REGISTER_CONSTANTS.UI.ENROLL_RETRY, final: false };
 };

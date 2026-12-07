@@ -107,7 +107,8 @@ export const ROLES_CONSTANTS = {
   } as const,
   SIZES: {
     COLUMNS: {
-      ROLE_TITLE: 110,
+      // A typical role name in full; a longer one ellipsizes.
+      ROLE_TITLE: 180,
       // Header label + icon + sort measured (2026-10-09): narrower wraps or widens them.
       TYPE: 90,
       CREATED: 160,
@@ -191,6 +192,7 @@ export const ROLES_CONSTANTS = {
       { key: 'roles', label: 'Roles' },
       { key: 'applications', label: 'Applications' },
       { key: 'insights', label: 'Insights' },
+      { key: 'images', label: 'Images' },
       { key: 'settings', label: 'Settings' },
       { key: 'protection-plans', label: 'Protection plans' },
     ] as const,

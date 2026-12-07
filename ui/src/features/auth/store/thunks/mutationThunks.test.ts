@@ -10,6 +10,7 @@ import {
 import { buildPasskey } from '../../../../test/factories/auth';
 import { installWebAuthn, type WebAuthnMock } from '../../../../test/helpers/webauthn';
 import { AUTH_ERROR_MESSAGES } from '../../constants';
+import { SentenceCase } from '../../../../utils/helpers/format';
 import { createPasskeyThunk, deletePasskeyThunk, updatePasskeyThunk } from './mutationThunks';
 import { fetchAllPasskeysThunk, fetchPasskeyDetailsThunk } from './fetchThunks';
 
@@ -72,6 +73,29 @@ describe('passkey thunks', () => {
     const result = await store.dispatch(createPasskeyThunk(params));
 
     expect(result.payload).toBe(AUTH_ERROR_MESSAGES.PASSKEY_ALREADY_EXISTS);
+  });
+
+  it.each([
+    ['no passkey has the name', () => mockEndpoint('auth', Endpoints.AUTH.PASSKEYS.GET_ALL, [])],
+    ['the name lookup fails', () => mockServerError('auth', Endpoints.AUTH.PASSKEYS.GET_ALL)],
+  ])('shows the exporter reason for a 409 when %s', async (_case, mockLookup) => {
+    const reason = 'the bootstrap account takes only device-bound passkeys';
+    mockEndpoint('auth', Endpoints.AUTH.PASSKEYS.CREATE, { message: reason }, { status: 409 });
+    mockLookup();
+
+    const result = await store.dispatch(createPasskeyThunk(params));
+
+    expect(result.payload).toBe(AUTH_ERROR_MESSAGES.PASSKEY_REFUSED(SentenceCase(reason)));
+  });
+
+  it('keeps the request error for a 409 without a reason or a name match', async () => {
+    mockEndpoint('auth', Endpoints.AUTH.PASSKEYS.CREATE, {}, { status: 409 });
+    mockEndpoint('auth', Endpoints.AUTH.PASSKEYS.GET_ALL, []);
+
+    const result = await store.dispatch(createPasskeyThunk(params));
+
+    expect(result.payload).not.toBe(AUTH_ERROR_MESSAGES.PASSKEY_ALREADY_EXISTS);
+    expect(result.payload).toMatch(/409/);
   });
 
   it('reports the cleanup when an orphan cannot be replaced', async () => {

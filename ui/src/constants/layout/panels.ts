@@ -51,6 +51,8 @@ export const SELECT_THEME = {
   controlItemBgHover: DEFAULT_COLORS.SURFACE_HOVER,
   controlItemBgActiveHover: DEFAULT_COLORS.SURFACE_HOVER,
   colorTextDisabled: DEFAULT_COLORS.TEXT_ON_SURFACE_DISABLED,
+  // Option group titles; antd reads it nowhere else in Select, and the dark one fades on white.
+  colorTextDescription: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
   multipleItemBg: DEFAULT_COLORS.SURFACE_WHITE,
   multipleItemBorderColor: DEFAULT_COLORS.SURFACE_BORDER,
   optionSelectedColor: DEFAULT_COLORS.TEXT_ON_SURFACE,

@@ -17,6 +17,17 @@ import { useUsers } from '../../../users/hooks';
 import { useUsernamesByIds } from '../../../../../hooks/useUsernamesByIds';
 import type { Group } from '../../models';
 
+// Least important first: they leave while the columns overflow the page.
+const DROPPABLE_COLUMNS = [
+  GC.KEYS.LAST_UPDATED_BY,
+  GC.KEYS.CREATED_BY,
+  GC.KEYS.LAST_UPDATE,
+  GC.KEYS.CREATED_AT,
+  GC.KEYS.CATEGORY,
+  GC.KEYS.DESCRIPTION,
+  GC.KEYS.MEMBERS,
+];
+
 const GroupIcon = Icons.Group;
 
 // Table props stay stable (PageLayout re-renders the table only when one changes), so opening a
@@ -227,6 +238,7 @@ export const useGroupListPageConfig = ({
       subtitle: GC.LABELS.HEADER_SUBTITLE,
       listToolbar,
       columns,
+      droppableColumns: DROPPABLE_COLUMNS,
       data,
       rowKey,
       pagination: {

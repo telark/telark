@@ -183,6 +183,40 @@ export interface AnalyzerRuntime {
   pull?: { model: string; status: string; completed: number; total: number };
 }
 
+export type ModelFit = 'fits' | 'tight' | 'needs_memory' | 'needs_gpu' | 'needs_disk' | 'unknown';
+
+// One row of the analyzer's model catalog, as the runtime it talks to sees it.
+export interface AnalyzerModel {
+  tag: string;
+  publisher: string;
+  tier: string;
+  status: 'available' | 'deprecated' | 'blocked' | 'custom';
+  license: { name: string; url: string; category: number };
+  warning: string;
+  sizeBytes: number;
+  memoryMiB: number;
+  gpu: boolean;
+  installed: boolean;
+  // null while the model isn't installed, or the runtime reports no digest.
+  digestMatches: boolean | null;
+  fit: ModelFit;
+  // The smallest runtime profile that holds the model, when this runtime doesn't.
+  profile: string;
+  recommended: boolean;
+}
+
+export interface RuntimeProfile {
+  name: string;
+  set: string[];
+}
+
+export interface AnalyzerModels {
+  // False for a runtime Telark doesn't size, where no fit is known.
+  managed: boolean;
+  models: AnalyzerModel[];
+  profiles: RuntimeProfile[];
+}
+
 export interface AnalyzeResponse {
   runId: string;
   status: string;

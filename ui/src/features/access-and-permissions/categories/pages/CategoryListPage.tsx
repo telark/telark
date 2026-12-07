@@ -13,6 +13,9 @@ import { CategoryActionsColumn } from '../components/display/list/CategoryAction
 import { AddCategoryPanel, EditCategoryPanel } from '../panels';
 import type { Category } from '../models';
 
+// Least important first: they leave while the columns overflow the page.
+const DROPPABLE_COLUMNS = [CC.KEYS.CREATED_AT, CC.KEYS.SCOPE, CC.KEYS.TYPE];
+
 // Off scale, kept exact: marginTop 22 (XL to XXL).
 const EMPTY_ICON = (
   <Icons.Category size={64} style={{ color: DEFAULT_COLORS.ICON_MUTED, marginTop: 22 }} />
@@ -84,6 +87,7 @@ const CategoryListPage: React.FC<CategoryListPageProps> = ({ scope, scopeLabel, 
           },
         ],
       },
+      droppableColumns: DROPPABLE_COLUMNS,
       columns: [
         ...CategoryColumns({
           activeSortKey: sortKey ?? CC.KEYS.CREATED_AT,

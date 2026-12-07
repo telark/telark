@@ -40,6 +40,26 @@ describe('guidance', () => {
     expect(guidance?.steps.at(-1)).toContain('7');
   });
 
+  it.each([
+    [
+      'images.tag_moved',
+      { containers: 'api', tag: '1.4', from: 'aaaaaaaaaaaa', to: 'bbbbbbbbbbbb' },
+      ['aaaaaaaaaaaa', 'bbbbbbbbbbbb'],
+    ],
+    [
+      'images.version_behind_in_cluster',
+      { containers: 'api', tag: '1.4', newerTag: '1.6', workloads: '3' },
+      ['1.6', '3'],
+    ],
+  ])('fills the %s guidance from its params', (reason, params, expected) => {
+    const guidance = resolveInsightGuidance(
+      buildInsight({ reason, category: 'recommendation', params }),
+    );
+
+    expected.forEach((value) => expect(guidance?.cause).toContain(value));
+    expect(guidance?.steps.join(' ')).toContain('api');
+  });
+
   it('falls back to the kind for an unknown reason', () => {
     expect(resolveInsightGuidance(buildInsight({ reason: 'made.up.reason' }))?.steps).toHaveLength(
       KIND_FALLBACK_GUIDANCE.crashloop.steps.length,

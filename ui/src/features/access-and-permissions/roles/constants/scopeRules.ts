@@ -80,6 +80,10 @@ export const SCOPE_RULES: ScopeRulesConfig[] = [
     },
   },
   {
+    scope: 'images',
+    rules: { ReadOnly: [], Contributor: [], Owner: [], Admin: [] },
+  },
+  {
     scope: 'groups',
     rules: {
       ReadOnly: [

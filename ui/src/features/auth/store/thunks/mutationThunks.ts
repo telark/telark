@@ -1,10 +1,11 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { createPasskey, updatePasskey, deletePasskey, getAllPasskeys } from '../../clients';
-import { extractErrorMessage } from '../../../../utils/helpers/format';
+import { extractErrorMessage, SentenceCase } from '../../../../utils/helpers/format';
 import { STORE_ACTIONS, STORE_ERRORS, STORE_MESSAGES } from '../../../../constants/store/store';
 import { HTTP_STATUS } from '../../../../constants/rest/http';
 import { AUTH_ERROR_MESSAGES } from '../../constants/messages';
 import { browserHasCredential } from '../../utils';
+import { serverMessage } from '../../utils/shared/errors';
 import logger from '../../../../logging';
 import type { ExtendedAxiosError } from '../../../../api/client/normalize';
 import type {
@@ -64,9 +65,8 @@ const handleConflictCase = async (
       return handleOrphanedPasskeyCleanup(params, existingPasskey, rejectWithValue);
     }
 
-    return null;
+    return rejectWithValue(AUTH_ERROR_MESSAGES.PASSKEY_ALREADY_EXISTS);
   } catch {
-    // Fall through to return PASSKEY_ALREADY_EXISTS
     return null;
   }
 };
@@ -92,7 +92,11 @@ export const createPasskeyThunk = createAsyncThunk(
         if (conflictResult !== null) {
           return conflictResult;
         }
-        return rejectWithValue(AUTH_ERROR_MESSAGES.PASSKEY_ALREADY_EXISTS);
+        // Not this name's conflict: the 409 carries the exporter's reason (device-bound, frozen…).
+        const reason = serverMessage(error);
+        if (reason) {
+          return rejectWithValue(AUTH_ERROR_MESSAGES.PASSKEY_REFUSED(SentenceCase(reason)));
+        }
       }
       return rejectWithValue(extractErrorMessage(error, STORE_ERRORS.CREATE_PASSKEY));
     }

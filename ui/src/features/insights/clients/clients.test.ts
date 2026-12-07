@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Endpoints, HTTP_HEADERS } from '../../../constants';
 import { describeClients, mockEndpoint } from '../../../test';
-import { buildClusterPage, buildInsightRow, buildRuntime } from '../../../test/factories/insights';
+import {
+  buildClusterPage,
+  buildInsightRow,
+  buildModels,
+  buildRuntime,
+} from '../../../test/factories/insights';
 import { CLUSTER_INSIGHTS } from '../constants/insights';
 import {
   analyzeApplication,
+  fetchAnalyzerModels,
   fetchAnalyzerRuntime,
   fetchApplicationInsights,
   fetchClusterInsights,
@@ -17,6 +23,7 @@ import {
 const NAMESPACE = 'payments';
 const APP = 'checkout';
 const runtime = buildRuntime();
+const models = buildModels();
 
 describeClients('insights', [
   {
@@ -42,6 +49,14 @@ describeClients('insights', [
     call: () => fetchAnalyzerRuntime(),
     response: { data: runtime as never },
     expected: runtime,
+  },
+  {
+    name: 'fetchAnalyzerModels',
+    service: 'analyzer',
+    endpoint: Endpoints.INSIGHTS.RUNTIME_MODELS,
+    call: () => fetchAnalyzerModels(),
+    response: { data: models as never },
+    expected: models,
   },
   {
     name: 'validateAnalyzerModel',

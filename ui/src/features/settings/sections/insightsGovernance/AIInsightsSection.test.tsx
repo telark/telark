@@ -1,18 +1,24 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { Endpoints } from '../../../../constants';
+import { BUTTON_TEXTS, Endpoints } from '../../../../constants';
 import {
   clickButton,
+  findDialog,
   mockEndpoint,
   mockServerError,
   pickSelectOption,
   renderApp,
   type StoreSeed,
 } from '../../../../test';
-import { buildRuntime } from '../../../../test/factories/insights';
+import { buildModel, buildModels, buildRuntime } from '../../../../test/factories/insights';
 import { seedGlobalConfig } from '../../../../test/helpers/featureApi';
 import { mockInsightsApi, pushInsightEvent } from '../../../../test/helpers/insightsApi';
-import { INSIGHT_EVENTS, type AnalyzerRuntime } from '../../../insights';
+import {
+  INSIGHT_ERROR_MESSAGES,
+  INSIGHT_EVENTS,
+  type AnalyzerModels,
+  type AnalyzerRuntime,
+} from '../../../insights';
 import { INSIGHTS_GOVERNANCE_CONSTANTS as C } from './constants';
 import AIInsightsSection from './AIInsightsSection';
 
@@ -22,8 +28,12 @@ const { LABELS, MESSAGES } = C;
 const configSeed = (model: string): StoreSeed =>
   seedGlobalConfig({ ai: { enabled: false, model, autoAnalyze: false } });
 
-const renderSection = (runtime: AnalyzerRuntime, seed: StoreSeed = configSeed(MODEL)) => {
-  const api = mockInsightsApi({ runtime });
+const renderSection = (
+  runtime: AnalyzerRuntime,
+  seed: StoreSeed = configSeed(MODEL),
+  models: AnalyzerModels = buildModels(),
+) => {
+  const api = mockInsightsApi({ runtime, models });
   const runtimeReads = mockEndpoint('analyzer', Endpoints.INSIGHTS.RUNTIME, {
     data: runtime as never,
   });
@@ -93,25 +103,150 @@ describe('AI insights runtime', () => {
     expect(find()).toBeInTheDocument();
   });
 
-  it('shows a passed check and its research-only license', async () => {
+  it('shows a passed check and the license warning of a model outside the catalog', async () => {
+    const typed = 'custom-model:1b';
+    const warning = 'This license does not allow commercial use.';
     const validate = mockEndpoint('analyzer', Endpoints.INSIGHTS.RUNTIME_VALIDATE, {
-      data: { ok: true, model: MODEL, license: 'research', warning: 'research', capabilities: [] },
+      data: { ok: true, model: typed, license: 'research', warning, capabilities: [] },
     });
-    const { user } = renderSection(buildRuntime({ state: 'model_missing', model: MODEL }));
+    const { user } = renderSection(
+      buildRuntime({ state: 'model_missing', model: typed }),
+      configSeed(typed),
+    );
 
     await clickButton(user, LABELS.VALIDATE_BUTTON);
 
-    expect(await screen.findByText(LABELS.LICENSE_WARNING)).toBeInTheDocument();
-    expect(validate.calls[0].body).toEqual({ model: MODEL });
+    expect(await screen.findByText(warning)).toBeInTheDocument();
+    expect(validate.calls[0].body).toEqual({ model: typed });
     await waitFor(() => expect(screen.getAllByText(MESSAGES.MODEL_VALID)).toHaveLength(2));
   });
 
-  it('lists no model facts for a model outside the catalog', async () => {
-    renderSection(buildRuntime(), configSeed('custom-model:1b'));
+  it('groups the offered models by tier, with their facts and fit, and no deprecated one', async () => {
+    const { user } = renderSection(buildRuntime());
+
+    await user.click(await screen.findByRole('combobox', { name: LABELS.MODEL_LABEL }));
+
+    for (const tier of Object.values(LABELS.MODEL_TIERS)) {
+      expect(await screen.findByText(tier)).toBeInTheDocument();
+    }
+    expect(screen.getByText('IBM · Apache-2.0 · 708 MB · 1.1 GiB memory')).toBeInTheDocument();
+    expect(screen.getByText('Alibaba · Apache-2.0 · 1.4 GB · 2.4 GiB memory')).toBeInTheDocument();
+    expect(screen.getByText(LABELS.MODEL_RECOMMENDED)).toBeInTheDocument();
+    expect(screen.getByText(LABELS.MODEL_FIT_LABELS.fits)).toBeInTheDocument();
+    expect(screen.getByText(LABELS.MODEL_FIT_LABELS.tight)).toBeInTheDocument();
+    // The picked model's fit shows under the picker too.
+    expect(screen.getAllByText(LABELS.MODEL_FIT_LABELS.needs_memory)).toHaveLength(2);
+    expect(screen.queryByText(LABELS.MODEL_DEPRECATED)).not.toBeInTheDocument();
+    expect(screen.queryByText(LABELS.MODEL_TIER_OTHER)).not.toBeInTheDocument();
+  });
+
+  it('keeps a saved deprecated model, marks it and says why it cannot be installed', async () => {
+    const deprecated = 'qwen2.5:7b';
+    const { user } = renderSection(
+      buildRuntime({ state: 'model_missing', model: deprecated }),
+      configSeed(deprecated),
+    );
+
+    expect(await screen.findByText(LABELS.MODEL_FIT_NOTES.needs_gpu)).toBeInTheDocument();
+    expect(screen.getByText(LABELS.MODEL_NEEDS('8.0 GiB', true))).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: LABELS.PROFILE_CLI_TEXT })).toHaveValue(
+      LABELS.PROFILE_CLI_COMMAND('gpu'),
+    );
+    const install = screen.getByRole('button', { name: new RegExp(LABELS.INSTALL_MODEL_BUTTON) });
+    expect(install).toBeDisabled();
+    await user.hover(install);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(LABELS.MODEL_FIT_NOTES.needs_gpu);
+
+    await user.click(screen.getByRole('combobox', { name: LABELS.MODEL_LABEL }));
+    expect(await screen.findByText(LABELS.MODEL_DEPRECATED)).toBeInTheDocument();
+  });
+
+  it('lists a model outside the catalog under its own group, without facts', async () => {
+    const { user } = renderSection(buildRuntime(), configSeed('custom-model:1b'));
 
     expect(await screen.findByText(LABELS.ACTIVE_MODEL_LABEL)).toBeInTheDocument();
     expect(screen.queryByText(LABELS.MODEL_DOWNLOAD_LABEL)).not.toBeInTheDocument();
+    expect(screen.queryByText(LABELS.MODEL_LICENSE_LABEL)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: LABELS.MODEL_LABEL }));
+    expect(await screen.findByText(LABELS.MODEL_TIER_OTHER)).toBeInTheDocument();
   });
+
+  it('shows the facts of an installed model the catalog does not list', async () => {
+    const custom = buildModel({
+      tag: 'llama3.2:3b',
+      publisher: '',
+      tier: '',
+      status: 'custom',
+      license: { name: '', url: '', category: 0 },
+      installed: true,
+      sizeBytes: 0,
+      memoryMiB: 0,
+      fit: 'unknown',
+      digestMatches: false,
+      warning: 'Custom terms.',
+    });
+    const { user } = renderSection(
+      buildRuntime({ model: custom.tag }),
+      configSeed(custom.tag),
+      buildModels({ managed: false, models: [custom] }),
+    );
+
+    expect(await screen.findByText(LABELS.MODEL_LICENSE_UNKNOWN)).toBeInTheDocument();
+    expect(screen.getByText(LABELS.MODEL_UNMANAGED_HINT)).toBeInTheDocument();
+    expect(screen.getByText(LABELS.MODEL_DIGEST_WARNING)).toBeInTheDocument();
+    expect(screen.getByText(custom.warning)).toBeInTheDocument();
+    expect(screen.queryByText(LABELS.MODEL_DOWNLOAD_LABEL)).not.toBeInTheDocument();
+    expect(screen.queryByText(LABELS.MODEL_NEEDS_LABEL)).not.toBeInTheDocument();
+    expect(screen.queryByText(LABELS.MODEL_SOURCE_LABEL)).not.toBeInTheDocument();
+
+    // Its row in the picker has the same license line and no fit.
+    await user.click(screen.getByRole('combobox', { name: LABELS.MODEL_LABEL }));
+    await waitFor(() => expect(screen.getAllByText(LABELS.MODEL_LICENSE_UNKNOWN)).toHaveLength(2));
+    expect(screen.queryByText(LABELS.MODEL_FIT_LABELS.fits)).not.toBeInTheDocument();
+  });
+
+  it('shows the picked model facts, its license link and the commands that resize the runtime', async () => {
+    renderSection(buildRuntime({ model: 'qwen3:1.7b' }), configSeed('qwen3:1.7b'));
+
+    expect(await screen.findByText('1.4 GB')).toBeInTheDocument();
+    expect(screen.getByText(LABELS.MODEL_NEEDS('2.4 GiB', false))).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Apache-2.0' })).toHaveAttribute(
+      'href',
+      'https://www.apache.org/licenses/LICENSE-2.0',
+    );
+    expect(screen.getByRole('link', { name: 'ollama.com/library/qwen3:1.7b' })).toBeInTheDocument();
+    expect(screen.getByText(LABELS.MODEL_FIT_NOTES.tight)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: LABELS.PROFILE_CLI_TEXT })).toHaveValue(
+      'telark insights enable --profile cpu4',
+    );
+    expect(screen.getByRole('textbox', { name: LABELS.HELM_HINT_TEXT })).toHaveValue(
+      LABELS.PROFILE_HELM_COMMAND([
+        'ollama.resources.requests.memory=4Gi',
+        'ollama.resources.limits.cpu=4',
+      ]),
+    );
+  });
+
+  it('keeps the picker usable when the catalog cannot be read', async () => {
+    mockInsightsApi();
+    mockServerError('analyzer', Endpoints.INSIGHTS.RUNTIME_MODELS);
+    const { user } = renderApp(<AIInsightsSection />, { seed: configSeed(MODEL) });
+
+    expect(await screen.findByText(LABELS.ACTIVE_MODEL_LABEL)).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: LABELS.MODEL_LABEL }));
+    expect(await screen.findByRole('option', { name: MODEL })).toBeInTheDocument();
+    expect(screen.queryByText(LABELS.MODEL_LICENSE_LABEL)).not.toBeInTheDocument();
+  });
+
+  it.each(Object.entries(LABELS.RUNTIME_REASONS))(
+    'puts the runtime reason %s in words',
+    async (reason, text) => {
+      renderSection(buildRuntime({ state: 'model_missing', model: MODEL, reason }));
+
+      expect(await screen.findByText(text)).toBeInTheDocument();
+    },
+  );
 
   it('moves the install progress forward only', async () => {
     const runtime = buildRuntime({
@@ -160,10 +295,19 @@ describe('AI insights model install', () => {
     // The stream's connect reads the runtime once more: let it land before the pull starts.
     await waitFor(() => expect(view.runtimeReads.calls.length).toBeGreaterThanOrEqual(2));
     const picker = screen.getByRole('combobox', { name: LABELS.MODEL_LABEL });
-    await pickSelectOption(view.user, picker, new RegExp(`^${MODEL} `));
+    await pickSelectOption(view.user, picker, new RegExp(`^${MODEL}Alibaba`));
     mockEndpoint('analyzer', Endpoints.INSIGHTS.RUNTIME, { data: afterInstall as never });
 
     await clickButton(view.user, LABELS.INSTALL_MODEL_BUTTON);
+    // The picked model needs far more memory than the runtime requests: the install is confirmed.
+    const dialog = await findDialog();
+    expect(dialog).toHaveTextContent(LABELS.INSTALL_CONFIRM_BODY(MODEL, '3.6 GiB'));
+    expect(dialog).toHaveTextContent(
+      LABELS.INSTALL_CONFIRM_NOTE(LABELS.PROFILE_CLI_COMMAND('cpu4')),
+    );
+    await view.user.click(
+      within(dialog).getByRole('button', { name: new RegExp(LABELS.INSTALL_MODEL_BUTTON) }),
+    );
 
     expect(await screen.findByText(statusText(afterInstall))).toBeInTheDocument();
     return view;
@@ -185,13 +329,65 @@ describe('AI insights model install', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(LABELS.SAVE_PULLING_TOOLTIP);
   });
 
+  it('says why a model outside the list is not installed', async () => {
+    const moved = 'qwen3:4b';
+    const { user } = renderSection(
+      buildRuntime({ state: 'model_missing', model: moved }),
+      configSeed(moved),
+    );
+    mockEndpoint(
+      'analyzer',
+      Endpoints.INSIGHTS.RUNTIME_PULL,
+      { data: { code: 'model_not_allowed' } },
+      { status: 400 },
+    );
+
+    await clickButton(user, LABELS.INSTALL_MODEL_BUTTON);
+
+    expect(await screen.findByText(INSIGHT_ERROR_MESSAGES.model_not_allowed)).toBeInTheDocument();
+  });
+
+  it('installs nothing when the memory confirmation is canceled', async () => {
+    const { user } = renderSection(buildRuntime({ state: 'model_missing', model: MODEL }));
+    const pull = mockEndpoint('analyzer', Endpoints.INSIGHTS.RUNTIME_PULL, {
+      data: pulling as never,
+    });
+
+    await clickButton(user, LABELS.INSTALL_MODEL_BUTTON);
+    const dialog = await findDialog();
+    await user.click(within(dialog).getByRole('button', { name: BUTTON_TEXTS.CANCEL }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(pull.calls).toHaveLength(0);
+  });
+
+  it('says why the server refused a model the volume cannot hold', async () => {
+    const saved = C.MODELS.DEFAULT;
+    const { user } = renderSection(
+      buildRuntime({ state: 'model_missing', model: saved }),
+      configSeed(saved),
+    );
+    mockEndpoint(
+      'analyzer',
+      Endpoints.INSIGHTS.RUNTIME_PULL,
+      { data: { code: 'insufficient_disk' } },
+      { status: 409 },
+    );
+
+    await clickButton(user, LABELS.INSTALL_MODEL_BUTTON);
+
+    expect(await screen.findByText(INSIGHT_ERROR_MESSAGES.insufficient_disk)).toBeInTheDocument();
+  });
+
   it('names the saved model active, not the one it downloads', async () => {
     await installModel(SAVED_MODEL, pulling);
     // antd's hidden accessibility list repeats the options' values.
     const outsidePicker = { ignore: '[role="option"]' };
 
-    expect(screen.getByText(SAVED_MODEL, outsidePicker)).toBeInTheDocument();
-    expect(screen.queryByText(MODEL, outsidePicker)).not.toBeInTheDocument();
+    // Each model has its row in the picker's list. The saved one is also the active model, and the
+    // downloading one is only the picker's selection.
+    expect(screen.getAllByText(SAVED_MODEL, outsidePicker)).toHaveLength(2);
+    expect(screen.getAllByText(MODEL, outsidePicker)).toHaveLength(2);
   });
 
   it.each<[string, Record<string, unknown>, number, string]>([

@@ -21,7 +21,8 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlencode
+from typing import override
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 
@@ -30,10 +31,15 @@ from core.app_logger import configure, logger
 from core.config import ANALYZER_NUM_THREAD, OLLAMA_HOST
 from core.helpers import primary_namespace
 from core.models import Candidate, Narrated, Run
-from tools.k8s_tools import K8sError
+from tools.k8s_tools import K8s, K8sError
 
 FIXTURES = Path(__file__).parent / "fixtures"
 DEFAULT_PROXY = "http://127.0.0.1:8001"
+# kubectl proxy listens on loopback: the recorder never sends a cluster read anywhere else.
+PROXY_SCHEMES = frozenset({"http", "https"})
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+ERROR_NOT_LOOPBACK = "{} is not a loopback kubectl proxy URL"
+ERROR_OUTSIDE_CWD = "{} is outside the working directory"
 DEFAULT_RUNS = 10
 OLLAMA_PS_PATH = "/api/ps"
 BYTES_PER_MIB = 1024 * 1024
@@ -70,6 +76,20 @@ def shift(value, delta):
     return value
 
 
+def _local(path: Path) -> Path:
+    resolved = path.resolve()
+    if not resolved.is_relative_to(Path.cwd().resolve()):
+        raise ValueError(ERROR_OUTSIDE_CWD.format(path))
+    return resolved
+
+
+def _loopback(url: str) -> str:
+    parts = urlsplit(url)
+    if parts.scheme not in PROXY_SCHEMES or parts.hostname not in LOOPBACK_HOSTS:
+        raise ValueError(ERROR_NOT_LOOPBACK.format(url))
+    return url
+
+
 def _key(path: str, params: dict | None) -> str:
     return f"{path}?{urlencode(sorted((params or {}).items()))}"
 
@@ -91,12 +111,13 @@ class Recorder:
         return body
 
 
-class Replay:
+class Replay(K8s):
     """Answers the recorded reads; a read the fixture lacks raises KeyError: record it again."""
 
     def __init__(self, answers: dict[str, dict]) -> None:
         self._answers = answers
 
+    @override
     async def get(self, path: str, params: dict | None = None) -> dict:
         answer = self._answers[_key(path, params)]
         if "status" in answer:
@@ -109,6 +130,7 @@ def _kinds(candidates: list[Candidate]) -> str:
 
 
 async def record(app_path: Path, out: Path, proxy: str) -> None:
+    app_path, out, proxy = _local(app_path), _local(out), _loopback(proxy)
     app = scrub(json.loads(app_path.read_text()))
     recorded_at = datetime.now(UTC)
     run = Run(primary_namespace(app), app.get("name") or "", app, [])
@@ -183,6 +205,7 @@ async def bench_model(client: httpx.AsyncClient, model: str, scenarios: list[tup
 
 
 async def bench(models: list[str], runs: int, fixtures: Path, out: Path) -> None:
+    fixtures, out = _local(fixtures), _local(out)
     now = datetime.now(UTC)
     scenarios = []
     for path in sorted(fixtures.glob("*.json")):

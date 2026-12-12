@@ -449,7 +449,8 @@ def test_job_waits_for_a_sweep_review_of_its_app(monkeypatch):
     msg = env.add("manual")
     _consume_under_review(env, release_after=2)
     assert env.sleeps == [constants.INFLIGHT_RETRY_S] * 2
-    assert (env.doc().lastRun.status, env.doc().lastRun.runId) == ("done", msg) and env.runs == [("api", "qwen3:4b-instruct")]
+    assert (env.doc().lastRun.status, env.doc().lastRun.runId) == ("done", msg)
+    assert env.runs == [("api", "qwen3:4b-instruct")]
     assert "analyzer:inflight:shop:api" not in env.redis.store and env.backlog() == (0, {})
 
 
@@ -1169,14 +1170,13 @@ def test_sweep_deletes_app_after_two_missing_listings(monkeypatch):
     gone = "analyzer:shop:gone"
     env.put(AppInsights(version=1, lastRun=LastRun(status="done")), key=gone)
     env.redis.zsets["analyzer:index"] = {"shop/gone": 1_800_000_000_000, "shop/api": 1_800_000_000_000}
-    env.redis.hashes["analyzer:usage"] = {"shop/gone": "{}"}
     env.redis.hashes["analyzer:review"] = {"shop/gone": "3:1800000000", "shop/api": "3:1800000000"}
     _, missing = _sweep(env, monkeypatch, [_summary("api")])
     assert gone in env.redis.store and missing == {"shop/gone": 1}
     _, missing = _sweep(env, monkeypatch, [_summary("api")], missing=missing)
     assert gone not in env.redis.store and missing == {}
     assert "shop/gone" not in env.redis.zsets["analyzer:index"]
-    assert "shop/gone" not in env.redis.hashes["analyzer:usage"] | env.redis.hashes["analyzer:review"]
+    assert "shop/gone" not in env.redis.hashes["analyzer:review"]
     # Back in the listing before the second miss: nothing is deleted.
     _, missing = _sweep(env, monkeypatch, [_summary("web")], missing={})
     _, missing = _sweep(env, monkeypatch, [_summary("api"), _summary("web")], missing=missing)
@@ -1200,7 +1200,6 @@ def test_sweep_forgets_the_last_app_after_two_empty_listings(monkeypatch):
     gone = "analyzer:shop:gone"
     env.put(AppInsights(version=1, lastRun=LastRun(status="done")), key=gone)
     env.redis.zsets["analyzer:index"] = {"shop/gone": 1_800_000_000_000}
-    env.redis.hashes["analyzer:usage"] = {"shop/gone": "{}"}
     env.redis.hashes["analyzer:review"] = {"shop/gone": "3:1800000000"}
     # One empty listing deletes nothing, and the app listed again resets the count.
     _, missing = _sweep(env, monkeypatch, [])
@@ -1208,14 +1207,14 @@ def test_sweep_forgets_the_last_app_after_two_empty_listings(monkeypatch):
     _, missing = _sweep(env, monkeypatch, [_summary("gone")], missing=missing)
     _, missing = _sweep(env, monkeypatch, [], missing=missing)
     assert gone in env.redis.store and missing == {"shop/gone": 1}
-    assert "shop/gone" in env.redis.hashes["analyzer:usage"]
+    assert "shop/gone" in env.redis.hashes["analyzer:review"]
     # A failed listing does not count: only the second successful empty one cleans up.
     _sweep(env, monkeypatch, [], missing=missing, fail=exporter.ExporterUnavailable(503))
     assert gone in env.redis.store and missing == {"shop/gone": 1}
     _, missing = _sweep(env, monkeypatch, [], missing=missing)
     assert gone not in env.redis.store and missing == {}
     assert "shop/gone" not in env.redis.zsets["analyzer:index"]
-    assert "shop/gone" not in env.redis.hashes["analyzer:usage"] | env.redis.hashes["analyzer:review"]
+    assert "shop/gone" not in env.redis.hashes["analyzer:review"]
 
 
 def test_sweep_gc_index(monkeypatch):

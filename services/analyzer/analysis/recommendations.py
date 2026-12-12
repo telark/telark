@@ -46,6 +46,7 @@ from core.constants import (
     CONDITION_SCALING_LIMITED,
     CONDITION_TRUE,
     CONFIDENCE_HIGH,
+    CONFIDENCE_LOW,
     CONFIDENCE_MEDIUM,
     CPU_STEP_M,
     DANGEROUS_CAPABILITIES,
@@ -86,6 +87,8 @@ from core.constants import (
     IMAGE_TAG_LATEST,
     IMAGES_SHORT_DIGEST,
     IMAGES_TAG_MOVED_WINDOW_S,
+    IMAGES_VERDICT_HIGHER,
+    IMAGES_VERDICT_LOWER,
     INSIGHT_CATEGORY_RECOMMENDATION,
     INSIGHT_KIND_OOM,
     INSIGHT_SEVERITY_CRITICAL,
@@ -1218,6 +1221,42 @@ def _version_behind(ctx: _Ctx, wl: WorkloadInput) -> Result:
                        newerTag=first["newer"]["tag"], workloads=first["newer"]["workloads"])
 
 
+def _verdict(record: dict, metric: str, outcome: str, confidences: tuple[str, ...]) -> dict | None:
+    """The record's verdict on one metric when it has this outcome at one of these confidences."""
+    v = record.get(metric)
+    if (not isinstance(v, dict) or v.get("outcome") != outcome or v.get("confidence") not in confidences
+            or not all(isinstance(v.get(k), int | float) for k in ("a", "b", "changePercent"))):
+        return None
+    return v
+
+
+def _version_change(reason: str, metric: str, outcome: str, confidences: tuple[str, ...], severity: str,
+                    fmt: Callable[[float], str]):
+    """A rule over discovery's before-and-after verdicts: one card per workload, stating the container that
+    changed most. Discovery only judges a version one workload ran before and after, never across workloads."""
+    def rule(ctx: _Ctx, wl: WorkloadInput) -> Result:
+        hits = [(r, v) for r in ctx.inputs.comparisons.get((wl.namespace, wl.subject), [])
+                if _has_texts(r, "container", "from", "to") and (v := _verdict(r, metric, outcome, confidences))]
+        if not hits:
+            return _none(wl)
+        names = _image_names([r for r, _ in hits])
+        record, v = max(hits, key=lambda hit: (abs(hit[1]["changePercent"]), hit[0]["container"]))
+        return _wl_finding(reason, wl, severity, v["confidence"], _container_refs(wl, names, "image"),
+                           containers=_join(names), before=fmt(v["a"]), after=fmt(v["b"]),
+                           change=f"{abs(v['changePercent']):g}", level=v["confidence"],
+                           **{"from": _short_digest(record["from"]), "to": _short_digest(record["to"])})
+
+    return rule
+
+
+def _ceil_mem(size_bytes: float) -> str:
+    return format_mem(math.ceil(size_bytes))
+
+
+_ANY_CONFIDENCE = (CONFIDENCE_LOW, CONFIDENCE_MEDIUM, CONFIDENCE_HIGH)
+_FIRM_CONFIDENCE = (CONFIDENCE_MEDIUM, CONFIDENCE_HIGH)
+
+
 # ---- v1 rules, continued ------------------------------------------------------------------------------------
 def _revision_history_zero(ctx: _Ctx, wl: WorkloadInput) -> Result:
     if wl.kind != WORKLOAD_DEPLOYMENT or _spec(wl).get("revisionHistoryLimit") != 0:
@@ -1475,6 +1514,15 @@ RULES: dict[str, Rule] = {
     "networking.network_policy_allows_all": _rule(W + N, SCOPE_WORKLOAD, _network_policy_allows_all),
     "images.tag_moved": _rule(W + I, SCOPE_WORKLOAD, _tag_moved),
     "images.version_behind_in_cluster": _rule(W + I, SCOPE_WORKLOAD, _version_behind),
+    "images.restart_regression": _rule(W + I, SCOPE_WORKLOAD, _version_change(
+        "images.restart_regression", "restarts", IMAGES_VERDICT_HIGHER, _ANY_CONFIDENCE, INSIGHT_SEVERITY_WARNING,
+        lambda rate: f"{rate:g}")),
+    "images.memory_regression": _rule(W + I, SCOPE_WORKLOAD, _version_change(
+        "images.memory_regression", "memory", IMAGES_VERDICT_HIGHER, _FIRM_CONFIDENCE, INSIGHT_SEVERITY_WARNING,
+        _ceil_mem)),
+    "images.memory_improvement": _rule(W + I, SCOPE_WORKLOAD, _version_change(
+        "images.memory_improvement", "memory", IMAGES_VERDICT_LOWER, _FIRM_CONFIDENCE, INSIGHT_SEVERITY_INFO,
+        _ceil_mem)),
 }
 USAGE_RULES = (RECOMMENDATION_MEMORY_NEAR_LIMIT, RECOMMENDATION_CPU_NEAR_LIMIT, RECOMMENDATION_OVERPROVISIONED,
                RECOMMENDATION_UNDERPROVISIONED)

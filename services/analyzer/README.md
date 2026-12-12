@@ -139,7 +139,7 @@ your username in `app.security.exec.allowedUsers`.
 | `analysis/analyzer.py` | fast: gather + rules, narration; deep: tool loop, EMIT, fit check, wall/EMIT reserve, failure mapping |
 | `analysis/rules.py` | Fast mode's detector: candidate insights from the tool results (pure) |
 | `analysis/messages.py` | Incident sub-reasons and params, server title/summary templates, recommendation texts (pure) |
-| `analysis/review.py` | The setup review's read-only gather with a completeness flag per input family, usage samples, discovery's image records |
+| `analysis/review.py` | The setup review's read-only gather with a completeness flag per input family, discovery's image records, usage rollups and version verdicts |
 | `analysis/recommendations.py` | The 62 recommendation rules (pure) |
 | `analysis/insights.py` | Insight document store (document + `analyzer:index`), the incident and recommendation lifecycles, triage |
 | `core/config.py` | Environment parsing (the only module that reads env) |
@@ -166,8 +166,8 @@ your username in `app.security.exec.allowedUsers`.
   hash locks the image and CI install with `--require-hashes`. Regenerate both locks with the command in
   their headers, runtime first (`uvx --python 3.15 --with 'click<8.3' --from pip-tools pip-compile ...`:
   click 8.3+ writes a bogus `--no-index` into the header).
-- **Infrastructure:** Redis (job stream, insight documents, the `analyzer:index` ZSET, the `analyzer:usage`
-  and `analyzer:review` hashes, in-flight and cooldown keys; discovery's `images:*` inventory, read-only), Ollama.
+- **Infrastructure:** Redis (job stream, insight documents, the `analyzer:index` ZSET, the `analyzer:review`
+  hash, in-flight and cooldown keys; discovery's `images:*` inventory, usage rollups and version verdicts, read-only), Ollama.
 - **Peers:** reads TelarkConfig, applications, protection plans and plan environments from **exporter**
   (HTTP + service token); checks sessions with **auth-service**; reads workloads, pods, events, Services,
   PodDisruptionBudgets, HorizontalPodAutoscalers and NetworkPolicies from the **Kubernetes API** (GET only,

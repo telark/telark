@@ -87,12 +87,13 @@ def _patch_client(monkeypatch, transport):
 
 
 def _record(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
     app = tmp_path / "app.json"
     app.write_text(json.dumps(APP))
     out = tmp_path / "fixtures" / "crash.json"
     out.parent.mkdir()
     _patch_client(monkeypatch, httpx.MockTransport(kube))
-    assert replay.main(["record", str(app), str(out), "--proxy", "http://proxy"]) == 0
+    assert replay.main(["record", str(app), str(out), "--proxy", "http://localhost:8001"]) == 0
     return out
 
 
@@ -122,8 +123,26 @@ def test_replay_shifts_an_old_fixture_into_the_window(monkeypatch, tmp_path):
 
 
 def test_replay_of_a_read_the_fixture_lacks_fails_loudly():
+    read = replay.Replay({}).get("/api/v1/namespaces/shop/pods", {"labelSelector": "app=api"})
     with pytest.raises(KeyError):
-        asyncio.run(replay.Replay({}).get("/api/v1/namespaces/shop/pods", {"labelSelector": "app=api"}))
+        asyncio.run(read)
+
+
+@pytest.mark.parametrize("argv", [
+    ["record", "../app.json", "crash.json"],
+    ["record", "app.json", "../crash.json"],
+    ["record", "app.json", "crash.json", "--proxy", "http://10.0.0.7:8001"],
+    ["record", "app.json", "crash.json", "--proxy", "file://localhost/etc/passwd"],
+    ["run", MODEL, "--out", "../results.json"],
+    ["run", MODEL, "--out", "results.json", "--fixtures", "/"],
+])
+def test_refuses_a_path_outside_the_working_directory_or_a_proxy_off_loopback(monkeypatch, tmp_path, argv):
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    with pytest.raises(ValueError):
+        replay.main(argv)
+    assert list(tmp_path.iterdir()) == [work]
 
 
 def test_shift_keeps_the_timestamp_format_and_other_values():

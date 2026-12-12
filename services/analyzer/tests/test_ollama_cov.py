@@ -8,6 +8,7 @@ Run: python -m pytest tests/test_ollama_cov.py
 """
 
 import asyncio
+import functools
 import importlib
 import json
 import os
@@ -184,16 +185,18 @@ def test_show_and_tags():
 ])
 def test_show_license_is_the_first_line_cut_to_a_label(text, want):
     def handler(request):
-        assert request.url.path == "/api/show" and json.loads(request.content) == {"model": "m"}
+        assert request.url.path == "/api/show"
+        assert json.loads(request.content) == {"model": "m"}
         return httpx.Response(200, json={"license": text})
 
     assert _call(handler, lambda c: ollama.show_license(c, "m")) == want
 
 
 def test_memory_refusal_has_its_own_error():
-    body = '{"error":"model requires more system memory (3.1 GiB) than is available (1.2 GiB)"}'
+    refusal = _respond(500, '{"error":"model requires more system memory (3.1 GiB) than is available (1.2 GiB)"}')
+    show = functools.partial(ollama.show, model="m")
     with pytest.raises(ollama.InsufficientMemory):
-        _call(_respond(500, body), lambda c: ollama.show(c, "m"))
+        _call(refusal, show)
 
 
 def _connect_error(cause):

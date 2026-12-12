@@ -153,19 +153,18 @@ func TestResetApplicationFailureClearsCooldown(t *testing.T) {
 	testutil.Equal(t, "retry after failure", resetApplication(shopApp).Code, http.StatusBadGateway)
 }
 
-// The analyzer's index member and usage and review fields of each app ref.
+// The analyzer's index member and review field of each app ref.
 func seedAnalyzerRefs(t *testing.T, mr *miniredis.Miniredis, refs []string) {
 	t.Helper()
 	for _, ref := range refs {
 		if _, err := mr.ZAdd(insightsdata.IndexKey, indexScore, ref); err != nil {
 			t.Fatal(err)
 		}
-		mr.HSet(constants.KeyAnalyzerUsage, ref, "{}")
 		mr.HSet(constants.KeyAnalyzerReview, ref, "3:1")
 	}
 }
 
-// Every ref sorts the same way (one score), so the index and both hashes list exactly `want`.
+// Every ref sorts the same way (one score), so the index and the review hash list exactly `want`.
 func expectAnalyzerRefs(t *testing.T, mr *miniredis.Miniredis, want []string) {
 	t.Helper()
 	members, err := mr.ZMembers(insightsdata.IndexKey)
@@ -173,13 +172,11 @@ func expectAnalyzerRefs(t *testing.T, mr *miniredis.Miniredis, want []string) {
 		t.Fatal(err)
 	}
 	testutil.Equal(t, "index members", strings.Join(members, refSeparator), strings.Join(want, refSeparator))
-	for _, key := range []string{constants.KeyAnalyzerUsage, constants.KeyAnalyzerReview} {
-		fields, err := mr.HKeys(key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		testutil.Equal(t, key+" fields", strings.Join(fields, refSeparator), strings.Join(want, refSeparator))
+	fields, err := mr.HKeys(constants.KeyAnalyzerReview)
+	if err != nil {
+		t.Fatal(err)
 	}
+	testutil.Equal(t, constants.KeyAnalyzerReview+" fields", strings.Join(fields, refSeparator), strings.Join(want, refSeparator))
 }
 
 // Resetting or syncing an application the store does not know answered 200 and 500.

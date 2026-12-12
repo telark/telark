@@ -67,7 +67,8 @@ def test_find_covers_every_tag_of_a_model_listed_without_one():
     catalog = _catalog(_entry("exaone3.5", 4, "blocked", ""), _entry("m:1", 2))
     assert catalog.find("m:1").tag == "m:1"
     assert catalog.find("exaone3.5:7.8b").tag == catalog.find("exaone3.5").tag == "exaone3.5"
-    assert catalog.find("m:2") is None and catalog.get("exaone3.5:7.8b") is None
+    assert catalog.find("m:2") is None
+    assert catalog.get("exaone3.5:7.8b") is None
 
 
 @pytest.mark.parametrize("memory,gpu,want", [

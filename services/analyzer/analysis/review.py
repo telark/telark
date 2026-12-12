@@ -13,6 +13,7 @@ answers 404 is no failure: the workload is gone, and its cards resolve.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import time
 from collections.abc import Callable
@@ -33,14 +34,25 @@ from core.constants import (
     FAMILY_SERVICES,
     FAMILY_USAGE,
     FAMILY_WORKLOADS,
+    BASE64_QUANTUM,
+    IMAGES_BUCKET_CPU_P95,
+    IMAGES_BUCKET_HOUR_S,
+    IMAGES_BUCKET_KIB,
+    IMAGES_BUCKET_MEM_P95_KIB,
+    IMAGES_BUCKET_SAMPLES,
+    IMAGES_CMP_KEY,
+    IMAGES_CMP_STALE_S,
     IMAGES_META_KEY,
     IMAGES_META_LAST_PASS,
     IMAGES_STALE_S,
+    IMAGES_USAGE_HOURLY_KEY,
+    IMAGES_USAGE_LAST_SAMPLE,
+    IMAGES_USAGE_META_KEY,
+    IMAGES_USAGE_STALE_S,
     IMAGES_VALUE_MAX_BYTES,
     IMAGES_WC_KEY,
     INSIGHT_CATEGORY_RECOMMENDATION,
     INSIGHT_STATUS_RESOLVED,
-    JSON_COMPACT_SEPARATORS,
     K8S_PARAM_LABEL_SELECTOR,
     K8S_PARAM_LIMIT,
     K8S_PODS_PATH,
@@ -56,16 +68,16 @@ from core.constants import (
     TOOL_GET_RECENT_EVENTS,
     TOOL_TIMEOUT_S,
     USAGE_CPU_MILLI,
-    USAGE_FIELD_TEMPLATE,
-    USAGE_KEY,
     USAGE_MEM_BYTES,
     USAGE_SAMPLE_CONTAINERS,
     USAGE_SAMPLE_TIME,
     USAGE_SAMPLES_MAX,
+    VARINT_DATA_MASK,
+    VARINT_MORE,
+    VARINT_SHIFT,
     WORKLOAD_KINDS,
 )
 from core.exporter import ExporterUnavailable
-from core.helpers import app_ref, iso_epoch, parse_cpu_milli, parse_mem_bytes
 from core.models import AppInsights, Run
 from tools.app_tools import app_namespaces
 from tools.k8s_tools import K8s, K8sError
@@ -104,6 +116,8 @@ class ReviewInputs:
     usage: dict[tuple[str, str], list[dict]] = field(default_factory=dict)
     # (namespace, subject) -> discovery's container image records ([] = no key: nothing to report)
     images: dict[tuple[str, str], list[dict]] = field(default_factory=dict)
+    # (namespace, subject) -> discovery's fresh before-and-after verdicts, one per container whose version changed
+    comparisons: dict[tuple[str, str], list[dict]] = field(default_factory=dict)
     plans: list[dict] | None = None
     env_names: dict[str, str] | None = None
     events: list[dict] = field(default_factory=list)
@@ -215,66 +229,82 @@ def _image_record(raw: str) -> dict | None:
     return record if isinstance(record, dict) else None
 
 
+def _image_records(fields: dict[str, str]) -> list[dict]:
+    return [r for raw in fields.values() if (r := _image_record(raw)) is not None]
+
+
+async def _fresh(redis, key: str, field: str, now_s: float, stale_s: int) -> bool:
+    # A stamp far ahead of this clock would keep a dead writer's records complete forever.
+    last = await redis.hget(key, field)
+    return (last or "").isdigit() and abs(now_s - int(last)) <= stale_s
+
+
 async def _images(inputs: ReviewInputs, redis, now_s: float) -> bool:
     """The image records of every reviewed workload; False when Valkey fails or the collector's last pass is stale."""
     try:
-        last = await redis.hget(IMAGES_META_KEY, IMAGES_META_LAST_PASS)
-        # A lastPassAt far ahead of this clock would keep a dead collector's records complete forever.
-        if not (last or "").isdigit() or abs(now_s - int(last)) > IMAGES_STALE_S:
+        if not await _fresh(redis, IMAGES_META_KEY, IMAGES_META_LAST_PASS, now_s, IMAGES_STALE_S):
             return False
         for key, wl in inputs.workloads.items():
             fields = await redis.hgetall(IMAGES_WC_KEY.format(namespace=wl.namespace, kind=wl.kind, name=wl.name))
-            inputs.images[key] = [r for raw in fields.values() if (r := _image_record(raw)) is not None]
+            inputs.images[key] = _image_records(fields)
+            verdicts = await redis.hgetall(IMAGES_CMP_KEY.format(namespace=wl.namespace, kind=wl.kind, name=wl.name))
+            inputs.comparisons[key] = [r for r in _image_records(verdicts)
+                                       if isinstance(r.get("at"), int) and abs(now_s - r["at"]) <= IMAGES_CMP_STALE_S]
     except RedisError:
         return False
     return True
 
 
-def _sample(usage: dict) -> dict | None:
-    """One sample of a workload: per container, the max over its instances; None when nothing parses."""
-    t = iso_epoch(usage.get("timestamp"))
-    if not usage.get("available") or t is None:
+def _bucket(raw: str) -> list[int] | None:
+    """The fields of one of discovery's rollup buckets (base64 of unsigned varints); None when it is not one."""
+    try:
+        data = base64.b64decode(raw + "=" * (-len(raw) % BASE64_QUANTUM), validate=True)
+    except ValueError:
         return None
-    containers: dict[str, dict] = {}
-    for instance in (usage.get("resources") or {}).get("usagePerInstance") or []:
-        for c in instance.get("containers") or []:
-            seen = containers.setdefault(c.get("name"), {USAGE_CPU_MILLI: None, USAGE_MEM_BYTES: None})
-            for key, value in ((USAGE_CPU_MILLI, parse_cpu_milli(c.get("cpu"))),
-                               (USAGE_MEM_BYTES, parse_mem_bytes(c.get("memory")))):
-                if value is not None:
-                    seen[key] = max(value, seen[key] or 0)
-    return {USAGE_SAMPLE_TIME: t, USAGE_SAMPLE_CONTAINERS: containers} if containers else None
+    fields, value, shift = [], 0, 0
+    for byte in data:
+        value |= (byte & VARINT_DATA_MASK) << shift
+        shift += VARINT_SHIFT
+        if not byte & VARINT_MORE:
+            fields.append(value)
+            value, shift = 0, 0
+    return fields if shift == 0 and len(fields) > IMAGES_BUCKET_MEM_P95_KIB else None
+
+
+async def _usage(inputs: ReviewInputs, redis, now_s: float) -> bool:
+    """Per reviewed workload, discovery's hourly rollups of the digest each container runs and of the one it ran
+    before, as samples (the hour's p95 per replica); False when Valkey fails or the sampler is off or stale."""
+    try:
+        if not await _fresh(redis, IMAGES_USAGE_META_KEY, IMAGES_USAGE_LAST_SAMPLE, now_s, IMAGES_USAGE_STALE_S):
+            return False
+        for key, wl in inputs.workloads.items():
+            hours: dict[int, dict] = {}
+            for record in inputs.images.get(key, []):
+                # The earlier digest first, so the current one wins the hours both ran in.
+                for digest in (record.get("prevDigest"), record.get("digest")):
+                    if not digest or not record.get("repository") or not record.get("container"):
+                        continue
+                    fields = await redis.hgetall(IMAGES_USAGE_HOURLY_KEY.format(
+                        repository=record["repository"], digest=digest, namespace=wl.namespace, kind=wl.kind,
+                        name=wl.name, container=record["container"]))
+                    for hour, raw in fields.items():
+                        bucket = _bucket(raw)
+                        if bucket is None or not hour.isdigit() or not bucket[IMAGES_BUCKET_SAMPLES]:
+                            continue
+                        hours.setdefault(int(hour), {})[record["container"]] = {
+                            USAGE_CPU_MILLI: bucket[IMAGES_BUCKET_CPU_P95],
+                            USAGE_MEM_BYTES: bucket[IMAGES_BUCKET_MEM_P95_KIB] * IMAGES_BUCKET_KIB}
+            inputs.usage[key] = [{USAGE_SAMPLE_TIME: hour * IMAGES_BUCKET_HOUR_S, USAGE_SAMPLE_CONTAINERS: containers}
+                                 for hour, containers in sorted(hours.items())][-USAGE_SAMPLES_MAX:]
+    except RedisError:
+        return False
+    return True
 
 
 def sufficient(samples: list[dict]) -> bool:
     """Enough usage history to judge: ANALYZER_USAGE_MIN_SAMPLES samples over ANALYZER_USAGE_MIN_SPAN_SEC."""
     return (len(samples) >= ANALYZER_USAGE_MIN_SAMPLES
             and samples[-1][USAGE_SAMPLE_TIME] - samples[0][USAGE_SAMPLE_TIME] >= ANALYZER_USAGE_MIN_SPAN_SEC)
-
-
-async def record_usage(redis, app_key: str, app: dict) -> dict[tuple[str, str], list[dict]]:
-    """Append this Application's usage to the app's samples (newer timestamps only, the newest USAGE_SAMPLES_MAX)."""
-    raw = await redis.hget(USAGE_KEY, app_key)
-    stored: dict[str, list[dict]] = json.loads(raw) if raw else {}
-    changed = False
-    for w in (app.get("metrics") or {}).get("workloads") or []:
-        sample = _sample(w.get("usage") or {})
-        if sample is None:
-            continue
-        key = USAGE_FIELD_TEMPLATE.format(namespace=w.get("namespace"), kind=(w.get("resourceKind") or "").lower(),
-                                          name=w.get("resourceName"))
-        samples = stored.get(key, [])
-        if samples and samples[-1][USAGE_SAMPLE_TIME] >= sample[USAGE_SAMPLE_TIME]:
-            continue
-        stored[key] = (samples + [sample])[-USAGE_SAMPLES_MAX:]
-        changed = True
-    if changed:
-        await redis.hset(USAGE_KEY, app_key, json.dumps(stored, separators=JSON_COMPACT_SEPARATORS))
-    out = {}
-    for key, samples in stored.items():
-        namespace, _, subject = key.partition("/")
-        out[(namespace, subject)] = samples
-    return out
 
 
 async def gather(app: dict, doc: AppInsights, run: Run, k8s: K8s | None, exporter_client: httpx.AsyncClient,
@@ -293,11 +323,6 @@ async def gather(app: dict, doc: AppInsights, run: Run, k8s: K8s | None, exporte
         inputs.plans, inputs.env_names = await exporter.plans_snapshot(exporter_client, time.time())
         inputs.complete.add(FAMILY_PLANS)
     except ExporterUnavailable:
-        pass
-    try:
-        inputs.usage = await record_usage(redis, app_ref(run.namespace, run.name), app)
-        inputs.complete.add(FAMILY_USAGE)
-    except (RedisError, ValueError):
         pass
     if k8s is None:
         return inputs
@@ -324,5 +349,8 @@ async def gather(app: dict, doc: AppInsights, run: Run, k8s: K8s | None, exporte
         inputs.complete.add(FAMILY_WORKLOADS)
     if await _images(inputs, redis, time.time()):
         inputs.complete.add(FAMILY_IMAGES)
+        # The rollups are keyed by the digests the image records name.
+        if await _usage(inputs, redis, time.time()):
+            inputs.complete.add(FAMILY_USAGE)
     await _selector_pods(inputs, reader, run.excluded)
     return inputs

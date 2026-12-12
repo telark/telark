@@ -470,7 +470,8 @@ def test_pull(monkeypatch):
     assert r.status_code == 400 and _code(r) == "invalid_model_name"
     for model in ("llama3.1:405b", "codestral:22b", "qwen3:4b"):
         r = env.client.post(PULL, json={"model": model})
-        assert r.status_code == 400 and _code(r) == "model_not_allowed"
+        assert r.status_code == 400
+        assert _code(r) == "model_not_allowed"
 
     monkeypatch.setattr(A, "OLLAMA_AUTO_PULL", False)
     r = env.client.post(PULL, json={"model": "qwen2.5:7b"})
@@ -492,7 +493,8 @@ def test_pull_larger_than_the_volume_is_refused_before_it_starts(monkeypatch):
     # 4.7 GB plus the kept default never fit a 4Gi volume.
     monkeypatch.setattr(runtime_module, "RUNTIME_VOLUME_MIB", 4096)
     r = env.client.post(PULL, json={"model": "qwen2.5:7b"})
-    assert r.status_code == 409 and _code(r) == "insufficient_disk"
+    assert r.status_code == 409
+    assert _code(r) == "insufficient_disk"
     assert started == []
 
     monkeypatch.setattr(runtime_module, "RUNTIME_VOLUME_MIB", 6144)

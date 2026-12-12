@@ -119,8 +119,7 @@ func proxyResetRequestToLeader(
 	rdb *redis.Client,
 	w http.ResponseWriter,
 	r *http.Request,
-	name string,
-	leaderID string,
+	name, leaderID string,
 ) error {
 	addr, err := verifiedLeaderAddress(ctx, rdb, leaderID)
 	if err != nil {
@@ -259,17 +258,15 @@ func deleteRedisByPatterns(ctx context.Context, rdb *redis.Client, appName strin
 	deleteAnalyzerEntries(ctx, rdb, appName)
 }
 
-// The analyzer's index member and usage and review fields are "<namespace>/<app>", for any namespace.
+// The analyzer's index member and review field are "<namespace>/<app>", for any namespace.
 // They go after the document, the order the analyzer itself keeps.
 func deleteAnalyzerEntries(ctx context.Context, rdb *redis.Client, appName string) {
 	match := constants.Wildcard + constants.PathSeparator + appName
 	for _, member := range scannedNames(ctx, rdb.ZScan, insightsdata.IndexKey, match) {
 		logDeleteError(rdb.ZRem(ctx, insightsdata.IndexKey, member).Err(), insightsdata.IndexKey)
 	}
-	for _, key := range []string{constants.KeyAnalyzerUsage, constants.KeyAnalyzerReview} {
-		for _, field := range scannedNames(ctx, rdb.HScan, key, match) {
-			logDeleteError(rdb.HDel(ctx, key, field).Err(), key)
-		}
+	for _, field := range scannedNames(ctx, rdb.HScan, constants.KeyAnalyzerReview, match) {
+		logDeleteError(rdb.HDel(ctx, constants.KeyAnalyzerReview, field).Err(), constants.KeyAnalyzerReview)
 	}
 }
 

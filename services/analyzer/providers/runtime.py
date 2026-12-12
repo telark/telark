@@ -46,6 +46,7 @@ from core.constants import (
     FIT_UNKNOWN,
     LOG_PRUNE_FAILED,
     LOG_PULL_FAILED,
+    LOG_RUNTIME_PROBE_FAILED,
     MODE_DEEP,
     MODEL_IN_USE_POLL_S,
     MODEL_NAME_PATTERN,
@@ -99,7 +100,7 @@ def memory_need(entry: Entry | None, size_bytes: int) -> int | None:
     return None
 
 
-def disk_short(tag: str, size_bytes: int, installed: list[InstalledModel]) -> bool:
+def volume_short(tag: str, size_bytes: int, installed: list[InstalledModel]) -> bool:
     """A pull prunes every catalog model but the default, so the volume must hold the default, the models
     the catalog doesn't list and the new one."""
     if RUNTIME_VOLUME_MIB is None or any(m.name == tag for m in installed):
@@ -201,19 +202,25 @@ class Runtime:
         try:
             self._installed = await ollama.tags(self._client)
         except OllamaAbsent as e:
-            return RUNTIME_STATE_ABSENT, str(e), []
+            return self._failed(RUNTIME_STATE_ABSENT, str(e))
         except OllamaError as e:
-            return RUNTIME_STATE_UNREACHABLE, str(e), []
+            return self._failed(RUNTIME_STATE_UNREACHABLE, str(e))
         try:
             capabilities = await ollama.show(self._client, model)
         except ModelMissing:
             return RUNTIME_STATE_MODEL_MISSING, self._pull_errors.get(model, ""), []
         except OllamaError as e:
-            return RUNTIME_STATE_UNREACHABLE, str(e), []
+            return self._failed(RUNTIME_STATE_UNREACHABLE, str(e))
         # Only the deep loop calls tools; the fast narration needs just an installed model.
         if self.status.mode == MODE_DEEP and CAPABILITY_TOOLS not in capabilities:
             return RUNTIME_STATE_UNSUPPORTED, "", capabilities
         return RUNTIME_STATE_READY, self._load_reason(model), capabilities
+
+    def _failed(self, state: str, error: str) -> tuple[str, str, list[str]]:
+        # An OllamaError holds a class name or HTTP status: logged here, never a reason the UI shows.
+        if self.status.state != state:
+            logger.warning(LOG_RUNTIME_PROBE_FAILED, state, error)
+        return state, "", []
 
     def _load_reason(self, model: str) -> str:
         return RUN_ERROR_INSUFFICIENT_MEMORY if model in self._load_refused else ""
@@ -249,7 +256,7 @@ class Runtime:
 
     def disk_short(self, model: str) -> bool:
         """For a catalog tag, against the models the last probe listed."""
-        return disk_short(model, CATALOG.get(model).sizeBytes, self._installed)
+        return volume_short(model, CATALOG.get(model).sizeBytes, self._installed)
 
     def start_pull(self, model: str) -> None:
         if self.pulling:
@@ -348,10 +355,10 @@ class Runtime:
         return ModelsResponse(managed=RUNTIME_MEMORY_MIB is not None, models=rows, profiles=CATALOG.profiles)
 
     def _row(self, tag: str, entry: Entry | None, status: str, installed: InstalledModel | None) -> ModelInfo:
-        size = entry.sizeBytes if entry and entry.sizeBytes else (installed.size if installed else 0)
+        size = (entry.sizeBytes if entry else 0) or (installed.size if installed else 0)
         need = memory_need(entry, size)
         gpu = bool(entry and entry.needs and entry.needs.gpu)
-        fit = fit_of(need, gpu, disk_short(tag, size, self._installed))
+        fit = fit_of(need, gpu, volume_short(tag, size, self._installed))
         row = ModelInfo(tag=tag, status=status, sizeBytes=size, memoryMiB=need or 0, gpu=gpu, fit=fit,
                         installed=installed is not None, digestMatches=_digest_matches(entry, installed))
         if fit in (FIT_TIGHT, FIT_NEEDS_MEMORY, FIT_NEEDS_GPU):

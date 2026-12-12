@@ -52,8 +52,10 @@ def _run(fake, scenario, clock=None, mode="deep"):
     return result, rt, _drain(sub)
 
 
-def test_each_transition_publishes_once():
+def test_each_transition_publishes_once(monkeypatch):
     fake = FakeOllama(models=())
+    warnings = []
+    monkeypatch.setattr(R.logger, "warning", lambda *args: warnings.append(args))
 
     async def scenario(rt):
         seen = []
@@ -75,8 +77,11 @@ def test_each_transition_publishes_once():
     assert seen == [s for s in states for _ in range(2)]
     assert [name for name, _ in events] == ["runtime.changed"] * len(states)
     assert [data["state"] for _, data in events] == states
-    assert events[0][1] == {"state": "absent", "model": MODEL, "reason": "ConnectError", "mode": "deep",
+    assert events[0][1] == {"state": "absent", "model": MODEL, "reason": "", "mode": "deep",
                             "autoPull": True, "enabled": False}
+    # The error class goes to the log, once per transition, never into the reason the UI shows.
+    assert [(state, error) for _, state, error in warnings] == [("absent", "ConnectError"),
+                                                             ("unreachable", "ConnectError")]
     assert events[-1][1] == {"state": "ready", "model": MODEL, "reason": "", "mode": "deep", "autoPull": True,
                              "enabled": False}
     assert rt.status.model == MODEL
@@ -92,7 +97,7 @@ def test_show_failure_is_unreachable():
         return await rt.check(MODEL), rt.status.reason
 
     (state, reason), _, _ = _run(fake, scenario)
-    assert (state, reason) == ("unreachable", "500")
+    assert (state, reason) == ("unreachable", "")
 
 
 def test_pull_progress_is_throttled():
@@ -337,7 +342,8 @@ def test_validate_research_license_warning_kept():
         return await rt.validate("qwen2.5:3b")
 
     resp, _, _ = _run(fake, scenario, mode="fast")
-    assert (resp.ok, resp.license, resp.category) == (True, "Qwen Research (non-commercial)", 4) and resp.warning
+    assert (resp.ok, resp.license, resp.category) == (True, "Qwen Research (non-commercial)", 4)
+    assert resp.warning
     for model in ("granite4:350m", "qwen3:1.7b", "qwen3:4b-instruct", "qwen3:4b", "qwen2.5:7b"):
         entry = CATALOG.get(model)
         assert (entry.license.name, entry.license.category, entry.warning) == ("Apache-2.0", 2, "")
@@ -352,7 +358,7 @@ def test_undecodable_runtime_is_unreachable():
     async def scenario(rt):
         return await rt.check(MODEL), rt.status.reason
 
-    assert _run(fake, scenario, mode="fast")[0] == ("unreachable", "JSONDecodeError")
+    assert _run(fake, scenario, mode="fast")[0] == ("unreachable", "")
 
 
 def test_ensure_model_pulls_catalog_models_only(monkeypatch):
@@ -368,7 +374,8 @@ def test_ensure_model_pulls_catalog_models_only(monkeypatch):
 
     _run(fake, scenario)
     assert fake.count("/api/pull") == 1
-    assert R.pull_allowed("qwen3:4b-instruct") and not R.pull_allowed("llama3.1:405b")
+    assert R.pull_allowed("qwen3:4b-instruct")
+    assert not R.pull_allowed("llama3.1:405b")
     assert not R.pull_allowed(MODEL), "a moved alias: known license, never downloaded"
     assert not R.pull_allowed("qwen2.5:3b"), "non-commercial: validate() warns, Telark never downloads it"
 
@@ -378,7 +385,8 @@ def test_every_pullable_tag_has_a_digest_and_a_commercial_license():
     assert [m.tag for m in pullable] == ["granite4:350m-h", "granite4:350m", "qwen3:1.7b", "qwen3:4b-instruct",
                                          "qwen2.5:7b"]
     for entry in pullable:
-        assert entry.digest.startswith("sha256:") and len(entry.digest) == 71
+        assert entry.digest.startswith("sha256:")
+        assert len(entry.digest) == 71
         assert (entry.license.name, entry.warning) == ("Apache-2.0", "")
 
 
@@ -391,7 +399,8 @@ def test_non_commercial_tags_warn_and_are_never_pulled(model):
         return await rt.validate(model)
 
     resp, _, _ = _run(fake, scenario, mode="fast")
-    assert resp.license and resp.category == 4
+    assert resp.license
+    assert resp.category == 4
     assert resp.warning == "This model's license does not allow commercial use."
     assert not R.pull_allowed(model)
 
@@ -421,7 +430,8 @@ def test_pull_past_its_deadline_is_canceled(monkeypatch):
         return rt.status.state, rt.status.reason
 
     (state, reason), rt, _ = _run(fake, scenario)
-    assert (state, reason) == ("model_missing", "pull_failed") and not rt.pulling
+    assert (state, reason) == ("model_missing", "pull_failed")
+    assert not rt.pulling
 
 
 def test_pull_first_deletes_other_catalog_models_on_the_bundled_runtime(monkeypatch):
@@ -577,16 +587,16 @@ def test_disk_short_counts_the_kept_default_and_the_models_a_pull_never_prunes(m
     catalog_model = InstalledModel(name="qwen3:1.7b", size=2 * GIB)
     _capacity(monkeypatch, volume=4096)
     # 2.5 GB plus the default's 366 MB fit 4Gi, and a catalog model beside them is pruned first.
-    assert not R.disk_short("qwen3:4b-instruct", 2_500_000_000, [catalog_model])
-    assert R.disk_short("qwen3:4b-instruct", 2_500_000_000, [custom])
-    assert R.disk_short("qwen2.5:7b", 4_700_000_000, [])
+    assert not R.volume_short("qwen3:4b-instruct", 2_500_000_000, [catalog_model])
+    assert R.volume_short("qwen3:4b-instruct", 2_500_000_000, [custom])
+    assert R.volume_short("qwen2.5:7b", 4_700_000_000, [])
     # The default itself needs only its own room, and an installed model needs none.
     _capacity(monkeypatch, volume=1024)
-    assert not R.disk_short(GRANITE, GRANITE_SIZE, [])
-    assert R.disk_short(GRANITE, GRANITE_SIZE, [InstalledModel(name="llama3.2:3b", size=GIB)])
-    assert not R.disk_short("qwen2.5:7b", 4_700_000_000, [InstalledModel(name="qwen2.5:7b", size=5 * GIB)])
+    assert not R.volume_short(GRANITE, GRANITE_SIZE, [])
+    assert R.volume_short(GRANITE, GRANITE_SIZE, [InstalledModel(name="llama3.2:3b", size=GIB)])
+    assert not R.volume_short("qwen2.5:7b", 4_700_000_000, [InstalledModel(name="qwen2.5:7b", size=5 * GIB)])
     _capacity(monkeypatch, volume=None)
-    assert not R.disk_short("qwen2.5:7b", 4_700_000_000, [])
+    assert not R.volume_short("qwen2.5:7b", 4_700_000_000, [])
 
 
 def _models(fake, monkeypatch, **capacity):
@@ -604,7 +614,8 @@ def test_models_on_the_tiny_profile(monkeypatch):
     fake.details = {GRANITE: {"size": GRANITE_SIZE, "digest": GRANITE_DIGEST},
                     "qwen3:1.7b": {"size": 1_400_000_000, "digest": "sha256:" + "0" * 64}}
     resp, rows = _models(fake, monkeypatch)
-    assert resp.managed and [p.name for p in resp.profiles] == ["tiny", "cpu4", "cpu8", "gpu"]
+    assert resp.managed
+    assert [p.name for p in resp.profiles] == ["tiny", "cpu4", "cpu8", "gpu"]
     assert list(rows) == [GRANITE, "granite4:350m", "qwen3:1.7b", "qwen3:4b-instruct", "qwen3:4b", "qwen2.5:7b"]
     got = {tag: (m.status, m.installed, m.digestMatches, m.fit, m.profile, m.recommended) for tag, m in rows.items()}
     assert got == {
@@ -652,7 +663,8 @@ def test_models_list_installed_tags_the_catalog_does_not(monkeypatch):
     # A blocked tag is listed only once installed, and a model without a size has no known fit.
     assert (rows["qwen2.5:3b"].status, rows["qwen2.5:3b"].installed) == ("blocked", True)
     assert (rows["phi4:14b"].license.name, rows["phi4:14b"].fit) == ("", "unknown")
-    assert "command-r7b" not in rows and "codestral" not in rows
+    assert "command-r7b" not in rows
+    assert "codestral" not in rows
 
 
 def test_models_without_a_runtime_and_a_license_the_runtime_cannot_show(monkeypatch):
@@ -662,7 +674,8 @@ def test_models_without_a_runtime_and_a_license_the_runtime_cannot_show(monkeypa
     assert (rows["llama3.2:3b"].status, rows["llama3.2:3b"].license.name) == ("custom", "")
     fake.overrides["/api/tags"] = dns_error()
     resp, rows = _models(fake, monkeypatch)
-    assert not any(m.installed for m in resp.models) and "llama3.2:3b" not in rows
+    assert not any(m.installed for m in resp.models)
+    assert "llama3.2:3b" not in rows
 
 
 def test_auto_pull_skips_a_model_the_volume_cannot_hold(monkeypatch):
@@ -695,6 +708,7 @@ def test_a_refused_load_is_the_reason_until_one_succeeds():
         return refused, rechecked
 
     (refused, rechecked), rt, events = _run(FakeOllama(), scenario)
-    assert refused == "insufficient_memory" and rechecked == ("ready", "insufficient_memory")
+    assert refused == "insufficient_memory"
+    assert rechecked == ("ready", "insufficient_memory")
     assert (rt.status.state, rt.status.reason) == ("ready", "")
     assert [data["reason"] for _, data in events] == ["", "insufficient_memory", ""]

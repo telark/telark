@@ -152,7 +152,6 @@ from core.constants import (
     TRIGGER_INCIDENT,
     TRIGGER_MANUAL,
     TRIGGER_RECOVERY,
-    USAGE_KEY,
     WORKER_BACKOFF_S,
 )
 from core.events import Broadcaster
@@ -579,7 +578,7 @@ def _due(listed: dict[str, dict], records: dict[str, str], now_s: float, moved: 
 
 
 async def _cleanup(state, listed: dict[str, dict], known: set[str], missing: dict[str, int]) -> int:
-    """Forget apps absent from two consecutive successful listings: document, index entry, usage and review."""
+    """Forget apps absent from two consecutive successful listings: document, index entry and review."""
     removed = 0
     for key in known - listed.keys():
         missing[key] = missing.get(key, 0) + 1
@@ -587,7 +586,6 @@ async def _cleanup(state, listed: dict[str, dict], known: set[str], missing: dic
             continue
         namespace, _, name = key.partition(APP_KEY_SEPARATOR)
         await state.store.delete(namespace, name)
-        await state.redis.hdel(USAGE_KEY, key)
         await state.redis.hdel(REVIEW_KEY, key)
         missing.pop(key)
         removed += 1

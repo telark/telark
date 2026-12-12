@@ -944,7 +944,6 @@ K8S_NETPOL_PATH = "/apis/networking.k8s.io/v1/namespaces/{namespace}/networkpoli
 NAMESPACE_LIST_LIMIT = 500
 LIST_CONTINUE_FIELD = "continue"
 REVIEW_WALL_S = 20
-USAGE_KEY = "analyzer:usage"
 REVIEW_KEY = "analyzer:review"
 USAGE_SAMPLES_MAX = 48
 # Input families: a rule fires, and resolves, only when all of its families are complete.
@@ -974,7 +973,6 @@ SELECTOR_EXPRESSION_TEMPLATES = {
     "DoesNotExist": "!{key}",
 }
 SELECTOR_SEPARATOR = ","
-USAGE_FIELD_TEMPLATE = "{namespace}/{kind}/{name}"
 USAGE_SAMPLE_TIME = "t"
 USAGE_SAMPLE_CONTAINERS = "containers"
 USAGE_CPU_MILLI = "cpu_m"
@@ -991,6 +989,27 @@ IMAGES_TAG_MOVED_WINDOW_S = 7 * 86400
 IMAGES_STALE_S = 1800
 IMAGES_MOVED_LOOKBACK_S = 86400
 IMAGES_SHORT_DIGEST = 12
+# Discovery's usage rollups and its before-and-after verdicts (read-only here): mirror internal/data/images' usage keys.
+IMAGES_USAGE_HOURLY_KEY = "images:ru:h:{repository}|{digest}|{namespace}|{kind}|{name}|{container}"
+IMAGES_USAGE_META_KEY = "images:ru:meta"
+IMAGES_USAGE_LAST_SAMPLE = "lastSampleAt"
+# The sampler stamps lastSampleAt at every sample (a minute apart by default): older than this, usage is incomplete.
+IMAGES_USAGE_STALE_S = 900
+IMAGES_CMP_KEY = "images:cmp:" + IMAGES_WORKLOAD_TEMPLATE
+# Discovery judges a changed version again every hour: an older verdict no longer holds.
+IMAGES_CMP_STALE_S = 3 * 3600
+# A rollup bucket is base64 of unsigned varints in discovery's field order; these are the fields read here.
+IMAGES_BUCKET_SAMPLES = 1
+IMAGES_BUCKET_CPU_P95 = 4
+IMAGES_BUCKET_MEM_P95_KIB = 7
+IMAGES_BUCKET_HOUR_S = 3600
+IMAGES_BUCKET_KIB = 1024
+VARINT_DATA_MASK = 0x7F
+VARINT_MORE = 0x80
+VARINT_SHIFT = 7
+BASE64_QUANTUM = 4
+IMAGES_VERDICT_HIGHER = "higher"
+IMAGES_VERDICT_LOWER = "lower"
 
 # -----------------------------------------------------------------------------
 # Recommendations (recommendations.py): the 62 v1 rules and their server texts
@@ -1192,6 +1211,15 @@ RECOMMENDATION_TEXT = {
     "images.version_behind_in_cluster": ("{workload} runs an older image version than the cluster",
         "Container {containers} of {workload} runs tag {tag}, while {newerTag} of the same image already runs in "
         "other workloads of the cluster ({workloads}), so it may miss their fixes."),
+    "images.restart_regression": ("{workload} restarts more since its image changed",
+        "Container {containers} of {workload} restarted {after} times per pod-day on image {to}, against {before} on "
+        "{from}. This is observed with the new version, at {level} confidence."),
+    "images.memory_regression": ("{workload} uses more memory since its image changed",
+        "Container {containers} of {workload} uses {after} per replica on image {to}, against {before} on {from} "
+        "({change}% more). This is observed with the new version, at {level} confidence."),
+    "images.memory_improvement": ("{workload} uses less memory since its image changed",
+        "Container {containers} of {workload} uses {after} per replica on image {to}, against {before} on {from} "
+        "({change}% less). This is observed with the new version, at {level} confidence."),
     "images.pull_policy_mismatch": ("{workload}'s nodes may run different builds",
         "Container {containers} of {workload} pulls {image} only when missing ({pullPolicy}), so each node keeps "
         "whichever build it pulled first."),
@@ -1328,6 +1356,7 @@ SSE_QUEUE_MAX = 32
 PULL_PROGRESS_INTERVAL_S = 1
 LOG_PULL_FAILED = "model pull failed: {}"
 LOG_PRUNE_FAILED = "model delete failed: {}"
+LOG_RUNTIME_PROBE_FAILED = "model runtime {}: {}"
 # A pull that outlives this is canceled; the largest catalog model is a few GB.
 PULL_DEADLINE_S = 3600
 MODEL_IN_USE_POLL_S = 1

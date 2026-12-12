@@ -403,6 +403,8 @@ services:
     command: ["./registry-reader"]
     category: "image-metadata"
     useRedis: false
+    automountServiceAccountToken: false
+    kubeApiToken: true   # its API token, mounted explicitly: only a cluster admin's grant binds its ServiceAccount
     replicas: 1
     autoscaling:
       enabled: false

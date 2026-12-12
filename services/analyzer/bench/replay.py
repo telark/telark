@@ -87,7 +87,11 @@ def _loopback(url: str) -> str:
     parts = urlsplit(url)
     if parts.scheme not in PROXY_SCHEMES or parts.hostname not in LOOPBACK_HOSTS:
         raise ValueError(ERROR_NOT_LOOPBACK.format(url))
-    return url
+    # Rebuilt from the constants and the port's number, so no text of the caller's is dialed (Sonar S8703).
+    scheme = next(s for s in PROXY_SCHEMES if s == parts.scheme)
+    host = next(h for h in LOOPBACK_HOSTS if h == parts.hostname)
+    netloc = f"[{host}]" if ":" in host else host
+    return f"{scheme}://{netloc}:{int(parts.port)}" if parts.port else f"{scheme}://{netloc}"
 
 
 def _key(path: str, params: dict | None) -> str:

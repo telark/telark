@@ -478,6 +478,7 @@ Kubernetes: `>=1.34.0-0`
 | services.notifier.volumeMounts[0].readOnly | bool | `true` |  |
 | services.notifier.volumes[0].name | string | `"webhooks"` |  |
 | services.notifier.volumes[0].secret.name | string | `"{{ include \"telark.webhooksSecretName\" . }}"` |  |
+| services.registry.automountServiceAccountToken | bool | `false` |  |
 | services.registry.autoscaling.enabled | bool | `false` |  |
 | services.registry.category | string | `"image-metadata"` |  |
 | services.registry.clusterCIDRs[0] | string | `"10.244.0.0/16"` |  |
@@ -489,6 +490,7 @@ Kubernetes: `>=1.34.0-0`
 | services.registry.env.REGISTRY_READER_DOCKER_HUB_GAP_SEC | string | `"600"` |  |
 | services.registry.env.REGISTRY_READER_INTERVAL_SEC | string | `"30"` |  |
 | services.registry.imageOf | string | `"discovery"` |  |
+| services.registry.kubeApiToken | bool | `true` |  |
 | services.registry.name | string | `"registry-reader"` |  |
 | services.registry.pdb.enabled | bool | `false` |  |
 | services.registry.replicas | int | `1` |  |

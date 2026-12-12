@@ -291,6 +291,7 @@
           "useRedis": { "type": "boolean" },
           "useNatsCreds": { "type": "boolean" },
           "serviceToken": { "type": "boolean" },
+          "kubeApiToken": { "type": "boolean" },
           "signingKey": { "type": "string", "enum": ["auth", "events"] },
           "natsUser": { "type": "string", "enum": ["publisher", "consumer"] },
           "automountServiceAccountToken": { "type": "boolean" },

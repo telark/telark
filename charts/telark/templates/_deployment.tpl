@@ -12,6 +12,7 @@
 {{- $redisTLS := and $useRedis $root.Values.valkey.tls.enabled -}}
 {{- $useNatsCreds := dig "useNatsCreds" false $serviceConfig -}}
 {{- $serviceToken := dig "serviceToken" true $serviceConfig -}}
+{{- $kubeApiToken := dig "kubeApiToken" false $serviceConfig -}}
 {{- $replicas := default $serviceDefaults.replicas $serviceConfig.replicas | default 1 -}}
 {{- $autoscaling := mergeOverwrite (deepCopy ($serviceDefaults.autoscaling | default dict)) ($serviceConfig.autoscaling | default dict) -}}
 {{- $port := default $serviceDefaults.port $serviceConfig.port | default 8080 -}}
@@ -251,11 +252,16 @@ spec:
               {{- toYaml . | nindent 14 }}
             {{- end }}
 {{- end }}
-{{- if or $serviceConfig.volumeMounts $redisTLS $serviceToken }}
+{{- if or $serviceConfig.volumeMounts $redisTLS $serviceToken $kubeApiToken }}
           volumeMounts:
 {{- if $serviceToken }}
             - name: service-token
               mountPath: /var/run/secrets/telark.io/serviceaccount
+              readOnly: true
+{{- end }}
+{{- if $kubeApiToken }}
+            - name: kube-api-token
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
 {{- end }}
 {{- if $redisTLS }}
@@ -271,7 +277,7 @@ spec:
               {{- end }}
 {{- end }}
 {{- end }}
-{{- if or $serviceConfig.volumes $redisTLS $serviceToken }}
+{{- if or $serviceConfig.volumes $redisTLS $serviceToken $kubeApiToken }}
       volumes:
 {{- if $serviceToken }}
         # The pod's own identity toward the other services: short-lived, for this audience only, rotated by the kubelet.
@@ -282,6 +288,25 @@ spec:
                   audience: telark
                   expirationSeconds: 600
                   path: token
+{{- end }}
+{{- if $kubeApiToken }}
+        # What the kubelet's automount would add, for a pod whose ServiceAccount the chart binds to no role.
+        - name: kube-api-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  expirationSeconds: 3607
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
 {{- end }}
 {{- if $redisTLS }}
         # Only the CA: the server's key stays out of the client pods.

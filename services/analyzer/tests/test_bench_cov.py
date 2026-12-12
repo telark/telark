@@ -145,6 +145,15 @@ def test_refuses_a_path_outside_the_working_directory_or_a_proxy_off_loopback(mo
     assert list(tmp_path.iterdir()) == [work]
 
 
+@pytest.mark.parametrize(("url", "dialed"), [
+    ("http://127.0.0.1:8001/api?x=1#frag", "http://127.0.0.1:8001"),
+    ("https://[::1]:8443", "https://[::1]:8443"),
+    ("http://localhost", "http://localhost"),
+])
+def test_loopback_dials_only_the_scheme_host_and_port(url, dialed):
+    assert replay._loopback(url) == dialed
+
+
 def test_shift_keeps_the_timestamp_format_and_other_values():
     hour = timedelta(hours=1)
     assert replay.shift({"a": ["2026-12-07T10:00:00Z", "2026-12-07T10:00:00.123456Z", "10:00", 3]}, hour) == {

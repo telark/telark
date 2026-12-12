@@ -23,7 +23,9 @@ RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requireme
 
 FROM scratch
 LABEL org.opencontainers.image.licenses="Elastic-2.0"
-COPY --from=build / /
+COPY --from=build /etc /etc
+COPY --from=build /lib /lib
+COPY --from=build /usr /usr
 
 ENV PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ENV LANG=C.UTF-8

@@ -33,7 +33,13 @@ def test_runtime_user_owns_no_app_file():
 
 def test_final_stage_starts_from_scratch():
     stages = [line for line in DOCKERFILE.splitlines() if line.startswith("FROM ")]
-    assert stages[-1] == "FROM scratch", "the final stage copies the build root without busybox and apk-tools"
+    assert stages[-1] == "FROM scratch", "the final stage copies the build stage without busybox and apk-tools"
+
+
+def test_final_stage_copies_named_folders_of_the_build_stage():
+    final = DOCKERFILE.split("FROM scratch")[1]
+    copied = {line.split()[2] for line in final.splitlines() if line.startswith("COPY --from=build ")}
+    assert copied == {"/etc", "/lib", "/usr"}, "name each folder the image needs, never / (Sonar docker:S6470)"
 
 
 def test_build_stage_removes_shell_and_apk():

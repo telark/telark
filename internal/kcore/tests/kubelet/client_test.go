@@ -182,6 +182,8 @@ func TestCountersWithoutNetworkSeries(t *testing.T) {
 
 func TestKubeletAnswersRefused(t *testing.T) {
 	long := `container_memory_cache{container="` + strings.Repeat("a", 70<<10) + `"} 1` + "\n"
+	// 32 KiB comment lines: millions of short ones keep a -race run parsing past the client's timeout.
+	comments := strings.Repeat("#"+strings.Repeat(" ", 32<<10-2)+"\n", 1<<10+1)
 	cases := []struct {
 		name    string
 		handler http.HandlerFunc
@@ -196,7 +198,7 @@ func TestKubeletAnswersRefused(t *testing.T) {
 		{name: "decode", handler: serve(`{"pods":`), host: loopback, read: readStorage, want: "decode"},
 		{name: "summary too large", handler: serve(`{"pods":[` + strings.Repeat(" ", 16<<20) + `]}`), host: loopback, read: readStorage,
 			want: "more than 16777216 bytes"},
-		{name: "metrics too large", handler: serve(strings.Repeat("#\n", 16<<20+1)), host: loopback, read: readCounters,
+		{name: "metrics too large", handler: serve(comments), host: loopback, read: readCounters,
 			want: "more than 33554432 bytes"},
 		{name: "line too long", handler: serve(long), host: loopback, read: readCounters, want: "token too long"},
 		{name: "host", handler: serve(summaryBody), host: "node-1\nforged", read: readStorage, want: `"node-1\nforged" is not an IP address`},

@@ -1,0 +1,82 @@
+/* The command block (COMMAND_BLOCK_CLASS): a recessed terminal well under the panel-style tool
+   tabs. The tab bar's band, line and padding sit deeper than a token reaches, so they start
+   from #root; the copy button's hover and focus need CSS. */
+.tk-command {
+  overflow: hidden;
+  border: 1px solid var(--color-border-default);
+  border-radius: 12px;
+  background: var(--color-page-bg);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+}
+
+#root .tk-command > .ant-tabs > .ant-tabs-nav {
+  margin: 0;
+  padding: 0 6px 0 14px;
+  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+}
+
+#root .tk-command > .ant-tabs > .ant-tabs-nav::before {
+  border-bottom-color: var(--color-border-default);
+}
+
+.tk-command__icon {
+  margin-right: 14px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.tk-command__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    background-color 150ms ease-out;
+}
+
+.tk-command__copy:hover {
+  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  color: var(--color-text-primary);
+}
+
+.tk-command__copy:focus-visible {
+  outline: 2px solid var(--color-text-secondary);
+  outline-offset: -2px;
+}
+
+.tk-command__body {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--color-text-primary);
+  font-size: 12.5px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tk-command__prompt {
+  margin-right: 10px;
+  color: var(--color-text-muted);
+  user-select: none;
+}
+
+.tk-command__cmd {
+  font-weight: 600;
+}
+
+.tk-command__flag {
+  color: var(--color-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tk-command__copy {
+    transition: none;
+  }
+}

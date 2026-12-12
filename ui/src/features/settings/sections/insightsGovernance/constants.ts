@@ -1,5 +1,12 @@
 import { DROPDOWN_EMPTY } from '../../../../constants';
 
+// One flag a line, as a shell reads it: the block stays narrow and the copy runs as is.
+const HELM_UPGRADE =
+  'helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark \\\n  --reset-then-reuse-values \\\n  --set ';
+
+// The command block's root class; its parts are styled from it in commandHint.css.
+export const COMMAND_BLOCK_CLASS = 'tk-command';
+
 export const INSIGHTS_GOVERNANCE_CONSTANTS = {
   LABELS: {
     AI_INSIGHTS_TITLE: 'Insights',
@@ -56,10 +63,9 @@ export const INSIGHTS_GOVERNANCE_CONSTANTS = {
     MODEL_UNMANAGED_HINT: 'Resources are managed where the runtime runs.',
     MODEL_DIGEST_WARNING:
       'The installed copy is not the one whose license was checked. The tag has moved since.',
-    PROFILE_CLI_TEXT: 'Give the runtime more room with the telark CLI:',
+    PROFILE_CLI_TEXT: 'Resize the runtime',
     PROFILE_CLI_COMMAND: (profile: string) => `telark insights enable --profile ${profile}`,
-    PROFILE_HELM_COMMAND: (set: string[]) =>
-      `helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark --reset-then-reuse-values --set ${set.join(',')}`,
+    PROFILE_HELM_COMMAND: (set: string[]) => `${HELM_UPGRADE}${set.join(',')}`,
     INSTALL_CONFIRM_TITLE: 'Install this model?',
     INSTALL_CONFIRM_BODY: (model: string, memory: string) =>
       `${model} needs about ${memory} of memory, much more than the runtime requests. It may fail to load, and insights then keep their rule text.`,
@@ -90,11 +96,10 @@ export const INSIGHTS_GOVERNANCE_CONSTANTS = {
       unsupported: 'Model does not support tools',
       ready: 'Ready',
     },
-    CLI_HINT_TEXT: 'Enable the model runtime in your release with the telark CLI:',
+    CLI_HINT_TEXT: 'Enable the runtime',
     CLI_HINT_COMMAND: 'telark insights enable',
-    HELM_HINT_TEXT: 'Or with Helm:',
-    HELM_HINT_COMMAND:
-      'helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark --reset-then-reuse-values --set ollama.enabled=true',
+    COMMAND_TABS: { CLI: 'telark CLI', HELM: 'Helm' },
+    HELM_HINT_COMMAND: `${HELM_UPGRADE}ollama.enabled=true`,
     COPY_BUTTON: 'Copy',
     SAVE_BUTTON: 'Save',
     SAVE_PULLING_TOOLTIP: 'Available once the model installation finishes.',

@@ -7,7 +7,7 @@ import {
   AiOutlineWarning,
 } from 'react-icons/ai';
 import { SiKubernetes } from 'react-icons/si';
-import { APP_ROUTES, CARD_LAYOUT, DEFAULT_COLORS, Icons } from '../../../constants';
+import { APP_ROUTES, CARD_LAYOUT, DEFAULT_COLORS, Icons, MENU_LABELS } from '../../../constants';
 import { ALL_EXCLUDED, DISCOVERY_LABELS_HINT } from '../../applications';
 import type { PlanEventKey, SeverityKey } from '../models';
 
@@ -39,6 +39,15 @@ export const HOME_DASHBOARD_TEXTS = {
     DRIFTED: 'Drifted',
     DEGRADED: 'Degraded',
     FAILED: 'Failed',
+  },
+  INVENTORY: {
+    TITLE: MENU_LABELS.IMAGES,
+    RUNNING: 'Running',
+    BEHIND: 'Behind the newest',
+    TAG_MOVED: 'Tag moved',
+    OFF: 'Image inventory is off.',
+    COLLECTING: 'Collecting the first inventory.',
+    EMPTY: 'No running pod reported an image yet.',
   },
   STORAGE: {
     TITLE: 'Storage',
@@ -119,11 +128,13 @@ export const HOME_CHART_TEXTS = {
   },
 } as const;
 
-// Applications, Protection plans and Needs attention reuse the sidebar icons, Storage the snapshot icon.
+// Applications, Protection plans, Inventory and Needs attention reuse the sidebar icons, Storage the
+// snapshot icon.
 export const HOME_BOX_ICONS = {
   CLUSTER: SiKubernetes,
   APPLICATIONS: Icons.Application,
   PLANS: Icons.ProtectionPlans,
+  INVENTORY: Icons.Container,
   NEEDS_ATTENTION: Icons.Insights,
   STORAGE: DatabaseOutlined,
   PLANS_ATTENTION: AiOutlineWarning,
@@ -163,12 +174,7 @@ export const HOME_DASHBOARD_LAYOUT = {
 export const HOME_CHART_LAYOUT = {
   ROW_HEIGHT_PX: 260,
   ACTIVITY_DAYS: 30,
-  LINE_WIDTH_PX: 2,
-  AXIS_FONT_SIZE_PX: 11,
-  LEGEND_FONT_SIZE_PX: 11,
-  GRID_DASH: [3, 3] as number[],
   ANIMATION_MS: 450,
-  RESIZE_SETTLE_MS: 150,
   POINT_SIZE_PX: 2.5,
   LINE_DASHES: [
     [0, 0],

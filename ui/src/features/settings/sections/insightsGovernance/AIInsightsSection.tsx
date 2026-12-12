@@ -1,7 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
-import { App as AntdApp, Progress, Select } from 'antd';
-import { CloseCircleFilled } from '@ant-design/icons';
+import { App as AntdApp, Progress, Select, Tag } from 'antd';
 import { useDispatch, useSelector } from 'react-redux';
 import SettingsCard from '../../components/SettingsCard';
 import {
@@ -17,7 +16,13 @@ import type { ToolbarConfig } from '../../../../interfaces/layout/toolbar';
 import type { ResourceDetailsResponse } from '../../../../interfaces/http';
 import type { ExtendedAxiosError } from '../../../../api/client/normalize';
 import { Client, exporterApiClient } from '../../../../api';
-import { Endpoints, DEFAULT_COLORS, FONT_WEIGHT, SPACING } from '../../../../constants';
+import {
+  Endpoints,
+  DEFAULT_COLORS,
+  FONT_WEIGHT,
+  STATUS_COLORS,
+  getPillColor,
+} from '../../../../constants';
 import logger from '../../../../logging';
 import type { AppDispatch } from '../../../../store';
 import { fetchGlobalConfigThunk, selectGlobalConfigState } from '../../../globalconfig/store';
@@ -109,26 +114,11 @@ const usePullProgress = (runtime: AnalyzerRuntime | null) => {
 
 const RuntimeStatus: React.FC<{ runtime: AnalyzerRuntime | null }> = ({ runtime }) => {
   const runtimeState = runtime?.state ?? 'unreachable';
-  const unreachable = runtimeState === 'unreachable';
-  const stateColor =
-    runtimeState === 'ready' ? DEFAULT_COLORS.SUCCESS_TEXT : DEFAULT_COLORS.WARNING_TEXT;
   return (
     <>
-      {unreachable ? (
-        // Red can't be text on the dark page: the icon carries it.
-        <CloseCircleFilled
-          aria-hidden
-          style={{ color: DEFAULT_COLORS.DANGER, marginRight: SPACING.S6 }}
-        />
-      ) : null}
-      <span
-        style={{
-          fontWeight: FONT_WEIGHT.BOLD,
-          color: unreachable ? DEFAULT_COLORS.TEXT_PRIMARY : stateColor,
-        }}
-      >
+      <Tag color={getPillColor(STATUS_COLORS.ANALYZER_RUNTIME[runtimeState])}>
         {C.LABELS.RUNTIME_STATE_LABELS[runtimeState]}
-      </span>
+      </Tag>
       {runtime?.reason ? (
         <span style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>
           {' '}
@@ -157,45 +147,24 @@ const runtimeDetailsOf = (
       ];
 
 interface RuntimeNotesProps {
-  absent: boolean;
-  isLoading: boolean;
   check: ModelCheck | null;
   licenseWarning?: string;
   pull: AnalyzerRuntime['pull'];
   pullPercent: number;
   modelMissing: boolean;
   airGapped: boolean;
-  onCopyCommand: (command: string) => void;
 }
 
 // What the runtime and the last check need the admin to know, under the details.
 const RuntimeNotes: React.FC<RuntimeNotesProps> = ({
-  absent,
-  isLoading,
   check,
   licenseWarning,
   pull,
   pullPercent,
   modelMissing,
   airGapped,
-  onCopyCommand,
 }) => (
   <>
-    {absent && !isLoading ? (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: SPACING.MD }}>
-        <CommandHint
-          text={C.LABELS.CLI_HINT_TEXT}
-          command={C.LABELS.CLI_HINT_COMMAND}
-          onCopy={onCopyCommand}
-        />
-        <CommandHint
-          text={C.LABELS.HELM_HINT_TEXT}
-          command={C.LABELS.HELM_HINT_COMMAND}
-          onCopy={onCopyCommand}
-        />
-      </div>
-    ) : null}
-
     {check?.ok ? (
       <div style={{ color: DEFAULT_COLORS.SUCCESS, fontWeight: FONT_WEIGHT.BOLD }}>
         {check.text}
@@ -512,6 +481,15 @@ const AIInsightsSection: React.FC = memo(() => {
             />
           </SettingsToggle>
         </SettingsStack>
+        {/* Installing comes first: the runtime settings below do nothing without it. */}
+        {runtimeState === 'absent' && !isLoading ? (
+          <CommandHint
+            text={C.LABELS.CLI_HINT_TEXT}
+            cli={C.LABELS.CLI_HINT_COMMAND}
+            helm={C.LABELS.HELM_HINT_COMMAND}
+            onCopy={copyCommand}
+          />
+        ) : null}
         <SettingsStack>
           <SettingsSubsectionHeader
             title={C.LABELS.RUNTIME_SECTION_TITLE}
@@ -520,15 +498,12 @@ const AIInsightsSection: React.FC = memo(() => {
           <SettingsDetails items={details} />
 
           <RuntimeNotes
-            absent={runtimeState === 'absent'}
-            isLoading={isLoading}
             check={currentCheck}
             licenseWarning={checkWarningOf(selectedInfo, currentCheck)}
             pull={pull}
             pullPercent={pullPercent}
             modelMissing={modelMissing}
             airGapped={airGapped}
-            onCopyCommand={copyCommand}
           />
           <ModelFitNotes
             absent={runtimeState === 'absent'}

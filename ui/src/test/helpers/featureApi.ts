@@ -8,10 +8,12 @@ import type {
   SnapshotStorageInfos,
 } from '../../features/applications/models';
 import type { GlobalConfigModel } from '../../features/globalconfig/store/globalConfigSlice';
+import type { ImageInventory } from '../../features/images/models/images';
 import type { ProtectionPlan, ReportStorageInfos } from '../../features/plans/protection/models';
 import { mockEmptyLists, mockEndpoint, mockList } from '../api';
 import { permissionsSeed, type StoreSeed } from '../store';
 import { buildDiscoveryStatus } from '../factories/applications';
+import { buildImageInventory } from '../factories/images';
 import { buildPlanStatus, buildPlanTemplate } from '../factories/plans';
 import './panel';
 
@@ -110,16 +112,21 @@ export const mockPlanForm = ({
   });
 };
 
-/** Everything Home loads besides the Insights API: the two lists and both storage summaries. */
+/**
+ * Everything Home loads besides the Insights API: the two lists, both storage summaries and the
+ * image inventory.
+ */
 export const mockHomeLists = (
   applications: Application[] = [],
   plans: ProtectionPlan[] = [],
   storage: { snapshots?: SnapshotStorageInfos; reports?: ReportStorageInfos } = {},
+  inventory: ImageInventory = buildImageInventory([]),
 ) => {
   mockApplicationsPage(applications, plans);
   const answer = (data: object | undefined) => ({ data: data ?? null }) as JsonBodyType;
   mockEndpoint('exporter', Endpoints.SNAPSHOTS.GET_INFOS, answer(storage.snapshots));
   mockEndpoint('exporter', Endpoints.REPORTS.STORAGE, answer(storage.reports));
+  mockEndpoint('discovery', Endpoints.IMAGES.LIST, answer(inventory));
 };
 
 /** A store seed for the parts of the GlobalConfig a test cares about. */

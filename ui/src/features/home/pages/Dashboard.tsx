@@ -41,11 +41,13 @@ import {
 import { changeActivityData, planActivityData } from '../utils/charts';
 import { parseClusterVersion } from '../utils/cluster';
 import { useAttentionInsights } from '../../insights';
+import { IMAGES_PERMISSIONS } from '../../images';
 import {
   AttentionBox,
   ChartBox,
   ClusterBox,
   GetStartedBox,
+  InventoryBox,
   ListBox,
   StorageBox,
   SummaryBox,
@@ -75,6 +77,8 @@ const PLANS_NO_ACCESS: NoAccess = { featureName: T.PLANS.TITLE, permission: view
 const SNAPSHOTS_NO_ACCESS: NoAccess = { featureName: T.STORAGE.TITLE, permission: viewSnapshots };
 const REPORTS_NO_ACCESS: NoAccess = { featureName: T.STORAGE.TITLE, permission: viewReports };
 const CLUSTER_NO_ACCESS: NoAccess = { featureName: T.CLUSTER.TITLE, permission: viewSettings };
+const viewImages = IMAGES_PERMISSIONS.VIEW;
+const INVENTORY_NO_ACCESS: NoAccess = { featureName: T.INVENTORY.TITLE, permission: viewImages };
 const INSIGHTS_NO_ACCESS: NoAccess = {
   featureName: T.NEEDS_ATTENTION.TITLE,
   permission: viewInsights,
@@ -92,6 +96,7 @@ const Dashboard: React.FC = () => {
   const canViewReports = usePermission(viewReports.scope, viewReports.level, viewReports.deny);
   const canViewSettings = usePermission(viewSettings.scope, viewSettings.level);
   const canViewInsights = usePermission(viewInsights.scope, viewInsights.level);
+  const canViewImages = usePermission(viewImages.scope, viewImages.level);
   const storage = useDashboardData({
     canViewApplications,
     canViewPlans,
@@ -162,12 +167,6 @@ const Dashboard: React.FC = () => {
           />
         )}
         <div style={ROW_STYLE}>
-          <ClusterBox
-            cluster={parseClusterVersion(clusterVersion)}
-            loading={globalConfigState.loading && !clusterVersion}
-            failed={Boolean(globalConfigState.error) && !clusterVersion}
-            noAccess={canViewSettings ? undefined : CLUSTER_NO_ACCESS}
-          />
           <SummaryBox
             title={T.APPLICATIONS.TITLE}
             icon={HOME_BOX_ICONS.APPLICATIONS}
@@ -184,6 +183,7 @@ const Dashboard: React.FC = () => {
             breakdown={plansView.breakdown}
             {...plansView.state}
           />
+          <InventoryBox noAccess={canViewImages ? undefined : INVENTORY_NO_ACCESS} />
           <StorageBox
             snapshots={storage.snapshots}
             reports={storage.reports}
@@ -192,6 +192,12 @@ const Dashboard: React.FC = () => {
           />
         </div>
         <div style={ROW_STYLE}>
+          <ClusterBox
+            cluster={parseClusterVersion(clusterVersion)}
+            loading={globalConfigState.loading && !clusterVersion}
+            failed={Boolean(globalConfigState.error) && !clusterVersion}
+            noAccess={canViewSettings ? undefined : CLUSTER_NO_ACCESS}
+          />
           <AttentionBox page={attention.page} {...attentionState} />
           <ListBox
             title={T.PLANS_ATTENTION.TITLE}

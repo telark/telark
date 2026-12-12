@@ -1,8 +1,11 @@
+import { DEFAULT_COLORS } from '../shared/colors';
+import { BETA_TAG_TEXT } from '../shared/common';
+
 export const MENU_LABELS = {
   HOME: 'Home',
   APPLICATIONS: 'Applications',
   INSIGHTS: 'Insights',
-  IMAGES: 'Images',
+  IMAGES: 'Inventory',
   INSIGHTS_ATTENTION: (count: number) =>
     `${count} ${count === 1 ? 'incident needs' : 'incidents need'} attention`,
   USERS: 'Members',
@@ -11,8 +14,8 @@ export const MENU_LABELS = {
   CATEGORIES: 'Categories',
   PROTECTION_PLANS: 'Protection plans',
   SETTINGS: 'Settings',
-  OPERATIONS: 'Operations',
-  ADMINISTRATION: 'Administration',
+  OPERATIONS: 'Apps and protection',
+  ADMINISTRATION: 'Access and setup',
 } as const;
 
 // Under each icon on the phone rail, where no hover can show the name: short enough for its width.
@@ -29,6 +32,8 @@ export const MENU_RAIL_LABELS = {
   SETTINGS: MENU_LABELS.SETTINGS,
 } as const;
 
-// Items that wear the "New" tag in the expanded sidebar, each read by its own button's isNew:
-// drop the entry and that prop once it is no longer new.
-export const MENU_NEW_ITEMS = { CATEGORIES: true, IMAGES: true } as const;
+// Tags after a label in the expanded sidebar, each read by its own button's tag: drop the entry
+// and that prop once the feature leaves beta. Amber, as the Settings Beta badge.
+export const MENU_TAGS = {
+  IMAGES: { text: BETA_TAG_TEXT, color: DEFAULT_COLORS.WARNING },
+} as const;

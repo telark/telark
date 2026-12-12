@@ -1,7 +1,9 @@
 import { toTimestamp } from '../../../utils/shared/time';
 import type { Application } from '../../applications/models';
+import { behindOf, type ImageInventory } from '../../images';
 import type { ProtectionPlan } from '../../plans/protection/models';
-import type { ApplicationsSummary, BoxState, PlansSummary } from '../models';
+import { HOME_DASHBOARD_TEXTS as T } from '../constants/dashboard';
+import type { ApplicationsSummary, BoxState, InventorySummary, PlansSummary } from '../models';
 
 const healthStatus = (app: Application): string => (app.health?.status ?? '').toLowerCase();
 
@@ -50,6 +52,20 @@ export const plansNeedingAttention = (plans: ProtectionPlan[]): ProtectionPlan[]
         planAttentionRank(a) - planAttentionRank(b) ||
         toTimestamp(b.lastUpdatedAt) - toTimestamp(a.lastUpdatedAt),
     );
+
+export const summarizeInventory = ({ repositories }: ImageInventory): InventorySummary => ({
+  total: repositories.length,
+  running: repositories.filter((r) => r.running > 0).length,
+  behind: repositories.filter((r) => (behindOf(r) ?? 0) > 0).length,
+  tagMoved: repositories.filter((r) => r.tagMoved).length,
+});
+
+// Off and the first collection come first, as on the Inventory page: both read with no repositories.
+export const inventoryEmptyReason = (inventory: ImageInventory): string | null => {
+  if (!inventory.enabled) return T.INVENTORY.OFF;
+  if (inventory.collectedAt === 0) return T.INVENTORY.COLLECTING;
+  return inventory.repositories.length === 0 ? T.INVENTORY.EMPTY : null;
+};
 
 // Keep showing the last good data through a failed or in-flight poll.
 export const toBoxState = (loading: boolean, error: string | null, hasData: boolean): BoxState => ({

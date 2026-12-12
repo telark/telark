@@ -1,32 +1,32 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { MENU_LABELS, NEW_TAG_TEXT, SIDEBAR_LAYOUT } from '../../../constants';
+import { MENU_LABELS, BETA_TAG_TEXT, SIDEBAR_LAYOUT } from '../../../constants';
 import { renderApp } from '../../../test';
 import MenuItems from './MenuItems';
 
-const withNewTag = (label: string) => `${label}, ${NEW_TAG_TEXT}`;
-const NEW_ITEMS = [MENU_LABELS.CATEGORIES, MENU_LABELS.IMAGES];
+const withTag = (label: string) => `${label}, ${BETA_TAG_TEXT}`;
+const TAGGED_ITEMS = [MENU_LABELS.IMAGES];
 
 describe('MenuItems', () => {
-  it('shows the New tag on Categories and Images only', () => {
+  it('shows the Beta tag on Inventory only', () => {
     renderApp(<MenuItems />);
 
-    const tags = screen.getAllByText(NEW_TAG_TEXT);
-    expect(tags).toHaveLength(NEW_ITEMS.length);
+    const tags = screen.getAllByText(BETA_TAG_TEXT);
+    expect(tags).toHaveLength(TAGGED_ITEMS.length);
     tags.forEach((tag) => expect(tag).toBeVisible());
-    NEW_ITEMS.forEach((label) => {
-      const item = screen.getByRole('button', { name: withNewTag(label) });
-      expect(tags).toContain(within(item).getByText(NEW_TAG_TEXT));
+    TAGGED_ITEMS.forEach((label) => {
+      const item = screen.getByRole('button', { name: withTag(label) });
+      expect(tags).toContain(within(item).getByText(BETA_TAG_TEXT));
     });
   });
 
-  it('hides the New tags on the collapsed rail', () => {
+  it('hides the Beta tags on the collapsed rail', () => {
     renderApp(<MenuItems isCollapsed />);
 
-    screen.getAllByText(NEW_TAG_TEXT).forEach((tag) => expect(tag).not.toBeVisible());
+    screen.getAllByText(BETA_TAG_TEXT).forEach((tag) => expect(tag).not.toBeVisible());
   });
 
-  it('leaves the New tags off the phone rail', () => {
+  it('leaves the Beta tags off the phone rail', () => {
     const matchMedia = globalThis.matchMedia;
     vi.spyOn(globalThis, 'matchMedia').mockImplementation((query) => ({
       ...matchMedia(query),
@@ -34,19 +34,19 @@ describe('MenuItems', () => {
     }));
     renderApp(<MenuItems isCollapsed />);
 
-    expect(screen.queryByText(NEW_TAG_TEXT)).not.toBeInTheDocument();
-    NEW_ITEMS.forEach((label) =>
+    expect(screen.queryByText(BETA_TAG_TEXT)).not.toBeInTheDocument();
+    TAGGED_ITEMS.forEach((label) =>
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument(),
     );
   });
 
   it.each([
-    ['expanded, with their tags', false, withNewTag],
+    ['expanded, with their tags', false, withTag],
     ['collapsed, without the hidden tags', true, (label: string) => label],
-  ])('names the new items %s, and no other item', (_state, isCollapsed, name) => {
+  ])('names the tagged items %s, and no other item', (_state, isCollapsed, name) => {
     renderApp(<MenuItems isCollapsed={isCollapsed} />);
 
-    NEW_ITEMS.forEach((label) =>
+    TAGGED_ITEMS.forEach((label) =>
       expect(screen.getByRole('button', { name: name(label) })).toBeInTheDocument(),
     );
     expect(screen.getByRole('button', { name: MENU_LABELS.ROLES })).toBeInTheDocument();

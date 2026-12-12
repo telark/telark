@@ -46,13 +46,12 @@ export const fitNote = (model?: AnalyzerModel): string | undefined =>
     ? undefined
     : C.LABELS.MODEL_FIT_NOTES[model.fit];
 
-export const formatModelSize = (bytes: number): string =>
+const formatModelSize = (bytes: number): string =>
   bytes >= MODELS.BYTES_PER_GB
     ? `${(bytes / MODELS.BYTES_PER_GB).toFixed(1)} GB`
     : `${Math.round(bytes / MODELS.BYTES_PER_MB)} MB`;
 
-export const formatModelMemory = (mib: number): string =>
-  `${(mib / MODELS.MIB_PER_GIB).toFixed(1)} GiB`;
+const formatModelMemory = (mib: number): string => `${(mib / MODELS.MIB_PER_GIB).toFixed(1)} GiB`;
 
 const ModelFitTag: React.FC<{ fit: ModelFit }> = ({ fit }) =>
   fit === 'unknown' ? null : (
@@ -115,19 +114,17 @@ export const buildModelOptions = (
   const offered = (catalog?.models ?? []).filter(
     (m) => m.status === 'available' || m.installed || m.tag === selected,
   );
-  const labels = [
-    ...MODELS.TIER_ORDER.map((tier) => C.LABELS.MODEL_TIERS[tier]),
-    C.LABELS.MODEL_TIER_OTHER,
-  ];
-  const groups = labels.map((label) => ({
+  const groupOf = (label: string) => ({
     label,
     options: offered
       .filter((m) => tierOf(m) === label)
       .map((model): ModelOption => ({ value: model.tag, label: model.tag, model })),
-  }));
+  });
+  const other = groupOf(C.LABELS.MODEL_TIER_OTHER);
   if (!offered.some((m) => m.tag === selected)) {
-    groups[groups.length - 1].options.push({ value: selected, label: selected });
+    other.options.push({ value: selected, label: selected });
   }
+  const groups = [...MODELS.TIER_ORDER.map((tier) => groupOf(C.LABELS.MODEL_TIERS[tier])), other];
   return groups.filter((group) => group.options.length > 0);
 };
 
@@ -203,18 +200,12 @@ export const ModelFitNotes: React.FC<ModelFitNotesProps> = ({
         message={model.digestMatches === false ? C.LABELS.MODEL_DIGEST_WARNING : undefined}
       />
       {profile ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: SPACING.MD }}>
-          <CommandHint
-            text={C.LABELS.PROFILE_CLI_TEXT}
-            command={C.LABELS.PROFILE_CLI_COMMAND(profile.name)}
-            onCopy={onCopyCommand}
-          />
-          <CommandHint
-            text={C.LABELS.HELM_HINT_TEXT}
-            command={C.LABELS.PROFILE_HELM_COMMAND(profile.set)}
-            onCopy={onCopyCommand}
-          />
-        </div>
+        <CommandHint
+          text={C.LABELS.PROFILE_CLI_TEXT}
+          cli={C.LABELS.PROFILE_CLI_COMMAND(profile.name)}
+          helm={C.LABELS.PROFILE_HELM_COMMAND(profile.set)}
+          onCopy={onCopyCommand}
+        />
       ) : null}
       {catalog.managed ? null : (
         <div style={{ color: DEFAULT_COLORS.TEXT_MUTED }}>{C.LABELS.MODEL_UNMANAGED_HINT}</div>

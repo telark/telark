@@ -157,7 +157,7 @@ const AppRoutes: React.FC = () => {
                 requiredLevel={viewImages.level}
                 fallback={noAccess(MENU_LABELS.IMAGES, viewImages)}
               >
-                <FeatureErrorBoundary featureName="Images">
+                <FeatureErrorBoundary featureName="Inventory">
                   <ImagesPage />
                 </FeatureErrorBoundary>
               </PermissionGate>

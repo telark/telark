@@ -66,9 +66,8 @@ const RequestRow: React.FC<{
           {T.STATE[request.state]}
         </Tag>
       </div>
-      <div style={{ ...hintStyle, marginTop: CONTENT.CARD_TITLE_TO_DESCRIPTION_GAP_PX }}>
-        {requestLines(request, waitHours).join(T.LINE_SEPARATOR)}
-      </div>
+      {/* No pull-up: the pill sets the row's height and has no leading to absorb it. */}
+      <div style={hintStyle}>{requestLines(request, waitHours).join(T.LINE_SEPARATOR)}</div>
     </div>
     {decide}
   </div>

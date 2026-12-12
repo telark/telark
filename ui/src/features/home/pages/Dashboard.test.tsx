@@ -9,17 +9,21 @@ import {
   renderApp,
   seedWithoutScope,
   type StoreSeed,
+  mockEndpoint,
+  mockPendingEndpoint,
   mockServerError,
 } from '../../../test';
 import { buildApplication, buildApplicationWith } from '../../../test/factories/applications';
+import { buildImageInventory, buildRepositorySummary } from '../../../test/factories/images';
 import { buildInsightRow, buildRuntime } from '../../../test/factories/insights';
 import { buildReportStorage, buildSnapshotStorage } from '../../../test/factories/settings';
 import { buildPlan } from '../../../test/factories/plans';
-import { findBox } from '../../../test/helpers/dashboard';
+import { boxTitlesByRow, findBox } from '../../../test/helpers/dashboard';
 import { mockHomeLists, seedGlobalConfig } from '../../../test/helpers/featureApi';
 import { mockInsightsApi } from '../../../test/helpers/insightsApi';
 import type { Application } from '../../applications/models';
 import { ACTION_PERMISSIONS } from '../../auth/hooks/permissions/permissionEngine';
+import { IMAGES_PERMISSIONS, type ImageInventory } from '../../images';
 import { AttentionInsightsProvider, INSIGHTS_UI } from '../../insights';
 import { PROTECTION_PLANS_CONSTANTS as PPC } from '../../plans/protection/constants/protectionPlans';
 import type { ProtectionPlan } from '../../plans/protection/models';
@@ -27,6 +31,7 @@ import { HOME_DASHBOARD_TEXTS as T } from '../constants/dashboard';
 import Dashboard from './Dashboard';
 
 const A = T.NEEDS_ATTENTION;
+const INV = T.INVENTORY;
 const APP = buildApplication({
   name: 'orders',
   displayName: 'Orders',
@@ -43,6 +48,7 @@ const renderDashboard = (seed: StoreSeed = permissionsSeed()) =>
 
 interface DashboardOptions {
   storage?: Parameters<typeof mockHomeLists>[2];
+  inventory?: ImageInventory;
   insights?: Parameters<typeof mockInsightsApi>[0];
   seed?: StoreSeed;
 }
@@ -50,9 +56,9 @@ interface DashboardOptions {
 const openDashboard = (
   applications: Application[] = [APP],
   plans: ProtectionPlan[] = [],
-  { storage, insights, seed }: DashboardOptions = {},
+  { storage, inventory, insights, seed }: DashboardOptions = {},
 ) => {
-  mockHomeLists(applications, plans, storage);
+  mockHomeLists(applications, plans, storage, inventory);
   mockInsightsApi(insights);
   return renderDashboard(seed);
 };
@@ -145,6 +151,77 @@ describe('home dashboard', () => {
     const box = within(await findBox(T.CLUSTER.TITLE));
     expect(box.getByText('v1.29.2 EKS')).toBeInTheDocument();
     expect(box.getByText('v1.29.2-eks-5e0fdde')).toBeInTheDocument();
+  });
+
+  it('lays the boxes out in two rows of four', async () => {
+    openDashboard([APP], [buildPlan()]);
+
+    await within(await findBox(T.APPLICATIONS.TITLE)).findByText(T.APPLICATIONS.DEGRADED);
+    expect(boxTitlesByRow()).toEqual(
+      expect.arrayContaining([
+        [T.APPLICATIONS.TITLE, T.PLANS.TITLE, INV.TITLE, T.STORAGE.TITLE],
+        [T.CLUSTER.TITLE, A.TITLE, T.PLANS_ATTENTION.TITLE, T.RECENT_CHANGES.TITLE],
+      ]),
+    );
+  });
+
+  it('counts the inventory repositories by what they run', async () => {
+    const inventory = buildImageInventory([
+      buildRepositorySummary({ lineup: [true, false, true], tagMoved: true }),
+      buildRepositorySummary({ running: 0 }),
+    ]);
+    const { user } = openDashboard([APP], [buildPlan()], { inventory });
+
+    const box = within(await findBox(INV.TITLE));
+    expect(await box.findByText(INV.RUNNING)).toHaveTextContent(`1${INV.RUNNING}`);
+    expect(box.getByText(INV.BEHIND)).toHaveTextContent(`1${INV.BEHIND}`);
+    expect(box.getByText(INV.TAG_MOVED)).toHaveTextContent(`1${INV.TAG_MOVED}`);
+    expect(box.getByText('2')).toBeInTheDocument();
+
+    await user.click(box.getByText(T.VIEW_ALL));
+    expect(currentLocation()).toBe(APP_ROUTES.IMAGES);
+  });
+
+  it.each([
+    ['inventory is off', buildImageInventory([], { enabled: false }), INV.OFF],
+    ['first collection runs', buildImageInventory([], { collectedAt: 0 }), INV.COLLECTING],
+    ['no image runs', buildImageInventory([]), INV.EMPTY],
+  ])('says why the inventory is empty while the %s', async (_case, inventory, reason) => {
+    openDashboard([APP], [buildPlan()], { inventory });
+
+    const box = within(await findBox(INV.TITLE));
+    expect(await box.findByText(reason)).toBeInTheDocument();
+    expect(box.queryByText(INV.RUNNING)).not.toBeInTheDocument();
+  });
+
+  it('shows the inventory loading, then failed', async () => {
+    mockHomeLists([APP], [buildPlan()]);
+    mockPendingEndpoint('discovery', Endpoints.IMAGES.LIST);
+    mockInsightsApi();
+    const { unmount } = renderDashboard();
+
+    await within(await findBox(T.APPLICATIONS.TITLE)).findByText(T.APPLICATIONS.DEGRADED);
+    const pending = within(await findBox(INV.TITLE));
+    expect(pending.queryByText(INV.RUNNING)).not.toBeInTheDocument();
+    expect(pending.queryByText(T.LOAD_FAILED)).not.toBeInTheDocument();
+    unmount();
+
+    mockServerError('discovery', Endpoints.IMAGES.LIST);
+    renderDashboard();
+
+    const failed = within(await findBox(INV.TITLE));
+    expect(await failed.findByText(T.LOAD_FAILED)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['loading', { loading: true }, T.CLUSTER.FULL_LABEL, false],
+    ['failed', { error: 'refused' }, T.LOAD_FAILED, true],
+  ])('shows the cluster box %s before its version is known', async (_c, state, text, shown) => {
+    openDashboard([APP], [buildPlan()], { seed: { ...permissionsSeed(), globalconfig: state } });
+
+    const box = within(await findBox(T.CLUSTER.TITLE));
+    await within(await findBox(T.APPLICATIONS.TITLE)).findByText(T.APPLICATIONS.DEGRADED);
+    expect(Boolean(box.queryByText(text))).toBe(shown);
   });
 
   it('draws the storage usage of snapshots and reports', async () => {
@@ -245,11 +322,26 @@ describe('home dashboard', () => {
       ]),
     ],
     [A.TITLE, seedWithoutScope(ACTION_PERMISSIONS.insights.view.scope)],
+    [INV.TITLE, seedWithoutScope(IMAGES_PERMISSIONS.VIEW.scope)],
+    [T.CLUSTER.TITLE, seedWithoutScope(ACTION_PERMISSIONS.settings.view.scope)],
   ])('shows the %s box locked to viewers without access', async (title, seed) => {
     openDashboard([APP], [buildPlan()], { seed });
 
     const box = within(await findBox(title));
     expect(await box.findByText(NO_PERMISSION_CONSTANTS.LABELS.EMPTY_TITLE)).toBeInTheDocument();
+  });
+
+  it('reads no inventory without images access', async () => {
+    mockHomeLists([APP], [buildPlan()]);
+    const inventory = mockEndpoint('discovery', Endpoints.IMAGES.LIST, { data: null });
+    mockInsightsApi();
+
+    renderDashboard(seedWithoutScope(IMAGES_PERMISSIONS.VIEW.scope));
+
+    const box = within(await findBox(INV.TITLE));
+    expect(await box.findByText(NO_PERMISSION_CONSTANTS.LABELS.EMPTY_TITLE)).toBeInTheDocument();
+    await within(await findBox(T.APPLICATIONS.TITLE)).findByText(T.APPLICATIONS.DEGRADED);
+    expect(inventory.calls).toHaveLength(0);
   });
 
   it('keeps the box when a single storage read is denied', async () => {

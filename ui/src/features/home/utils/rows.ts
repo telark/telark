@@ -5,7 +5,13 @@ import { INSIGHT_SEVERITY_LABELS, insightRowKey, type InsightRow } from '../../i
 import type { ProtectionPlan } from '../../plans/protection/models';
 import { PROTECTION_PLANS_CONSTANTS as PPC } from '../../plans/protection/constants/protectionPlans';
 import { HOME_DASHBOARD_TEXTS as T } from '../constants/dashboard';
-import type { ApplicationsSummary, BreakdownItem, DashboardRowItem, PlansSummary } from '../models';
+import type {
+  ApplicationsSummary,
+  BreakdownItem,
+  DashboardRowItem,
+  InventorySummary,
+  PlansSummary,
+} from '../models';
 
 const applicationPath = (app: Application): string =>
   APP_ROUTES.APPLICATION_DETAILS.replace(':name', app.name);
@@ -49,6 +55,14 @@ export const plansBreakdown = (summary: PlansSummary): BreakdownItem[] => [
   { label: T.PLANS.DRIFTED, count: summary.drifted, color: STATUS_COLORS.PLAN_HEALTH.drifted },
   { label: T.PLANS.DEGRADED, count: summary.degraded, color: STATUS_COLORS.PLAN_HEALTH.degraded },
   { label: T.PLANS.FAILED, count: summary.failed, color: STATUS_COLORS.PLAN_PHASE.failed },
+];
+
+const { IMAGE_MARKER } = STATUS_COLORS;
+
+export const inventoryBreakdown = (summary: InventorySummary): BreakdownItem[] => [
+  { label: T.INVENTORY.RUNNING, count: summary.running, color: IMAGE_MARKER.running },
+  { label: T.INVENTORY.BEHIND, count: summary.behind, color: IMAGE_MARKER.trailing },
+  { label: T.INVENTORY.TAG_MOVED, count: summary.tagMoved, color: IMAGE_MARKER.tagMoved },
 ];
 
 export const recentChangeRow = (app: Application): DashboardRowItem => {

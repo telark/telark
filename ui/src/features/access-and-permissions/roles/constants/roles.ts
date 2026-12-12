@@ -192,7 +192,7 @@ export const ROLES_CONSTANTS = {
       { key: 'roles', label: 'Roles' },
       { key: 'applications', label: 'Applications' },
       { key: 'insights', label: 'Insights' },
-      { key: 'images', label: 'Images' },
+      { key: 'images', label: 'Inventory' },
       { key: 'settings', label: 'Settings' },
       { key: 'protection-plans', label: 'Protection plans' },
     ] as const,

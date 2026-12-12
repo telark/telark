@@ -24,6 +24,9 @@ import AIInsightsSection from './AIInsightsSection';
 
 const MODEL = 'qwen3:4b-instruct';
 const { LABELS, MESSAGES } = C;
+// The command the block shows, whitespace collapsed as toHaveTextContent reads it.
+const shown = (block: HTMLElement) => within(block).getByRole('tabpanel');
+const flat = (command: string) => command.split(/\s+/).join(' ');
 
 const configSeed = (model: string): StoreSeed =>
   seedGlobalConfig({ ai: { enabled: false, model, autoAnalyze: false } });
@@ -53,24 +56,28 @@ describe('AI insights runtime', () => {
   });
 
   it('explains how to install a missing runtime, with the telark CLI first', async () => {
-    renderSection(buildRuntime({ state: 'absent', reason: 'no ollama' }));
+    const { user } = renderSection(buildRuntime({ state: 'absent', reason: 'no ollama' }));
 
     expect(await screen.findByText(LABELS.RUNTIME_STATE_LABELS.absent)).toBeInTheDocument();
     expect(screen.getByText('no ollama')).toBeInTheDocument();
-    const [cli, helm] = screen.getAllByRole('textbox');
-    expect(cli).toHaveValue(LABELS.CLI_HINT_COMMAND);
-    expect(helm).toHaveValue(LABELS.HELM_HINT_COMMAND);
+    const block = screen.getByRole('group', { name: LABELS.CLI_HINT_TEXT });
+    expect(shown(block)).toHaveTextContent(flat(LABELS.CLI_HINT_COMMAND));
+
+    await user.click(within(block).getByRole('tab', { name: LABELS.COMMAND_TABS.HELM }));
+
+    expect(shown(block)).toHaveTextContent(flat(LABELS.HELM_HINT_COMMAND));
+    expect(shown(block)).not.toHaveTextContent(flat(LABELS.CLI_HINT_COMMAND));
   });
 
   it.each([
-    [LABELS.CLI_HINT_TEXT, LABELS.CLI_HINT_COMMAND],
-    [LABELS.HELM_HINT_TEXT, LABELS.HELM_HINT_COMMAND],
-  ])('copies the command under "%s"', async (text, command) => {
+    [LABELS.COMMAND_TABS.CLI, LABELS.CLI_HINT_COMMAND],
+    [LABELS.COMMAND_TABS.HELM, LABELS.HELM_HINT_COMMAND],
+  ])('copies the command on the %s tab', async (tab, command) => {
     const { user } = renderSection(buildRuntime({ state: 'absent' }));
+    const block = await screen.findByRole('group', { name: LABELS.CLI_HINT_TEXT });
 
-    expect(await screen.findByRole('textbox', { name: text })).toHaveValue(command);
-
-    await clickButton(user, `${LABELS.COPY_BUTTON} ${command}`);
+    await user.click(within(block).getByRole('tab', { name: tab }));
+    await clickButton(user, `${LABELS.COPY_BUTTON} ${tab}`);
 
     expect(await screen.findByText(MESSAGES.COPIED)).toBeInTheDocument();
     await expect(navigator.clipboard.readText()).resolves.toBe(command);
@@ -80,7 +87,7 @@ describe('AI insights runtime', () => {
     const { user } = renderSection(buildRuntime({ state: 'absent' }));
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
 
-    await clickButton(user, `${LABELS.COPY_BUTTON} ${LABELS.CLI_HINT_COMMAND}`);
+    await clickButton(user, `${LABELS.COPY_BUTTON} ${LABELS.COMMAND_TABS.CLI}`);
 
     expect(await screen.findByText(MESSAGES.COPY_FAILED)).toBeInTheDocument();
   });
@@ -149,7 +156,7 @@ describe('AI insights runtime', () => {
 
     expect(await screen.findByText(LABELS.MODEL_FIT_NOTES.needs_gpu)).toBeInTheDocument();
     expect(screen.getByText(LABELS.MODEL_NEEDS('8.0 GiB', true))).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: LABELS.PROFILE_CLI_TEXT })).toHaveValue(
+    expect(shown(screen.getByRole('group', { name: LABELS.PROFILE_CLI_TEXT }))).toHaveTextContent(
       LABELS.PROFILE_CLI_COMMAND('gpu'),
     );
     const install = screen.getByRole('button', { name: new RegExp(LABELS.INSTALL_MODEL_BUTTON) });
@@ -207,7 +214,7 @@ describe('AI insights runtime', () => {
   });
 
   it('shows the picked model facts, its license link and the commands that resize the runtime', async () => {
-    renderSection(buildRuntime({ model: 'qwen3:1.7b' }), configSeed('qwen3:1.7b'));
+    const { user } = renderSection(buildRuntime({ model: 'qwen3:1.7b' }), configSeed('qwen3:1.7b'));
 
     expect(await screen.findByText('1.4 GB')).toBeInTheDocument();
     expect(screen.getByText(LABELS.MODEL_NEEDS('2.4 GiB', false))).toBeInTheDocument();
@@ -217,14 +224,18 @@ describe('AI insights runtime', () => {
     );
     expect(screen.getByRole('link', { name: 'ollama.com/library/qwen3:1.7b' })).toBeInTheDocument();
     expect(screen.getByText(LABELS.MODEL_FIT_NOTES.tight)).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: LABELS.PROFILE_CLI_TEXT })).toHaveValue(
-      'telark insights enable --profile cpu4',
-    );
-    expect(screen.getByRole('textbox', { name: LABELS.HELM_HINT_TEXT })).toHaveValue(
-      LABELS.PROFILE_HELM_COMMAND([
-        'ollama.resources.requests.memory=4Gi',
-        'ollama.resources.limits.cpu=4',
-      ]),
+    const block = screen.getByRole('group', { name: LABELS.PROFILE_CLI_TEXT });
+    expect(shown(block)).toHaveTextContent('telark insights enable --profile cpu4');
+
+    await user.click(within(block).getByRole('tab', { name: LABELS.COMMAND_TABS.HELM }));
+
+    expect(shown(block)).toHaveTextContent(
+      flat(
+        LABELS.PROFILE_HELM_COMMAND([
+          'ollama.resources.requests.memory=4Gi',
+          'ollama.resources.limits.cpu=4',
+        ]),
+      ),
     );
   });
 

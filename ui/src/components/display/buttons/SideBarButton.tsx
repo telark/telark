@@ -8,7 +8,6 @@ import {
   SIDEBAR_LAYOUT,
   FONT_SIZE,
   MOTION,
-  NEW_TAG_TEXT,
   getPillColor,
   getSidebarLabelFade,
 } from '../../../constants';
@@ -67,28 +66,33 @@ const navButtonStyle = (
 };
 
 // Collapsed, the label is hidden, so the button carries it; a count joins it when it has a name.
-// The "New" tag joins it only expanded, the one state that shows it.
+// The tag joins it only expanded, the one state that shows it.
 const accessibleNameOf = (
   text: string,
   isCollapsed: boolean,
   badgeLabel: string | undefined,
-  isNew: boolean | undefined,
+  tag: SidebarTag | undefined,
 ): string | undefined => {
   if (badgeLabel) return `${text}, ${badgeLabel}`;
   if (isCollapsed) return text;
-  return isNew ? `${text}, ${NEW_TAG_TEXT}` : undefined;
+  return tag ? `${text}, ${tag.text}` : undefined;
 };
 
-// The "New" tag fades with the label, like the count, so the collapsed rail never shows it.
-const newTagOf = (isNew: boolean | undefined, labeled: boolean, isCollapsed: boolean) =>
-  isNew && !labeled ? (
+// The tag fades with the label, like the count, so the collapsed rail never shows it.
+const tagOf = (tag: SidebarTag | undefined, labeled: boolean, isCollapsed: boolean) =>
+  tag && !labeled ? (
     <Tag
-      color={getPillColor(DEFAULT_COLORS.SUCCESS)}
+      color={getPillColor(tag.color)}
       style={{ flexShrink: 0, ...getSidebarLabelFade(isCollapsed) }}
     >
-      {NEW_TAG_TEXT}
+      {tag.text}
     </Tag>
   ) : null;
+
+interface SidebarTag {
+  text: string;
+  color: string;
+}
 
 interface SidebarButtonProps extends ButtonInterface {
   isCollapsed?: boolean;
@@ -97,12 +101,12 @@ interface SidebarButtonProps extends ButtonInterface {
   badgeLabel?: string;
   // Shown under the icon on the forced phone rail, where touch can't reveal the tooltip.
   railLabel?: string;
-  // The "New" tag after the label (MENU_NEW_ITEMS), hidden on the collapsed rail.
-  isNew?: boolean;
+  // A tag after the label (MENU_TAGS), hidden on the collapsed rail.
+  tag?: SidebarTag;
 }
 
 const SidebarButton: React.FC<SidebarButtonProps> = memo(
-  ({ text, icon, active, route, isCollapsed = false, badge = 0, badgeLabel, railLabel, isNew }) => {
+  ({ text, icon, active, route, isCollapsed = false, badge = 0, badgeLabel, railLabel, tag }) => {
     const [isHovered, setIsHovered] = useState(false);
     const SB = BUTTON_CONFIGS.SIDEBAR_BUTTON;
     const forcedRail = useMediaQuery(SIDEBAR_LAYOUT.FORCE_COLLAPSE_QUERY);
@@ -134,7 +138,7 @@ const SidebarButton: React.FC<SidebarButtonProps> = memo(
       text,
       isCollapsed,
       badged ? badgeLabel : undefined,
-      isNew,
+      tag,
     );
 
     const button = (
@@ -184,7 +188,7 @@ const SidebarButton: React.FC<SidebarButtonProps> = memo(
             <Badge count={badge} overflowCount={99} styles={BADGE_STYLES} />
           </span>
         ) : null}
-        {newTagOf(isNew, labeled, isCollapsed)}
+        {tagOf(tag, labeled, isCollapsed)}
         {labeled ? (
           <span
             style={{

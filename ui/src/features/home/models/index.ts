@@ -41,6 +41,13 @@ export interface ApplicationsSummary {
   drifted: number;
 }
 
+export interface InventorySummary {
+  total: number;
+  running: number;
+  behind: number;
+  tagMoved: number;
+}
+
 export interface PlansSummary {
   total: number;
   active: number;

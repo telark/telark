@@ -131,12 +131,15 @@ const Guidance: React.FC<{ insight: Insight }> = ({ insight }) => {
         <Steps
           steps={guidance.steps.map((step) => {
             const setting = copyableSetting(step);
-            return (
-              <>
-                {step}
-                {setting ? <CopyButton value={setting} /> : null}
-              </>
-            );
+            return {
+              key: step,
+              content: (
+                <>
+                  {step}
+                  {setting ? <CopyButton value={setting} /> : null}
+                </>
+              ),
+            };
           })}
           note={isRecommendation(insight) ? undefined : RESOLVES_ON_ITS_OWN}
         />

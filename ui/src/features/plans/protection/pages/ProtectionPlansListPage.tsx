@@ -14,7 +14,7 @@ import {
   DataViewError,
   PageContainer,
 } from '../../../../components/shared';
-import { FancySpinner } from '../../../../components/animation';
+import ListLoader from '../../../../components/display/views/ListLoader';
 import { connectivityIssueFrom } from '../../../../api/client/health-interceptor';
 import { useLoadingTimeout } from '../../../../hooks/layout/useLoadingTimeout';
 import { applyPlanFilters } from '../utils/applyPlanFilters';
@@ -248,18 +248,7 @@ const ProtectionPlansListPage: React.FC<ProtectionPlansListPageProps> = memo(
         />
       );
     } else if (loading && !hasData) {
-      dataRegion = (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            minHeight: 240,
-          }}
-        >
-          <FancySpinner size={40} showLabel />
-        </div>
-      );
+      dataRegion = <ListLoader />;
     } else if (showEmptyPage) {
       dataRegion = <ProtectionPlansEmptyPage />;
     } else if (filteredPlans.length === 0) {

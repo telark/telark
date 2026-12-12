@@ -1,4 +1,3 @@
-import type React from 'react';
 import { Tag } from 'antd';
 import type { TableColumnType } from 'antd';
 import type { Role, ColumnsArgs } from '../../../models';
@@ -8,8 +7,7 @@ import {
   DEFAULT_COLORS,
   EMPTY_VALUE,
   TAG_CLASS,
-  FONT_WEIGHT,
-  TRUNCATED_CELL_STYLE,
+  TITLE_CELL_STYLE,
 } from '../../../../../../constants';
 import {
   AiOutlineCalendar,
@@ -25,12 +23,6 @@ import TimeAgo from '../../../../../../components/display/time/TimeAgo';
 import { getCategoryName } from '../../../../categories/utils/helpers';
 import { ActorDisplay } from '../../../../../../components/display/users';
 import { ValidityDisplay } from '../../../../../../components/display/validity';
-
-const titleStyle: React.CSSProperties = {
-  ...TRUNCATED_CELL_STYLE,
-  fontWeight: FONT_WEIGHT.BOLD,
-  color: DEFAULT_COLORS.TEXT_PRIMARY,
-};
 
 export const Columns = ({
   onSort,
@@ -59,7 +51,7 @@ export const Columns = ({
         align: 'left',
         width: RPC.SIZES.COLUMNS.ROLE_TITLE,
         render: (_: string, record: Role) => (
-          <span style={titleStyle} title={record.name}>
+          <span style={TITLE_CELL_STYLE} title={record.name}>
             {record.name}
           </span>
         ),

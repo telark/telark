@@ -5,11 +5,13 @@ import { CloseOutlined, EyeOutlined } from '@ant-design/icons';
 import {
   DEFAULT_COLORS,
   FONT_SIZE,
+  KEYBOARD_TOOLTIP_TRIGGER,
   MONOSPACE_CLASS,
   NONE_TEXT,
   SPACING,
   STATUS_COLORS,
   TAG_CLASS,
+  TOOLTIP_TEXT_BUTTON,
   TRUNCATE_STYLE,
 } from '../../../../../constants';
 import SettingsCard from '../../../../settings/components/SettingsCard';
@@ -82,10 +84,15 @@ const Actor: React.FC<{ id: string; nameOf: NameOf }> = ({ id, nameOf }) => {
   const name = nameOf(id);
   const identity = name ? `${name}${CARD.META_SEPARATOR}${id}` : id;
   return (
-    <Tooltip title={identity}>
-      <span tabIndex={name ? 0 : undefined} aria-label={identity} style={ACTOR_STYLE}>
+    <Tooltip title={identity} trigger={KEYBOARD_TOOLTIP_TRIGGER}>
+      <button
+        type="button"
+        tabIndex={name ? undefined : -1}
+        aria-label={identity}
+        style={{ ...TOOLTIP_TEXT_BUTTON, ...ACTOR_STYLE }}
+      >
         {name}
-      </span>
+      </button>
     </Tooltip>
   );
 };

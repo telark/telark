@@ -75,7 +75,7 @@ const SectionHeader: React.FC<SectionHeaderProps> = memo(
         >
           {hasBreadcrumb && breadcrumbItems
             ? breadcrumbItems.map((b, index) => (
-                <React.Fragment key={index}>
+                <React.Fragment key={b.label}>
                   {index > 0 && <span style={SECTION_HEADER_STYLES.breadcrumbSeparator}> / </span>}
                   {b.onClick ? (
                     <button

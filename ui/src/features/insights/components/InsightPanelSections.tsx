@@ -233,10 +233,13 @@ const Timeline: React.FC<{ milestones: Milestone[] }> = ({ milestones }) => (
 );
 
 // Numbered steps joined by a rail, like a checklist to work down.
-export const Steps: React.FC<{ steps: React.ReactNode[]; note?: string }> = ({ steps, note }) => (
+export const Steps: React.FC<{
+  steps: { key: string; content: React.ReactNode }[];
+  note?: string;
+}> = ({ steps, note }) => (
   <div style={{ display: 'flex', flexDirection: 'column' }}>
     {steps.map((step, i) => (
-      <div key={i} style={{ display: 'flex', gap: SPACING.MD }}>
+      <div key={step.key} style={{ display: 'flex', gap: SPACING.MD }}>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           <span
             style={{
@@ -268,7 +271,7 @@ export const Steps: React.FC<{ steps: React.ReactNode[]; note?: string }> = ({ s
             paddingBottom: i < steps.length - 1 ? SPACING.MD : SPACING.NONE,
           }}
         >
-          {step}
+          {step.content}
         </div>
       </div>
     ))}

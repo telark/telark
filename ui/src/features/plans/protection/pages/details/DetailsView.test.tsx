@@ -6,6 +6,7 @@ import {
   clickButton,
   fillFields,
   mockEndpoint,
+  mockHeldEndpoint,
   mockPendingEndpoint,
   mockServerError,
   permissionsSeed,
@@ -216,6 +217,21 @@ describe('plan details summary', () => {
 
     expect(await screen.findAllByText(shown)).not.toHaveLength(0);
     expect(screen.queryByText(hidden)).not.toBeInTheDocument();
+  });
+
+  it('lets the keyboard reach a participant once the name arrives', async () => {
+    const id = 'u-reviewer';
+    const names = mockHeldEndpoint('exporter', Endpoints.USERS.GET_NAMES([id]), {
+      data: { [id]: 'release_lead' },
+    });
+    await openDetails(buildPlan({ participantRefs: [id] }));
+
+    expect(screen.getByRole('button', { name: id })).toHaveAttribute('tabindex', '-1');
+    names.release();
+    const named = await screen.findByRole('button', {
+      name: `release_lead${L.CARD.META_SEPARATOR}${id}`,
+    });
+    expect(named).not.toHaveAttribute('tabindex');
   });
 });
 

@@ -29,6 +29,17 @@ export interface NotificationItemProps {
   onClose: () => void;
 }
 
+// The message's plain and **bold** parts, each with its offset in the shown text, which keys it:
+// a bold part is never empty, so no two share one.
+const messageParts = (message: string) => {
+  let at = 0;
+  return message.split(/\*\*(.+?)\*\*/g).map((text, index) => {
+    const part = { text, at, bold: index % 2 === 1 };
+    at += text.length;
+    return part;
+  });
+};
+
 const rowActionStyle: React.CSSProperties = {
   width: ROW_ICON_BUTTON_SIZE,
   height: ROW_ICON_BUTTON_SIZE,
@@ -50,21 +61,22 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
     STATUS_COLORS.NOTIFICATION_SEVERITY[notification.severity] ??
     STATUS_COLORS.NOTIFICATION_SEVERITY.info;
 
-  const renderedMessage = useMemo(() => {
-    const parts = notification.message.split(/\*\*(.+?)\*\*/g);
-    return parts.map((part, i) =>
-      i % 2 === 1 ? (
-        <strong
-          key={i}
-          style={{ fontWeight: FONT_WEIGHT.SEMIBOLD, color: DEFAULT_COLORS.TEXT_ON_SURFACE }}
-        >
-          {part}
-        </strong>
-      ) : (
-        part
+  const renderedMessage = useMemo(
+    () =>
+      messageParts(notification.message).map(({ text, at, bold }) =>
+        bold ? (
+          <strong
+            key={at}
+            style={{ fontWeight: FONT_WEIGHT.SEMIBOLD, color: DEFAULT_COLORS.TEXT_ON_SURFACE }}
+          >
+            {text}
+          </strong>
+        ) : (
+          text
+        ),
       ),
-    );
-  }, [notification.message]);
+    [notification.message],
+  );
 
   const handleClick = useCallback(() => {
     const target = config.navigateTo(notification.metadata);

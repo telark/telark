@@ -86,6 +86,24 @@ spec:
                       type: boolean
                       default: true
                       description: whether every active Admin on ALL hears of auth requests and reads them in the bootstrap status. When false, only the bootstrap account does. Written by auth for the bootstrap administrator only.
+                images:
+                  type: object
+                  properties:
+                    registrySecret:
+                      type: object
+                      description: The kubernetes.io/dockerconfigjson Secret the registry reader signs in to private registries with. A reference only, read in place once the cluster admin grants the reader get on that one Secret.
+                      required:
+                        - namespace
+                        - name
+                      properties:
+                        namespace:
+                          type: string
+                          maxLength: 63
+                          pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                        name:
+                          type: string
+                          maxLength: 253
+                          pattern: '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$'
             status:
               type: object
               properties:

@@ -234,6 +234,9 @@ Per-service block. Gates default to `true` unless noted.
 | `pdb.enabled` | varies | PodDisruptionBudget |
 | `autoscaling.enabled` | mode | Per-service HPA (auth/discovery/notifier/ui; never exporter or analyzer). Inherits `app.serviceDefaults.autoscaling.*`; on in `standard` and `performance`, off in `minimal` |
 | `topologySpread.*` | unset | TopologySpreadConstraints |
+| `imageOf` / `command` | unset | Run a second binary of another service's image instead of `repository` and `version`: `registry` runs `./registry-reader` from the discovery image |
+| `egressPorts` | unset; `[443, 6443]` on `registry` | The TCP ports the registry reader's NetworkPolicy opens, the registries' and the API server's ([Registry metadata](../../docs/INSTALL.md#registry-metadata)); an empty list opens none |
+| `clusterCIDRs` | unset; `["10.244.0.0/16", "10.96.0.0/12"]` on `registry` | The pod and service CIDRs the registry reader's NetworkPolicy keeps out of `egressPorts` and the ollama pod's port-443 egress keeps out of model pulls, so a redirect reaches no in-cluster service; set your cluster's ([Registry metadata](../../docs/INSTALL.md#registry-metadata)) |
 
 #### Service identities
 
@@ -247,6 +250,7 @@ Image tags are `services.<svc>.version` in `values.yaml`, bumped by the release 
 | `notifier` | `notifier-service` | `notifier` | `event-streaming` | `true` |
 | `auth` | `auth-service` | `auth` | `auth` | `true` |
 | `ui` | `ui-service` | `ui` | `ui` | `true` |
+| `registry` | `registry-reader` | `discovery` (`imageOf`) | `image-metadata` | `true` |
 
 `analyzer` (Python) runs one replica with `autoscaling.enabled: false`: one worker bound to one runtime slot. `exporter` is never autoscaled either: one replica updates with `Recreate`, so any class works, and more replicas roll (`RollingUpdate`) on a shared ReadWriteMany class.
 
@@ -279,7 +283,7 @@ K8s client + informers:
 | Variable | Default | Description |
 |---|---|---|
 | `CORS_ALLOWED_ORIGINS` | `""` | Comma-separated exact browser origins answered with CORS headers; empty sends none (the dashboard proxies every API on its own origin). See [CORS](../../docs/INSTALL.md#cors) |
-| `TELARK_SERVICE_CALLERS` | `discovery=…,notifier=…` (tpl, `telark.serviceCallers`) | The ServiceAccounts whose tokens discovery takes on its application reset: the notifier's, and another replica's forwarding a reset to the leader |
+| `TELARK_SERVICE_CALLERS` | `discovery=…,notifier=…,registry=…` (tpl, `telark.serviceCallers`) | The ServiceAccounts whose tokens discovery takes: on its application reset the notifier's, and another replica's forwarding a reset to the leader; on its two registry routes the registry reader's, while `services.registry.enabled`. A disabled service is left out |
 | `DISCOVERY_K8S_CLIENT_QPS` | `100` | K8s client QPS; above 50/100 default to absorb snapshot LIST fanout on busy clusters |
 | `DISCOVERY_K8S_CLIENT_BURST` | `200` | K8s client burst |
 | `DISCOVERY_ROLLBACK_K8S_CLIENT_QPS` | `100` | Rollback controller's own K8s client QPS (its own bucket, sized like the shared one), so informer/prewarm traffic never queues a rollback's apply calls |
@@ -350,6 +354,12 @@ Auto-cleanup of empty application CRDs:
 | `DISCOVERY_AUTO_CLEANUP_GRACE_PERIOD_SEC` | `0` | Wall-clock floor from first-empty observation to eligibility; `0` = none |
 | `DISCOVERY_IMAGES_INTERVAL_SEC` | `300` | Seconds between two passes of the [image inventory](../../docs/INSTALL.md#image-inventory), held to 60–3600; `0` = off |
 | `DISCOVERY_IMAGES_RETENTION_HOURS` | `168` | Hours a version no pod runs stays in the inventory, held to 1–720 |
+| `DISCOVERY_IMAGES_USAGE_SAMPLE_SEC` | `60` | Seconds between two usage samples for the [version comparison](../../docs/INSTALL.md#image-usage-and-version-comparison), held to 30–600; `0` = off |
+| `DISCOVERY_IMAGES_USAGE_HOURLY_DAYS` | `14` | Days an hourly usage rollup is kept, held to 2–21 |
+| `DISCOVERY_IMAGES_USAGE_DAILY_DAYS` | `90` | Days a daily usage rollup is kept, held to 7–365 |
+| `DISCOVERY_IMAGES_USAGE_MAX_SERIES` | `2000` | Most usage series (one container of one workload on one digest) kept in Valkey, held to 100–20000 |
+| `DISCOVERY_KUBELET_INSECURE_TLS` | `false` | `true` skips the check of each kubelet's serving certificate, for self-signed ones (minikube, kind). Weaker: see [Kubelet reads](../../docs/INSTALL.md#kubelet-reads) |
+| `DISCOVERY_KUBELET_READER_SA` | `telark-kubelet-reader-sa` (tpl) | The ServiceAccount whose short-lived tokens the [kubelet reads](../../docs/INSTALL.md#kubelet-reads) send, which may only get `nodes/stats` and `nodes/metrics`; empty turns the reads off |
 
 Misc:
 
@@ -437,7 +447,7 @@ Never pulled, and checking one in Settings shows a license warning: `qwen2.5:3b`
 
 Modes:
 
-- **Connected** (`app.ollama.autoPull=true`): the analyzer pulls the chosen model; the ollama pod gets port-443 egress. On Cilium or Calico you can narrow it with an FQDN policy (e.g. `CiliumNetworkPolicy` `toFQDNs: registry.ollama.ai`).
+- **Connected** (`app.ollama.autoPull=true`): the analyzer pulls the chosen model; the ollama pod gets port-443 egress outside `services.registry.clusterCIDRs` (set your cluster's pod and service CIDRs there). On Cilium or Calico you can narrow it with an FQDN policy (e.g. `CiliumNetworkPolicy` `toFQDNs: registry.ollama.ai`).
 - **Air-gapped** (`app.ollama.autoPull=false`): no pulls, no HTTPS egress; provide the model one of two ways:
   - **Pre-seeded volume:** `ollama.persistentVolume.existingClaim=<pvc>`, a claim whose root holds `models/` (blobs and manifests) copied from `~/.ollama/models` on a connected machine.
   - **Baked image:** build `FROM ollama/ollama:0.40.17` with `COPY models /models`, then set `ollama.image.repository` / `ollama.image.tag`, `ollama.persistentVolume.enabled=false` and add `{name: OLLAMA_MODELS, value: /models}` to `ollama.extraEnv` (a values file replaces the whole list, so copy the chart's entries too). Never bake under `/root/.ollama`: the subchart always mounts a volume there, which hides the model.
@@ -453,7 +463,7 @@ Besides incidents, the analyzer reviews each app's setup with deterministic rule
 
 - **When:** after every analysis run (skipped while jobs are queued), and from a sweep every `ANALYZER_REVIEW_TICK_SEC`: apps whose generation changed first, then any app not reviewed for `ANALYZER_REVIEW_INTERVAL_SEC`, at most `ANALYZER_REVIEW_APPS_PER_MIN` (`minimal` 10, `standard` 20, `performance` 60). The sweep yields to queued analyses and runs only while the analyzer is enabled in Settings. `ANALYZER_REVIEW_INTERVAL_SEC=0` stops the sweep; Analyze still reviews its app.
 - **Production:** for apps matching `ANALYZER_PRODUCTION_PATTERN`, single-replica and missing-budget findings are raised to warning and the protection-plan rules apply.
-- **Usage:** usage rules (near limit, over/under-provisioned) need `ANALYZER_USAGE_MIN_SAMPLES` samples over `ANALYZER_USAGE_MIN_SPAN_SEC`, taken from the Application metrics; without metrics-server they stay silent.
+- **Usage:** usage rules (near limit, over/under-provisioned) need `ANALYZER_USAGE_MIN_SAMPLES` hourly samples over `ANALYZER_USAGE_MIN_SPAN_SEC`, read from discovery's [usage rollups](../../docs/INSTALL.md#image-usage-and-version-comparison); without metrics-server, or with the sampler off, they stay silent.
 
 A rule fires only when its reads were complete; a failed or truncated read neither creates nor resolves cards. Contributors on insights can dismiss recommendations and acknowledge any card, unless a role denies `insights.triageinsights.deny`. Liveness or startup failures with restarts are reported as `crashloop`, not `probe_failure`.
 
@@ -536,3 +546,14 @@ Cleanup controllers + queue:
 #### `services.ui.env`
 
 No env.
+
+#### `services.registry.env`
+
+The registry reader reads image metadata from the registries ([Registry metadata](../../docs/INSTALL.md#registry-metadata)). It uses no Valkey (`useRedis: false`) and one replica.
+
+| Variable | Default | Description |
+|---|---|---|
+| `REGISTRY_READER_INTERVAL_SEC` | `30` | Seconds between two cycles, each reading at most one image per registry, held to 10–3600 |
+| `REGISTRY_READER_DOCKER_HUB_GAP_SEC` | `600` | Seconds between two Docker Hub reads, which count against the pull quota the nodes share; at most 86400, `0` = no gap |
+
+Discovery's `DISCOVERY_REGISTRY_READER_SA` is rendered from this block: the ServiceAccount Settings > Images names in its grant commands, empty while the reader is off.

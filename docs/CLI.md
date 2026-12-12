@@ -68,7 +68,7 @@ It reads Deployments, StatefulSets, pods, Telark's custom resources, CRDs, webho
 | StorageClass | A default class exists for the volume claims. Under `telark install`, the class `app.persistence.storageClass` names exists, and `-` passes |
 | Kyverno | No other Kyverno runs (its webhooks aren't registered). To use the one you run, install with `kyverno.enabled=false`, which `telark install` then requires |
 | Earlier install | Telark doesn't run in any namespace. ‼ when an earlier install left Telark's CRDs or volume claims behind, since a reinstall keeps that data |
-| Node capacity | The Ready nodes a pod without tolerations can use have room for the mode's requests (‼). With the chart's defaults, which leave Ollama out: `minimal` 1.1 CPU and 1.4 GiB, `standard` 1.4 CPU and 1.8 GiB, `performance` 2.3 CPU and 4.1 GiB. `ollama.enabled=true` adds 0.25 CPU and 1.5 GiB, which `telark install` counts when its values set it |
+| Node capacity | The Ready nodes a pod without tolerations can use have room for the mode's requests (‼). With the chart's defaults, which leave Ollama out: `minimal` 1.15 CPU and 1.5 GiB, `standard` 1.5 CPU and 1.9 GiB, `performance` 2.55 CPU and 4.6 GiB. `ollama.enabled=true` adds 0.25 CPU and 1.5 GiB, which `telark install` counts when its values set it |
 
 `--mode minimal|standard|performance` picks the mode to size for, `standard` by default. The checks assume the chart's default values, and `telark install` runs them with its own.
 

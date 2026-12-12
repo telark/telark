@@ -95,7 +95,7 @@ func TestInsightsRoutesRequireInsightsRead(t *testing.T) {
 // Criterion 14: the image inventory needs its own scope, so an insights or applications reader without it gets a 403.
 func TestImagesRoutesRequireImagesRead(t *testing.T) {
 	requirements := authz.Requirements()
-	for _, endpoint := range []base.Endpoint{imageseps.List, imageseps.Repository} {
+	for _, endpoint := range []base.Endpoint{imageseps.List, imageseps.Repository, imageseps.Compare} {
 		key := router.Key(base.Get, endpoint)
 		want := xauthz.Read(roledata.ScopeImages)
 		if got := requirements[key]; got != want {
@@ -338,8 +338,13 @@ var wantRouteTable = map[string]xauthz.Requirement{
 	"GET /api/v1/insights/applications": xauthz.Read(roledata.ScopeInsights),
 	"GET /api/v1/insights":              xauthz.Read(roledata.ScopeInsights),
 
-	"GET /api/v1/images":            xauthz.Read(roledata.ScopeImages),
-	"GET /api/v1/images/repository": xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/images":                    xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/images/repository":         xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/images/application":        xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/images/registry":           xauthz.Read(roledata.ScopeSettings),
+	"GET /api/v1/images/registry/work":      xauthz.Internal,
+	"POST /api/v1/images/registry/results":  xauthz.Internal,
+	"GET /api/v1/images/repository/compare": xauthz.Read(roledata.ScopeImages),
 
 	"GET /api/v1/policytemplates": xauthz.Denyable(
 		xauthz.Read(roledata.ScopeProtectionPlans), roledata.ActionViewProtectionPlans),

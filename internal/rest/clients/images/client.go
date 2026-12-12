@@ -1,0 +1,36 @@
+package images
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+
+	imagedata "github.com/telark/telark/internal/data/images"
+	"github.com/telark/telark/internal/rest/base"
+	"github.com/telark/telark/internal/rest/clients/shared"
+	"github.com/telark/telark/internal/rest/constants"
+	eps "github.com/telark/telark/internal/rest/endpoints/images"
+)
+
+type Client struct {
+	*shared.Client
+}
+
+func NewClient() *Client {
+	return &Client{Client: shared.New(base.Discovery)}
+}
+
+func (c *Client) RegistryWork() (*imagedata.RegistryWork, error) {
+	return shared.GetTyped[imagedata.RegistryWork](c.Client, eps.RegistryWork)
+}
+
+func (c *Client) ReportRegistry(report *imagedata.RegistryReport) error {
+	// Create's reflection mapper nests the embedded RegistryImage under "", so the report goes out as plain JSON.
+	// A report holds only strings, numbers and maps of strings, so it always marshals.
+	body, _ := json.Marshal(report)
+	resp := c.CreateJSON(eps.RegistryResults, body)
+	if resp.Status != http.StatusOK {
+		return fmt.Errorf(string(constants.ErrRegistryReportFailed), resp.Message)
+	}
+	return nil
+}

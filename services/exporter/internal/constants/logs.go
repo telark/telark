@@ -149,10 +149,11 @@ const (
 	ErrCategoryUsersListInvalid    errors.Error = "invalid category users list format"
 
 	// Global config.
-	ErrConfigPatchFailed  errors.Error = "failed to patch config"
-	ErrConfigInvalidType  errors.Error = "invalid config type"
-	ErrConfigInvalidReply errors.Error = "invalid config response type"
-	ErrConfigInvalidField errors.Error = "invalid config value for %s"
+	ErrConfigPatchFailed   errors.Error = "failed to patch config"
+	ErrConfigInvalidType   errors.Error = "invalid config type"
+	ErrConfigInvalidReply  errors.Error = "invalid config response type"
+	InfConfigImagesChanged errors.Error = "config: user %q set spec.images to %q"
+	ErrConfigInvalidField  errors.Error = "invalid config value for %s"
 
 	// Application.
 	ErrApplicationFieldNotString errors.Error = "%s must be a string"

@@ -79,6 +79,14 @@ override, otherwise <fullname>-<serviceName>-sa. Call with dict:
 {{- end -}}
 
 {{/*
+The ServiceAccount whose short-lived tokens discovery sends to kubelets: it may only get nodes/stats and
+nodes/metrics. Call with the root context.
+*/}}
+{{- define "telark.kubeletReaderAccount" -}}
+{{- printf "%s-kubelet-reader-sa" (include "telark.fullname" .) -}}
+{{- end -}}
+
+{{/*
 Name of the exporter snapshots PVC (telark.exporterStorage decides it). Single source
 for the volume claimName and the SNAPSHOTS_PVC_NAME env. Call with the root context.
 */}}
@@ -128,13 +136,16 @@ otherwise the chart-generated one. Call with dict "root" and "key".
 
 {{/*
 The callers a receiver takes ServiceAccount tokens from, as "<service>=<ServiceAccount>" pairs.
-Call with dict "root" and "services".
+Call with dict "root" and "services". A disabled service is left out, so an account created under its name gets nothing.
 */}}
 {{- define "telark.serviceCallers" -}}
 {{- $root := .root -}}
 {{- $callers := list -}}
 {{- range .services -}}
-{{- $callers = append $callers (printf "%s=%s" . (include "telark.serviceAccountName" (dict "root" $root "serviceConfig" (index $root.Values.services .)))) -}}
+{{- $config := index $root.Values.services . -}}
+{{- if $config.enabled -}}
+{{- $callers = append $callers (printf "%s=%s" . (include "telark.serviceAccountName" (dict "root" $root "serviceConfig" $config))) -}}
+{{- end -}}
 {{- end -}}
 {{- join "," $callers -}}
 {{- end -}}
@@ -177,4 +188,26 @@ nats.existingSecrets.<user> when set, otherwise the chart-generated one.
 {{/* Secret with one password per Valkey user; the valkey subchart (auth.usersExistingSecret) and every client read the same one. */}}
 {{- define "telark.valkeyUsersSecretName" -}}
 {{- tpl .Values.valkey.auth.usersExistingSecret . -}}
+{{- end -}}
+
+{{/*
+Egress `to` outside the cluster for a list of pod and service CIDRs, excepted per family so a redirect reaches no
+in-cluster service: {{- include "telark.outsideClusterTo" .Values.services.registry.clusterCIDRs | nindent 8 }}
+*/}}
+{{- define "telark.outsideClusterTo" -}}
+{{- $v4 := list }}
+{{- $v6 := list }}
+{{- range . }}
+{{- if contains ":" . }}{{ $v6 = append $v6 . }}{{ else }}{{ $v4 = append $v4 . }}{{ end }}
+{{- end -}}
+- ipBlock:
+    cidr: 0.0.0.0/0
+    {{- with $v4 }}
+    except: {{ toJson . }}
+    {{- end }}
+- ipBlock:
+    cidr: ::/0
+    {{- with $v6 }}
+    except: {{ toJson . }}
+    {{- end }}
 {{- end -}}

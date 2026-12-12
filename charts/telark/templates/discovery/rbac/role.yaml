@@ -1,0 +1,6 @@
+{{- /* Discovery mints the kubelet reader's tokens and no other account's: it never sends its own to a node. */ -}}
+{{- if $.Values.services.discovery.enabled }}
+{{- include "role" (dict "service" "discovery" "values" .Values "root" $ "rules" (list
+  (dict "apiGroups" (list "") "resources" (list "serviceaccounts/token") "resourceNames" (list (include "telark.kubeletReaderAccount" $)) "verbs" (list "create"))
+)) }}
+{{- end }}

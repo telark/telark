@@ -76,12 +76,16 @@ func (c *Collector) List(ctx context.Context) (*ListData, error) {
 	data.CollectedAt, data.Complete, data.Truncated, data.Unresolved = meta.LastPassAt, meta.Complete, meta.Truncated, meta.Unresolved
 	for _, raw := range rows {
 		if row, ok := visible(raw, excluded); ok {
+			row.RegistryURL = RegistryPage(row.Repository)
 			data.Repositories = append(data.Repositories, row)
 		}
 	}
 	slices.SortFunc(data.Repositories, func(a, b imagedata.RepositorySummary) int {
 		return strings.Compare(a.Repository, b.Repository)
 	})
+	if err := c.listHealth(ctx, data.Repositories); err != nil {
+		return nil, err
+	}
 	return data, nil
 }
 
@@ -104,11 +108,17 @@ func (c *Collector) Repository(ctx context.Context, name string) (*RepositoryDat
 	if err := cmp.Or(versions.Err(), history.Err()); err != nil {
 		return nil, fmt.Errorf(string(constants.ErrImagesRead), err)
 	}
-	if _, ok := visible(row.Val(), excluded); !ok || collected.Val() != mark {
+	summary, ok := visible(row.Val(), excluded)
+	if !ok || collected.Val() != mark {
 		return nil, nil
 	}
 	collectedAt, _ := meta.Int64()
-	data := &RepositoryData{Repository: name, CollectedAt: collectedAt, Versions: []RepositoryVersion{}, History: []imagedata.DigestEvent{}}
+	data := &RepositoryData{
+		Repository: name, RegistryURL: RegistryPage(name), CollectedAt: collectedAt,
+		Versions: []RepositoryVersion{}, History: []imagedata.DigestEvent{}, Pulls: []WorkloadPullSecrets{},
+		Applications: summary.Applications, ApplicationsTotal: summary.ApplicationsTotal,
+		OldestSince: summary.OldestSince, Lineup: summary.Lineup,
+	}
 	for _, raw := range versions.Val() {
 		if v, ok := decode[imagedata.Version](raw); ok {
 			v.Tags = nonNil(v.Tags)
@@ -121,7 +131,12 @@ func (c *Collector) Repository(ctx context.Context, name string) (*RepositoryDat
 			data.History = append(data.History, event)
 		}
 	}
-	data.OrderKnown = order(data.Versions)
+	if err := c.details(ctx, data); err != nil {
+		return nil, err
+	}
+	if err := c.versionHealth(ctx, data); err != nil {
+		return nil, err
+	}
 	return data, nil
 }
 

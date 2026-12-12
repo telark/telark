@@ -165,7 +165,8 @@ func (c *Collector) syncRepositories(ctx context.Context, agg *aggregate, st *pa
 	for i, repository := range kept {
 		keys[i] = imagedata.RepositoryKey(repository)
 	}
-	desiredSum := make(map[string]string, len(kept))
+	rows := make([]imagedata.RepositorySummary, constants.DefaultInitValue, len(kept))
+	oldest := make([]string, constants.DefaultInitValue, len(kept))
 	err = readHashes(ctx, rdb, keys, func(i int, stored map[string]string) {
 		repository := kept[i]
 		versions, cut := cappedVersions(st.mergeVersions(repository, agg.repos[repository], st.kept(stored)))
@@ -178,15 +179,45 @@ func (c *Collector) syncRepositories(ctx context.Context, agg *aggregate, st *pa
 		if !w.sync(ctx, &h, st.retention) {
 			return
 		}
-		st.encode(desiredSum, repository, st.summarize(repository, agg.repos[repository], st.kept(storedSum)[repository], versions))
+		row, field := st.summarize(repository, agg.repos[repository], st.kept(storedSum)[repository], versions)
+		rows, oldest = append(rows, row), append(oldest, field)
 		st.pushHistory(ctx, w, repository)
 	})
 	if err != nil {
 		return err
 	}
+	c.dateOldest(ctx, rows, oldest)
+	desiredSum := make(map[string]string, len(rows))
+	for i := range rows {
+		st.encode(desiredSum, rows[i].Repository, rows[i])
+	}
 	sum := diff(imagedata.SummaryKey, storedSum, desiredSum)
 	w.apply(ctx, &sum, st.retention)
 	return nil
+}
+
+// dateOldest dates each row's oldest running version by its build where the registry reader has read it, in one read.
+func (c *Collector) dateOldest(ctx context.Context, rows []imagedata.RepositorySummary, fields []string) {
+	wanted := slices.DeleteFunc(slices.Clone(fields), func(field string) bool { return field == constants.EmptyString })
+	if len(wanted) == constants.DefaultInitValue {
+		return
+	}
+	// The age is display only: a failed read keeps first seen rather than failing the pass.
+	stored, _ := c.settings.Redis.HMGet(ctx, imagedata.RegistryKey, wanted...).Result()
+	built := make(map[string]int64, len(stored))
+	for i, raw := range stored {
+		// A field the hash lacks comes back nil, not a string.
+		if text, isText := raw.(string); isText {
+			if meta, ok := decode[imagedata.RegistryMeta](text); ok && meta.Created > constants.DefaultInitValue {
+				built[wanted[i]] = meta.Created
+			}
+		}
+	}
+	for i := range rows {
+		if created, ok := built[fields[i]]; ok {
+			rows[i].OldestSince = created
+		}
+	}
 }
 
 // kept is what a pass may merge from: nothing when it rebuilds, though the stored fields are still diffed and dropped.

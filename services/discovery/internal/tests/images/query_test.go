@@ -88,7 +88,7 @@ func TestListImages(t *testing.T) {
 	same(t, "message", got.Message, "images listed")
 	row := e.summary(t, nginx)
 	// coredns runs only in an excluded namespace, and nginx loses that namespace.
-	row.Namespaces = []string{nsPay, nsShop}
+	row.Namespaces, row.RegistryURL = []string{nsPay, nsShop}, nginxPage
 	same(t, "inventory", got.Data, images.ListData{
 		Enabled: true, CollectedAt: e.lastPass(t), Complete: true, Unresolved: one, Repositories: []imagedata.RepositorySummary{row},
 	})
@@ -117,6 +117,7 @@ func TestInventoryHiddenUntilAPassUsesTheExcludedNamespaces(t *testing.T) {
 
 	c = e.pass(t, inventory()...)
 	row := e.summary(t, nginx)
+	row.RegistryURL = nginxPage
 	same(t, "inventory after the next pass", list(t, c).Data, images.ListData{
 		Enabled: true, CollectedAt: e.lastPass(t), Complete: true, Unresolved: one,
 		Repositories: []imagedata.RepositorySummary{row},

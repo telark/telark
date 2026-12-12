@@ -12,7 +12,7 @@ Telark's own code is licensed under the [Elastic License 2.0](LICENSE.md). Telar
 | Helm chart `telark` | [`charts/telark/THIRD-PARTY-NOTICES.md`](charts/telark/THIRD-PARTY-NOTICES.md), packaged with the chart |
 | `telark` CLI archives (GitHub Release, Homebrew) | `licenses/go-modules.txt` in each archive: every Go module linked into that target's binary, generated at release time by the same script. The archive also holds this file and `LICENSE.md`. |
 
-## CA certificates in the auth and notifier images
+## CA certificates in the auth, discovery and notifier images
 
 `/etc/ssl/certs/ca-certificates.crt` is Mozilla's list of CA certificates, taken from Alpine Linux's `ca-certificates` package (MPL-2.0 AND MIT). Its source is the [Alpine package](https://gitlab.alpinelinux.org/alpine/ca-certificates) and Mozilla's [`certdata.txt`](https://hg.mozilla.org/projects/nss/file/tip/lib/ckfw/builtins/certdata.txt). The MPL-2.0 text is at the end of this file.
 

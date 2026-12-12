@@ -41,6 +41,7 @@ func (c *Collector) Pass(ctx context.Context) {
 		return
 	}
 	agg := newAggregate(excluded)
+	agg.readings = c.readings(ctx)
 	if err := kimages.ListRunningPods(ctx, c.settings.Kube, constants.ImagesPodPageSize, agg.addPage); err != nil {
 		c.incomplete(ctx, fmt.Sprintf(string(constants.WarnImagesPassIncomplete), err))
 		return
@@ -64,6 +65,7 @@ func (c *Collector) write(ctx context.Context, agg *aggregate, start time.Time, 
 	}
 	// Stored versions and rows mix every namespace they were seen in, so another excluded list starts them over.
 	st.rebuild = stored != mark
+	st.owners = c.owners()
 	containers, err := c.mergeContainers(ctx, agg, st)
 	if err != nil {
 		return err

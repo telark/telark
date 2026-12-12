@@ -50,7 +50,7 @@ func (a *aggregate) record(wk workloadKey, c *containerAgg) imagedata.ContainerI
 	return imagedata.ContainerImage{
 		Container: c.container, Init: c.init, Image: spec, Repository: ref.Repository, Tag: ref.Tag,
 		Digest: digest, Local: c.local[digest], Digests: list, Pods: c.pods(), Restarts: c.restarts, OOMKills: c.oomKills,
-		Newer: a.newer(ref, c.local[digest], wk),
+		Newer: a.newer(ref, c.local[digest], wk), PullSecrets: a.pullSecrets(wk),
 	}
 }
 
@@ -117,11 +117,13 @@ func (st *passState) event(wk workloadKey, stored, fresh *imagedata.ContainerIma
 
 func (st *passState) freshVersion(repository, digest string, v *versionAgg) imagedata.Version {
 	refs := topBy(v.refs, refName, imagedata.MaxWorkloadRefsPerVersion)
+	apps, appsTotal := st.versionApplications(v)
 	return imagedata.Version{
 		Digest: digest, Local: v.local, Tags: topBy(v.tags, identity, imagedata.MaxTagsPerVersion),
 		TagMoved:  st.movedTo[repoDigest{repository: repository, digest: digest}],
 		FirstSeen: st.now, LastSeen: st.hour, Pods: v.pods, Restarts: v.restarts, OOMKills: v.oomKills,
-		Workloads: refs, WorkloadsTotal: len(v.refs),
+		Workloads: refs, WorkloadsTotal: len(v.refs), Usage: v.usage.version(),
+		Applications: apps, ApplicationsTotal: appsTotal,
 	}
 }
 
@@ -142,11 +144,15 @@ func (st *passState) mergeVersions(repository string, r *repoAgg, stored map[str
 		if f, running := out[digest]; running {
 			f.FirstSeen, f.TagMoved = s.FirstSeen, f.TagMoved || s.TagMoved
 			f.Tags = mergeTags(f.Tags, s.Tags)
+			if st.owners == nil {
+				f.Applications, f.ApplicationsTotal = s.Applications, s.ApplicationsTotal
+			}
 			out[digest] = f
 		} else if s.LastSeen >= st.cutoff {
 			s.Pods, s.Restarts, s.OOMKills, s.WorkloadsTotal = constants.DefaultInitValue, constants.DefaultInitValue,
 				constants.DefaultInitValue, constants.DefaultInitValue
-			s.Workloads, s.Tags = []imagedata.WorkloadRef{}, nonNil(s.Tags)
+			s.Workloads, s.Tags, s.Usage = []imagedata.WorkloadRef{}, nonNil(s.Tags), nil
+			s.Applications, s.ApplicationsTotal = nil, constants.DefaultInitValue
 			out[digest] = s
 		}
 	}
@@ -163,13 +169,14 @@ func mergeTags(current, stored []string) []string {
 	return out
 }
 
-// summarize builds the list row; a repository this pass did not see keeps its last namespaces, tags and lastSeen.
-func (st *passState) summarize(repository string, r *repoAgg, stored string, versions []imagedata.Version) imagedata.RepositorySummary {
+// summarize builds the list row, and names the registry field of its oldest running version (empty when none runs);
+// a repository this pass did not see keeps its last namespaces, tags, pull secrets and lastSeen.
+func (st *passState) summarize(repository string, r *repoAgg, stored string, versions []imagedata.Version) (imagedata.RepositorySummary, string) {
 	old, _ := decode[imagedata.RepositorySummary](stored)
 	s := imagedata.RepositorySummary{
 		Repository: repository, Versions: len(versions),
 		Namespaces: nonNil(old.Namespaces), Tags: nonNil(old.Tags), LastSeen: old.LastSeen,
-		LastChangedAt: max(old.LastChangedAt, st.lastChange[repository]),
+		LastChangedAt: max(old.LastChangedAt, st.lastChange[repository]), PullSecrets: old.PullSecrets,
 	}
 	for i := range versions {
 		s.TagMoved = s.TagMoved || versions[i].TagMoved
@@ -179,8 +186,55 @@ func (st *passState) summarize(repository string, r *repoAgg, stored string, ver
 		s.Workloads, s.Pods, s.Restarts, s.OOMKills, s.LastSeen = len(r.workloads), r.pods, r.restarts, r.oomKills, st.hour
 		s.Namespaces = topBy(r.namespaces, identity, imagedata.MaxNamespacesPerRepository)
 		s.Tags = topBy(r.tags, identity, imagedata.MaxTagsPerVersion)
+		s.Applications, s.ApplicationsTotal = st.applications(r, &old)
+		s.Usage = r.usage.version()
+		s.PullSecrets = topBy(r.pulls, identity, imagedata.MaxPullSecretsPerWorkload)
+		slices.Sort(s.PullSecrets)
 	}
-	return s
+	oldest := trail(&s, versions)
+	if oldest == nil {
+		return s, constants.EmptyString
+	}
+	s.OldestSince = oldest.FirstSeen
+	return s, imagedata.RegistryField(repository, oldest.Digest)
+}
+
+// trail counts the running versions and, when their tags order them, lines them up from the newest; it returns the
+// oldest running version (by first seen when the order is unknown), nil when none runs.
+func trail(s *imagedata.RepositorySummary, versions []imagedata.Version) *imagedata.Version {
+	ordered := make([]RepositoryVersion, len(versions))
+	for i := range versions {
+		ordered[i] = RepositoryVersion{Version: versions[i], Running: versions[i].Pods > constants.DefaultInitValue}
+	}
+	known := order(ordered)
+	var running []int
+	for i := range ordered {
+		if ordered[i].Running {
+			running = append(running, i)
+		}
+	}
+	if s.Running = len(running); s.Running == constants.DefaultInitValue {
+		return nil
+	}
+	newest, oldest := running[constants.DefaultInitValue], running[len(running)-constants.DefaultAddValue]
+	if !known {
+		oldest = slices.MinFunc(running, func(a, b int) int { return cmp.Compare(ordered[a].FirstSeen, ordered[b].FirstSeen) })
+		return &ordered[oldest].Version
+	}
+	s.NewestTag = topTag(ordered[newest].Tags)
+	for i := newest; i <= oldest; i++ {
+		s.Lineup = append(s.Lineup, ordered[i].Running)
+	}
+	return &ordered[oldest].Version
+}
+
+// topTag is the tag that orders a version, which order found in each one it ranked.
+func topTag(tags []string) string {
+	best, _ := highest(tags)
+	return tags[slices.IndexFunc(tags, func(tag string) bool {
+		v, ok := kimages.VersionOf(tag)
+		return ok && kimages.Compare(v, best) == constants.DefaultInitValue
+	})]
 }
 
 func nonNil[T any](s []T) []T {

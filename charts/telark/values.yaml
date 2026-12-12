@@ -251,7 +251,9 @@ services:
     env:
       CORS_ALLOWED_ORIGINS: ""
       # The notifier resets a deleted application here, and another replica forwards a reset to the leader.
-      TELARK_SERVICE_CALLERS: '{{ include "telark.serviceCallers" (dict "root" . "services" (list "discovery" "notifier")) }}'
+      TELARK_SERVICE_CALLERS: '{{ include "telark.serviceCallers" (dict "root" . "services" (list "discovery" "notifier" "registry")) }}'
+      # The account a cluster admin grants get on the registry Secret; empty while the reader is off.
+      DISCOVERY_REGISTRY_READER_SA: '{{ if .Values.services.registry.enabled }}{{ include "telark.serviceAccountName" (dict "root" . "serviceConfig" .Values.services.registry) }}{{ end }}'
       DISCOVERY_K8S_CLIENT_QPS: "100"
       DISCOVERY_K8S_CLIENT_BURST: "200"
       DISCOVERY_ROLLBACK_K8S_CLIENT_QPS: "100"
@@ -270,6 +272,12 @@ services:
       DISCOVERY_AUTO_CLEANUP_GRACE_PERIOD_SEC: "0"
       DISCOVERY_IMAGES_INTERVAL_SEC: "300"
       DISCOVERY_IMAGES_RETENTION_HOURS: "168"
+      DISCOVERY_IMAGES_USAGE_SAMPLE_SEC: "60"
+      DISCOVERY_IMAGES_USAGE_HOURLY_DAYS: "14"
+      DISCOVERY_IMAGES_USAGE_DAILY_DAYS: "90"
+      DISCOVERY_IMAGES_USAGE_MAX_SERIES: "2000"
+      DISCOVERY_KUBELET_INSECURE_TLS: "false"   # weaker: see INSTALL, "Kubelet reads"
+      DISCOVERY_KUBELET_READER_SA: '{{ include "telark.kubeletReaderAccount" . }}'
       COORDINATION_BATCH_SIZE: "10"
       COORDINATION_BATCH_BLOCK_SEC: "2"
       COORDINATION_MAX_RETRY_ATTEMPTS: "5"
@@ -384,6 +392,25 @@ services:
       - name: webhooks
         path: /etc/telark/webhooks
         readOnly: true
+    pdb:
+      enabled: false
+  # Reads image metadata from the registries, the only pod with egress to them and the only one that reads the
+  # registry Secret a cluster admin granted it (INSTALL, "Registry metadata"). false when air-gapped.
+  registry:
+    enabled: true
+    name: "registry-reader"
+    imageOf: discovery
+    command: ["./registry-reader"]
+    category: "image-metadata"
+    useRedis: false
+    replicas: 1
+    autoscaling:
+      enabled: false
+    egressPorts: [443, 6443]   # the registries' and the API server's ports: add 5000 for such a registry, 8443 on minikube
+    clusterCIDRs: ["10.244.0.0/16", "10.96.0.0/12"]   # never reached on those ports nor by ollama's pulls: set your cluster's pod and service CIDRs
+    env:
+      REGISTRY_READER_INTERVAL_SEC: "30"
+      REGISTRY_READER_DOCKER_HUB_GAP_SEC: "600"   # Docker Hub counts each read against the quota the nodes' pulls share
     pdb:
       enabled: false
   auth:

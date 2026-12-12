@@ -31,6 +31,11 @@ var Routes = []router.Route{
 	// Image inventory (written by the leader's collector, read from Valkey)
 	router.CreateRoute(base.Get, imageseps.List, imageshandler.ListImages),
 	router.CreateRoute(base.Get, imageseps.Repository, imageshandler.GetRepository),
+	router.CreateRoute(base.Get, imageseps.Compare, imageshandler.CompareVersions),
+	router.CreateRoute(base.Get, imageseps.Application, imageshandler.GetApplication),
+	router.CreateRoute(base.Get, imageseps.RegistryAccess, imageshandler.GetRegistryAccess),
+	router.CreateRoute(base.Get, imageseps.RegistryWork, imageshandler.GetRegistryWork),
+	router.CreateRoute(base.Post, imageseps.RegistryResults, imageshandler.PostRegistryResults),
 
 	// Application routes
 	router.CreateRoute(base.Post, applicationeps.TriggerRollback, applicationhandler.TriggerRollback),

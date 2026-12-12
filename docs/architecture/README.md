@@ -11,6 +11,7 @@ How the services depend on each other and how data and control move between them
 | auth | Go | WebAuthn challenges, OIDC nonces and JWKS, enrollment tokens, cleanup streams (Redis DB 1) | exporter; Google (optional); Redis |
 | notifier | Go | webhook consumer groups and retry hints in Redis | exporter, discovery (reset); NATS consume; Redis (heartbeat, `notif:events`); webhook targets (egress) |
 | analyzer | Python | insights in Redis (`analyzer:*`) | auth (permissions), exporter (read), Kubernetes API (read), Ollama, Redis |
+| registry reader | Go (a second binary of the discovery image) | none | discovery (registry work and results); Kubernetes API (the one Secret a cluster admin granted); the registries (egress) |
 | ui | nginx + SPA (separate repo) | none | the service APIs |
 | Redis | subchart, password from a chart-generated Secret | coordination, queues, caches | |
 | NATS JetStream | subchart, password auth | stream `telark_applications` | |
@@ -22,7 +23,7 @@ Shared packages: `data` (CRD types, constants, errors, plan templates and Kyvern
 ## Service-to-service calls
 
 - Every `rest` client targets `http://telark-<service>-service:8080/api/v1/<endpoint>` (`rest/base/def.go`); the analyzer's defaults are the same host names (`services/analyzer/core/constants.py`). The chart passes no service URLs, so the service names are fixed by `app.name`.
-- All `rest` clients call the exporter, except `ResetApplicationByName`, which calls discovery (`rest/clients/applications/client.go`).
+- All `rest` clients call the exporter, except `ResetApplicationByName`, which calls discovery (`rest/clients/applications/client.go`), and the registry reader's client (`rest/clients/images`), which calls discovery.
 - Every client sends its pod's own ServiceAccount token (`X-Service-Token`, audience `telark`). The receiver reviews it with the API server and treats the call as Internal only on the routes its capability map lists for that service, else 403 ([security](../security/README.md#service-identities)).
 
 ```
@@ -30,6 +31,8 @@ auth      -> exporter   sessions, passkeys, users, groups, access roles, config
 discovery -> exporter   applications, snapshots, plans, reports and ledgers, notifications, config, sessions/users/groups/access roles (authz)
 notifier  -> exporter   application patch / create
 notifier  -> discovery  application reset
+registry reader -> discovery  registry work and results
+registry reader -> registries  manifests and configs over https (egress)
 notifier  -> webhook targets   signed event POSTs (outside the cluster unless allowPrivate)
 analyzer  -> auth       GET /api/v1/auth/permissions (every user request)
 analyzer  -> exporter   config, applications, plans, categories (read)
@@ -50,7 +53,7 @@ discovery reaches the exporter through the wrappers in `services/discovery/inter
 | discovery | `forcesync:*`, `lock:plan-name:*`, `lock:plan-decision:*`, `lock:reports:ledger:*`, `lock:rollback:*` | force sync queue and per-object locks |
 | discovery | `coalesce:buf:<app>` (5 min TTL) | the app's coalesced informer pre-images and flush deadline, so a new leader finishes the flush; the prewarm tick defers while it exists |
 | discovery | `coalesce:held:<app>` (5 min TTL) | pre-images of a flush that found no inputs (every workload deleted), taken once by the app's next event, on this leader or the next |
-| discovery | `images:sum`, `images:repo:<repository>`, `images:wc:<ns>/<kind>/<name>`, `images:hist:<repository>`, `images:moved`, `images:meta` | the image inventory the leader collects from Running pods every `DISCOVERY_IMAGES_INTERVAL_SEC`, capped and expiring ([discovery README](../../services/discovery/README.md#api)); the analyzer reads it and never writes it |
+| discovery | `images:sum`, `images:repo:<repository>`, `images:wc:<ns>/<kind>/<name>`, `images:hist:<repository>`, `images:moved`, `images:meta`, `images:reg`, `images:regaccess`, `images:regissued` | the image inventory, and the registry metadata the registry reader reports the leader collects from Running pods every `DISCOVERY_IMAGES_INTERVAL_SEC`, capped and expiring ([discovery README](../../services/discovery/README.md#api)); the analyzer reads it and never writes it |
 | discovery | `history:floor:<app>` (10 min TTL) | last generation the leader published; a stored copy behind it is stale |
 | discovery | `history:recorded:<app>` (hash, 24 h TTL, refreshed by the reconcile tick) | per resource, the fingerprint of the object the last flush diffed against |
 | discovery | `history:post:<app>` (hash, same TTL as `history:recorded:`) | compared roots of each resource the last flush changed, and the `generation` whose flush wrote them |

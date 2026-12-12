@@ -20,6 +20,7 @@ func newAggregate(excluded []string) *aggregate {
 		repos:     map[string]*repoAgg{},
 		workloads: map[workloadKey]map[string]*containerAgg{},
 		tagged:    map[string]map[string]map[workloadKey]bool{},
+		pulls:     map[workloadKey]map[string]int{},
 	}
 	for _, ns := range excluded {
 		a.excluded[ns] = true
@@ -40,6 +41,7 @@ func (a *aggregate) addPod(pod *corev1.Pod) {
 	kind, name, _ := workload.PodController(pod)
 	wk := workloadKey{namespace: pod.Namespace, kind: strings.ToLower(kind), name: name}
 	a.pods += constants.DefaultAddValue
+	a.pull(wk, pod)
 	for _, o := range kimages.ObservePod(pod) {
 		a.containers += constants.DefaultAddValue
 		ref, ok := kimages.ParseReference(o.Image)
@@ -57,7 +59,10 @@ func (a *aggregate) addPod(pod *corev1.Pod) {
 func (a *aggregate) addRepository(pod *corev1.Pod, wk workloadKey, o *kimages.Observation, ref kimages.Reference) {
 	r := a.repos[ref.Repository]
 	if r == nil {
-		r = &repoAgg{versions: map[string]*versionAgg{}, namespaces: map[string]int{}, tags: map[string]int{}, workloads: map[workloadKey]bool{}}
+		r = &repoAgg{
+			versions: map[string]*versionAgg{}, namespaces: map[string]int{}, tags: map[string]int{},
+			workloads: map[workloadKey]bool{}, pulls: map[string]int{},
+		}
 		a.repos[ref.Repository] = r
 	}
 	v := r.versions[o.ID.Digest]
@@ -69,6 +74,9 @@ func (a *aggregate) addRepository(pod *corev1.Pod, wk workloadKey, o *kimages.Ob
 		r.lastPod = pod.UID
 		r.pods += constants.DefaultAddValue
 		r.namespaces[pod.Namespace] += constants.DefaultAddValue
+		for _, secret := range pod.Spec.ImagePullSecrets {
+			r.pulls[secret.Name] += constants.DefaultAddValue
+		}
 	}
 	if v.lastPod != pod.UID {
 		v.lastPod = pod.UID
@@ -80,6 +88,7 @@ func (a *aggregate) addRepository(pod *corev1.Pod, wk workloadKey, o *kimages.Ob
 	r.oomKills += oom
 	v.restarts += o.Restarts
 	v.oomKills += oom
+	a.measure(pod, o.Container, o.Init, &v.usage, &r.usage)
 	v.refs[imagedata.WorkloadRef{Namespace: wk.namespace, Kind: wk.kind, Name: wk.name, Container: o.Container, Init: o.Init}]++
 	if ref.Tag != constants.EmptyString {
 		r.tags[ref.Tag]++

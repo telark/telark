@@ -26,6 +26,7 @@ const (
 	settingsKey     = "settings"
 	testTimezone    = "Europe/Paris"
 	testRegion      = "FR"
+	imagesLedger    = "ledger"
 	wantReplacedIDs = 2
 )
 
@@ -156,10 +157,11 @@ func TestMergeUserAndPreparePatchBody(t *testing.T) {
 
 func TestMergeUserSettingsIntoPatchBody(t *testing.T) {
 	existing := &userdata.User{Username: "u", Avatar: &userdata.Avatar{Style: "s", Seed: valueX}}
-	next := &userdata.User{Settings: &userdata.UserSettings{Timezone: testTimezone, Region: testRegion}}
-	body := map[string]any{settingsKey: map[string]any{"timezone": testTimezone, "region": testRegion}}
+	next := &userdata.User{Settings: &userdata.UserSettings{Timezone: testTimezone, Region: testRegion, ImagesView: imagesLedger}}
+	body := map[string]any{settingsKey: map[string]any{"timezone": testTimezone, "region": testRegion, "imagesView": imagesLedger}}
 	merged := userutil.MergeUserAndPreparePatchBody(existing, next, body)
-	if merged.Settings == nil || merged.Settings.Timezone != testTimezone || merged.Settings.Region != testRegion {
+	if merged.Settings == nil || merged.Settings.Timezone != testTimezone || merged.Settings.Region != testRegion ||
+		merged.Settings.ImagesView != imagesLedger {
 		t.Fatalf("settings not merged: %+v", merged.Settings)
 	}
 	if body[settingsKey] != next.Settings {

@@ -87,6 +87,7 @@ func TestFirstPassStoresEveryRunningImage(t *testing.T) {
 	same(t, "summary", e.summary(t, nginx), imagedata.RepositorySummary{
 		Repository: nginx, Versions: one, Workloads: two, Pods: three, Namespaces: []string{nsShop}, Tags: []string{tag127},
 		Restarts: two, OOMKills: one, LastSeen: v.LastSeen,
+		Running: one, NewestTag: tag127, Lineup: []bool{true}, OldestSince: v.FirstSeen,
 	})
 	same(t, "the config-ID image's row is local", e.summary(t, localTool).Local, true)
 }

@@ -65,6 +65,12 @@ func addInsights(r map[string]authz.Requirement) {
 func addImages(r map[string]authz.Requirement) {
 	r[router.Key(base.Get, imageseps.List)] = authz.Read(roledata.ScopeImages)
 	r[router.Key(base.Get, imageseps.Repository)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Get, imageseps.Compare)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Get, imageseps.Application)] = authz.Read(roledata.ScopeImages)
+	// It names the Secret the reader signs in with, so it reads like the setting that holds the reference.
+	r[router.Key(base.Get, imageseps.RegistryAccess)] = authz.Read(roledata.ScopeSettings)
+	r[router.Key(base.Get, imageseps.RegistryWork)] = authz.Internal
+	r[router.Key(base.Post, imageseps.RegistryResults)] = authz.Internal
 }
 
 func addPlans(r map[string]authz.Requirement) {

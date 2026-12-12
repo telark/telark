@@ -15,6 +15,9 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	goredis "github.com/redis/go-redis/v9"
 	imagedata "github.com/telark/telark/internal/data/images"
+	appresource "github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	restshared "github.com/telark/telark/internal/rest/clients/shared"
 	"github.com/telark/telark/services/discovery/internal/core/images"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -23,6 +26,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
+	metricsv1beta1 "k8s.io/metrics/pkg/apis/metrics/v1beta1"
+	metricsfake "k8s.io/metrics/pkg/client/clientset/versioned/fake"
 )
 
 const (
@@ -69,6 +74,8 @@ const (
 	hourSec        = 3600
 	retention      = 168 * time.Hour
 	interval       = 5 * time.Minute
+	releaseNS      = "telark"
+	nilApp         = "answered-empty"
 )
 
 var errInjected = errors.New("injected")
@@ -88,6 +95,14 @@ type (
 		excludedErr error
 		listErr     error
 		interval    time.Duration
+		secret      *telarkconfig.SecretRef
+		secretErr   error
+		apps        []*appresource.Application
+		appsErr     error
+		account     string
+		// nil readings and no error: the collector runs without metrics-server.
+		readings   []metricsv1beta1.PodMetrics
+		metricsErr error
 	}
 
 	ctr struct {
@@ -182,10 +197,22 @@ func (e *env) collector(pods ...*corev1.Pod) *images.Collector {
 	if e.listErr != nil {
 		kube.PrependReactor("list", "pods", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, e.listErr })
 	}
-	return images.New(images.Settings{
+	settings := images.Settings{
 		Kube: kube, Redis: e.rdb, Logger: e.log, Interval: e.interval, Retention: retention,
-		Excluded: func(context.Context) ([]string, error) { return e.excluded, e.excludedErr },
-	})
+		Excluded:       func(context.Context) ([]string, error) { return e.excluded, e.excludedErr },
+		RegistrySecret: func(context.Context) (*telarkconfig.SecretRef, error) { return e.secret, e.secretErr },
+		ReaderAccount:  e.account, Namespace: releaseNS,
+		Applications: func() ([]*appresource.Application, error) { return e.apps, e.appsErr },
+		Application:  e.application,
+	}
+	if e.readings != nil || e.metricsErr != nil {
+		metrics := metricsfake.NewSimpleClientset()
+		metrics.PrependReactor("list", "pods", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, &metricsv1beta1.PodMetricsList{Items: e.readings}, e.metricsErr
+		})
+		settings.Metrics = metrics
+	}
+	return images.New(settings)
 }
 
 func (e *env) pass(t *testing.T, pods ...*corev1.Pod) *images.Collector {
@@ -349,4 +376,20 @@ func (e *env) lastPass(t *testing.T) int64 {
 		t.Fatal(err)
 	}
 	return at
+}
+
+// application answers like the exporter client: the listed application, ErrNotFound for an unknown name.
+func (e *env) application(name string) (*appresource.Application, error) {
+	if e.appsErr != nil {
+		return nil, e.appsErr
+	}
+	if name == nilApp {
+		return nil, nil
+	}
+	for _, a := range e.apps {
+		if a.Name == name {
+			return a, nil
+		}
+	}
+	return nil, restshared.ErrNotFound
 }

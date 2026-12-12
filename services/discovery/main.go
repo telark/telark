@@ -20,6 +20,8 @@ import (
 	dataerrors "github.com/telark/telark/internal/data/errors"
 	"github.com/telark/telark/internal/data/messages"
 	"github.com/telark/telark/internal/kcore/k8sclient"
+	"github.com/telark/telark/internal/kcore/kubelet"
+	metricsclient "github.com/telark/telark/internal/kcore/metrics/client"
 	"github.com/telark/telark/internal/rest/connectivity"
 	"github.com/telark/telark/internal/rest/router"
 	restserver "github.com/telark/telark/internal/rest/server"
@@ -37,6 +39,7 @@ import (
 	"github.com/telark/telark/services/discovery/internal/coordination/leadergate"
 	"github.com/telark/telark/services/discovery/internal/core/applications/insights"
 	"github.com/telark/telark/services/discovery/internal/core/images"
+	"github.com/telark/telark/services/discovery/internal/core/imageusage"
 	"github.com/telark/telark/services/discovery/internal/core/insightsindex"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	"github.com/telark/telark/services/discovery/internal/discovery/listing"
@@ -54,6 +57,8 @@ import (
 	"github.com/telark/telark/services/discovery/internal/routes"
 	"github.com/telark/telark/services/discovery/internal/startup"
 	"github.com/telark/telark/services/discovery/internal/state"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 )
 
 var (
@@ -254,6 +259,7 @@ func startDiscoveryWatchers(ctx context.Context, rdb *goredis.Client, replicaID 
 	insights.Init(rdb, lg)
 	startInsightsIndex(ctx, rdb)
 	startImageInventory(ctx, rdb)
+	startImageUsage(ctx, rdb)
 	prewarm.PrewarmDiscovery(ctx, rdb)
 	go informers.Run(ctx, informers.Config{
 		RDB:          rdb,
@@ -288,9 +294,16 @@ func startImageInventory(ctx context.Context, rdb *goredis.Client) {
 	}
 	interval, intervalClamped := config.ImagesInterval()
 	retention, retentionClamped := config.ImagesRetention()
-	collector := images.New(images.Settings{
+	settings := images.Settings{
 		Kube: kubeClient, Redis: rdb, Excluded: tcfghelper.ExcludedNamespaces, Logger: lg, Interval: interval, Retention: retention,
-	})
+		RegistrySecret: tcfghelper.RegistrySecret, ReaderAccount: config.RegistryReaderAccount(),
+		Namespace: tcfghelper.OwnNamespace(), Applications: clients.NewExporterClient().GetAllApplications,
+		Application: clients.NewExporterClient().GetApplicationByName,
+	}
+	if metrics, err := metricsclient.InitMetricsClient(); err == nil {
+		settings.Metrics = metrics.Client
+	}
+	collector := images.New(settings)
 	imageshandler.InitService(collector)
 	if interval == constants.ImagesIntervalOff {
 		lg.Info(string(constants.InfImagesOff))
@@ -304,6 +317,74 @@ func startImageInventory(ctx context.Context, rdb *goredis.Client) {
 	}
 	lg.Info(fmt.Sprintf(string(constants.InfImagesSettings), interval, retention))
 	leadergate.Start(ctx, collector, leaderElectionForInformers)
+}
+
+func startImageUsage(ctx context.Context, rdb *goredis.Client) {
+	kubeClient, err := k8sclient.InitKubernetesClient()
+	if err != nil || kubeClient == nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnImagesKubeClient), err))
+		return
+	}
+	interval, clamped := config.ImagesUsageSample()
+	warnUsageClamped(clamped, constants.EnvImagesUsageSampleSec, constants.ImagesUsageSampleMinSec, constants.ImagesUsageSampleMaxSec)
+	hourly, clamped := config.ImagesUsageHourly()
+	warnUsageClamped(clamped, constants.EnvImagesUsageHourlyDays, constants.ImagesUsageHourlyMinDays, constants.ImagesUsageHourlyMaxDays)
+	daily, clamped := config.ImagesUsageDaily()
+	warnUsageClamped(clamped, constants.EnvImagesUsageDailyDays, constants.ImagesUsageDailyMinDays, constants.ImagesUsageDailyMaxDays)
+	series, clamped := config.ImagesUsageMaxSeries()
+	warnUsageClamped(clamped, constants.EnvImagesUsageMaxSeries, constants.ImagesUsageSeriesMin, constants.ImagesUsageSeriesMax)
+	settings := imageusage.Settings{
+		Kube: kubeClient, Redis: rdb, Excluded: tcfghelper.ExcludedNamespaces, Logger: lg,
+		Interval: interval, Hourly: hourly, Daily: daily, MaxSeries: series,
+	}
+	metrics, err := metricsclient.InitMetricsClient()
+	if err != nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnImagesUsageNoMetrics), err))
+		settings.Interval = constants.ImagesUsageOff
+	} else {
+		settings.Metrics = metrics.Client
+	}
+	settings.Kubelet = kubeletReader(kubeClient)
+	sampler := imageusage.New(settings)
+	imageshandler.InitUsage(sampler)
+	if settings.Interval == constants.ImagesUsageOff {
+		lg.Info(string(constants.InfImagesUsageOff))
+		return
+	}
+	lg.Info(fmt.Sprintf(string(constants.InfImagesUsageSettings), interval, hourly, daily, series))
+	leadergate.Start(ctx, sampler, leaderElectionForInformers)
+}
+
+// kubeletReader reads each kubelet with short-lived tokens of the kubelet reader ServiceAccount, never discovery's
+// own, and, unless the chart turns it off, verifies its serving certificate against the cluster CA.
+func kubeletReader(kube kubernetes.Interface) imageusage.Kubelet {
+	account := config.KubeletReaderAccount()
+	if account == constants.EmptyString {
+		lg.Warn(string(constants.WarnImagesKubeletNoAccount))
+		return nil
+	}
+	cfg, err := rest.InClusterConfig()
+	if err != nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnImagesKubeletClient), err))
+		return nil
+	}
+	insecure := config.KubeletInsecureTLS()
+	if insecure {
+		lg.Warn(string(constants.WarnImagesKubeletInsecure))
+	}
+	tokens := kubelet.NewTokens(kube, tcfghelper.OwnNamespace(), account)
+	client, err := kubelet.NewClient(cfg, tokens, constants.UsageKubeletPort, insecure)
+	if err != nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnImagesKubeletClient), err))
+		return nil
+	}
+	return client
+}
+
+func warnUsageClamped(clamped bool, setting string, low, high int) {
+	if clamped {
+		lg.Warn(fmt.Sprintf(string(constants.WarnImagesUsageClamped), setting, low, high))
+	}
 }
 
 func runStandaloneBootstrap(ctx context.Context, rdb *goredis.Client, conn *connectivity.ConnectivityManager) {

@@ -378,12 +378,19 @@ Kubernetes: `>=1.34.0-0`
 | services.discovery.env.DISCOVERY_COALESCE_BUFFER_MAX_ENTRIES | string | `"500"` |  |
 | services.discovery.env.DISCOVERY_IMAGES_INTERVAL_SEC | string | `"300"` |  |
 | services.discovery.env.DISCOVERY_IMAGES_RETENTION_HOURS | string | `"168"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_USAGE_DAILY_DAYS | string | `"90"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_USAGE_HOURLY_DAYS | string | `"14"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_USAGE_MAX_SERIES | string | `"2000"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_USAGE_SAMPLE_SEC | string | `"60"` |  |
 | services.discovery.env.DISCOVERY_INFORMER_COALESCING_MAX_WAIT_SEC | string | `"10"` |  |
 | services.discovery.env.DISCOVERY_INFORMER_COALESCING_WINDOW_SEC | string | `"5"` |  |
 | services.discovery.env.DISCOVERY_INFORMER_RESYNC_JITTER_FRACTION | string | `"0.2"` |  |
 | services.discovery.env.DISCOVERY_INFORMER_RESYNC_SEC | string | `"600"` |  |
 | services.discovery.env.DISCOVERY_K8S_CLIENT_BURST | string | `"200"` |  |
 | services.discovery.env.DISCOVERY_K8S_CLIENT_QPS | string | `"100"` |  |
+| services.discovery.env.DISCOVERY_KUBELET_INSECURE_TLS | string | `"false"` |  |
+| services.discovery.env.DISCOVERY_KUBELET_READER_SA | string | `"{{ include \"telark.kubeletReaderAccount\" . }}"` |  |
+| services.discovery.env.DISCOVERY_REGISTRY_READER_SA | string | `"{{ if .Values.services.registry.enabled }}{{ include \"telark.serviceAccountName\" (dict \"root\" . \"serviceConfig\" .Values.services.registry) }}{{ end }}"` |  |
 | services.discovery.env.DISCOVERY_ROLLBACK_INFORMER_RESYNC_SEC | string | `"600"` |  |
 | services.discovery.env.DISCOVERY_ROLLBACK_K8S_CLIENT_BURST | string | `"200"` |  |
 | services.discovery.env.DISCOVERY_ROLLBACK_K8S_CLIENT_QPS | string | `"100"` |  |
@@ -410,7 +417,7 @@ Kubernetes: `>=1.34.0-0`
 | services.discovery.env.SELF_MONITORING_ENABLED | string | `"{{ .Values.app.selfMonitoring.enabled }}"` |  |
 | services.discovery.env.SNAPSHOT_WRITE_MAX_ATTEMPTS | string | `"5"` |  |
 | services.discovery.env.SNAPSHOT_WRITE_RETRY_INTERVAL_SEC | string | `"2"` |  |
-| services.discovery.env.TELARK_SERVICE_CALLERS | string | `"{{ include \"telark.serviceCallers\" (dict \"root\" . \"services\" (list \"discovery\" \"notifier\")) }}"` |  |
+| services.discovery.env.TELARK_SERVICE_CALLERS | string | `"{{ include \"telark.serviceCallers\" (dict \"root\" . \"services\" (list \"discovery\" \"notifier\" \"registry\")) }}"` |  |
 | services.discovery.name | string | `"discovery-service"` |  |
 | services.discovery.natsUser | string | `"publisher"` |  |
 | services.discovery.pdb.enabled | bool | `false` |  |
@@ -471,6 +478,21 @@ Kubernetes: `>=1.34.0-0`
 | services.notifier.volumeMounts[0].readOnly | bool | `true` |  |
 | services.notifier.volumes[0].name | string | `"webhooks"` |  |
 | services.notifier.volumes[0].secret.name | string | `"{{ include \"telark.webhooksSecretName\" . }}"` |  |
+| services.registry.autoscaling.enabled | bool | `false` |  |
+| services.registry.category | string | `"image-metadata"` |  |
+| services.registry.clusterCIDRs[0] | string | `"10.244.0.0/16"` |  |
+| services.registry.clusterCIDRs[1] | string | `"10.96.0.0/12"` |  |
+| services.registry.command[0] | string | `"./registry-reader"` |  |
+| services.registry.egressPorts[0] | int | `443` |  |
+| services.registry.egressPorts[1] | int | `6443` |  |
+| services.registry.enabled | bool | `true` |  |
+| services.registry.env.REGISTRY_READER_DOCKER_HUB_GAP_SEC | string | `"600"` |  |
+| services.registry.env.REGISTRY_READER_INTERVAL_SEC | string | `"30"` |  |
+| services.registry.imageOf | string | `"discovery"` |  |
+| services.registry.name | string | `"registry-reader"` |  |
+| services.registry.pdb.enabled | bool | `false` |  |
+| services.registry.replicas | int | `1` |  |
+| services.registry.useRedis | bool | `false` |  |
 | services.ui.automountServiceAccountToken | bool | `false` |  |
 | services.ui.category | string | `"ui"` |  |
 | services.ui.containerSecurityContext.allowPrivilegeEscalation | bool | `false` |  |

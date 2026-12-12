@@ -23,6 +23,8 @@
 {{- $affinity := $serviceConfig.affinity | default $serviceDefaults.affinity -}}
 {{- $podSecurity := $values.app.shared.podSecurityContext | default dict -}}
 {{- $containerSecurity := $values.app.shared.containerSecurityContext | default dict -}}
+{{- /* imageOf: a second binary of another service's image, started by command. */ -}}
+{{- $image := index $values.services (dig "imageOf" $service $serviceConfig) -}}
 {{- $healthCheck := mergeOverwrite (deepCopy ($values.app.shared.healthCheck | default dict)) ($serviceConfig.healthCheck | default dict) -}}
 apiVersion: apps/v1
 kind: Deployment
@@ -120,8 +122,11 @@ spec:
 {{- end }}
       containers:
         - name: {{ include "telark.fullname" $root }}-{{ $serviceConfig.name }}-container
-          image: {{ $values.app.image.registry }}/{{ $serviceConfig.repository }}:{{ $serviceConfig.version }}
+          image: {{ $values.app.image.registry }}/{{ $image.repository }}:{{ $image.version }}
           imagePullPolicy: {{ $values.app.image.pullPolicy | default "Always" }}
+{{- with $serviceConfig.command }}
+          command: {{ toJson . }}
+{{- end }}
 {{- if and $useRedis $values.app.shared.redis }}
           envFrom:
             - configMapRef:

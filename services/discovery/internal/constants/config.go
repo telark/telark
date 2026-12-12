@@ -151,6 +151,7 @@ const (
 // Logger prefixes.
 const (
 	LoggerPrefixDiscoveryManager   = "DiscoveryManager: "
+	LoggerPrefixRegistryReader     = "RegistryReader: "
 	LoggerPrefixEventPublisher     = "EventPublisher: "
 	LoggerPrefixRollbackController = "RollbackController: "
 	LoggerCircuitBreaker           = "CircuitBreaker: "

@@ -96,9 +96,15 @@ func keyOwners(t *testing.T) map[string][]string {
 
 // Discovery's image inventory, which the analyzer only reads.
 func imageKeys() []string {
+	const repository, namespace, kind, name = "docker.io/library/nginx", "billing", "deployment", "invoices"
+	usageSeries := images.SeriesID(repository, "sha256:ab", namespace, kind, name, "app")
 	return []string{
-		images.WorkloadKey("billing", "deployment", "invoices"), images.RepositoryKey("docker.io/library/nginx"),
-		images.HistoryKey("docker.io/library/nginx"), images.SummaryKey, images.MovedKey, images.MetaKey,
+		images.WorkloadKey(namespace, kind, name), images.RepositoryKey(repository),
+		images.HistoryKey(repository), images.SummaryKey, images.MovedKey, images.MetaKey,
+		images.UsageHourlyKey(usageSeries), images.UsageDailyKey(usageSeries), images.UsageRepositoryKey(repository),
+		images.UsageIndexKey, images.UsageMetaKey, images.ComparisonKey(namespace, kind, name),
+		images.UsageExtraKey(usageSeries), images.UsageHealthKey,
+		images.RegistryKey, images.RegistryAccessKey, images.RegistryIssuedKey,
 	}
 }
 
@@ -200,16 +206,21 @@ func TestChartACLUsers_NoUserAdministersTheServer(t *testing.T) {
 			}
 			continue
 		}
-		for _, required := range []string{"resetchannels", "+@all", "-@admin", "-@dangerous"} {
-			if !slices.Contains(userRules, required) {
-				t.Errorf("user %s lacks %s", user, required)
-			}
+		checkServiceUserRules(t, user, userRules)
+	}
+}
+
+func checkServiceUserRules(t *testing.T, user string, userRules []string) {
+	t.Helper()
+	for _, required := range []string{"resetchannels", "+@all", "-@admin", "-@dangerous"} {
+		if !slices.Contains(userRules, required) {
+			t.Errorf("user %s lacks %s", user, required)
 		}
-		for _, rule := range userRules {
-			if slices.Contains([]string{"allkeys", "allchannels", "allcommands", "nopass", "+@admin", "+@dangerous"}, rule) ||
-				strings.HasPrefix(rule, "&") || strings.HasPrefix(rule, selectorRule) && !strings.HasPrefix(rule, readKeyRule) {
-				t.Errorf("user %s holds %s", user, rule)
-			}
+	}
+	for _, rule := range userRules {
+		if slices.Contains([]string{"allkeys", "allchannels", "allcommands", "nopass", "+@admin", "+@dangerous"}, rule) ||
+			strings.HasPrefix(rule, "&") || strings.HasPrefix(rule, selectorRule) && !strings.HasPrefix(rule, readKeyRule) {
+			t.Errorf("user %s holds %s", user, rule)
 		}
 	}
 }

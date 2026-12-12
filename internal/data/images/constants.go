@@ -35,3 +35,52 @@ const (
 	HistoryTTL                 = 30 * 24 * time.Hour
 	MovedWindow                = 24 * time.Hour
 )
+
+// Registry metadata: discovery stores what the registry reader reports, one field per repository and digest.
+const (
+	RegistryKey                = "images:reg"
+	RegistryAccessKey          = "images:regaccess"
+	RegistryIssuedKey          = "images:regissued"
+	RegistryFieldSeparator     = "@"
+	DigestPrefix               = "sha256:"
+	DigestHexLength            = 64
+	hexDigits                  = "0123456789abcdef"
+	RegistryOK                 = "ok"
+	RegistryAuth               = "authentication"
+	RegistryMissing            = "not_found"
+	RegistryUnreachable        = "unreachable"
+	RegistryTooLarge           = "too_large"
+	RegistryInvalid            = "invalid"
+	AccessUnset                = "unset"
+	AccessGranted              = "granted"
+	AccessNotGranted           = "not_granted"
+	AccessNotFound             = "not_found"
+	AccessInvalid              = "invalid"
+	AccessError                = "error"
+	MaxRegistryBatch           = 50
+	MaxRegistryText            = 512
+	MaxRegistryPlatform        = 32
+	MaxApplicationsPerRepo     = 20
+	MaxPullSecretsPerWorkload  = 8
+	MaxWorkloadsPerApplication = 200
+	RegistryRetryAfter         = time.Hour
+	RegistryAccessTTL          = 5 * time.Minute
+	// A reader's cycle reports within this of reading its work list, which is the only list a report may answer.
+	RegistryIssuedTTL = time.Hour
+)
+
+// Usage rollups: discovery's sampler owns and writes every key; the analyzer reads images:ru:h, images:ru:meta and
+// images:cmp (its constants mirror these).
+const (
+	UsageHourlyKeyPrefix     = "images:ru:h:"
+	UsageDailyKeyPrefix      = "images:ru:d:"
+	UsageRepositoryKeyPrefix = "images:ru:repo:"
+	UsageIndexKey            = "images:ru:idx"
+	UsageMetaKey             = "images:ru:meta"
+	ComparisonKeyPrefix      = "images:cmp:"
+	SeriesSeparator          = "|"
+	// What the kubelets report (network, storage, throttling) and pod events add, beside each hourly bucket.
+	UsageExtraKeyPrefix = "images:ru:x:"
+	// One field per repository@digest and one per repository (its lowest version): the 0-100 health score.
+	UsageHealthKey = "images:ru:health"
+)

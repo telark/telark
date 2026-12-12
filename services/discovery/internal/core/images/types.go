@@ -6,8 +6,11 @@ import (
 
 	goredis "github.com/redis/go-redis/v9"
 	imagedata "github.com/telark/telark/internal/data/images"
+	appresource "github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
+	metricsclient "k8s.io/metrics/pkg/client/clientset/versioned"
 )
 
 type (
@@ -23,6 +26,14 @@ type (
 		Logger    Logger
 		Interval  time.Duration
 		Retention time.Duration
+		// The registry reader's side: the Secret reference, the reader's ServiceAccount (empty when it is off) and its namespace.
+		RegistrySecret func(context.Context) (*telarkconfig.SecretRef, error)
+		ReaderAccount  string
+		Namespace      string
+		Applications   func() ([]*appresource.Application, error)
+		Application    func(name string) (*appresource.Application, error)
+		// nil without metrics-server: the versions then carry no live usage.
+		Metrics metricsclient.Interface
 	}
 
 	// Collector is a leadergate.Runnable: one pass when it takes leadership, then one per interval.
@@ -50,6 +61,9 @@ type (
 		repos      map[string]*repoAgg
 		workloads  map[workloadKey]map[string]*containerAgg
 		tagged     map[string]map[string]map[workloadKey]bool
+		pulls      map[workloadKey]map[string]int
+		// What metrics-server reported for each pod's containers; nil when it was not read.
+		readings map[types.NamespacedName]map[string]imagedata.Resources
 	}
 
 	repoAgg struct {
@@ -57,10 +71,12 @@ type (
 		namespaces map[string]int
 		tags       map[string]int
 		workloads  map[workloadKey]bool
+		pulls      map[string]int
 		pods       int
 		restarts   int
 		oomKills   int
 		lastPod    types.UID
+		usage      usageAgg
 	}
 
 	versionAgg struct {
@@ -71,6 +87,21 @@ type (
 		restarts int
 		oomKills int
 		lastPod  types.UID
+		usage    usageAgg
+	}
+
+	usageAgg struct {
+		containers int
+		used       imagedata.Resources
+		requests   resourceAgg
+		limits     resourceAgg
+	}
+
+	// Sums over the containers that set the value, so one without a request doesn't pull the average down.
+	resourceAgg struct {
+		sum       imagedata.Resources
+		cpuSet    int
+		memorySet int
 	}
 
 	containerAgg struct {
@@ -99,6 +130,7 @@ type (
 		moved      map[string]bool
 		movedTo    map[repoDigest]bool
 		lastChange map[string]int64
+		owners     map[workloadKey]imagedata.AppRef
 	}
 
 	containerEntry struct {
@@ -135,14 +167,60 @@ type (
 
 	RepositoryVersion struct {
 		imagedata.Version
-		Running bool `json:"running"`
+		Running  bool                    `json:"running"`
+		Registry *imagedata.RegistryMeta `json:"registry,omitempty"`
+		// Only when the order is known: how many newer versions it trails, from the newest one running.
+		Behind *int `json:"behind,omitempty"`
+		// The usage sampler's score over the version's last day; absent until it has enough samples.
+		Health *imagedata.Health `json:"health,omitempty"`
+	}
+
+	WorkloadPull struct {
+		Namespace string `json:"namespace"`
+		Kind      string `json:"kind"`
+		Name      string `json:"name"`
+	}
+
+	WorkloadPullSecrets struct {
+		WorkloadPull
+		Secrets []string `json:"secrets"`
+	}
+
+	WorkloadContainer struct {
+		Namespace string `json:"namespace"`
+		Kind      string `json:"kind"`
+		Name      string `json:"name"`
+		imagedata.ContainerImage
+	}
+
+	ApplicationData struct {
+		Application string              `json:"application"`
+		CollectedAt int64               `json:"collectedAt"`
+		Containers  []WorkloadContainer `json:"containers"`
+	}
+
+	RegistryAccessData struct {
+		State          string                  `json:"state"`
+		Secret         *telarkconfig.SecretRef `json:"secret,omitempty"`
+		CheckedAt      int64                   `json:"checkedAt,omitempty"`
+		Namespace      string                  `json:"namespace"`
+		ServiceAccount string                  `json:"serviceAccount"`
 	}
 
 	RepositoryData struct {
 		Repository  string                  `json:"repository"`
+		RegistryURL string                  `json:"registryUrl"`
 		OrderKnown  bool                    `json:"orderKnown"`
 		CollectedAt int64                   `json:"collectedAt"`
 		Versions    []RepositoryVersion     `json:"versions"`
 		History     []imagedata.DigestEvent `json:"history"`
+		Pulls       []WorkloadPullSecrets   `json:"pulls"`
+		// The lowest score of its versions, as on the list.
+		Health *imagedata.Health `json:"health,omitempty"`
+		// As on the list row: its applications, and the oldest running version's age and lineup.
+		Applications      []imagedata.AppRef `json:"applications,omitempty"`
+		ApplicationsTotal int                `json:"applicationsTotal,omitempty"`
+		OldestSince       int64              `json:"oldestSince,omitempty"`
+		Lineup            []bool             `json:"lineup,omitempty"`
 	}
 )

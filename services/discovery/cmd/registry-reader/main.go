@@ -1,0 +1,43 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os/signal"
+	"syscall"
+
+	"github.com/telark/telark/internal/kcore/k8sclient"
+	imagesclient "github.com/telark/telark/internal/rest/clients/images"
+	"github.com/telark/telark/services/discovery/internal/config"
+	"github.com/telark/telark/services/discovery/internal/constants"
+	"github.com/telark/telark/services/discovery/internal/registry"
+)
+
+var lg = constants.GetLogger(constants.LoggerPrefixRegistryReader)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	kube, err := k8sclient.InitKubernetesClient()
+	if err != nil || kube == nil {
+		lg.Error(fmt.Sprintf(string(constants.WarnRegistryKubeClient), err))
+		return
+	}
+	interval, gap := config.RegistryInterval(), config.RegistryDockerHubGap()
+	lg.Info(fmt.Sprintf(string(constants.InfRegistryReaderStart), interval, gap))
+	server := &http.Server{Addr: constants.RegistryHealthAddr, Handler: registry.Health(), ReadHeaderTimeout: constants.RegistryRequestTimeout}
+	go func() {
+		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			lg.Warn(fmt.Sprintf(string(constants.WarnRegistryHealthServer), err))
+		}
+	}()
+	registry.New(registry.Settings{
+		Kube: kube, Hub: imagesclient.NewClient(), Transport: registry.NewTransport(), Logger: lg,
+		Interval: interval, DockerHubGap: gap,
+	}).Run(ctx)
+	shutdown, cancel := context.WithTimeout(context.Background(), constants.RegistryShutdownTimeout)
+	defer cancel()
+	_ = server.Shutdown(shutdown)
+}

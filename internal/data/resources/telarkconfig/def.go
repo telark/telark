@@ -20,6 +20,8 @@ const (
 	FieldBootstrap          = "bootstrap"
 	FieldAuthAlerts         = "authAlerts"
 	FieldNotifyAdmins       = "notifyAdmins"
+	FieldImages             = "images"
+	FieldRegistrySecret     = "registrySecret"
 )
 
 // A completed auth request re-issues its token for 24 hours while no passkey was enrolled: never a setting.
@@ -50,6 +52,7 @@ type TelarkConfig struct {
 	OIDC               OIDCConfig             `json:"oidc"`
 	SelfRegistration   SelfRegistrationConfig `json:"selfRegistration"`
 	AuthAlerts         AuthAlertsConfig       `json:"authAlerts"`
+	Images             *ImagesConfig          `json:"images,omitempty"`
 }
 
 type AIConfig struct {
@@ -81,6 +84,16 @@ type SelfRegistrationConfig struct {
 
 type AuthAlertsConfig struct {
 	NotifyAdmins bool `json:"notifyAdmins"`
+}
+
+type ImagesConfig struct {
+	RegistrySecret *SecretRef `json:"registrySecret,omitempty"`
+}
+
+// A reference only: the Secret stays in its namespace, and the registry reader reads it in place.
+type SecretRef struct {
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
 }
 
 // Status only, outside TelarkConfig: the config PATCH refuses the key from every caller, and GET config never shows it.

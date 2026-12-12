@@ -769,6 +769,11 @@ var configFields = map[string]xauthz.Requirement{
 		MinLevel: roledata.PermissionLevelOwner,
 		Rule:     xauthz.RuleKey(roledata.ScopeSettings, roledata.ActionControlAIInsights),
 	},
+	// It says which Secret the registry reader may sign in with: Owner and above, like the other credentials.
+	telarkconfig.FieldImages: {
+		Scope:    roledata.ScopeSettings,
+		MinLevel: roledata.PermissionLevelOwner,
+	},
 	// Written by discovery through its own route; no session ever Allows an
 	// Internal requirement, since no level covers its empty MinLevel.
 	telarkconfig.FieldCluster: xauthz.Internal,

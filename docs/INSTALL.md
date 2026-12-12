@@ -469,6 +469,7 @@ You rarely touch these. The table lists the on/off switches and the values the c
 | `kyverno.admissionController.container.extraArgs.clientRateLimitQPS` | `50` | Kyverno API QPS |
 | `metrics-server.resources.limits.memory` | `400Mi` | metrics-server memory limit |
 | `metrics-server.args` | kubelet TLS verified | Add `--kubelet-insecure-tls` only where kubelet certificates are self-signed ([metrics-server kubelet TLS](#metrics-server-kubelet-tls)) |
+| `services.discovery.env.DISCOVERY_KUBELET_INSECURE_TLS` | `"false"` | `"true"` only where kubelet certificates are self-signed, for the image usage reads; weaker ([Kubelet reads](#kubelet-reads)) |
 | `ollama.persistentVolume.size` | `6Gi` | Model storage (when enabled), kept on uninstall: the default model plus any one catalog model, since a model switch deletes the other catalog models. Never shrinks ([Upgrade](#upgrade)) |
 
 **Sizing Valkey for large installs.** Valkey keeps everything in memory and never evicts, so at its memory limit the pod is OOM-killed. The analyzer's documents are the largest part and grow with the number of applications, so raise the limit in proportion, for example `--set valkey.resources.limits.memory=1Gi`.
@@ -481,7 +482,7 @@ The runtime has the same size in every mode ([Sizing modes](#sizing-modes)): req
 
 | Setup | Flags | Behavior |
 |---|---|---|
-| Connected | `ollama.enabled=true` | The analyzer pulls the chosen model right after start when the runtime lacks it (366 MB for `granite4:350m-h`), and the Ollama pod gets HTTPS egress for it. Until the pull finishes, an analysis shows the rule text without the model's rewording; **Install model** in Settings starts the pull right away |
+| Connected | `ollama.enabled=true` | The analyzer pulls the chosen model right after start when the runtime lacks it (366 MB for `granite4:350m-h`), and the Ollama pod gets HTTPS egress for it, outside the pod and service CIDRs in `services.registry.clusterCIDRs` ([Registry metadata](#registry-metadata): set your cluster's). Until the pull finishes, an analysis shows the rule text without the model's rewording; **Install model** in Settings starts the pull right away |
 | Air-gapped | `ollama.enabled=true`, `app.ollama.autoPull=false` | Nothing is pulled and the Ollama pod gets no HTTPS egress. Pre-load the model on a seeded volume or a baked image |
 | Your own runtime | `app.ollama.runtimeUrl=http://<host>:11434` | The analyzer uses an Ollama-API endpoint you run (URL only, no key) |
 
@@ -550,6 +551,65 @@ The Images page lists every image the cluster's Running pods use, by the digest 
 - The inventory is bounded: 1000 repositories, 32 versions per repository and 20,000 workload containers. Past a bound it keeps the entries with the most pods and the page shows a warning.
 - After a change of the excluded namespaces (or of self-monitoring), the page is empty until the next pass, which rebuilds the inventory without them: versions no pod runs any more are dropped at that point.
 - Reading it needs the `images` scope, which the built-in roles hold.
+- Each repository names the applications whose workloads run it, and each workload the names of the pull secrets its pods carry, never their contents. An application's page lists the image of each of its containers.
+- Each running version shows its containers' CPU and memory at the last pass against their requests and limits, read from metrics-server in the same pass (absent without it), how many newer versions it trails when its tags sort, and when it was first seen.
+
+## Registry metadata
+
+Each version also shows what its registry says of it: the build date, the compressed size, the OS and architecture, and the `org.opencontainers.image.source`, `org.opencontainers.image.revision` and `org.opencontainers.image.authors` labels. A small pod, the registry reader (`services.registry`, a second binary of the discovery image), reads them from the image's manifest and config, at most one image per registry each cycle, and hands them to discovery. A repository's link to its registry's web page is derived from its name, with no call.
+
+```sh
+--set services.registry.enabled=false                   # air-gapped, or no registry egress wanted
+--set 'services.registry.egressPorts={443,6443,5000}'    # a private registry on port 5000
+--set 'services.registry.clusterCIDRs={10.0.0.0/16,172.20.0.0/16}'   # your cluster's pod and service CIDRs
+```
+
+- Public images need no setup. For a private registry, an admin names a `kubernetes.io/dockerconfigjson` Secret, by namespace and name, in Settings > Images. Telark reads it where it is: nothing is copied into the Telark namespace, and no credential goes into the install values. Settings Owner and Admin may set or change the reference, and the exporter logs each change with who made it.
+- The chart grants the reader no Secret read: the reader gets that Secret only once a cluster admin grants it `get` on it, by name. This grant limits the reader, not Telark: discovery's ClusterRole already reads every Secret, for snapshots and rollback ([Kubernetes privileges](security/README.md#kubernetes-privileges)). Settings shows the commands for the reference you set, for example:
+
+  ```sh
+  kubectl create role telark-registry-read -n team-a --verb=get --resource=secrets --resource-name=regcred
+  kubectl create rolebinding telark-registry-read -n team-a --role=telark-registry-read --serviceaccount=telark:telark-registry-reader-sa
+  ```
+
+  Until then Settings shows "access not granted", and that registry's private images show "failed: authentication". Deleting the RoleBinding revokes the access. A registry that signs in only through the node's cloud identity (ECR through IAM, for one) needs such a Secret holding a token you rotate.
+- The reader sends a credential only to the registry host its `auths` key names and to that registry's own token service, over https, and never along a redirect to another host. It dials no loopback or link-local address (the cloud metadata service included), caps every answer, and checks each manifest and config against its digest, so a registry can't describe another image than the one that runs. Nothing it reads leaves the cluster. The [security model](security/README.md#registry-credentials) has the detail.
+- `REGISTRY_READER_INTERVAL_SEC` (default 30, held between 10 and 3600) is the time between two cycles. Docker Hub counts every manifest read against the pull quota your nodes share, so the reader reads one Docker Hub image every `REGISTRY_READER_DOCKER_HUB_GAP_SEC` (default 600, at most 86400). A version whose read failed is tried again after an hour, and one that failed to authenticate at once when the Secret reference or its access changes.
+- With `app.security.networkPolicy.enabled` (the default) the reader reaches only DNS, discovery, and the TCP ports in `services.registry.egressPorts`: 443 for the registries and 6443 for the API server. Add your API server's port when it listens on another one (8443 on minikube), or Settings shows "error" for the reference, and the port of a registry that doesn't serve 443. The reader has no Valkey or NATS access.
+- Those ports are open only outside `services.registry.clusterCIDRs`, so a registry that redirects the reader to an in-cluster address reaches no Telark or other in-cluster service. The default, `10.244.0.0/16` and `10.96.0.0/12`, is the pod and service CIDRs of kubeadm, kind and minikube: set your cluster's (EKS, GKE and AKS differ), and never one that holds the API server's endpoint address (`kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes`), or Settings shows "error". A registry inside the cluster is then out of reach: read it through an address outside those CIDRs. An empty list keeps no address out. The same list bounds the Ollama pod's HTTPS egress for model pulls ([Analyzer runtime](#analyzer-runtime)).
+
+## Image usage and version comparison
+
+Discovery's leader also samples every container of a Deployment, StatefulSet or DaemonSet once a minute: CPU and memory from metrics-server, and network, storage and CPU throttling from each node's kubelet ([Kubelet reads](#kubelet-reads)). It keeps hourly and daily rollups per version (one container of one workload on one image digest) in Valkey. The compare view of an image puts two versions side by side from these rollups, and the analyzer's usage and version-change insights read them.
+
+```sh
+--set-string services.discovery.env.DISCOVERY_IMAGES_USAGE_SAMPLE_SEC=120 \
+--set-string services.discovery.env.DISCOVERY_IMAGES_USAGE_MAX_SERIES=5000
+```
+
+- `DISCOVERY_IMAGES_USAGE_SAMPLE_SEC` (default 60) is the time between two samples, held between 30 and 600. `0` turns the sampler off: the compare view says so, and the usage insights (near limit, over- and under-provisioned, sustained load) and the three version-change insights stop firing.
+- `DISCOVERY_IMAGES_USAGE_HOURLY_DAYS` (default 14, held between 2 and 21) and `DISCOVERY_IMAGES_USAGE_DAILY_DAYS` (default 90, held between 7 and 365) are how long the hourly and daily rollups are kept. A version no pod has run for the hourly retention is dropped with all its rollups.
+- `DISCOVERY_IMAGES_USAGE_MAX_SERIES` (default 2000, held between 100 and 20000) bounds the versions kept. One takes about 20 KB in Valkey at full retention, and up to 20 KB more for its kubelet readings. Past the bound new versions are not sampled, and the compare view says so.
+- A verdict is given only for two versions the same workload ran: before and after a change, or side by side when both ran together for at least a day. It needs 24 hours of data on each side, reports a difference of at least 10% that is wider than the spread inside each version, and says "observed with", never "caused by". Its confidence drops when requests or limits, the replica count, a ConfigMap or Secret reference or an autoscaler also changed. Versions that only different workloads ran are shown as data, with no verdict.
+- The first 10 minutes of a pod are left out. Without metrics-server the rollups hold restarts and OOM kills only.
+- From the kubelets, per replica: bytes and packets received and sent per second and their ratio, network errors and drops, ephemeral and claim storage in use, read and write IOPS, the share of CPU periods throttled (containers with a CPU limit), and the page cache beside the working set. A hostNetwork pod is left out of the network numbers, since it would show its node's traffic. Where the runtime reports no IO operations, the compare view says "not reported by the runtime".
+- From pod status and the kubelet's Events: the time from a pod's creation to its containers' start and to Ready, image pull times and sizes, and failed probes per pod-hour. From the rollups: the memory trend (a steady rise flags a likely leak), the hours of a rollout, whether it stalled and each return to the older version, and a right-sizing suggestion (requests from the p95 plus 20%, limits with 50%, and the idle cores and GiB it would free).
+- Each version gets a health score from 0 to 100 over its last day, which the Images list (the lowest of a repository's versions), the image detail and the compare view show with the reasons that lowered it: OOM kills, restarts, memory near its limit or rising steadily, CPU throttling, failed probes, network errors, a slow start, ephemeral storage growth, a stalled rollout, requests far above use, and a regression a comparison observed, weighed by its confidence. A version needs 6 hours of samples for a score.
+- The kubelet reads need `get` on `nodes/stats` and `nodes/metrics`, which the chart grants the ServiceAccount `telark-kubelet-reader-sa`, not discovery ([Kubelet reads](#kubelet-reads)). The rest reads what the inventory and the application metrics already read.
+
+### Kubelet reads
+
+Discovery reads `/stats/summary` and `/metrics/cadvisor` from each node's kubelet on port 10250, at the node address in the pod status. It never sends its own ServiceAccount token, which carries its cluster-wide rights: it requests a 10-minute token of `telark-kubelet-reader-sa`, a ServiceAccount whose only rights are `get` on `nodes/stats` and `nodes/metrics`, renews it before it expires, and sends only that (discovery's Role allows `create` on `serviceaccounts/token` for that one name). The kubelet checks that token for `get` on `nodes/stats` or `nodes/metrics`. Nothing gets `nodes/proxy`, and no read goes through the API server's node proxy. Discovery verifies each kubelet's serving certificate against the cluster CA, follows no redirect, caps every answer, gives up on a request after 10 seconds and on the whole round after half the sample interval, and leaves a node that fails out of that sample. The [security model](security/README.md#kubelet-reads) has the detail.
+
+Where kubelets serve self-signed certificates (minikube, kind, kubeadm without `serverTLSBootstrap`), the reads fail and the compare view says the kubelet data is missing. There, and only there, turn the check off:
+
+```sh
+--set-string services.discovery.env.DISCOVERY_KUBELET_INSECURE_TLS=true
+```
+
+This is weaker: the kubelet reader's token then goes to whatever answers on a node's address, so anyone who can intercept that traffic can read every node's stats and metrics for up to 10 minutes. Prefer kubelet serving certificates the cluster CA signs (`serverTLSBootstrap: true` in the kubelet configuration, with their CSRs approved). Discovery logs a warning at start while the check is off.
+
+The chart's NetworkPolicies restrict discovery's ingress only, so its egress to port 10250 needs no rule. A cluster that denies egress by default must allow TCP 10250 from discovery to the nodes.
 
 ## Monitoring (Prometheus)
 
@@ -919,6 +979,11 @@ Each minor version lists here the CRD schema changes and the exporter migration 
     - The built-in roles gain the `images` scope when the exporter starts. A custom role doesn't: its users see a no-permission page under Images until an admin adds the scope to the role.
     - Discovery's Valkey user gains `~images:*` and the analyzer's the read-only `%R~images:*`. If you set `valkey.auth.aclUsers` yourself, add both, or discovery's passes fail with `NOPERM` and the image insights stay off. Valkey restarts to load the new rules.
     - A `--reuse-values` upgrade keeps the old users without these rules: upgrade with `--reset-then-reuse-values` or your full values.
+  - Registry metadata is new ([Registry metadata](#registry-metadata)):
+    - The upgrade adds the Deployment `telark-registry-reader`, its ServiceAccount `telark-registry-reader-sa` with no role, and the NetworkPolicy `telark-registry-reader`, which opens egress on `services.registry.egressPorts` (443 and 6443). Set `services.registry.enabled=false` to keep the cluster without them. Its pod adds the shared requests of one more service: the CLI's capacity check counts it.
+    - `TelarkConfig` gains the optional `spec.images.registrySecret` (`namespace`, `name`), and `User` the optional `spec.settings.imagesView` (`packages` or `ledger`). No migration: both are unset until someone sets them. Upgrade the `telark-crds` chart first, as for any CRD change. After a rollback to 0.2.x the older schema drops both on the next write, and the Images list opens as cards.
+    - Discovery's `TELARK_SERVICE_CALLERS` gains the reader, and a disabled service is no longer listed. A `--reuse-values` upgrade lacks `services.registry` and fails to render: use `--reset-then-reuse-values` or your full values.
+  - Image usage rollups and the version comparison are new ([Image usage and version comparison](#image-usage-and-version-comparison)). They change no CRD and no permission, and their keys sit under the same `images:*` rules. The analyzer's usage insights now read these rollups, one sample per hour, so they need at least 13 hours after the upgrade before they fire again, and they stay silent while the sampler is off. The analyzer no longer writes the Valkey hash `analyzer:usage`, which you may delete.
   - A workload's CPU and memory usage now comes from the pods its full selector lists and it controls, no longer from pods matched by name. Workloads whose pods were missed (coredns, Kyverno) now show usage, and one whose name starts another's (`web` and `web-api`) no longer counts the other's pods, so its numbers can drop.
   - What the rename moved, and what to do:
     - **Chart:** `app.security.breakGlass.waitHours` → `app.auth.request.waitHours`. `telark upgrade` moves the value a release still stores to the new key, drops the old block and says so, in `--dry-run` too ([CLI](CLI.md#telark-upgrade)). A values file that still sets the old key fails `helm upgrade`, and `telark upgrade -f`, with a schema error that names it, so move it first. An override of `services.auth.env.BREAK_GLASS_WAIT_HOURS` or `services.exporter.env.BREAK_GLASS_WAIT_HOURS` becomes `AUTH_REQUEST_WAIT_HOURS`.

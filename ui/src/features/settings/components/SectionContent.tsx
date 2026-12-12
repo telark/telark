@@ -9,6 +9,7 @@ import { DiscoveryBehaviorSection, StorageSectionContent } from '../sections/ins
 import { IdentityProviderSectionContent } from '../sections/identityProvider';
 import { MyPermissionsSectionContent } from '../sections/myPermissions';
 import { AboutSectionContent } from '../sections/about';
+import { RegistryAccessSection } from '../../images';
 
 export interface SecuritySectionProps {
   onManagePasskeysClick: () => void;
@@ -40,6 +41,8 @@ const SectionContent: React.FC<SectionContentProps> = memo(
         return <DiscoveryBehaviorSection />;
       case 'storage':
         return <StorageSectionContent />;
+      case 'images':
+        return <RegistryAccessSection />;
       case 'identityProvider':
         return <IdentityProviderSectionContent />;
       case 'myPermissions':

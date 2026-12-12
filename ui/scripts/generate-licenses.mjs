@@ -19,6 +19,11 @@ const ICON_SETS = {
   bs: ['Bootstrap Icons', 'Copyright (c) 2019-2024 The Bootstrap Authors'],
   hi: ['Heroicons', 'Copyright (c) Tailwind Labs, Inc.'],
   hi2: ['Heroicons', 'Copyright (c) Tailwind Labs, Inc.'],
+  lu: [
+    'Lucide',
+    'Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.',
+    'ISC',
+  ],
   tb: ['Tabler Icons', 'Copyright (c) 2020-2024 Paweł Kuna'],
   si: [
     'Simple Icons',
@@ -47,6 +52,25 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.`;
+
+const ISC_TERMS = `Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.`;
+
+// The license text of each icon set's license, after its copyright line.
+const LICENSE_TERMS = {
+  MIT: (copyright) => `MIT License\n\n${copyright}\n\n${MIT_TERMS}`,
+  ISC: (copyright) => `ISC License\n\n${copyright}\n\n${ISC_TERMS}`,
+  'CC0-1.0': (copyright) => `${copyright}\n\n${CC0_TERMS}`,
+};
 
 function resolveLicense(depPkg, licenseText) {
   if (typeof depPkg.license === 'string') return depPkg.license;
@@ -104,10 +128,7 @@ const sections = sorted.map(({ name, version, license, texts, repository }) => {
 for (const set of usedIconSets()) {
   if (!ICON_SETS[set]) throw new Error(`Add the license of react-icons/${set} to ICON_SETS`);
   const [project, copyright, license = 'MIT'] = ICON_SETS[set];
-  const terms =
-    license === 'MIT'
-      ? `MIT License\n\n${copyright}\n\n${MIT_TERMS}`
-      : `${copyright}\n\n${CC0_TERMS}`;
+  const terms = LICENSE_TERMS[license](copyright);
   sections.push(`=== ${project} (react-icons/${set}) (${license})\n\n${terms}`);
 }
 

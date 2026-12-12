@@ -34,6 +34,7 @@ export const LIST_PAGE = {
   // list, so the content pulls back up by this much.
   CONTENT_OFFSET_PX: LIST_CONTENT_OFFSET_PX,
   LOADING_MIN_HEIGHT_PX: 240,
+  LOADING_SPINNER_PX: 40,
   CONTENT_GAP_PX: LIST_CONTENT_GAP_PX,
   // The row between the page header and the toolbar: the Plans and Insights tabs (antd Segmented
   // at CONTROL_HEIGHT), the Applications discovery status, or an empty slot.

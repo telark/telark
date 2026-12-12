@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { DEFAULT_COLORS } from '../shared/colors';
 import { CONTROL_HEIGHT } from './controls';
+import { FONT_WEIGHT } from './fonts';
 
 /** Entity cards (protection plans, applications): the elevated panel geometry every block inside it measures from. */
 export const CARD_LAYOUT = {
@@ -43,6 +44,8 @@ export const getCardGridColumns = (width: number): number => {
 };
 
 export const CARD_MORE_LABEL = (count: number): string => `+${count}`;
+// The end of a "+N" tooltip when the list holds only the first ones.
+export const CARD_MORE_TEXT = (count: number): string => `and ${count} more`;
 
 // The words both entity cards use: the menu's name and the footer's time prefixes.
 export const CARD_TEXTS = {
@@ -65,6 +68,13 @@ export const TRUNCATED_CELL_STYLE: CSSProperties = {
   display: 'block',
   width: 0,
   minWidth: '100%',
+};
+
+// A list table's name cell: bold and ellipsized, the full name on hover (`title`).
+export const TITLE_CELL_STYLE: CSSProperties = {
+  ...TRUNCATED_CELL_STYLE,
+  fontWeight: FONT_WEIGHT.BOLD,
+  color: DEFAULT_COLORS.TEXT_PRIMARY,
 };
 
 export const CARD_HEADER_STYLE: CSSProperties = {

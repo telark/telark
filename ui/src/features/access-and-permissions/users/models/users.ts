@@ -7,6 +7,7 @@ export interface UserSettings {
   timezone?: string;
   region?: string;
   theme?: string;
+  imagesView?: 'packages' | 'ledger';
 }
 
 export type UserAccountState = 'active' | 'suspended';

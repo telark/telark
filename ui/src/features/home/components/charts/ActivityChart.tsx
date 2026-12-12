@@ -1,45 +1,17 @@
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useMemo } from 'react';
 import { Line } from '@ant-design/plots';
 import { format } from 'date-fns';
-import { PAGE_COLORS, resolvePageColor, TIME_FORMATS } from '../../../../constants';
+import { CHART_LAYOUT, PAGE_COLORS, resolvePageColor, TIME_FORMATS } from '../../../../constants';
 import { useResolvedTheme } from '../../../theme';
 import { HOME_CHART_LAYOUT as C, HOME_CHART_TEXTS as CT } from '../../constants/dashboard';
 import type { ActivityChartData, ActivityDatum } from '../../models';
-import { CHART_TOOLTIP_CSS, chartAxisLabel, chartLegend, chartTheme } from '../../utils/charts';
-
-// G2's autoFit only re-measures on the window's `resize` event, so watch the container: a new
-// size re-renders the chart, which re-measures. A full render is costly, so it waits for the end.
-type ChartSize = { width: number; height: number };
-
-const useSettledSize = () => {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<ChartSize | null>(null);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return undefined;
-    let timer = 0;
-    let measured = false;
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      const settle = () =>
-        setSize((prev) =>
-          prev?.width === width && prev.height === height ? prev : { width, height },
-        );
-      window.clearTimeout(timer);
-      if (measured) timer = window.setTimeout(settle, C.RESIZE_SETTLE_MS);
-      else settle();
-      measured = true;
-    });
-    observer.observe(container);
-    return () => {
-      window.clearTimeout(timer);
-      observer.disconnect();
-    };
-  }, []);
-
-  return { containerRef, size };
-};
+import {
+  CHART_TOOLTIP_CSS,
+  chartAxisLabel,
+  chartLegend,
+  chartTheme,
+} from '../../../../components/display/charts/chartStyle';
+import { useSettledSize } from '../../../../components/display/charts/useSettledSize';
 
 // Overlaid smooth lines per series on one plot: no stacking, no fill, a distinct
 // dash per series so curves stay tellable apart where they overlap.
@@ -64,7 +36,7 @@ const ActivityChart: React.FC<ActivityChartData> = memo(({ data, colors }) => {
         y: { nice: true },
       },
       style: {
-        lineWidth: C.LINE_WIDTH_PX,
+        lineWidth: CHART_LAYOUT.LINE_WIDTH_PX,
         // G2 hands a line's style callback the series' points, not one datum.
         lineDash: ([first]: ActivityDatum[]) =>
           C.LINE_DASHES[colors.domain.indexOf(first.series) % C.LINE_DASHES.length],
@@ -85,7 +57,7 @@ const ActivityChart: React.FC<ActivityChartData> = memo(({ data, colors }) => {
           grid: true,
           gridStroke: PAGE_COLORS[pageTheme].BORDER_ELEVATED,
           gridStrokeOpacity: 1,
-          gridLineDash: C.GRID_DASH,
+          gridLineDash: CHART_LAYOUT.GRID_DASH,
         },
       },
       legend: {

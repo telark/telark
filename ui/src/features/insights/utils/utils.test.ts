@@ -51,6 +51,44 @@ describe('guidance', () => {
       { containers: 'api', tag: '1.4', newerTag: '1.6', workloads: '3' },
       ['1.6', '3'],
     ],
+    [
+      'images.restart_regression',
+      {
+        containers: 'api',
+        from: 'aaaaaaaaaaaa',
+        to: 'bbbbbbbbbbbb',
+        before: '0.5',
+        after: '4.25',
+        level: 'low',
+      },
+      ['4.25', 'low confidence'],
+    ],
+    [
+      'images.memory_regression',
+      {
+        containers: 'api',
+        from: 'aaaaaaaaaaaa',
+        to: 'bbbbbbbbbbbb',
+        before: '100Mi',
+        after: '120Mi',
+        change: '20',
+        level: 'high',
+      },
+      ['120Mi', '20% more'],
+    ],
+    [
+      'images.memory_improvement',
+      {
+        containers: 'api',
+        from: 'aaaaaaaaaaaa',
+        to: 'bbbbbbbbbbbb',
+        before: '120Mi',
+        after: '100Mi',
+        change: '16.67',
+        level: 'medium',
+      },
+      ['100Mi', '16.67% less'],
+    ],
   ])('fills the %s guidance from its params', (reason, params, expected) => {
     const guidance = resolveInsightGuidance(
       buildInsight({ reason, category: 'recommendation', params }),

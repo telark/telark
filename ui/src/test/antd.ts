@@ -46,12 +46,28 @@ export const fillFields = (
 const matchesOption = (text: string | null, option: TextMatch): boolean =>
   option instanceof RegExp ? option.test(text ?? '') : text === option;
 
-const visibleOption = (option: TextMatch): HTMLElement | undefined =>
+const visibleOptions = (): HTMLElement[] =>
   Array.from(
     document.querySelectorAll<HTMLElement>(
       '.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option',
     ),
-  ).find((item) => matchesOption(item.textContent, option));
+  );
+
+const visibleOption = (option: TextMatch): HTMLElement | undefined =>
+  visibleOptions().find((item) => matchesOption(item.textContent, option));
+
+/** Opens the given Select and returns its options' text, in the order they show. */
+export const openSelectOptions = async (
+  user: UserEvent,
+  combobox: HTMLElement,
+): Promise<string[]> => {
+  await user.click(combobox);
+  return waitFor(() => {
+    const options = visibleOptions();
+    if (options.length === 0) throw new Error("The Select's options aren't open");
+    return options.map((option) => option.textContent ?? '');
+  });
+};
 
 /** Picks an option of the given Select. `search` narrows it first: jsdom virtualizes long lists. */
 export const pickSelectOption = async (

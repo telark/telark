@@ -6,7 +6,8 @@ describe('getPillTextColor', () => {
     ['green', DEFAULT_COLORS.SUCCESS, DEFAULT_COLORS.PILL_TEXT],
     ['red', DEFAULT_COLORS.DANGER, DEFAULT_COLORS.PILL_TEXT],
     ['neutral', undefined, DEFAULT_COLORS.PILL_TEXT],
-    ['amber', DEFAULT_COLORS.WARNING, DEFAULT_COLORS.TEXT_ON_SURFACE],
+    ['warning', DEFAULT_COLORS.WARNING, DEFAULT_COLORS.WARNING_PILL_TEXT],
+    ['muted', DEFAULT_COLORS.TEXT_MUTED, DEFAULT_COLORS.TEXT_ON_SURFACE],
   ])('gives the %s pill its text color', (_, accent, expected) => {
     expect(getPillTextColor(getPillColor(accent))).toBe(expected);
   });

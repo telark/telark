@@ -25,6 +25,9 @@ export interface PageLayoutConfig<T = unknown> {
   };
   onRowClick?: (record: T) => void;
   empty?: React.ReactNode;
+  /** Renders in place of the table once the list is ready (a card grid), under the same toolbar,
+   *  states and pagination. */
+  content?: React.ReactNode;
   loading?: boolean;
   /** The list arrived once (the slice's `loaded`). Until then the page shows its loader, never
    *  rows kept from an earlier visit or an empty table. Unset counts as loaded. */

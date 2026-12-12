@@ -26,6 +26,7 @@ import {
   MOTION,
   SPACING,
   getSidebarLabelFade,
+  Icons,
 } from '../../../constants';
 
 const BACK_COLLAPSED_INSET = (SIDEBAR_LAYOUT.WIDTH_COLLAPSED - FONT_SIZE.LG) / 2;
@@ -44,6 +45,7 @@ const SETTINGS_ROUTES = {
   aiInsights: `${APP_ROUTES.SETTINGS}/insights`,
   discovery: `${APP_ROUTES.SETTINGS}/discovery`,
   storage: `${APP_ROUTES.SETTINGS}/storage`,
+  images: `${APP_ROUTES.SETTINGS}/images`,
   identityProvider: APP_ROUTES.AUTHENTICATION,
   about: `${APP_ROUTES.SETTINGS}/about`,
 } as const;
@@ -59,6 +61,7 @@ const SETTINGS_ICONS = {
   aiInsights: <AiOutlineRobot />,
   discovery: <AiOutlinePartition />,
   storage: <AiOutlineDatabase />,
+  images: <Icons.Container />,
   about: <AiOutlineInfoCircle />,
 } as const;
 
@@ -193,6 +196,13 @@ const SettingsMenuItems = memo(({ isCollapsed, backPath }: SettingsMenuItemsProp
         icon={SETTINGS_ICONS.storage}
         active={pathname === SETTINGS_ROUTES.storage}
         route={SETTINGS_ROUTES.storage}
+        isCollapsed={isCollapsed}
+      />
+      <SidebarButton
+        text="Inventory"
+        icon={SETTINGS_ICONS.images}
+        active={pathname === SETTINGS_ROUTES.images}
+        route={SETTINGS_ROUTES.images}
         isCollapsed={isCollapsed}
       />
       <SidebarButton

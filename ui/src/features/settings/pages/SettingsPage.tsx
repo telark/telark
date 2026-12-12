@@ -7,7 +7,7 @@ import { NoPermissionCard } from '../../../components/shared';
 import type { RequiredPermission } from '../../../interfaces/shared';
 import { PermissionGate, ACTION_PERMISSIONS } from '../../auth/hooks';
 
-const { editOidcConfig, controlAiInsights, viewGovernance } = ACTION_PERMISSIONS.settings;
+const { editOidcConfig, controlAiInsights, viewGovernance, view } = ACTION_PERMISSIONS.settings;
 
 // SSO stays readable under its edit deny rule, so only its level gates the section.
 const SECTION_PERMISSIONS: Partial<Record<SettingsSectionKey, RequiredPermission>> = {
@@ -15,6 +15,7 @@ const SECTION_PERMISSIONS: Partial<Record<SettingsSectionKey, RequiredPermission
   aiInsights: controlAiInsights,
   discovery: viewGovernance,
   storage: viewGovernance,
+  images: view,
 };
 
 const SettingsPage: React.FC = () => {

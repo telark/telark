@@ -1,18 +1,17 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Empty, Typography } from 'antd';
-import { SearchOutlined, WarningOutlined } from '@ant-design/icons';
 import {
-  APP_ROUTES,
-  DEFAULT_COLORS,
-  EMPTY_CLASS,
-  FONT_SIZE,
-  Icons,
-  SPACING,
-} from '../../../constants';
+  AppstoreOutlined,
+  SearchOutlined,
+  UnorderedListOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
+import { DEFAULT_COLORS, EMPTY_CLASS, FONT_SIZE, Icons, SPACING } from '../../../constants';
 import { LIST_PAGE } from '../../../constants/shared/pages';
 import { PageLayout } from '../../../components/display/views';
 import { ListToolbar } from '../../../components/display/toolbar';
+import { FancySpinner } from '../../../components/animation';
 import { PageContainer } from '../../../components/shared';
 import { FilterPanel } from '../../../components/display/panels/filter';
 import type { FilterField } from '../../../components/display/panels/filter/FilterPanel';
@@ -33,20 +32,34 @@ import {
   IMAGES_TEXTS as T,
 } from '../constants/images';
 import { useImages } from '../hooks/useImages';
+import { useImagesView } from '../hooks/useImagesView';
 import type { ImageInventory, RepositorySummary } from '../models/images';
 import {
   IMAGE_SORT_FIELDS,
   buildImageColumns,
   fittingImageColumns,
 } from '../components/ImagesTable';
-import { filterRepositories, namespacesOf } from '../utils/images';
+import ImageCards from '../components/ImageCards';
+import {
+  appLabel,
+  applicationsOf,
+  filterRepositories,
+  imageDetailsRoute,
+  namespacesOf,
+} from '../utils/images';
 
 const ImagesIcon = Icons.Container;
 const rowKey = (row: RepositorySummary) => row.repository;
 const NO_MATCH = <Empty description={T.NO_MATCH} />;
 const NO_ROWS: RepositorySummary[] = [];
+// The toggle shows the view a click switches to.
+const VIEW_TOGGLE = {
+  packages: { next: 'ledger', label: T.VIEW.TO_LEDGER, icon: <UnorderedListOutlined /> },
+  ledger: { next: 'packages', label: T.VIEW.TO_PACKAGES, icon: <AppstoreOutlined /> },
+} as const;
 
-const truncatedStyle: React.CSSProperties = {
+// The row that says the inventory was cut short.
+const truncatedNoticeStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: SPACING.SM,
@@ -55,16 +68,23 @@ const truncatedStyle: React.CSSProperties = {
   color: DEFAULT_COLORS.TEXT_SECONDARY,
 };
 
-export const imageDetailsRoute = (repository: string): string =>
-  `${APP_ROUTES.IMAGE_DETAILS}?${new URLSearchParams({ [IMAGES_CONFIG.NAME_PARAM]: repository }).toString()}`;
-
-// First collection, inventory off or nothing running: a page of its own under an empty toolbar.
 interface StateCopy {
   readonly TITLE: string;
   readonly DESCRIPTION: string;
 }
 
-const ImagesStatePage: React.FC<{ copy: StateCopy }> = ({ copy }) => (
+// The spinner takes the title's bottom margin on the row, so the two center on each other.
+const LOADING_TITLE_ROW: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: SPACING.SM,
+  marginBottom: SPACING.SM,
+};
+const LOADING_TITLE: React.CSSProperties = { margin: 0 };
+
+// First collection, inventory off or nothing running: a page of its own under an empty toolbar.
+const ImagesStatePage: React.FC<{ copy: StateCopy; loading: boolean }> = ({ copy, loading }) => (
   <PageContainer title={T.TITLE} subtitle={T.SUBTITLE} gap={LIST_PAGE.CONTENT_GAP_PX}>
     <div aria-hidden style={{ height: LIST_PAGE.SUBHEADER_ROW_HEIGHT_PX }} />
     <ListToolbar
@@ -78,7 +98,16 @@ const ImagesStatePage: React.FC<{ copy: StateCopy }> = ({ copy }) => (
         image={<ImagesIcon size={32} />}
         description={
           <>
-            <Typography.Title level={2}>{copy.TITLE}</Typography.Title>
+            {loading ? (
+              <div style={LOADING_TITLE_ROW}>
+                <FancySpinner size={IMAGES_CONFIG.COLLECTING_SPINNER_SIZE} />
+                <Typography.Title level={2} style={LOADING_TITLE}>
+                  {copy.TITLE}
+                </Typography.Title>
+              </div>
+            ) : (
+              <Typography.Title level={2}>{copy.TITLE}</Typography.Title>
+            )}
             <Typography.Text>{copy.DESCRIPTION}</Typography.Text>
           </>
         }
@@ -97,6 +126,7 @@ const stateCopyOf = (inventory: ImageInventory | null): StateCopy | null => {
 const ImagesPage: React.FC = memo(() => {
   const navigate = useNavigate();
   const { inventory, loaded, error, refresh } = useImages();
+  const [view, setView] = useImagesView();
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const { sortKey, sortOrder, handleSort } = useSortState({
     defaultSortKey: IMAGE_SORT_KEYS.REPOSITORY,
@@ -143,6 +173,15 @@ const ImagesPage: React.FC = memo(() => {
         multiSelectOptions: namespacesOf(rows).map((ns) => ({ value: ns, label: ns })),
       },
       {
+        key: IMAGE_FILTER_KEYS.APPLICATION,
+        label: T.FILTER.BY_APPLICATION,
+        type: 'multiSelect',
+        multiSelectOptions: applicationsOf(rows).map((app) => ({
+          value: app.name,
+          label: appLabel(app),
+        })),
+      },
+      {
         key: IMAGE_FILTER_KEYS.TAG_MOVED,
         label: T.FILTER.BY_TAG_MOVED,
         type: 'dropdown',
@@ -159,24 +198,29 @@ const ImagesPage: React.FC = memo(() => {
     [filters],
   );
 
+  const withHealth = useMemo(() => rows.some((row) => row.health), [rows]);
   const columns = useMemo(
     () =>
       buildImageColumns(
         // The sort always has a key: it starts on the repository and a header click only swaps it.
         { activeSortKey: String(sortKey), sortOrder, onSort: handleSort },
-        fittingImageColumns(width),
+        fittingImageColumns(width, withHealth),
       ),
-    [sortKey, sortOrder, handleSort, width],
+    [sortKey, sortOrder, handleSort, width, withHealth],
+  );
+  const cards = useMemo(
+    () => (view === 'packages' ? <ImageCards rows={pageRows} onOpen={openDetails} /> : undefined),
+    [view, pageRows, openDetails],
   );
 
   const stateCopy = stateCopyOf(inventory);
-  if (stateCopy) return <ImagesStatePage copy={stateCopy} />;
+  if (stateCopy) return <ImagesStatePage copy={stateCopy} loading={stateCopy === T.COLLECTING} />;
 
   const config: PageLayoutConfig<RepositorySummary> = {
     title: T.TITLE,
     subtitle: T.SUBTITLE,
     tabs: (
-      <div ref={ref} style={truncatedStyle}>
+      <div ref={ref} style={truncatedNoticeStyle}>
         {inventory?.truncated ? (
           <>
             <WarningOutlined style={{ color: DEFAULT_COLORS.WARNING_TEXT }} />
@@ -199,6 +243,14 @@ const ImagesPage: React.FC = memo(() => {
         {
           search: { placeholder: T.SEARCH_PLACEHOLDER, value: search, onChange: handleSearch },
           buttons: [
+            {
+              key: 'view',
+              label: VIEW_TOGGLE[view].label,
+              icon: VIEW_TOGGLE[view].icon,
+              variant: 'ghost',
+              iconOnly: true,
+              onClick: () => setView(VIEW_TOGGLE[view].next),
+            },
             { key: 'search', label: T.SEARCH_BUTTON, icon: <SearchOutlined />, variant: 'ghost' },
           ],
         },
@@ -220,6 +272,7 @@ const ImagesPage: React.FC = memo(() => {
     },
     onRowClick: openDetails,
     empty: NO_MATCH,
+    content: cards,
     loaded,
     fullPageLoading: true,
     error,

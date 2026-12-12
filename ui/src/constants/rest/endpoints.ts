@@ -90,6 +90,18 @@ export const Endpoints = {
       path: `${API_PATHS.IMAGES}/repository`,
       method: 'GET',
     },
+    COMPARE: {
+      path: `${API_PATHS.IMAGES}/repository/compare`,
+      method: 'GET',
+    },
+    APPLICATION: {
+      path: `${API_PATHS.IMAGES}/application`,
+      method: 'GET',
+    },
+    REGISTRY: {
+      path: `${API_PATHS.IMAGES}/registry`,
+      method: 'GET',
+    },
   },
   BOOTSTRAP: {
     GET: {

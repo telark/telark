@@ -220,6 +220,15 @@ const App: React.FC = () => {
             },
             Select: SELECT_THEME,
             Tag: TAG_THEME,
+            // Page tabs (Images detail) select in the text ink, not colorPrimary's green. The panel
+            // tabs override the same keys in PANEL_TABS_THEME.
+            Tabs: {
+              itemColor: page.TEXT_MUTED,
+              itemHoverColor: page.TEXT_PRIMARY,
+              itemActiveColor: page.TEXT_PRIMARY,
+              itemSelectedColor: page.TEXT_PRIMARY,
+              inkBarColor: page.TEXT_PRIMARY,
+            },
             Form: {
               itemMarginBottom: FORM_ITEM_GAP,
               labelFontSize: FONT_SIZE.MD,

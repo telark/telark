@@ -8,6 +8,28 @@ export interface WorkloadRef {
   init: boolean;
 }
 
+// An application that owns a workload running the image.
+export interface ImageAppRef {
+  name: string;
+  displayName: string;
+}
+
+// FEAT-14d's score: 0 to 100, its reasons worst first; absent until enough samples.
+export interface ImageHealth {
+  score: number;
+  reasons: string[];
+  at: number;
+  // A version's day, per replica: the median of the hourly averages and the p95 of the hourly p95s.
+  cpu?: UsageSpread;
+  memory?: UsageSpread;
+}
+
+// CPU in millicores, memory in bytes.
+export interface UsageSpread {
+  median: number;
+  p95: number;
+}
+
 export interface RepositorySummary {
   repository: string;
   versions: number;
@@ -21,6 +43,22 @@ export interface RepositorySummary {
   local: boolean;
   lastChangedAt: number;
   lastSeen: number;
+  // Capped at 20; applicationsTotal counts them all.
+  applications?: ImageAppRef[];
+  applicationsTotal?: number;
+  health?: ImageHealth;
+  running: number;
+  // Only when the tags order the versions: the newest running tag, and from the newest running
+  // version to the oldest, whether each runs (its length less one is how many the oldest trails).
+  newestTag?: string;
+  lineup?: boolean[];
+  // The oldest running version's build, or its first seen until the registry is read.
+  oldestSince?: number;
+  // Absent: no metrics.
+  usage?: VersionUsage;
+  // Names only, never contents.
+  pullSecrets?: string[];
+  registryUrl?: string;
 }
 
 export interface ImageInventory {
@@ -31,6 +69,37 @@ export interface ImageInventory {
   truncated: boolean;
   unresolved: number;
   repositories: RepositorySummary[];
+}
+
+export type RegistryState =
+  'ok' | 'authentication' | 'not_found' | 'unreachable' | 'too_large' | 'invalid';
+
+// What the registry reader read of one version; State says why the rest is empty.
+export interface RegistryMeta {
+  state: RegistryState;
+  checkedAt: number;
+  created?: number;
+  sizeBytes?: number;
+  os?: string;
+  arch?: string;
+  // https only, sanitized by discovery.
+  source?: string;
+  revision?: string;
+  authors?: string;
+}
+
+// Per-container averages; 0 means not set.
+export interface ResourceAmounts {
+  cpuMillis: number;
+  memoryBytes: number;
+}
+
+// Live usage at the last pass, from metrics-server.
+export interface VersionUsage {
+  containers: number;
+  used: ResourceAmounts;
+  requests: ResourceAmounts;
+  limits: ResourceAmounts;
 }
 
 export interface ImageVersion {
@@ -46,6 +115,17 @@ export interface ImageVersion {
   workloads: WorkloadRef[];
   workloadsTotal: number;
   running: boolean;
+  // Absent: not read from the registry yet.
+  registry?: RegistryMeta;
+  // Only when the order is known: how many newer versions it trails, from the newest running.
+  behind?: number;
+  // Absent: no metrics.
+  usage?: VersionUsage;
+  // Absent until the version has six hours of usage samples.
+  health?: ImageHealth;
+  // Capped at 20; applicationsTotal counts them all.
+  applications?: ImageAppRef[];
+  applicationsTotal?: number;
 }
 
 export interface DigestEvent {
@@ -60,11 +140,69 @@ export interface DigestEvent {
   tagMoved: boolean;
 }
 
+// The pull secret names of one workload, never their contents.
+export interface WorkloadPull {
+  namespace: string;
+  kind: string;
+  name: string;
+  secrets: string[];
+}
+
 export interface ImageRepository {
   repository: string;
+  // The registry's web page, derived from the name.
+  registryUrl: string;
   // True only when every version's tag parses with one flavor: then versions come newest first.
   orderKnown: boolean;
   collectedAt: number;
   versions: ImageVersion[];
   history: DigestEvent[];
+  pulls: WorkloadPull[];
+  health?: ImageHealth;
+  // As on the list row.
+  applications?: ImageAppRef[];
+  applicationsTotal?: number;
+  oldestSince?: number;
+  lineup?: boolean[];
 }
+
+export interface ApplicationContainer {
+  namespace: string;
+  kind: string;
+  name: string;
+  container: string;
+  init: boolean;
+  image: string;
+  repository: string;
+  tag: string;
+  digest: string;
+  pods: number;
+  restarts: number;
+  oomKills: number;
+  pullSecrets?: string[];
+}
+
+export interface ApplicationImages {
+  application: string;
+  collectedAt: number;
+  containers: ApplicationContainer[];
+}
+
+export type RegistryAccessState =
+  'off' | 'pending' | 'unset' | 'granted' | 'not_granted' | 'not_found' | 'invalid' | 'error';
+
+export interface SecretRef {
+  namespace: string;
+  name: string;
+}
+
+export interface RegistryAccess {
+  state: RegistryAccessState;
+  secret?: SecretRef;
+  checkedAt?: number;
+  // Telark's namespace and its registry reader's ServiceAccount.
+  namespace: string;
+  serviceAccount: string;
+}
+
+export type ImagesView = 'packages' | 'ledger';

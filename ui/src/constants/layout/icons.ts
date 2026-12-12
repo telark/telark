@@ -9,7 +9,6 @@ import {
   AiOutlineFileText,
   AiOutlineCalendar,
   AiOutlineCheckCircle,
-  AiOutlineContainer,
   AiOutlineAlert,
   AiOutlineSetting,
   AiOutlineSafetyCertificate,
@@ -17,6 +16,7 @@ import {
 } from 'react-icons/ai';
 import { BsFillCpuFill, BsMemory, BsKey, BsIntersect } from 'react-icons/bs';
 import { TbUserKey } from 'react-icons/tb';
+import { LuContainer } from 'react-icons/lu';
 
 export const Icons = {
   Home: AiOutlineHome,
@@ -38,7 +38,7 @@ export const Icons = {
   Cpu: BsFillCpuFill,
   Memory: BsMemory,
   Qos: AiOutlineCheckCircle,
-  Container: AiOutlineContainer,
+  Container: LuContainer,
   /** Restore / rollback to saved snapshot (backup-restore metaphor). */
 } as const;
 

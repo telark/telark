@@ -699,6 +699,30 @@ export const INSIGHT_GUIDANCE: Record<InsightReason, InsightGuidance> = {
       'Move {containers} to {newerTag}, or record why it stays on {tag}.',
     ],
   },
+  'images.restart_regression': {
+    cause:
+      '{containers} restarted {after} times per pod-day on {to}, against {before} on {from}. This is observed with the new version, at {level} confidence.',
+    steps: [
+      'Open the image in Images and compare {from} with {to} to see when the restarts began.',
+      'Read the logs and the last state of {containers} on {to}, then fix the version or go back to {from}.',
+    ],
+  },
+  'images.memory_regression': {
+    cause:
+      '{containers} uses {after} per replica on {to}, against {before} on {from} ({change}% more). This is observed with the new version, at {level} confidence.',
+    steps: [
+      'Open the image in Images and compare {from} with {to}, including what else changed in the window.',
+      'Raise the memory request and limit of {containers} to fit {after}, or go back to {from}.',
+    ],
+  },
+  'images.memory_improvement': {
+    cause:
+      '{containers} uses {after} per replica on {to}, against {before} on {from} ({change}% less). This is observed with the new version, at {level} confidence.',
+    steps: [
+      'Open the image in Images and compare {from} with {to} to confirm the drop holds.',
+      'Lower the memory request of {containers} toward {after} once it does.',
+    ],
+  },
   'config.duplicate_env': {
     cause:
       'Kubernetes keeps the last duplicate silently, so an edit to the first one has no effect.',

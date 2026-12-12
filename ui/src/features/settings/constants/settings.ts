@@ -1,3 +1,5 @@
+import { BETA_TAG_TEXT } from '../../../constants';
+
 export type SettingsSectionKey =
   | 'profile'
   | 'appearance'
@@ -6,6 +8,7 @@ export type SettingsSectionKey =
   | 'aiInsights'
   | 'discovery'
   | 'storage'
+  | 'images'
   | 'identityProvider'
   | 'myPermissions'
   | 'about';
@@ -43,7 +46,7 @@ export const SETTINGS_CONSTANTS = {
       key: 'aiInsights' as const,
       label: 'Insights',
       description: 'On by default. Choose the local model and when incident analysis runs.',
-      badge: 'Experimental',
+      badge: BETA_TAG_TEXT,
     },
     DISCOVERY: {
       key: 'discovery' as const,
@@ -54,6 +57,11 @@ export const SETTINGS_CONSTANTS = {
       key: 'storage' as const,
       label: 'Storage',
       description: 'Snapshot and report volume usage.',
+    },
+    IMAGES: {
+      key: 'images' as const,
+      label: 'Inventory',
+      description: 'Private registry access for the image inventory.',
     },
     IDENTITY_PROVIDER: {
       key: 'identityProvider' as const,
@@ -107,6 +115,7 @@ export const SETTINGS_SECTIONS_LIST: SettingsSectionConfig[] = [
   SETTINGS_CONSTANTS.SECTIONS.AI_INSIGHTS,
   SETTINGS_CONSTANTS.SECTIONS.DISCOVERY,
   SETTINGS_CONSTANTS.SECTIONS.STORAGE,
+  SETTINGS_CONSTANTS.SECTIONS.IMAGES,
   SETTINGS_CONSTANTS.SECTIONS.IDENTITY_PROVIDER,
   SETTINGS_CONSTANTS.SECTIONS.ABOUT,
 ];

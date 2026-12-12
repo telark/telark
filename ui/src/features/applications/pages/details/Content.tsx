@@ -8,6 +8,7 @@ import ApplicationOverviewSection from '../../components/details/ApplicationOver
 import ApplicationResourcesSection from '../../components/details/ApplicationResourcesSection';
 import ApplicationWorkloadMetricsSection from '../../components/details/ApplicationWorkloadMetricsSection';
 import ApplicationChangeLogSection from '../../components/details/ApplicationChangeLogSection';
+import { ApplicationImagesSection } from '../../../images';
 import type { RollbackDisabledReason } from '../../components/snapshots/ApplicationSnapshotRow';
 
 interface ApplicationDetailsContentProps {
@@ -80,6 +81,7 @@ const ApplicationDetailsContent: React.FC<ApplicationDetailsContentProps> = memo
           <ApplicationOverviewSection application={application} />
           <ApplicationResourcesSection application={application} />
           <ApplicationWorkloadMetricsSection application={application} />
+          <ApplicationImagesSection application={application.name} />
           <ApplicationChangeLogSection
             application={application}
             rollbackDisabledReason={rollbackDisabledReason}

@@ -1,6 +1,6 @@
 import type React from 'react';
-import type { TableColumnType } from 'antd';
-import { SPACING } from '../../../constants';
+import type { TableColumnType, ThemeConfig } from 'antd';
+import { SPACING, TRUNCATED_CELL_STYLE } from '../../../constants';
 import { generateColumn } from '../../../components/display/table/utils';
 import { noop } from '../../../utils/helpers/noop';
 
@@ -17,6 +17,19 @@ export const plainColumn = <T,>(
     { key, label, align: 'left', width, sortable: false, render: (_, row) => render(row) },
     NO_SORT,
   );
+
+// A cell's text, ellipsized in its column, the whole of it on hover.
+export const truncatedCell = (text: string, color?: string) => (
+  <span style={{ ...TRUNCATED_CELL_STYLE, color }} title={text}>
+    {text}
+  </span>
+);
+
+// A table inside a section card shows the card's surface, as the other sections do, not the page
+// color antd's theme gives every table and its header.
+export const TABLE_ON_CARD_THEME: ThemeConfig = {
+  components: { Table: { colorBgContainer: 'transparent', headerBg: 'transparent' } },
+};
 
 // The list table's frame, flush with the page, as PageLayout draws it.
 export const TABLE_CONTAINER_STYLE: React.CSSProperties = {

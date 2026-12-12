@@ -7,10 +7,10 @@ import { ListToolbar } from '../toolbar';
 import { TablePagination } from '../table';
 import type { PageLayoutConfig } from '../../../interfaces/layout/page';
 import { DataViewError, PageContainer } from '../../shared';
-import { FancySpinner } from '../../animation';
 import { useDataViewState } from '../../../hooks/layout/useDataViewState';
 import { useElementWidth } from '../../../hooks/layout';
 import FullPageLoader from './FullPageLoader';
+import ListLoader from './ListLoader';
 
 const NO_DROPPABLE: readonly string[] = [];
 
@@ -28,6 +28,7 @@ const PageLayoutComponent = <T = unknown,>({ config }: { config: PageLayoutConfi
     rowSelection,
     onRowClick,
     empty,
+    content,
     loading = false,
     loaded = true,
     fullPageLoading = false,
@@ -115,19 +116,8 @@ const PageLayoutComponent = <T = unknown,>({ config }: { config: PageLayoutConfi
             connectivity={dataState.connectivity}
           />
         ) : null}
-        {dataState.phase === 'loading' ? (
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-              minHeight: LIST_PAGE.LOADING_MIN_HEIGHT_PX,
-            }}
-          >
-            <FancySpinner size={40} showLabel />
-          </div>
-        ) : null}
-        {isReady ? table : null}
+        {dataState.phase === 'loading' ? <ListLoader /> : null}
+        {isReady ? (content ?? table) : null}
       </div>
       {isReady ? <TablePagination config={pagination} /> : null}
     </PageContainer>

@@ -23,7 +23,7 @@ const DARK_PAGE_COLORS = {
   SUCCESS_TEXT: '#20C997',
   SUCCESS_TEXT_HOVER: '#1db584',
   SUCCESS_TEXT_ACTIVE: '#1aa572',
-  WARNING_TEXT: '#FAAD14',
+  WARNING_TEXT: '#FBC828',
   NEUTRAL_TEXT: '#98a2b3',
 } as const;
 
@@ -45,11 +45,11 @@ export const PAGE_COLORS: Record<PageTheme, Record<keyof typeof DARK_PAGE_COLORS
     ICON_MUTED: '#94a3b8',
     ICON_SECONDARY: '#64748b',
     CHIP_CUSTOM_BG: '#f1f5f9',
-    // On white the brand green is 2.1:1 and amber 1.9:1, so their text on the page darkens.
+    // On white the brand green is 2.1:1 and the warning yellow 1.5:1, so their text on the page darkens.
     SUCCESS_TEXT: '#0f766e',
     SUCCESS_TEXT_HOVER: '#115e59',
     SUCCESS_TEXT_ACTIVE: '#134e4a',
-    WARNING_TEXT: '#b45309',
+    WARNING_TEXT: '#9E4C00',
     NEUTRAL_TEXT: '#5b6b80',
   },
 };
@@ -61,7 +61,8 @@ export const DEFAULT_COLORS = {
   // Status accents; SUCCESS is also the brand primary.
   SUCCESS: '#20C997',
   DANGER: '#DA3633',
-  WARNING: '#FAAD14',
+  // Atlassian's bold warning yellow (`background.warning.bold`), user decision, 2026-12-08.
+  WARNING: '#FBC828',
   INFO: '#bfdbfe',
   INFO_STRONG: '#2563eb', // info blue that reads on white (5.17:1)
   NEUTRAL: '#98a2b3',
@@ -75,7 +76,7 @@ export const DEFAULT_COLORS = {
   // Status tints (accent at low alpha).
   SUCCESS_TINT: 'rgba(32, 201, 151, 0.12)',
   DANGER_TINT: 'rgba(218, 54, 51, 0.12)',
-  WARNING_TINT: 'rgba(250, 173, 20, 0.12)',
+  WARNING_TINT: 'rgba(251, 200, 40, 0.12)',
   NEUTRAL_TINT: 'rgba(153, 153, 153, 0.12)',
   // Dark surfaces: the page, then elevated cards one step above it so they read as raised
   // without shadows and still sit below CHIP_CUSTOM_BG used inside them.
@@ -111,6 +112,8 @@ export const DEFAULT_COLORS = {
   CHIP_ON_SURFACE_TEXT: '#334155',
   // Text and glyphs on a solid accent (pills, primary buttons, badges).
   PILL_TEXT: '#ffffff',
+  // Text on the warning pill: Atlassian's `text.warning.inverse`, 9.1:1 on WARNING.
+  WARNING_PILL_TEXT: '#292A2E',
   // Overlays, shadows (vary alpha with withAlpha) and text selection.
   OVERLAY_BACKDROP: 'rgba(0, 0, 0, 0.45)',
   SHADOW: 'rgba(0, 0, 0, 0.08)',
@@ -193,11 +196,7 @@ const PILL_NEUTRAL = '#374151';
 
 // White fails AA on these light fills, so their text is dark (user decision, 2026-10-16). The green is
 // the exception: every SUCCESS pill has white text, though it is 2.1:1 (user decision, 2026-11-11).
-const PILL_DARK_TEXT_FILLS: ReadonlySet<string> = new Set([
-  DEFAULT_COLORS.WARNING,
-  MUTED_FILL,
-  DEFAULT_COLORS.NEUTRAL,
-]);
+const PILL_DARK_TEXT_FILLS: ReadonlySet<string> = new Set([MUTED_FILL, DEFAULT_COLORS.NEUTRAL]);
 
 const PILL_CASES: Record<string, string> = {
   [DEFAULT_COLORS.SUCCESS]: DEFAULT_COLORS.SUCCESS,
@@ -213,10 +212,12 @@ export const getPillColor = (accent?: string): string =>
   (accent && PILL_CASES[accent]) || PILL_NEUTRAL;
 
 /** Text color on a pill fill (a `getPillColor` result): dark on the light fills, else white. */
-export const getPillTextColor = (fill?: string): string =>
-  fill && PILL_DARK_TEXT_FILLS.has(fill)
+export const getPillTextColor = (fill?: string): string => {
+  if (fill === DEFAULT_COLORS.WARNING) return DEFAULT_COLORS.WARNING_PILL_TEXT;
+  return fill && PILL_DARK_TEXT_FILLS.has(fill)
     ? DEFAULT_COLORS.TEXT_ON_SURFACE
     : DEFAULT_COLORS.PILL_TEXT;
+};
 
 /** Pill background and text color for a case accent; no accent means a neutral pill. */
 export const getPillSurface = (accent?: string): PillSurface => {

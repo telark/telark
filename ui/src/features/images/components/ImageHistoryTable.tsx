@@ -1,6 +1,6 @@
 import React, { memo, useMemo } from 'react';
 import { Empty } from 'antd';
-import { EMPTY_VALUE, TRUNCATED_CELL_STYLE } from '../../../constants';
+import { EMPTY_VALUE } from '../../../constants';
 import { DateAndAge } from '../../../components/display/details';
 import DataTable from '../../../components/display/table/DataTable';
 import { useElementWidth } from '../../../hooks/layout';
@@ -13,6 +13,7 @@ import {
   buildFittedColumns,
   fittingColumns,
   TABLE_CONTAINER_STYLE,
+  truncatedCell,
   type ColumnSpec,
 } from './plainColumn';
 
@@ -23,17 +24,11 @@ const EMPTY = <Empty description={T.HISTORY_EMPTY} />;
 
 type ColumnKey = keyof typeof W;
 
-const truncated = (text: string) => (
-  <span style={TRUNCATED_CELL_STYLE} title={text}>
-    {text}
-  </span>
-);
-
 const SPECS: ColumnSpec<DigestEvent, ColumnKey>[] = [
   { key: 'WHEN', label: C.WHEN, render: (e) => <DateAndAge date={isoFromUnix(e.at)} /> },
-  { key: 'WORKLOAD', label: C.WORKLOAD, render: (e) => truncated(workloadLabel(e)) },
-  { key: 'CONTAINER', label: C.CONTAINER, render: (e) => truncated(e.container) },
-  { key: 'TAG', label: C.TAG, render: (e) => (e.tag ? truncated(e.tag) : EMPTY_VALUE) },
+  { key: 'WORKLOAD', label: C.WORKLOAD, render: (e) => truncatedCell(workloadLabel(e)) },
+  { key: 'CONTAINER', label: C.CONTAINER, render: (e) => truncatedCell(e.container) },
+  { key: 'TAG', label: C.TAG, render: (e) => (e.tag ? truncatedCell(e.tag) : EMPTY_VALUE) },
   { key: 'FROM', label: C.FROM, render: (e) => <DigestText digest={e.from} /> },
   { key: 'TO', label: C.TO, render: (e) => <DigestText digest={e.to} /> },
   { key: 'TAG_MOVED', label: C.TAG_MOVED, render: (e) => (e.tagMoved ? <TagMovedPill /> : null) },

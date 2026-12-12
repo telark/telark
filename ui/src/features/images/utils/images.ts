@@ -1,9 +1,21 @@
+import type { MessageInstance } from 'antd/lib/message/interface';
 import type { ExtendedAxiosError } from '../../../api/client/normalize';
 import { connectivityIssueFrom } from '../../../api/client/health-interceptor';
-import { HTTP_STATUS } from '../../../constants';
+import { APP_ROUTES, HTTP_STATUS } from '../../../constants';
 import { extractErrorMessage } from '../../../utils/helpers/format';
-import { IMAGE_FILTER_KEYS, IMAGES_CONFIG, IMAGES_TEXTS } from '../constants/images';
-import type { RepositorySummary, WorkloadRef } from '../models/images';
+import {
+  IMAGE_FILTER_KEYS,
+  IMAGES_CONFIG,
+  IMAGES_TEXTS,
+  SECRET_NAME_MAX,
+} from '../constants/images';
+import type {
+  ImageAppRef,
+  ImageVersion,
+  RepositorySummary,
+  WorkloadPull,
+  WorkloadRef,
+} from '../models/images';
 
 // A 4xx carries the server's reason and a connectivity failure keeps its own text (the
 // unreachable state); anything else reads as the page's own failure line.
@@ -36,11 +48,13 @@ export const filterRepositories = (
 ): RepositorySummary[] => {
   const query = search.trim().toLowerCase();
   const namespaces = new Set(asList(filters[IMAGE_FILTER_KEYS.NAMESPACE]));
+  const apps = new Set(asList(filters[IMAGE_FILTER_KEYS.APPLICATION]));
   const moved = filters[IMAGE_FILTER_KEYS.TAG_MOVED];
   return rows.filter(
     (row) =>
       (!query || row.repository.toLowerCase().includes(query)) &&
       (namespaces.size === 0 || row.namespaces.some((ns) => namespaces.has(ns))) &&
+      (apps.size === 0 || (row.applications ?? []).some((app) => apps.has(app.name))) &&
       (!moved ||
         moved === IMAGES_TEXTS.FILTER.ANY ||
         row.tagMoved === (moved === IMAGES_TEXTS.FILTER.MOVED)),
@@ -49,3 +63,99 @@ export const filterRepositories = (
 
 export const namespacesOf = (rows: RepositorySummary[]): string[] =>
   [...new Set(rows.flatMap((row) => row.namespaces))].sort((a, b) => a.localeCompare(b));
+
+export const appLabel = (app: ImageAppRef): string => app.displayName || app.name;
+
+export const imageDetailsRoute = (repository: string): string =>
+  `${APP_ROUTES.IMAGE_DETAILS}?${new URLSearchParams({ [IMAGES_CONFIG.NAME_PARAM]: repository }).toString()}`;
+
+export const applicationRoute = (name: string): string =>
+  APP_ROUTES.APPLICATION_DETAILS.replace(':name', name);
+
+// Every application the rows name, once, by label.
+export const applicationsOf = (rows: RepositorySummary[]): ImageAppRef[] => {
+  const byName = new Map(rows.flatMap((row) => row.applications ?? []).map((a) => [a.name, a]));
+  return [...byName.values()].sort((a, b) => appLabel(a).localeCompare(appLabel(b)));
+};
+
+// "ghcr.io/team/app" → host "ghcr.io", path "team/app". A first segment without a dot, colon or
+// "localhost" is a path, so the host stays empty.
+export const splitRepository = (repository: string): { host: string; path: string } => {
+  const slash = repository.indexOf('/');
+  const first = repository.slice(0, slash);
+  const isHost = slash > 0 && (first.includes('.') || first.includes(':') || first === 'localhost');
+  return isHost
+    ? { host: first, path: repository.slice(slash + 1) }
+    : { host: '', path: repository };
+};
+
+// The image's own name, the reference's last path segment: "ghcr.io/team/app" → "app".
+export const imageName = (repository: string): string =>
+  repository.slice(repository.lastIndexOf('/') + 1);
+
+// How many newer versions the oldest running one trails; undefined when the order is unknown.
+export const behindOf = (row: Pick<RepositorySummary, 'lineup'>): number | undefined =>
+  row.lineup ? row.lineup.length - 1 : undefined;
+
+// Whole days since a unix-seconds moment.
+export const daysSince = (seconds: number, nowMs = Date.now()): number =>
+  Math.floor((nowMs / 1000 - seconds) / IMAGES_CONFIG.SECONDS_PER_DAY);
+
+// Whole days since the oldest running version was built (or first seen).
+export const oldestDays = (
+  row: Pick<RepositorySummary, 'oldestSince'>,
+  nowMs = Date.now(),
+): number | undefined => (row.oldestSince ? daysSince(row.oldestSince, nowMs) : undefined);
+
+export const formatSize = (bytes: number): string =>
+  `${(bytes / IMAGES_CONFIG.BYTES_PER_MB).toFixed(1)} MB`;
+export const formatMemory = (bytes: number): string =>
+  `${Math.round(bytes / IMAGES_CONFIG.BYTES_PER_MIB)} MiB`;
+export const formatCpu = (millis: number): string => `${Math.round(millis)}m`;
+
+export const platformOf = (version: ImageVersion): string =>
+  [version.registry?.os, version.registry?.arch].filter(Boolean).join('/');
+
+// The newest version the registry dated, which the facts header describes.
+export const newestBuilt = (versions: ImageVersion[]): ImageVersion | undefined => {
+  let newest: ImageVersion | undefined;
+  let newestAt = 0;
+  for (const version of versions) {
+    const created = version.registry?.created ?? 0;
+    if (created > newestAt) {
+      newest = version;
+      newestAt = created;
+    }
+  }
+  return newest;
+};
+
+export const distinctSorted = (values: string[]): string[] =>
+  [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+export const pullSecretsOf = (pulls: WorkloadPull[]): string[] =>
+  distinctSorted(pulls.flatMap((pull) => pull.secrets));
+
+const isAlphanumeric = (char: string | undefined): boolean =>
+  char !== undefined && ((char >= 'a' && char <= 'z') || (char >= '0' && char <= '9'));
+
+// A Secret's name, a DNS subdomain: lowercase letters, digits, dots and dashes, starting and
+// ending with a letter or digit. Checked by hand, since the pattern backtracks (S5852).
+export const isSecretName = (value: string): boolean =>
+  value.length <= SECRET_NAME_MAX &&
+  isAlphanumeric(value[0]) &&
+  isAlphanumeric(value.at(-1)) &&
+  [...value].every((char) => isAlphanumeric(char) || char === '-' || char === '.');
+
+// Copies text and says whether it worked.
+export const copyWithToast = (
+  message: MessageInstance,
+  text: string,
+  copied: string,
+  failed: string,
+): void => {
+  navigator.clipboard.writeText(text).then(
+    () => message.success(copied),
+    () => message.error(failed),
+  );
+};

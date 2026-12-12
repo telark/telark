@@ -1,12 +1,5 @@
 import { format, parse, subDays } from 'date-fns';
-import {
-  DEFAULT_COLORS,
-  PAGE_COLORS,
-  SECTION_LAYOUT,
-  STATUS_COLORS,
-  TIME_FORMATS,
-  type PageTheme,
-} from '../../../constants';
+import { STATUS_COLORS, TIME_FORMATS } from '../../../constants';
 import { toDateKey, toZonedTime } from '../../../utils/shared/time';
 import type { Application } from '../../applications/models';
 import type { ProtectionPlan } from '../../plans/protection/models';
@@ -17,40 +10,6 @@ const KNOWN_SEVERITIES: ReadonlySet<SeverityKey> = new Set(['critical', 'high', 
 const SEVERITY_KEYS: SeverityKey[] = [...KNOWN_SEVERITIES, 'other'];
 
 const PLAN_EVENT_KEYS: PlanEventKey[] = ['created', 'started', 'terminated'];
-
-// Shared G2 styling so every chart sits on the box surface with the same quiet chrome.
-export const chartTheme = (pageTheme: PageTheme) => ({
-  type: pageTheme === 'dark' ? 'classicDark' : 'classic',
-  view: { viewFill: 'transparent' },
-});
-
-export const chartAxisLabel = (pageTheme: PageTheme) => ({
-  title: false,
-  line: false,
-  tick: false,
-  labelFill: PAGE_COLORS[pageTheme].TEXT_MUTED,
-  labelFillOpacity: 1,
-  labelFontSize: C.AXIS_FONT_SIZE_PX,
-});
-
-export const chartLegend = (pageTheme: PageTheme) => ({
-  itemMarker: 'circle',
-  itemLabelFill: PAGE_COLORS[pageTheme].TEXT_MUTED,
-  itemLabelFillOpacity: 1,
-  itemLabelFontSize: C.LEGEND_FONT_SIZE_PX,
-});
-
-export const CHART_TOOLTIP_CSS = {
-  '.g2-tooltip': {
-    background: DEFAULT_COLORS.SURFACE_ELEVATED_HOVER,
-    border: SECTION_LAYOUT.SUBTLE_DIVIDER,
-    color: DEFAULT_COLORS.TEXT_PRIMARY,
-    boxShadow: 'none',
-  },
-  '.g2-tooltip-title': { color: DEFAULT_COLORS.TEXT_PRIMARY },
-  '.g2-tooltip-list-item-name-label': { color: DEFAULT_COLORS.TEXT_MUTED },
-  '.g2-tooltip-list-item-value': { color: DEFAULT_COLORS.TEXT_PRIMARY },
-};
 
 // Days are bucketed in the user's time zone and zero-filled so every curve spans the whole window.
 // Only series with events get a curve and a legend entry; each keeps its fixed color.

@@ -16,7 +16,7 @@ For at least three years after we last distribute an image version, Telark will 
 
 ## Alpine package notices
 
-The copyright and license notices of the permissive Alpine packages in the image, from each package's upstream source at the version installed in the image (Alpine 3.24.4, from `nginx:1.31.10-alpine3.24-slim`). The GPL, LGPL and MPL texts, and the Apache License 2.0, are under License texts. Regenerate this section when the base image changes ([docs/PUBLISHING.md](https://github.com/telark/telark/blob/main/docs/PUBLISHING.md#notices-of-the-alpine-packages-and-rust-crates)).
+The copyright and license notices of the permissive Alpine packages in the image, from each package's upstream source at the version installed in the image (Alpine 3.24.4, from `nginx:1.31.11-alpine3.24-slim`). The GPL, LGPL and MPL texts, and the Apache License 2.0, are under License texts. Regenerate this section when the base image changes ([docs/PUBLISHING.md](https://github.com/telark/telark/blob/main/docs/PUBLISHING.md#notices-of-the-alpine-packages-and-rust-crates)).
 
 | Packages (origin) | Version | License | Notice |
 |---|---|---|---|

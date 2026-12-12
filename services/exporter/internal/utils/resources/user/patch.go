@@ -105,7 +105,7 @@ func StatusKeepsPhase(body map[string]any) bool {
 	return isMap && !phaseSet
 }
 
-func replaceStringIfProvided(body map[string]any, key string, newValue string, target *string) {
+func replaceStringIfProvided(body map[string]any, key, newValue string, target *string) {
 	if _, provided := body[key]; !provided {
 		return
 	}

@@ -45,18 +45,12 @@ func DeviceBoundOnly() bool {
 	return deviceBoundOnly
 }
 
-// Empty means the default; anything but a whole number of hours, at least 1, stops the exporter.
 func InitAuthRequestWait() error {
-	envVal := getEnv(constants.AuthRequestWaitHoursEnv)
-	if envVal == constants.EmptyString {
-		authRequestWait = time.Duration(constants.DefaultAuthRequestWaitHours) * time.Hour
-		return nil
+	wait, err := hoursEnv(constants.AuthRequestWaitHoursEnv, constants.DefaultAuthRequestWaitHours, string(constants.ErrAuthRequestWaitInvalid))
+	if err != nil {
+		return err
 	}
-	n, err := strconv.Atoi(envVal)
-	if err != nil || n < constants.DefaultIncrementValue {
-		return fmt.Errorf(string(constants.ErrAuthRequestWaitInvalid), constants.AuthRequestWaitHoursEnv, envVal)
-	}
-	authRequestWait = time.Duration(n) * time.Hour
+	authRequestWait = wait
 	return nil
 }
 
@@ -64,20 +58,27 @@ func GetAuthRequestWait() time.Duration {
 	return authRequestWait
 }
 
-// Auth's session lifetime, read from the same value, so the exporter bounds a pinned session by it. Empty means the
-// default; anything but a whole number of hours, at least 1, stops the exporter.
+// Auth's session lifetime, read from the same value, so the exporter bounds a pinned session by it.
 func InitSessionExpiry() error {
-	envVal := getEnv(constants.SessionExpiryEnv)
+	expiry, err := hoursEnv(constants.SessionExpiryEnv, constants.DefaultSessionExpiryHours, string(constants.ErrSessionExpiryInvalid))
+	if err != nil {
+		return err
+	}
+	sessionExpiry = expiry
+	return nil
+}
+
+// Empty means the default; anything but a whole number of hours, at least 1, stops the exporter.
+func hoursEnv(env string, defaultHours int, invalid string) (time.Duration, error) {
+	envVal := getEnv(env)
 	if envVal == constants.EmptyString {
-		sessionExpiry = time.Duration(constants.DefaultSessionExpiryHours) * time.Hour
-		return nil
+		return time.Duration(defaultHours) * time.Hour, nil
 	}
 	n, err := strconv.Atoi(envVal)
 	if err != nil || n < constants.DefaultIncrementValue {
-		return fmt.Errorf(string(constants.ErrSessionExpiryInvalid), constants.SessionExpiryEnv, envVal)
+		return time.Duration(constants.DefaultInitValue), fmt.Errorf(invalid, env, envVal)
 	}
-	sessionExpiry = time.Duration(n) * time.Hour
-	return nil
+	return time.Duration(n) * time.Hour, nil
 }
 
 func GetSessionExpiry() time.Duration {

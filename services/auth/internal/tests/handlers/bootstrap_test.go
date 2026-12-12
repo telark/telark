@@ -436,9 +436,8 @@ func TestRecoveryLinkRegistersWhileFrozen(t *testing.T) {
 	}))
 }
 
-// A sign-in's session carries the generation read when its ceremony began, so one that began before a freeze or a
-// recovery is stamped with the generation the exporter refuses from then on. The entry that keeps it is signed: a
-// ceremony whose entry was written by anyone but auth is unknown.
+// A sign-in's session carries the generation read when its ceremony began, so one begun before a freeze or a recovery carries a generation the
+// exporter refuses from then on. Its entry is signed: a ceremony whose entry anyone but auth wrote is unknown.
 func TestSignInSessionCarriesItsCeremonyStamp(t *testing.T) {
 	initWebAuthn(t)
 	t.Setenv(constants.EnvRPName, rpName)

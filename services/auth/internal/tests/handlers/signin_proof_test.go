@@ -77,9 +77,8 @@ func decoded(t *testing.T, raw string) map[string]any {
 	return value
 }
 
-// The bootstrap account signs for the session its sign-in opens. The start makes the session and keeps it in a
-// ceremony cookie, never in Redis, and binds it into the challenge; the finish sends the exporter that very session
-// with the assertion alone as its proof, sets it as the session cookie and ends the ceremony cookie.
+// The bootstrap account signs for the session its sign-in opens: the start makes it, keeps it in a ceremony cookie (never Redis) and binds it into
+// the challenge; the finish sends that session with the assertion as its proof, sets the session cookie and ends the ceremony cookie.
 func TestBootstrapSignInSignsForItsSession(t *testing.T) {
 	initWebAuthn(t)
 	t.Setenv(constants.EnvRPName, rpName)

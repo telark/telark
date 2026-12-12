@@ -83,7 +83,7 @@ func useStore(t *testing.T, synced bool, apps ...*unstructured.Unstructured) {
 	t.Cleanup(func() { informers.Use(nil, nil) })
 }
 
-func assertKeys(t *testing.T, view string, body string, keys []string, want bool) {
+func assertKeys(t *testing.T, view, body string, keys []string, want bool) {
 	t.Helper()
 	for _, key := range keys {
 		if strings.Contains(body, key) != want {
@@ -138,7 +138,7 @@ func TestApplicationListFallsBackBeforeInformerSync(t *testing.T) {
 	}
 }
 
-func serveView(handler http.HandlerFunc, target string, ifNoneMatch string) *httptest.ResponseRecorder {
+func serveView(handler http.HandlerFunc, target, ifNoneMatch string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, nil)
 	if ifNoneMatch != constants.EmptyString {

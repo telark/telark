@@ -23,9 +23,8 @@ var (
 	ErrDeviceBound   = errors.New(string(constants.ErrBootstrapDeviceBound))
 )
 
-// What the exporter can check of an assertion, and who signed it: a passkey of the anchor, over a challenge that ends in
-// binding, as a webauthn.get with the user present, and verified when the act asks for it. The relying party follows
-// the Host, so not its hash.
+// What the exporter can check of an assertion and its signer: an anchored passkey, over a challenge ending in binding, as a webauthn.get with the
+// user present, verified when the act asks for it. Not the relying party's hash, which follows the Host.
 func proven(anchor []telarkconfig.BootstrapPasskey, assertion []byte, binding [sha256.Size]byte, verified bool) (string, bool) {
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(assertion)
 	if err != nil {
@@ -55,10 +54,8 @@ func recent(named string, at time.Time) bool {
 	return err == nil && at.Sub(issued).Abs() <= constants.BootstrapCoSignWindow
 }
 
-// A session is the pinned account's only while a passkey of the anchor signed in for its name and its times: one
-// written on auth's word, or straight to the API server, resolves to nobody. Any other account's needs no proof, and
-// only that answer is taken from the mirror: a proofless session of an account it doesn't pin. Every other one is
-// decided on the API server's status, so a passkey taken out of the anchor ends its sessions at their next request.
+// Only a session an anchored passkey signed in for (its name and times) is the pinned account's: one written on auth's word or to the API server is
+// nobody's. The mirror only passes another account's proofless session; the rest read the API server, so unanchoring a passkey ends its sessions.
 func ProveSession(name string, session *authdata.Session) error {
 	if session.Proof == constants.EmptyString && unpinnedOnMirror(session.UserID) {
 		return nil

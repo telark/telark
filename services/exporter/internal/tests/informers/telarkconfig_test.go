@@ -65,17 +65,22 @@ func TestRunTelarkConfigServesTheConfig(t *testing.T) {
 			if !informers.TelarkConfigSynced() {
 				t.Fatal("informer did not sync")
 			}
-			config, found := informers.GetTelarkConfig()
-			if found != c.served {
-				t.Fatalf("served = %v, want %v", found, c.served)
-			}
-			if !found {
-				return
-			}
-			if pinned, _, _ := unstructured.NestedString(config.Object, "status", "bootstrap", "userID"); pinned != pinnedAccount {
-				t.Errorf("mirrored pin = %q, want %q", pinned, pinnedAccount)
-			}
+			checkServed(t, c.served)
 		})
+	}
+}
+
+func checkServed(t *testing.T, served bool) {
+	t.Helper()
+	config, found := informers.GetTelarkConfig()
+	if found != served {
+		t.Fatalf("served = %v, want %v", found, served)
+	}
+	if !found {
+		return
+	}
+	if pinned, _, _ := unstructured.NestedString(config.Object, "status", "bootstrap", "userID"); pinned != pinnedAccount {
+		t.Errorf("mirrored pin = %q, want %q", pinned, pinnedAccount)
 	}
 }
 

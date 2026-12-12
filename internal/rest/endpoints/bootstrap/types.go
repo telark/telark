@@ -33,9 +33,8 @@ type CompleteBody struct {
 	Keep   string `json:"keep,omitempty"`
 }
 
-// A freeze is named by the generation it set, so a call that names an earlier freeze changes nothing. POST takes
-// RequestID; PATCH and DELETE take Generation, and a PATCH with LinkDigest lets that link's registration through for
-// WindowSeconds.
+// A freeze is named by the generation it set, so a call naming an earlier freeze changes nothing. POST takes RequestID; PATCH and DELETE take
+// Generation, and a PATCH with LinkDigest lets that link's registration through for WindowSeconds.
 type FreezeBody struct {
 	RequestID     string `json:"requestId,omitempty"`
 	Generation    int64  `json:"generation,omitempty"`

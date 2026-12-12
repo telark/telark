@@ -73,9 +73,8 @@ func coSign(t *testing.T, priv *ecdsa.PrivateKey, flags byte, posted string) int
 	return finishApproval(t, heldCredential, approvalBody(t, priv, flags, challenge, posted))
 }
 
-// Once its anchor holds a passkey, the pinned account's new one is not saved at registration: auth holds it, signed,
-// and answers 202. An anchored passkey's user-verified assertion over the held id, key and issue time then sends it to
-// the exporter with that assertion, once, and with the stamp of the ceremony that registered it.
+// Once its anchor holds a passkey, the pinned account's new one is held by auth, signed, with a 202. An anchored passkey's user-verified assertion
+// over the held id, key and issue time then sends it to the exporter once, with that assertion and the stamp of the ceremony that registered it.
 func TestPinnedAccountCoSignsItsNewPasskey(t *testing.T) {
 	initWebAuthn(t)
 	t.Setenv(constants.EnvRPName, rpName)

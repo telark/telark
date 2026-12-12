@@ -65,11 +65,8 @@ const (
 	UserGone = "user is being deleted"
 )
 
-// Seed the exported fields before StubBackend: once it serves, only the locking methods touch them. Credentials are
-// the passkeys an account signs with, and a passkey saved for such an account joins them; Passkeys only counts
-// placeholders. RequestAnswers answers an auth request route by its last path segment (requests, approve,
-// cancel, complete), and a route without one answers 409. The freeze and reset routes keep the freeze and the
-// generation in Bootstrap, as the exporter does, and each session, passkey and identity write records the stamp it carried.
+// Seed the exported fields before StubBackend: once it serves, only the locking methods touch them. Credentials are an account's signing passkeys,
+// which a passkey saved for it joins; Passkeys only counts placeholders. RequestAnswers is keyed by a request route's last segment (none: 409).
 type FakeExporter struct {
 	Users          map[string]*userresource.User
 	Roles          map[string]*roledata.AccessRole
@@ -319,9 +316,8 @@ func (f *FakeExporter) recordStamp(write string, r *http.Request) {
 	}})
 }
 
-// The freeze as the exporter keeps it: POST starts one under a new generation, PATCH extends the one its generation
-// names or hands it to a link, DELETE ends it. A freeze that lapsed or that a later one replaced answers a PATCH with
-// 409 and a DELETE with no change.
+// The freeze as the exporter keeps it: POST starts one under a new generation, PATCH extends the one its generation names or hands it to a link,
+// DELETE ends it. A lapsed or replaced freeze answers a PATCH with 409 and a DELETE with no change.
 func (f *FakeExporter) serveFreeze(w http.ResponseWriter, r *http.Request) {
 	var body bootstrapeps.FreezeBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {

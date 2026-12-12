@@ -451,9 +451,8 @@ func asMap(t *testing.T, status *telarkconfig.BootstrapStatus) map[string]any {
 	return out
 }
 
-// The mirror decides nothing about the pinned account's sessions: they are proven on the API server's status, so a
-// passkey taken out of the anchor ends its session at the next request even while the mirror still holds it. Only a
-// proofless session of an account the synced mirror doesn't pin is taken without an API server read.
+// The pinned account's sessions are proven on the API server's status, so one ends at the next request once its passkey leaves the anchor, even
+// while the mirror holds it. Only a proofless session of an account the synced mirror doesn't pin skips that read.
 func TestPinnedSessionsAreProvenOnTheAPIServer(t *testing.T) {
 	type mirror func(*testing.T, *telarkconfig.BootstrapStatus)
 	stored := func(synced bool) mirror {

@@ -38,8 +38,7 @@ func NewOptimizedHandler(handler http.HandlerFunc, timeout time.Duration) *Optim
 
 func NewDynamicOptimizedHandlerFunc(
 	handler http.HandlerFunc,
-	resourceType string,
-	operation string,
+	resourceType, operation string,
 ) func(http.ResponseWriter, *http.Request) {
 	timeout := GetTimeoutForResource(resourceType, operation)
 	soh := NewOptimizedHandler(handler, timeout)
@@ -52,8 +51,7 @@ func NewCachedListHandlerFunc(
 	optimizer *Optimizer,
 	handler http.HandlerFunc,
 	cacheKeyFunc CacheKeyFunc,
-	resourceType string,
-	operation string,
+	resourceType, operation string,
 ) func(http.ResponseWriter, *http.Request) {
 	clh := NewCachedListHandler(optimizer, handler, cacheKeyFunc, resourceType, operation)
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -112,7 +110,7 @@ func (clh *CachedListHandler) blobCached(cacheKey string) bool {
 	return clh.optimizer.Has(cacheKey)
 }
 
-func (clh *CachedListHandler) serveCached(w http.ResponseWriter, requestID string, cacheKey string) []byte {
+func (clh *CachedListHandler) serveCached(w http.ResponseWriter, requestID, cacheKey string) []byte {
 	blob, ok := clh.cachedBlob(cacheKey)
 	if ok {
 		serveBlob(w, requestID, cacheKey, blob)
@@ -120,7 +118,7 @@ func (clh *CachedListHandler) serveCached(w http.ResponseWriter, requestID strin
 	return blob
 }
 
-func serveBlob(w http.ResponseWriter, requestID string, cacheKey string, blob []byte) {
+func serveBlob(w http.ResponseWriter, requestID, cacheKey string, blob []byte) {
 	lg.Info(fmt.Sprintf(string(constants.InfOptimizerCacheHit), requestID, cacheKey))
 	writeCachedEnvelope(w, blob)
 }
@@ -182,7 +180,7 @@ func (clh *CachedListHandler) inflightRelease(cacheKey string) {
 	delete(clh.inflight, cacheKey)
 }
 
-func (clh *CachedListHandler) executeHandler(w http.ResponseWriter, r *http.Request, requestID string, cacheKey string) {
+func (clh *CachedListHandler) executeHandler(w http.ResponseWriter, r *http.Request, requestID, cacheKey string) {
 	if cacheKey == constants.EmptyString {
 		clh.render(w, r, requestID, cacheKey)
 		return
@@ -210,7 +208,7 @@ func (clh *CachedListHandler) executeHandler(w http.ResponseWriter, r *http.Requ
 
 // Deferred so a panicking render still frees its waiters; the entry goes before
 // done closes, so a woken waiter never rejoins a finished flight.
-func (clh *CachedListHandler) lead(w http.ResponseWriter, r *http.Request, requestID string, cacheKey string, flight *listFlight) {
+func (clh *CachedListHandler) lead(w http.ResponseWriter, r *http.Request, requestID, cacheKey string, flight *listFlight) {
 	defer close(flight.done)
 	defer clh.inflightRelease(cacheKey)
 	if flight.blob = clh.serveCached(w, requestID, cacheKey); flight.blob == nil {
@@ -218,7 +216,7 @@ func (clh *CachedListHandler) lead(w http.ResponseWriter, r *http.Request, reque
 	}
 }
 
-func (clh *CachedListHandler) render(w http.ResponseWriter, r *http.Request, requestID string, cacheKey string) []byte {
+func (clh *CachedListHandler) render(w http.ResponseWriter, r *http.Request, requestID, cacheKey string) []byte {
 	if !clh.acquireRender(r.Context()) {
 		refuseRender(w, requestID, cacheKey)
 		return nil
@@ -239,7 +237,7 @@ func (clh *CachedListHandler) render(w http.ResponseWriter, r *http.Request, req
 	return storeResponseInCache(clh, r, responseCapture, cacheKey, requestID)
 }
 
-func refuseRender(w http.ResponseWriter, requestID string, cacheKey string) {
+func refuseRender(w http.ResponseWriter, requestID, cacheKey string) {
 	lg.Warn(fmt.Sprintf(string(constants.WarnOptimizerRenderRefused), requestID, cacheKey))
 	w.Header().Del(constants.HeaderETag)
 	w.Header().Set(constants.HeaderRetryAfter, constants.ListRenderRetryAfter)

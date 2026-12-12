@@ -11,7 +11,7 @@ import (
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )
 
-func GetPasskeyByCredentialID(w http.ResponseWriter, credentialID string, userID string) {
+func GetPasskeyByCredentialID(w http.ResponseWriter, credentialID, userID string) {
 	resource, err := passkeyutils.FindPasskeyByCredentialIDAndUserID(credentialID, userID)
 	if err != nil {
 		sharedutils.LogDebugAndSend(

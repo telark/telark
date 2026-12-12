@@ -125,21 +125,8 @@ func (m *module) endpoints(t *testing.T, service string) map[*types.Const]bool {
 	}
 	walk = func(node ast.Node, client bool) {
 		ast.Inspect(node, func(n ast.Node) bool {
-			ident, ok := n.(*ast.Ident)
-			if !ok {
-				return true
-			}
-			switch used := m.info.Uses[ident].(type) {
-			case *types.Const:
-				if client && used.Type().String() == endpointType {
-					found[used] = true
-				}
-			case *types.Func:
-				visit(used.Origin())
-				for _, method := range m.implementations(used, clients) {
-					visit(method)
-				}
-			default:
+			if ident, ok := n.(*ast.Ident); ok {
+				m.use(m.info.Uses[ident], client, clients, found, visit)
 			}
 			return true
 		})
@@ -148,6 +135,21 @@ func (m *module) endpoints(t *testing.T, service string) map[*types.Const]bool {
 		walk(file, false)
 	}
 	return found
+}
+
+func (m *module) use(object types.Object, client bool, clients []string, found map[*types.Const]bool, visit func(*types.Func)) {
+	switch used := object.(type) {
+	case *types.Const:
+		if client && used.Type().String() == endpointType {
+			found[used] = true
+		}
+	case *types.Func:
+		visit(used.Origin())
+		for _, method := range m.implementations(used, clients) {
+			visit(method)
+		}
+	default:
+	}
 }
 
 // A service's own files, tests left out, and the rest client packages they import.

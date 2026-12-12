@@ -271,9 +271,8 @@ func TestRecoversLinkFirst(t *testing.T) {
 	})
 }
 
-// With no registration the run looks a last time under a fresh freeze, then thaws: the account keeps its passkeys.
-// The link's window ends when its freeze lapses, so the test lapses it, after a round whose failed read of the request
-// counts as open.
+// With no registration the run looks a last time under a fresh freeze, then thaws: the account keeps its passkeys. The test lapses the freeze,
+// which ends the link's window, after a round whose failed read of the request counts as open.
 func TestRecoveryWaitEndsUnused(t *testing.T) {
 	begun := []string{requestdata.PhaseRecovering, requestdata.PhaseLinkReady}
 	cases := []unusedCase{
@@ -319,9 +318,8 @@ func TestRecoveryWaitEndsUnused(t *testing.T) {
 	}
 }
 
-// A registration sent before a sign-in ended the request lands, at the latest, while the run freezes the account for
-// its last look: the freeze returns once the exporter wrote it. The look retries a failed read and hands the passkey to
-// the keep pass, which refuses it on the canceled request, and the run thaws.
+// A registration sent before a sign-in ended the request lands by the time the last look's freeze returns. The look retries a failed read and hands
+// the passkey to the keep pass, which refuses it on the canceled request, and the run thaws.
 func TestLastLookSeesALateRegistration(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := signingRecovery()
@@ -358,9 +356,8 @@ func TestLastLookSeesALateRegistration(t *testing.T) {
 	})
 }
 
-// Once the link is sealed, a run that loses its lock stops where it is: before the keep pass and before the last look's
-// freeze it leaves the freeze as it stands, and during the last look it still ends its own. A last look that can't read
-// the passkeys thaws the account and says so.
+// Once the link is sealed, a run that loses its lock stops where it is: before the keep pass and the last look's freeze it leaves the freeze as it
+// stands, during the last look it still ends its own. A last look that can't read the passkeys thaws the account and says so.
 func TestRecoveryStopsAfterTheLink(t *testing.T) {
 	registers := func(t *testing.T, _ *testutil.FakeExporter, token string) {
 		t.Helper()

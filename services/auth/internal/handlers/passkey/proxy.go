@@ -108,9 +108,8 @@ func heldForCoSign(w http.ResponseWriter, passkey *authdata.Passkey, stamp authd
 	return held
 }
 
-// The identity, then the passkey, each right after a fresh look at the freeze and with the ceremony's stamp: the
-// exporter writes neither for a registration that began before an auth request froze the account. The registration a
-// recovery's link opened passes while the freeze holds that link.
+// The identity, then the passkey, each after a fresh look at the freeze and with the ceremony's stamp: the exporter writes neither for a registration
+// begun before an auth request froze the account, except the one a recovery's link opened while the freeze holds that link.
 func saveCredential(
 	w http.ResponseWriter, user *userresource.User, passkey *authdata.Passkey, stamp authdata.Stamp, rollback func(),
 ) (any, bool) {

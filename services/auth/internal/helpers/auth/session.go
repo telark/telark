@@ -174,9 +174,8 @@ func OpenSession(session *authdata.Session, userID string, meta *authdata.Device
 	return nil
 }
 
-// The exporter's refusal of a bootstrap session that no anchored passkey proves is named to the person signing in,
-// matched on its exact text, since the assertion already verified against the account's passkeys. Any other refusal,
-// a capability or service identity 403 included, stays a fault.
+// The exporter's refusal of a bootstrap session no anchored passkey proves is named to the person, matched on its exact text, since the assertion
+// already verified against the account's passkeys. Any other refusal, a capability or service identity 403 included, stays a fault.
 func sessionRefused(userID string, status int, message string) error {
 	if status == http.StatusForbidden && message == string(authdata.ErrSessionUnproven) {
 		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapSessionRefused), shared.IdentityHash(userID), message))

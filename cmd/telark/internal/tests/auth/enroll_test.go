@@ -83,6 +83,8 @@ func TestResetAsksForAResetAndFollowsIt(t *testing.T) {
 	testutil.Equal(t, "writes", len(writes), resetWrites)
 	testutil.Equal(t, "the first write's dry run", writes[0].Query.Get(dryRunQuery), dryRunAll)
 	testutil.Equal(t, "the create's dry run", writes[1].Query.Has(dryRunQuery), false)
+	// The fake sees the create before the CLI prints it.
+	stream.Await(t, "Created AuthRequest "+resetRequest)
 	testutil.Contains(t, stdoutLabel, stream.String(), resetWarning+"Created AuthRequest "+resetRequest)
 	fake.Watching(t, requests)
 	fake.SetStatus(t, requests, name, map[string]any{

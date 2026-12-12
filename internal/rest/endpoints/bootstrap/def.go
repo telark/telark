@@ -18,9 +18,8 @@ const (
 	AddPasskey base.Endpoint = "bootstrap/passkeys"
 )
 
-// What an assertion of the pinned account signs for, as its challenge's binding names it. A decision is on the request
-// the ceremony's id names, a co-sign on the new passkey whose credential id it is. A sign-in runs no approval
-// ceremony: its binding names the session it opens.
+// What a pinned account's assertion signs for, as its challenge's binding names it: a decision, the request its ceremony names; a co-sign, the new
+// passkey of that credential id; a sign-in, which runs no approval ceremony, the session it opens.
 const (
 	ActionApprove    = "approve"
 	ActionDeny       = "deny"

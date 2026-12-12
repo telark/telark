@@ -32,9 +32,8 @@ func StoreChallengeAt(key, challenge string) error {
 	return saveChallenge(key, challenge, constants.EmptyString)
 }
 
-// Each ceremony has its own key, named by its challenge's digest, so another start or a stray finish for the same
-// account neither replaces nor spends it, and whoever reads Redis still can't answer the challenge. The entry is
-// signed, so whoever writes Redis can't change the generation it keeps.
+// One key per ceremony, named by its challenge's digest: another start or a stray finish for the account neither replaces nor spends it, and a Redis
+// reader can't answer the challenge. The entry is signed, so a Redis writer can't change the generation it keeps.
 func saveChallenge(key, challenge, generation string) error {
 	rdb := redishelper.GetClient()
 	if rdb == nil {

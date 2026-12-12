@@ -10,9 +10,8 @@ import (
 	dataconstants "github.com/telark/telark/internal/data/constants"
 )
 
-// Whatever Redis holds is attacker controllable. Entries that drive authorization
-// are signed with a key of their signer alone, which never enters Redis, so a
-// planted entry fails verification instead of granting anything.
+// Whatever Redis holds is attacker controllable: entries that drive authorization are signed with a key of their signer alone, which never
+// enters Redis, so a planted entry fails verification instead of granting anything.
 func SignRedisEntry(key, binding, payload string) (string, bool) {
 	mac, ok := entryMAC(key, binding, payload)
 	if !ok {

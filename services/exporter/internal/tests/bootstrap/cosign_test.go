@@ -402,9 +402,8 @@ func deletePasskey(t *testing.T, userID, credential, body string) int {
 	return serve(t, r.WithContext(xauthz.WithIdentity(r.Context(), internal))).Code
 }
 
-// A deleted passkey of the pinned account leaves the anchor with it, so what it proved ends there. A delete that is
-// refused, another account's delete and an anchor write that fails after the delete change no entry, and the last
-// entry stays even when its passkey is deleted by force: an empty anchor would seed from whatever auth stores next.
+// A deleted passkey of the pinned account leaves the anchor, ending what it proved. A refused delete, another account's, or a failed anchor write
+// change no entry, and the last entry stays even after a forced delete: an empty anchor would seed from whatever auth stores next.
 func TestDeletedPasskeyLeavesTheAnchor(t *testing.T) {
 	const kept, gone, foreign = "cred-kept", "cred-gone", "cred-foreign"
 	anchor := func(credentials ...string) []telarkconfig.BootstrapPasskey {
@@ -451,13 +450,19 @@ func TestDeletedPasskeyLeavesTheAnchor(t *testing.T) {
 			}
 			equal(t, answerLabel, deletePasskey(t, c.userID, c.delete, c.body), c.want)
 			equal(t, passkeyLabel, pinnedPasskeys(t, client), c.stored)
-			left := make([]string, none, len(c.left))
-			for _, key := range storedStatus(t, client).Passkeys {
-				left = append(left, key.CredentialID)
-			}
-			equal(t, anchoredLabel, strings.Join(left, ","), strings.Join(c.left, ","))
+			equal(t, anchoredLabel, anchoredCredentials(t, client), strings.Join(c.left, ","))
 		})
 	}
+}
+
+func anchoredCredentials(t *testing.T, client *dynamicfake.FakeDynamicClient) string {
+	t.Helper()
+	passkeys := storedStatus(t, client).Passkeys
+	left := make([]string, none, len(passkeys))
+	for _, key := range passkeys {
+		left = append(left, key.CredentialID)
+	}
+	return strings.Join(left, ",")
 }
 
 // Feeds the watch-fed copy of the TelarkConfig with status, as an informer that has synced or not yet.

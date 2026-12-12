@@ -261,20 +261,8 @@ func ListUserResourcesWithCacheInvalidation() func(http.ResponseWriter, *http.Re
 
 func PatchUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, err := sharedutils.GetPathParam(w, r, constants.IDParam)
-		if err != nil {
-			return
-		}
-
-		// Judged before the body, so a hidden administrator answers 404 like a
-		// missing id, not 400 for a malformed body.
-		existingUser, ok := userutils.GetExistingUserForPatch(w, userID)
-		if !ok || !authz.GuardUserTarget(w, r, existingUser, nil, false) {
-			return
-		}
-
-		body, err := sharedutils.GetSpecFor[userdata.User](w, r, sharedutils.UserTextFields...)
-		if err != nil {
+		userID, existingUser, body, ok := userPatchRequest(w, r)
+		if !ok {
 			return
 		}
 
@@ -309,6 +297,21 @@ func PatchUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(h
 			bootstrap.MarkerSet(optimizer, userID)
 		}
 	}
+}
+
+func userPatchRequest(w http.ResponseWriter, r *http.Request) (userID string, existing *userdata.User, body map[string]any, ok bool) {
+	userID, err := sharedutils.GetPathParam(w, r, constants.IDParam)
+	if err != nil {
+		return userID, nil, nil, false
+	}
+	// Judged before the body, so a hidden administrator answers 404 like a
+	// missing id, not 400 for a malformed body.
+	existing, ok = userutils.GetExistingUserForPatch(w, userID)
+	if !ok || !authz.GuardUserTarget(w, r, existing, nil, false) {
+		return userID, nil, nil, false
+	}
+	body, err = sharedutils.GetSpecFor[userdata.User](w, r, sharedutils.UserTextFields...)
+	return userID, existing, body, err == nil
 }
 
 // Only a patch that writes identities passes the bootstrap account's fence.

@@ -325,7 +325,7 @@ services:
     name: "analyzer-service"
     repository: "analyzer"
     # @ignore
-    version: 0.1.5
+    version: 0.2.0
     category: "ai-insights"
     # One worker bound to one Ollama slot (OLLAMA_NUM_PARALLEL=1): a second replica would only queue behind it.
     autoscaling:

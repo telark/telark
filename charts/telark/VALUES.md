@@ -1,6 +1,6 @@
 # telark
 
-![Version: 0.2.3](https://img.shields.io/badge/Version-0.2.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.2.3](https://img.shields.io/badge/AppVersion-0.2.3-informational?style=flat-square)
+![Version: 0.3.0](https://img.shields.io/badge/Version-0.3.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.3.0](https://img.shields.io/badge/AppVersion-0.3.0-informational?style=flat-square)
 
 A protection gate for your Kubernetes applications. Decide what can change an app, and when; see every change that got through and why an app broke.
 
@@ -28,7 +28,7 @@ Kubernetes: `>=1.34.0-0`
 | https://kyverno.github.io/kyverno/ | kyverno | 3.10.0 |
 | https://nats-io.github.io/k8s/helm/charts/ | nats | 2.15.3 |
 | https://valkey.io/valkey-helm/ | valkey | 1.0.0 |
-| oci://ghcr.io/telark/charts | telark-crds | 0.1.1 |
+| oci://ghcr.io/telark/charts | telark-crds | 0.2.0 |
 
 ## Values
 

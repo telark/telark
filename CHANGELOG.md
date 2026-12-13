@@ -2,6 +2,91 @@
 
 All notable changes to Telark are documented here.
 
+## [0.3.0](https://github.com/telark/telark/compare/v0.2.3...v0.3.0) - 2026-12-13
+
+### ✨ Features
+
+- Add the telark CLI with version, check, install, upgrade and auth ([#116](https://github.com/telark/telark/pull/116)) ([26e8b1e](https://github.com/telark/telark/commit/26e8b1eb0c7c4efe9a676f89d12454803ce390f9))
+- Sign in to Valkey as the service's user, over TLS when set ([#116](https://github.com/telark/telark/pull/116)) ([602c3c9](https://github.com/telark/telark/commit/602c3c9b49bea38189c541e537c3d5619b3ddd42))
+- Sign in to Valkey as its own user, over TLS when set ([#116](https://github.com/telark/telark/pull/116)) ([5daf322](https://github.com/telark/telark/commit/5daf322d0e593e1f2717460c60b31b8a6c2f8f1b))
+- Ship copy-keys to copy the Redis keys into Valkey ([#116](https://github.com/telark/telark/pull/116)) ([2e2e37c](https://github.com/telark/telark/commit/2e2e37c4b55bee5ad06a98f6753157d3a46d0b21))
+- Carry values over and copy the Redis keys on upgrade ([#116](https://github.com/telark/telark/pull/116)) ([5136a2e](https://github.com/telark/telark/commit/5136a2eee412034a44c33903336be6b08bb469de))
+- Add a theme switch to the header ([#116](https://github.com/telark/telark/pull/116)) ([5947c27](https://github.com/telark/telark/commit/5947c278c6fe3ebd69ba933940f7bab9f9d89786))
+- Tag Categories as new in the sidebar ([#116](https://github.com/telark/telark/pull/116)) ([a7dc2e1](https://github.com/telark/telark/commit/a7dc2e1ba22a07593154d6f49080814fb28dd8ac))
+- Confirm a new bootstrap passkey with one the account has ([#116](https://github.com/telark/telark/pull/116)) ([8a539ac](https://github.com/telark/telark/commit/8a539ac39a81183cdaa061952aa8ab5a14cedcec))
+- Add telark auth reset and telark insights ([#116](https://github.com/telark/telark/pull/116)) ([c90f250](https://github.com/telark/telark/commit/c90f250316caeb272c050e2e55af2e4fa0e6ee01))
+- Add the image inventory and the model catalog, and harden auth ([#116](https://github.com/telark/telark/pull/116)) ([ee8f3b2](https://github.com/telark/telark/commit/ee8f3b2a4e1b78152f31933dae1a6c9bab8f931c))
+- Add the Images pages and the model picker, and fit list tables ([#116](https://github.com/telark/telark/pull/116)) ([c85a04d](https://github.com/telark/telark/commit/c85a04d50d071ec36b9f4d553b54ba0443906f76))
+- Compare version usage and read registries through a separate reader ([#116](https://github.com/telark/telark/pull/116)) ([5bc6b06](https://github.com/telark/telark/commit/5bc6b0621863a3f1516bd80169fa8485fc863d0d))
+- Rebuild the Images pages with Compare, Inspect and registry access ([#116](https://github.com/telark/telark/pull/116)) ([1a6fffc](https://github.com/telark/telark/commit/1a6fffce61ea599f5a87723a482f72a3df428085))
+- Rename Images to Inventory and add it to Home ([#116](https://github.com/telark/telark/pull/116)) ([2f2775a](https://github.com/telark/telark/commit/2f2775a276f187b71101c30b03d66d6f8663012c))
+- Flag image version regressions from discovery's usage rollups ([#116](https://github.com/telark/telark/pull/116)) ([c4d79fd](https://github.com/telark/telark/commit/c4d79fdec26f1652ebf913750f20bfb228295276))
+
+### 🐛 Bug Fixes
+
+- Clear the SonarCloud findings ([#116](https://github.com/telark/telark/pull/116)) ([b8160c9](https://github.com/telark/telark/commit/b8160c9aa5f9c720b2b69570922e756c730566bd))
+- Clear the image's critical and high vulnerabilities ([#116](https://github.com/telark/telark/pull/116)) ([43b20ad](https://github.com/telark/telark/commit/43b20adc38063f94df81629857440c1014afe08c))
+- Cancel cleanly on Ctrl-C ([#116](https://github.com/telark/telark/pull/116)) ([2b84c0e](https://github.com/telark/telark/commit/2b84c0e49e5764f37976f08af3ab0fc8f495a3e7))
+- Run Telark in the namespace it is installed in ([#116](https://github.com/telark/telark/pull/116)) ([680365c](https://github.com/telark/telark/commit/680365cd982c3183abb388873343ba98ddb8fdb4))
+- Refuse duplicate role and group names ([#116](https://github.com/telark/telark/pull/116)) ([1061434](https://github.com/telark/telark/commit/1061434b6a2f2cdb1eeee91424d8a84d16a6fc6b))
+- Answer the categories list with a list message ([#116](https://github.com/telark/telark/pull/116)) ([b4c64da](https://github.com/telark/telark/commit/b4c64da845e1b58703e96adfe744477b6adfba04))
+- Drop deleted records from cached lists ([#116](https://github.com/telark/telark/pull/116)) ([288c564](https://github.com/telark/telark/commit/288c56401eca9af3f2db8ad1237aa71134203bf1))
+- End the logger prefixes with a colon ([#116](https://github.com/telark/telark/pull/116)) ([342a3a0](https://github.com/telark/telark/commit/342a3a07b803a73898d4daf4dddb2ad5b2e33a17))
+- Name the default storage class on new exporter claims ([#116](https://github.com/telark/telark/pull/116)) ([cbf7745](https://github.com/telark/telark/commit/cbf774563976983a06226f846e302a4b6d44a443))
+- Ship the image without a shell or package manager ([#116](https://github.com/telark/telark/pull/116)) ([43ac0e3](https://github.com/telark/telark/commit/43ac0e311cb8cf9781c871b165dbd1630740a2b0))
+- Clear SonarCloud's S1186 and S8209 findings ([#116](https://github.com/telark/telark/pull/116)) ([738e5e5](https://github.com/telark/telark/commit/738e5e556e46146d82b7c82aa47a6991a9f8838b))
+- Recreate the stream when NATS has none ([#116](https://github.com/telark/telark/pull/116)) ([a853ae2](https://github.com/telark/telark/commit/a853ae260caa63c720d8a07b346bb4e2d7bd9c8e))
+- Say which topic a publish gave up on, and why ([#116](https://github.com/telark/telark/pull/116)) ([d263cfc](https://github.com/telark/telark/commit/d263cfcd455c7b735d15c75077ea2ca7cdf77513))
+- Answer a record without a spec with one 500 ([#116](https://github.com/telark/telark/pull/116)) ([e24a628](https://github.com/telark/telark/commit/e24a628300a996be59e2a33f619c29806cddf1e2))
+- Fill in the values of API error messages ([#116](https://github.com/telark/telark/pull/116)) ([32093f3](https://github.com/telark/telark/commit/32093f3625a5c0da77e25897f0bd1605b65c23a7))
+- Name an error's cause once in the logs ([#116](https://github.com/telark/telark/pull/116)) ([a256993](https://github.com/telark/telark/commit/a2569936564e888b2b04882c9c2e99d775d76040))
+- Revalidate list tags the way browsers send them ([#116](https://github.com/telark/telark/pull/116)) ([56cef75](https://github.com/telark/telark/commit/56cef75283f5675210baba5065418826dc332de3))
+- Clear the image's critical and high vulnerabilities ([#116](https://github.com/telark/telark/pull/116)) ([46ccc55](https://github.com/telark/telark/commit/46ccc5565176c66d5e90c2d42645da12090b5c1a))
+- Set aria-sort, name panels as dialogs and keep labels as written ([#116](https://github.com/telark/telark/pull/116)) ([4aed844](https://github.com/telark/telark/commit/4aed844c9edc867c332d6409833224f9e52b96a0))
+- Center pill text on a whole pixel ([#116](https://github.com/telark/telark/pull/116)) ([adf81d8](https://github.com/telark/telark/commit/adf81d8e6355a44a82538deb0219bc6987d5c06b))
+- Clear SonarCloud's code smells ([#116](https://github.com/telark/telark/pull/116)) ([a5dc91d](https://github.com/telark/telark/commit/a5dc91d2b4735e042121db2b7741aa7b3aeff26d))
+- Keep assignments when a manage panel shows no options ([#116](https://github.com/telark/telark/pull/116)) ([36fdef4](https://github.com/telark/telark/commit/36fdef40a199fd16f19e7e29275953e6ef67dda3))
+- Give clickable cards and rows a native button ([#116](https://github.com/telark/telark/pull/116)) ([36b399f](https://github.com/telark/telark/commit/36b399f26576477f0cc9b42d49a23dd4b2cdd36e))
+- Return focus to the opener of a panel or modal ([#116](https://github.com/telark/telark/pull/116)) ([7ba9baa](https://github.com/telark/telark/commit/7ba9baa9afdcf8d6913aaec0cc97632b8f2521e2))
+- Lowercase the action in confirm messages ([#116](https://github.com/telark/telark/pull/116)) ([6c0fffc](https://github.com/telark/telark/commit/6c0fffc29da416bcaa317ee597d2759268488c05))
+- Admit deletes in a terminating namespace and give the Kyverno cleanup its own account ([#116](https://github.com/telark/telark/pull/116)) ([5485035](https://github.com/telark/telark/commit/5485035a18e877dbee7d37238882a7cedb81dfaf))
+- Save the model when its download finishes and offer qwen3:4b-instruct ([#116](https://github.com/telark/telark/pull/116)) ([91a465a](https://github.com/telark/telark/commit/91a465a8526aa4628e77e83cbbf1a8cd77f19121))
+- Clear Sonar vulnerabilities, steady a kubelet test and bump k8s.io to 0.37.4 ([#116](https://github.com/telark/telark/pull/116)) ([a22e755](https://github.com/telark/telark/commit/a22e7556e23da69206d6ece3a07ad5afa15672fe))
+
+### 📚 Documentation
+
+- Add the CLI and AuthRequest to the agent rules ([#116](https://github.com/telark/telark/pull/116)) ([3710fae](https://github.com/telark/telark/commit/3710fae317da394a1a3ef7f50129af587b703815))
+- Say that service binaries take no subcommand ([#116](https://github.com/telark/telark/pull/116)) ([e5cd4f2](https://github.com/telark/telark/commit/e5cd4f2246cd3c413a5921016a752cfde13679a7))
+- Say what to do when an action's release tag moves ([#116](https://github.com/telark/telark/pull/116)) ([d3765aa](https://github.com/telark/telark/commit/d3765aa2ba0b6236d3927c9f91d618330f1c0002))
+- Name Python 3.15 in the testing docs ([#116](https://github.com/telark/telark/pull/116)) ([638a2d8](https://github.com/telark/telark/commit/638a2d852b64b101f95a2df8ba1a0e69a7287df2))
+- Add the rules from the 0.3.0 work to the agent guide ([#116](https://github.com/telark/telark/pull/116)) ([5e445e1](https://github.com/telark/telark/commit/5e445e1b0cedaafc2a84ca3280f1302dc3694adf))
+- Add the rules from the 0.3.0 fixes to the agent guide ([#116](https://github.com/telark/telark/pull/116)) ([e2855f9](https://github.com/telark/telark/commit/e2855f9e7e4de73c4385d9b93d7ad38b05a6575b))
+- Add the service-token, bootstrap and admission rules to the agent guide ([#116](https://github.com/telark/telark/pull/116)) ([340cd14](https://github.com/telark/telark/commit/340cd147037d8bef51a81b4e3492fd8d68306bad))
+- Add the kubelet, registry, NetworkPolicy and dependency-bump rules to the agent guide ([#116](https://github.com/telark/telark/pull/116)) ([ace3eb1](https://github.com/telark/telark/commit/ace3eb19db48385d50a299b523ccaf9644606520))
+- Give each fact one home and slim the agent instructions ([#116](https://github.com/telark/telark/pull/116)) ([cccdc62](https://github.com/telark/telark/commit/cccdc621c1da74c221bcd04ae98b8bf595438c04))
+
+### 💥 Breaking Changes
+
+- Replace the in-pod break-glass with AuthRequest objects — break-glass is now called auth everywhere:
+app.auth.request.waitHours, AUTH_REQUEST_WAIT_HOURS, spec.authAlerts
+(the setting resets to on) and /api/v1/auth/alerts. The in-pod
+break-glass command and backfill-finalizers are gone. docs/INSTALL.md
+lists the steps. ([#116](https://github.com/telark/telark/pull/116)) ([b72e7dd](https://github.com/telark/telark/commit/b72e7ddfd766a27d20ae0f8eb8bb630dd6724f2e))
+- Move the exporter's in-pod commands to telark uninstall and upgrade — helm uninstall no longer clears the cleanup
+finalizers, and helm upgrade no longer copies the exporter's data to
+new claims. Use telark uninstall and telark upgrade, or the steps in
+docs/INSTALL.md. ([#116](https://github.com/telark/telark/pull/116)) ([ad05d4a](https://github.com/telark/telark/commit/ad05d4a51c85474f920487275bb3ead3f1e1e0b3))
+- Bundle Valkey, NATS's own chart and Kyverno 1.20 — Telark needs Kubernetes 1.34 or newer. Upgrade from
+0.2.x with telark upgrade, which moves the stored NATS and Redis values
+and copies the Redis keys into Valkey. ([#116](https://github.com/telark/telark/pull/116)) ([1a80a7f](https://github.com/telark/telark/commit/1a80a7fd13fa847760b4e063b3bb63debccc2396))
+- Verify services by their ServiceAccount token and anchor the bootstrap account — pods from before 0.3.0 get 401 until they roll,
+bootstrap sessions from before the upgrade end, and exec into Telark
+pods needs app.security.exec.allowedUsers. ([#116](https://github.com/telark/telark/pull/116)) ([f52c34f](https://github.com/telark/telark/commit/f52c34f8a33f627aa4513412cf00813d9ef33833))
+
+### Contributors
+
+- [@hourki](https://github.com/hourki)
+
 ## [0.2.3](https://github.com/telark/telark/compare/v0.2.2...v0.2.3) - 2026-11-12
 
 ### 🐛 Bug Fixes

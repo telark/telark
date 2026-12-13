@@ -1,7 +1,7 @@
 dependencies:
 - name: telark-crds
   repository: oci://ghcr.io/telark/charts
-  version: 0.1.1
+  version: 0.2.0
 - name: valkey
   repository: https://valkey.io/valkey-helm/
   version: 1.0.0
@@ -20,5 +20,5 @@ dependencies:
 - name: ollama
   repository: https://helm.otwld.com/
   version: 1.96.0
-digest: sha256:b115ab6fed420c80f6c3ee562052d90530065464f1063507e2b11708d0495294
-generated: "2026-12-07T16:04:04.094976+01:00"
+digest: sha256:58049f8354853d7939bbf5cf9189e1e999fb77a804ee655e3d6ae4ea6edb2e27
+generated: "2026-12-13T12:17:53.857870401Z"

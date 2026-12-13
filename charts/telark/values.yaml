@@ -244,7 +244,7 @@ services:
     name: "discovery-service"
     repository: "discovery"
     # @ignore
-    version: 0.2.3
+    version: 0.3.0
     category: "discovery"
     useNatsCreds: true
     natsUser: publisher

@@ -90,7 +90,7 @@
     "eslint-plugin-testing-library": "^7.16.2",
     "globals": "^17.14.0",
     "jscpd": "^5.4.2",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.1.0",
     "msw": "^3.0.7",
     "prettier": "^3.10.1",
     "rollup-plugin-visualizer": "^7.1.3",

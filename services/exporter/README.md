@@ -27,7 +27,7 @@ flowchart LR
 
   K8S[("Kubernetes API<br/>Telark CRDs")]
   PVC[("Snapshots PVC")]
-  REDIS[("Redis")]
+  REDIS[("Valkey")]
 
   AUTH & DISC & ANA & NTF -->|REST| RT
   KC -->|list · get · patch| K8S
@@ -47,12 +47,33 @@ flowchart LR
 - Own the Telark CRDs (group `telark.io`, see [CRDS.md](../../docs/CRDS.md)) and the OIDC trust Secret: the exporter is the single service that reads and writes them on the cluster. Reads return a view with `id` = `metadata.name` and `.status` flattened into the top level; writes strip `id` and send status fields to the `/status` subresource of `Application`, `ProtectionPlan` and `TelarkConfig`.
 - Seed built-in resources (access roles, categories, the `TelarkConfig` named `default`) on startup.
 - Migrate stored data at startup, before it serves: run the numbered steps not yet recorded in `TelarkConfig`'s status, lower the record after a rollback of one release, and refuse to start on data two or more releases newer ([Migrations](../../docs/CRDS.md#migrations)).
-- Pin the **bootstrap account** in `TelarkConfig` `status.bootstrap` at its first passkey, and at each start pin the enrolled one if none is; then only one account keeps `spec.bootstrap`. Once pinned, a service create or patch that marks another account or unmarks the pinned one answers 409. Break-glass **requests** (`bootstrap/requests`, open, approve, cancel, complete; Internal only) live in that status, written with a compare-and-swap on its `resourceVersion`; `GET bootstrap` serves it to Admins on `ALL`, with `notifyAdmins` (`spec.breakGlassAlerts`, missing reads as on); while that is off, only the pinned account and services get the requests. A recovery can't be approved (409), and only the wait (24 hours by default, `app.security.breakGlass.waitHours`) with no sign-in makes it eligible. Its completion goes link first, wipe after: on an eligible recovery, `complete` with no body field ends the account's sessions only, and `revoke` (break-glass's last pass before its link) also deletes the passkeys saved after the wait, unless no other would remain; neither changes the request. `keep`, the credential id the link registered (a passkey of the pinned account saved after the mark, else 409), deletes every session, every passkey identity but that one and, last, every other passkey, empties the cached passkey and session lists (auth reads passkeys with `Cache-Control: no-cache` anyway), and only then marks the request completed, even if a sign-in landed meanwhile: open, cancel and complete run one at a time (one exporter replica). A `keep` refused because the recovery was canceled deletes that one passkey. A recovery that ends without completing (a sign-in, a deny, or the expiry recorded at a later open) deletes the passkeys saved after its mark, unless no other would remain, before it writes the end, and again after, and a completed one re-issues nothing. The mark is compared with the `creationTimestamp` in the `Passkey` spec, which a restore keeps, and a stamp that doesn't parse is never after it. A completed replacement moves the marker and the pin, and re-issues for 24 hours while its account has no passkey. The pinned account, and every active Admin on `ALL` while `notifyAdmins` is on, are notified of each opened and canceled request; a link break-glass is issuing (a recovery's or a re-issue, notified before it prints) and a completed request reach those Admins whatever `notifyAdmins` says. Each request change is one INFO log line (id, kind, new state, cause). Each status write is one compare-and-swap patch, and five lost in a row answer 409 ([Recovery requests](../../docs/INSTALL.md#recovery-requests)).
+- Pin the **bootstrap account** in `TelarkConfig` `status.bootstrap` at its first passkey, and at each start pin the enrolled one if none is; then only one account keeps `spec.bootstrap`. Once pinned, a service create or patch that marks another account or unmarks the pinned one answers 409 ([the pin](../../docs/security/README.md#the-pin)).
+- Keep the **auth requests** in that status (`bootstrap/requests`: open, approve, cancel, complete; auth only). The protocol is in the [security model](../../docs/security/README.md#the-auth-request).
+  - **Writes.** Each status write is one compare-and-swap patch on the CR's `resourceVersion`, and five lost in a row answer 409. Open, cancel and complete run one at a time (one exporter replica).
+  - **Open** records the Kubernetes user who asked (`requestedBy`), read from the `AuthRequest` object auth names, which the exporter reads back from the API server and refuses when it is missing, names another email or already ran.
+  - **Complete, for a recovery**, takes a field: `revoke` (auth's last pass before its link) ends the account's sessions and deletes the passkeys saved after the wait, and no field ends the sessions only; neither changes the request. `keep`, the credential id the link registered (a passkey of the pinned account saved after the mark, else 409), removes every other way in and marks the request completed ([a recovery's run](../../docs/security/README.md#a-recoverys-run)). Approving a recovery answers 409.
+  - **Complete, for a replacement**, moves the marker and the pin, and re-issues for 24 hours while its account has no passkey.
+  - **Reads.** `GET bootstrap` serves them to Admins on `ALL`, with `notifyAdmins` (`spec.authAlerts`, missing reads as on); while that is off, only the pinned account and services get the requests.
+  - **Notices and logs.** The pinned account and the Admins on `ALL` are notified ([who hears what](../../docs/security/README.md#notices-and-logs)), and each request change is one INFO log line (id, kind, who opened it, new state, cause).
+- Fence and anchor the **bootstrap account** (`internal/bootstrap/`), checked here and never on auth's word:
+  - **Fence.** `generation` and `freeze` (`POST`, `PATCH` and `DELETE bootstrap/freeze`, auth only) guard the account's passkey, session and identity writes: one stamped with an older `X-Auth-Generation` answers 409 ([the freeze](../../docs/security/README.md#the-freeze-and-its-fence)).
+  - **Anchor.** `status.bootstrap.passkeys` holds the public keys of the account's passkeys, filled from its stored passkeys while it is empty, at each start and passkey create. A deleted passkey leaves it, which ends the sessions it signed in, but the last entry stays ([the anchor](../../docs/security/README.md#the-anchor)).
+  - **Proofs** (`internal/bootstrap/proof.go`). The account's `Session` is created only with `spec.proof`, and each resolve checks that proof again, answering an unproven session as expired (410). An approval needs an anchored passkey's assertion (403).
+  - **Co-signed add.** Once the anchor holds a passkey, the plain passkey create answers 409 but for a recovery's link, and a new passkey joins through `POST bootstrap/passkeys` (auth only), with an anchored passkey's co-sign issued within 5 minutes ([the co-signed add](../../docs/security/README.md#the-co-signed-add)).
+  - **Reset.** `POST bootstrap/reset` (auth only, for an `AuthRequest` with `spec.reset` that the exporter reads back and marks with `status.resetAt`, once per object) deletes the account's sessions, passkey sign-ins and passkeys and empties the anchor ([the reset](../../docs/security/README.md#the-reset)).
+  - **Device-bound only.** With `BOOTSTRAP_DEVICE_BOUND_ONLY`, no passkey that can be synced is anchored, stored for the pinned account or accepted.
+  - Only the exporter's ServiceAccount changes `status.bootstrap` or deletes the `TelarkConfig` (the policy `telark-bootstrap-anchor`).
+- Serve the **`AuthRequest` objects** to auth, which holds no Kubernetes permission ([AuthRequest objects](../../docs/INSTALL.md#authrequest-objects)). People create them with `telark auth enroll` or `telark auth reset`, and an informer watches them.
+  - `GET internal/auth/requests/pending` (Internal) lists the ones no run has finished (no phase, `Pending`, or left at `Recovering` or `LinkReady`), oldest first.
+  - `PATCH internal/auth/requests/{id}/status` (Internal) merges the step auth reports into `status`, which nothing else writes: 404 for an unknown name, and a phase the stored CRD dropped is an error, not a 200. Each write is one INFO log line (name, email, `requestedBy`, phase).
+  - Every hour a sweep deletes the objects older than `AUTH_REQUEST_RETENTION_DAYS`.
 - Store and serve **snapshots** of workload manifests (audit, comparison, rollback targets) on a PersistentVolume.
-- Store and serve **protection plan reports** (rendered by discovery) and each plan's report ledger on a second PersistentVolume. A reports GC goroutine (own Redis lock key, one replica per tick, shares `SNAPSHOT_GC_INTERVAL_SEC`) sweeps report directories whose plan CR is gone; reports a plan delete kept are outside its reach until a user deletes them.
+- Store and serve **protection plan reports** (rendered by discovery) and each plan's report ledger on a second PersistentVolume. A reports GC goroutine (own Valkey lock key, one replica per tick, shares `SNAPSHOT_GC_INTERVAL_SEC`) sweeps report directories whose plan CR is gone; reports a plan delete kept are outside its reach until a user deletes them.
 - Expose the REST surface every other service uses for CRD operations. At most 10 CRD creates run at once: a create that waits 20 seconds for its turn, or whose caller gives up first, answers 503 and creates nothing.
-- Store per-user in-app notifications in Redis. Every write that changes a user's list also adds that user's id to the capped stream `notif:changed`; each replica's hub reads it (one `XREAD` loop) and wakes that user's open streams (`GET notifications/events`, 8 per user, then 429). The first copy of a webhook event type, written or merged into an unread one, is queued once per 10 minutes on `notif:events` for the notifier, signed with the service token ([Webhooks](../../docs/INSTALL.md#webhooks)).
-- **Ops subcommand:** `migrate-storage <from> <to> [<from> <to>...]` copies each directory tree into the other (the newer copy of a file wins; temp files and `lost+found` are skipped). The chart runs it as an init container when the snapshot and report volumes move to another storage class ([Exporter storage](../../docs/INSTALL.md#exporter-storage)).
+- Store per-user in-app notifications in Valkey. Every write that changes a user's list also adds that user's id to the capped stream `notif:changed`; each replica's hub reads it (one `XREAD` loop) and wakes that user's open streams (`GET notifications/events`, 8 per user, then 429). The first copy of a webhook event type, written or merged into an unread one, is queued once per 10 minutes on `notif:events` for the notifier, signed with the events key it shares with the notifier ([Webhooks](../../docs/INSTALL.md#webhooks)).
+- **No subcommands.** `./main` only serves: what an operator starts is a `telark` command ([CLI](../../docs/CLI.md)). The image also ships two binaries `telark upgrade` runs in one-off Jobs:
+  - `/app/copy-tree <from> <to> [<from> <to>...]` (`cmd/copy-tree`) copies each directory tree into the other (the newer copy of a file wins; temp files and `lost+found` are skipped), when the snapshot and report volumes move to another storage class ([Exporter storage](../../docs/INSTALL.md#exporter-storage)).
+  - `/app/copy-keys <source> <target>` (`cmd/copy-keys`) copies every key of one Redis-protocol server to another by commands, with its TTL, stream entry IDs and consumer groups, when a release moves from Bitnami Redis to Valkey ([Moving the keys to Valkey](../../docs/CLI.md#moving-the-keys-to-valkey)).
 
 ## Layout
 
@@ -62,11 +83,14 @@ flowchart LR
 | `internal/handlers/{resources,config,categories,plans,auth,notifications}` | Request handlers per CRD domain |
 | `internal/exporters/{snapshot,generics,auth,shared}` | CRD read/write + snapshot serialization against the cluster |
 | `internal/exporters/reports` · `internal/handlers/reports` | Report create/list/download/delete, kept reports, ledger get/put, reports orphan sweep |
-| `internal/utils/artifact` | Generic on-volume primitives shared by snapshots and reports: atomic write, path containment, `TickAllowed` (Redis-gated GC tick) |
+| `internal/utils/artifact` | Generic on-volume primitives shared by snapshots and reports: atomic write, path containment, `TickAllowed` (Valkey-gated GC tick) |
 | `internal/utils/reports` | Reports store on the reports volume (per-plan directory, ledger, retention of 10 on-demand and 100 window reports, kept reports of deleted plans) |
 | `internal/startup` | `SeedTelarkConfig`, `SeedBuiltins` and boot wiring |
 | `internal/migrations` | Startup data migrations (`Steps`, `Run`) and the downgrade guard |
-| `internal/bootstrap` · `internal/handlers/bootstrap` | The bootstrap pin, the one-marker rule and break-glass requests |
+| `internal/storagecopy` | `Run`, what the `copy-tree` binary does with its arguments |
+| `internal/rediscopy` | `Run`, what the `copy-keys` binary does with its arguments |
+| `internal/bootstrap` · `internal/handlers/bootstrap` | The bootstrap pin, the one-marker rule, auth requests, the anchor, the freeze, the reset and the proofs checked against the anchor (sign-in, approval, co-sign) |
+| `internal/authrequests` · `internal/handlers/authrequests` | The `AuthRequest` objects: the pending list, the status write and the retention sweep |
 | `internal/managers/envs` | Env resolution |
 | `internal/redis/notifications` | Per-user in-app notifications, the change stream hub and the webhook event queue |
 | `internal/cache` · `internal/utils/*` | Compute, concurrency, snapshot helpers |
@@ -75,7 +99,7 @@ flowchart LR
 ## Dependencies
 
 - **Shared packages:** `data` (CRD types), `kcore` (dynamic informers / client), `rest` (router + server), `x-ware` (Redis, authz, CORS).
-- **Infrastructure:** Kubernetes API (CRD storage), the snapshot and report **PVCs**, Redis.
+- **Infrastructure:** Kubernetes API (CRD storage), the snapshot and report **PVCs**, Valkey.
 - **Peers:** none upstream; exporter is the backend the other services depend on.
 
 ## Configuration
@@ -93,8 +117,13 @@ Full reference: [chart README](../../charts/telark/README.md#servicesexporterenv
 | `SNAPSHOT_GC_INTERVAL_SEC` | `3600` | Snapshot sweep interval; also drives the reports orphan sweep (`0` disables both) |
 | `EXPORTER_K8S_CLIENT_QPS` / `_BURST` | `50` / `100` | K8s client rate limits, sized for CRD-write fan-out |
 | `EXPORTER_LIST_RENDER_CONCURRENCY` | `2` | List renders at once per list route; requests for the same list share one render |
-| `BREAK_GLASS_WAIT_HOURS` | `24` | Hours a break-glass request waits with no bootstrap sign-in before it completes on its own (`app.security.breakGlass.waitHours`); anything but a whole number of hours, at least 1, stops the exporter at start |
+| `AUTH_REQUEST_WAIT_HOURS` | `24` | Hours an auth request waits with no bootstrap sign-in before it completes on its own (`app.auth.request.waitHours`); anything but a whole number of hours, at least 1, stops the exporter at start |
+| `BOOTSTRAP_DEVICE_BOUND_ONLY` | `false` | `true`: the bootstrap account takes no passkey that can be synced or backed up (`app.auth.bootstrap.deviceBoundOnly`); empty is off, and a value that isn't a boolean stops the exporter at start |
+| `AUTH_REQUEST_RETENTION_DAYS` | `30` | Age in days at which an `AuthRequest` object is deleted; anything but a whole number of days, at least 1, stops the exporter at start |
 | `OIDC_TRUST_SECRET_NAME` | `telark-oidc-trust-secret` | Secret whose `googleJwkJson` key holds the Google JWK set (chart: `app.auth.oidc.existingSecret` or the chart-managed one) |
+
+**Valkey sign-in:** `REDIS_USERNAME` is `exporter` in the chart, `REDIS_PASSWORD` the key `exporter` of the Secret `telark-valkey-users`, and
+`REDIS_TLS_*` turn TLS on ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
 
 ## API
 
@@ -103,16 +132,19 @@ REST under `/api/v1/`, one collection per resource with HTTP verbs (no `/get`, `
 `protectionplans`, `reports`, `snapshots`, `notifications` and `auth/sessions`. Service-only routes
 live under `internal/` (`internal/users/by-{username,email,identity}`, `internal/reports`,
 `internal/protectionplans/{id}/ledger`, `internal/snapshots`, `internal/notifications`,
-`internal/auth/users/{userId}/sessions`, `internal/auth/passkeys`), and cleanup views and
+`internal/auth/users/{userId}/sessions`, `internal/auth/passkeys`, `internal/auth/requests`), and cleanup views and
 finalizers under `cleanup/{type}` (`{type}` is `users`, `groups` or `accessroles`; finalizer writes are
 service-only).
+A service is known by its ServiceAccount token, which the exporter checks with a TokenReview (verdicts cached
+60 s), and reaches only the routes `internal/authz/capabilities.go` lists for it; any other route answers it 403
+([Service identities](../../docs/security/README.md#service-identities)).
 `auth/sessions/self` (GET, PATCH internal, DELETE) is the session named by `X-Session-Token` (a raw
 token, which x-ware takes from the dashboard's cookie, or a session name from a peer); `GET` answers its
 `metadata.name`, which tells the dashboard which listed device it is; `DELETE auth/sessions/{name}` revokes another of the
 caller's own sessions and answers 404 for anyone else's.
 `GET notifications/events` is a server-sent event stream of the caller's own list: `: connected` at once, `event: changed`
 (`data: {}`) after a change, on which the client refetches, and `: ping` every 15 s. It re-checks the session every 60 s
-and ends on a revocation, expiry or suspension, never on an outage; a peer with the service token gets 403.
+and ends on a revocation, expiry or suspension, never on an outage; a service gets 403.
 Liveness/readiness at `/api/v1/status/{live,ready}`.
 
 Every create and patch of a user, group, role, category, protection plan, application, passkey or the
@@ -178,16 +210,17 @@ already used in the scope, compared trimmed and case-insensitively, is refused (
 
 Applications and snapshots: `POST applications`, `DELETE applications/{name}`,
 `POST internal/snapshots` and `DELETE snapshots/{id}` are Internal (the notifier and discovery; users
-delete an application through discovery's `reset`, which also purges its Redis state). On
+delete an application through discovery's `reset`, which also purges its Valkey state). On
 `PATCH applications/{name}`, sessions may set only `displayName` (at most 200 characters) and
 `description` (at most 1000): any other spec key answers 403 and an over-long value 400. Internal callers
 keep full access.
 
 Config (`PATCH config`, the `TelarkConfig` named `default`) is checked per field: `excludedNamespaces`
 needs settings Contributor (deny `editdiscoveryconfig`), `snapshots` Contributor
-(deny `editsnapshotstorage`), `ai` Owner (deny `controlainsights`); `oidc`, `selfRegistration` and `breakGlassAlerts` are Internal
+(deny `editsnapshotstorage`), `ai` Owner (deny `controlainsights`); `oidc`, `selfRegistration` and `authAlerts` are Internal
 (auth is their single writer and lets only the bootstrap account change them, so every session gets 403),
-and so is `cluster` (written by discovery, stored in `.status`). `GET config` shows all of them to settings
+and a service's token writes nothing else on this route. `cluster` (stored in `.status`) is refused here to every caller: discovery, its
+single writer, sends it to `PATCH config/cluster`, an Internal route that lists discovery alone and takes no other key. `GET config` shows all of them to settings
 readers. `oidc.googleJwkJson` is written to the
 Secret `telark-oidc-trust-secret` (or `app.auth.oidc.existingSecret`), not the CR, and `GET config` merges it
 back. A patch naming none of these fields needs settings ReadOnly, like `GET config`, since it answers
@@ -210,7 +243,10 @@ change to `scopesAndPermissions`, `name` and `categoryRef`, unless the same patc
 only by its creator or an Admin on ALL (403 otherwise). A role created without `type` is `custom`.
 `createdBy` and `lastUpdatedBy` of roles and groups are stamped from the caller; body values are
 ignored. Deleting a role with `protection.softDelete` keeps it with `status: Deleted` and `deletedAt`,
-so it grants nothing; `preventDeletion` refuses the delete (403). Deny rules are stored lower-cased. `identities` on a user is Internal only, and `email` / `username` are changed
+so it grants nothing; `preventDeletion` refuses the delete (403). A role's or group's `name` is unique within
+its kind, compared trimmed and case-insensitively, on create and on rename: a duplicate answers 409 (`a role with this
+name already exists`, `a group with this name already exists`). A record being deleted and a role kept as `Deleted` free
+their name, and a `Deleted` role set back to another status is checked like a new one. Deny rules are stored lower-cased. `identities` on a user is Internal only, and `email` / `username` are changed
 only by the account owner (403 otherwise; resending the stored value is allowed). A user's `email` is
 unique like the username (case-insensitive, trimmed): a duplicate answers 409. `status.invite`
 (auth's record of a pending enrollment link) and `status.inviteAcceptedAt` (when a passkey closed one)
@@ -244,11 +280,13 @@ Deleting a user (`DELETE users/{id}`) purges the user's sessions at once and, wh
 cleanup finalizer still holds the record, the user grants nothing and `GET users/{id}` answers
 410, so peers resolving grants over HTTP deny as well. A user, group or role whose `deletionTimestamp`
 is set grants nothing anywhere (`deletionTimestamp` is projected into the typed reads and the GET
-responses) and refuses every PATCH from a session with 410; the cleanup cascade (service token) still
-patches it. Finalizer removal and cleanup views of a record that is already gone answer 404.
+responses) and refuses every PATCH from a session with 410; auth's cleanup cascade still
+patches it. Finalizer removal and cleanup views of a record that is already gone answer 404. A finalizer write drops
+the record's cached `GET` and the cached lists of its kind, so the record leaves the list with its last finalizer
+(lists fold writes into 3 s windows, `ListCacheMinAge`), not when the cached list expires.
 
 Administrators (Admin on `ALL` through an active role, directly or via a live group) and bootstrap
-accounts (`spec.bootstrap: true`, written only with the service token and, once one is pinned, only by a
+accounts (`spec.bootstrap: true`, written only by auth and, once one is pinned, only by a
 completed replacement; a session sending the field gets 403) are hidden from every caller who is not an administrator or a service: the users list omits them,
 `GET` by id, username, email or identity answers 404, group member lists and cleanup views omit their
 ids. A group patch keeps the hidden members, and naming one answers 400 like an unknown id; a user

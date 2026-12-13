@@ -89,23 +89,22 @@ func TestHalfOpenAdmitsOneProbe(t *testing.T) {
 
 	var (
 		release  = make(chan struct{})
-		started  sync.WaitGroup
+		started  = make(chan struct{})
 		rejected error
 	)
-	started.Add(constants.DefaultAddValue)
 
 	var probe sync.WaitGroup
 	probe.Add(constants.DefaultAddValue)
 	go func() {
 		defer probe.Done()
 		_ = cb.Execute(func() error {
-			started.Done()
+			close(started)
 			<-release
 			return nil
 		})
 	}()
 
-	started.Wait()
+	testutil.Within(t, "half-open probe", started)
 	before := cb.GetStats().FailureCount
 	rejected = cb.Execute(func() error { return nil })
 	close(release)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	authdata "github.com/telark/telark/internal/data/auth"
 	telarkconfigresource "github.com/telark/telark/internal/data/resources/telarkconfig"
 	userresource "github.com/telark/telark/internal/data/resources/user"
 	"github.com/telark/telark/services/auth/internal/clients"
@@ -52,7 +53,8 @@ func GoogleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sessionToken, expiresAt, err := authhelper.CreateUserSession(user.ID, &req.DeviceMetadata)
+	// The bootstrap account never signs in here (refuseBootstrap), so the session needs no stamp.
+	sessionToken, expiresAt, err := authhelper.CreateUserSession(user.ID, &req.DeviceMetadata, authdata.Stamp{})
 	if err != nil {
 		sendCallbackError(w, fmt.Errorf(string(constants.ErrOIDCCreateSessionFailed), err), shared.GetStatusCodeForSessionError(err))
 		return

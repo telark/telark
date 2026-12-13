@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 	insightsdata "github.com/telark/telark/internal/data/insights"
+	restconstants "github.com/telark/telark/internal/rest/constants"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/insightsindex"
 	"github.com/telark/telark/services/discovery/internal/handlers/insights"
@@ -84,6 +86,7 @@ func TestListIfNoneMatch304(t *testing.T) {
 	testutil.Equal(t, labelStatus, again.Code, http.StatusNotModified)
 	testutil.Equal(t, "empty body", again.Body.Len(), constants.DefaultInitValue)
 	testutil.Equal(t, "tag echoed", again.Header().Get(constants.HeaderETag), tag)
+	testutil.Equal(t, "strong form", list(listTarget, strings.TrimPrefix(tag, restconstants.WeakETagPrefix)).Code, http.StatusNotModified)
 	testutil.Equal(t, "other query", list("/?severity=info", tag).Code, http.StatusOK)
 }
 

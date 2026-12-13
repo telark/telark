@@ -10,20 +10,18 @@ import (
 const (
 	signedBinding  = "auth:passkey:invite:digest"
 	signedPayload  = `{"scopes":{"settings":"owner"},"rules":{}}`
-	signingToken   = "test-service-token"
-	signFailed     = "SignRedisEntry failed with a service token present"
+	signingKey     = "test-signing-key"
+	signFailed     = "SignRedisEntry failed with a key present"
 	tamperedSuffix = "x"
 )
 
 func TestSignedEntryRoundTrips(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, signingToken)
-
-	signed, ok := authz.SignRedisEntry(signedBinding, signedPayload)
+	signed, ok := authz.SignRedisEntry(signingKey, signedBinding, signedPayload)
 	if !ok {
 		t.Fatal(signFailed)
 	}
 
-	payload, ok := authz.VerifyRedisEntry(signedBinding, signed)
+	payload, ok := authz.VerifyRedisEntry(signingKey, signedBinding, signed)
 	if !ok {
 		t.Fatal("a freshly signed entry failed verification")
 	}
@@ -33,14 +31,12 @@ func TestSignedEntryRoundTrips(t *testing.T) {
 }
 
 func TestTamperedEntryIsRejected(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, signingToken)
-
-	signed, ok := authz.SignRedisEntry(signedBinding, signedPayload)
+	signed, ok := authz.SignRedisEntry(signingKey, signedBinding, signedPayload)
 	if !ok {
 		t.Fatal(signFailed)
 	}
 
-	if _, ok := authz.VerifyRedisEntry(signedBinding, signed+tamperedSuffix); ok {
+	if _, ok := authz.VerifyRedisEntry(signingKey, signedBinding, signed+tamperedSuffix); ok {
 		t.Error("a tampered entry was accepted")
 	}
 }
@@ -48,35 +44,45 @@ func TestTamperedEntryIsRejected(t *testing.T) {
 // A signature is bound to the key it was issued for, so an entry cannot be
 // lifted from one key to another.
 func TestSignatureIsBoundToTheKey(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, signingToken)
-
-	signed, ok := authz.SignRedisEntry(signedBinding, signedPayload)
+	signed, ok := authz.SignRedisEntry(signingKey, signedBinding, signedPayload)
 	if !ok {
 		t.Fatal(signFailed)
 	}
 
-	if _, ok := authz.VerifyRedisEntry(signedBinding+tamperedSuffix, signed); ok {
+	if _, ok := authz.VerifyRedisEntry(signingKey, signedBinding+tamperedSuffix, signed); ok {
 		t.Error("an entry signed for one key verified for another")
+	}
+}
+
+// Each signer has its own key, so one signer's key verifies nothing another signed.
+func TestSignatureIsBoundToTheSigner(t *testing.T) {
+	signed, ok := authz.SignRedisEntry(signingKey, signedBinding, signedPayload)
+	if !ok {
+		t.Fatal(signFailed)
+	}
+
+	if _, ok := authz.VerifyRedisEntry(signingKey+tamperedSuffix, signedBinding, signed); ok {
+		t.Error("an entry signed with one signer's key verified with another's")
 	}
 }
 
 // With no signing key there is nothing to verify against, so an entry must be
 // treated as untrusted rather than trusted blindly.
 func TestUnsignableEntriesAreNotTrusted(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, signingToken)
-	signed, ok := authz.SignRedisEntry(signedBinding, signedPayload)
+	signed, ok := authz.SignRedisEntry(signingKey, signedBinding, signedPayload)
 	if !ok {
 		t.Fatal(signFailed)
 	}
-	t.Setenv(dataconstants.EnvServiceToken, dataconstants.EmptyString)
 
-	if _, ok := authz.SignRedisEntry(signedBinding, signedPayload); ok {
-		t.Error("signing succeeded without a service token")
-	}
-	if _, ok := authz.VerifyRedisEntry(signedBinding, signedPayload); ok {
-		t.Error("verification succeeded without a service token")
-	}
-	if _, ok := authz.VerifyRedisEntry(signedBinding, signed); ok {
-		t.Error("a signed entry verified without a service token")
+	for _, blank := range []string{dataconstants.EmptyString, " \n"} {
+		if _, ok := authz.SignRedisEntry(blank, signedBinding, signedPayload); ok {
+			t.Errorf("signing succeeded with the key %q", blank)
+		}
+		if _, ok := authz.VerifyRedisEntry(blank, signedBinding, signedPayload); ok {
+			t.Errorf("verification succeeded with the key %q", blank)
+		}
+		if _, ok := authz.VerifyRedisEntry(blank, signedBinding, signed); ok {
+			t.Errorf("a signed entry verified with the key %q", blank)
+		}
 	}
 }

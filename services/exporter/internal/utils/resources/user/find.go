@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
 	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/internal/rest/response"
@@ -27,7 +26,7 @@ func listUsers() (*unstructured.UnstructuredList, error) {
 
 	list, ok := result.Data.(*unstructured.UnstructuredList)
 	if !ok {
-		return nil, errors.New(string(dataerrors.ErrGetRes))
+		return nil, fmt.Errorf(string(constants.ErrFailedToListUsers), constants.ErrInvalidResourceTypeReturned)
 	}
 
 	return list, nil

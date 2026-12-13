@@ -43,3 +43,5 @@ const (
 
 	ExpectedClaimCapacity = "capacity(%s) = %d, %v; want %d, error %v"
 )
+
+const TestWorkloadNamespace = "apps"

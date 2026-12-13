@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	testServiceToken = "test-service-token"
-	entryKey         = "auth:test:entry"
-	entryValue       = "u-test"
+	testSigningKey = "test-signing-key"
+	entryKey       = "auth:test:entry"
+	entryValue     = "u-test"
 )
 
 // The client is cached for the process, so the server it binds to outlives every run (-count).
@@ -52,7 +52,7 @@ func TestNewRedisClientWithRetry(t *testing.T) {
 
 // An entry auth signed reads back for its key until it expires, and not after: a replayed old entry reads like none.
 func TestSignedEntryExpires(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, testServiceToken)
+	t.Setenv(dataconstants.EnvAuthSigningKey, testSigningKey)
 	cases := []struct {
 		name string
 		ttl  time.Duration

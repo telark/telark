@@ -1,7 +1,8 @@
 # Conventions
 
-The authoritative rulebook for working in this repo. Where a rule is machine-enforced,
-the enforcing file is named, and that file wins if this doc drifts.
+The authoritative rulebook for coding standards in this repo. [AGENTS.md](AGENTS.md) holds
+the agent workflow and the agent-specific detail on top of these rules. Where a rule is
+machine-enforced, the enforcing file is named, and that file wins if this doc drifts.
 
 ## Repository layout
 
@@ -10,15 +11,16 @@ The directory map is in [CONTRIBUTING.md](CONTRIBUTING.md#repository-layout).
 Each Go service: `services/<svc>/main.go` + `internal/` split into single-purpose
 packages, such as `constants config routes handlers clients helpers controllers
 coordination authz tests`. Import path is `github.com/telark/telark/services/<svc>`.
+The CLI, `cmd/telark/main.go`, has the same layout: packages under `internal/`, tests
+under `internal/tests/`.
 
 **Shared Go packages** (`data`, `rest`, `x-ware`, `kcore`) live in `internal/` of the
 same module (`github.com/telark/telark`, one root `go.mod`, **no `go.work`, no `replace`
 directives**), so a change to one lands together with its callers. No service-specific
 logic in a shared package.
 
-The dashboard SPA lives in the separate
-[`telark/dashboard-ui`](https://github.com/telark/dashboard-ui) repository, which holds
-the UI conventions; this repo only references its built image (`services.ui`).
+The dashboard SPA lives in [`ui/`](ui/), and [`ui/AGENTS.md`](ui/AGENTS.md) holds the UI
+conventions; the chart references its built image (`services.ui`).
 
 ## Go
 
@@ -85,7 +87,7 @@ Beyond the linter:
 
 ## Commits, branches, PRs
 
-These rules apply to every Telark repository. The short version is in
+These rules apply to the whole repository. The short version is in
 [CONTRIBUTING.md](CONTRIBUTING.md#branches-commits-and-pull-requests).
 
 Branch and commit types:
@@ -96,6 +98,7 @@ Branch and commit types:
 | `fix` | bug fixes |
 | `refactor` | code restructuring without changing behavior |
 | `perf` | performance improvements |
+| `security` | security fixes and hardening |
 | `docs` | documentation-only changes |
 | `test` | adding or updating tests |
 | `build` | build system or dependency changes |

@@ -1,0 +1,152 @@
+{
+  "profiles": [
+    {
+      "name": "tiny",
+      "memoryMiB": 1536,
+      "gpu": false,
+      "set": [
+        "ollama.resources.requests.cpu=250m",
+        "ollama.resources.requests.memory=1536Mi",
+        "ollama.resources.limits.cpu=2",
+        "ollama.ollama.gpu.enabled=false",
+        "services.analyzer.env.ANALYZER_NUM_THREAD=2"
+      ]
+    },
+    {
+      "name": "cpu4",
+      "memoryMiB": 4096,
+      "gpu": false,
+      "set": [
+        "ollama.resources.requests.cpu=1",
+        "ollama.resources.requests.memory=4Gi",
+        "ollama.resources.limits.cpu=4",
+        "ollama.ollama.gpu.enabled=false",
+        "services.analyzer.env.ANALYZER_NUM_THREAD=4"
+      ]
+    },
+    {
+      "name": "cpu8",
+      "memoryMiB": 8192,
+      "gpu": false,
+      "set": [
+        "ollama.resources.requests.cpu=2",
+        "ollama.resources.requests.memory=8Gi",
+        "ollama.resources.limits.cpu=8",
+        "ollama.ollama.gpu.enabled=false",
+        "services.analyzer.env.ANALYZER_NUM_THREAD=8"
+      ]
+    },
+    {
+      "name": "gpu",
+      "memoryMiB": 3072,
+      "gpu": true,
+      "set": [
+        "ollama.resources.requests.cpu=1",
+        "ollama.resources.requests.memory=3Gi",
+        "ollama.resources.limits.cpu=2",
+        "ollama.ollama.gpu.enabled=true",
+        "services.analyzer.env.ANALYZER_NUM_THREAD=2"
+      ]
+    }
+  ],
+  "models": [
+    {
+      "tag": "granite4:350m-h",
+      "publisher": "IBM",
+      "license": {"name": "Apache-2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0", "category": 2},
+      "digest": "sha256:7145075ed3d6da48bd41cafd8bed8171936abe0ece819aa1e516fd98881aa6a4",
+      "sizeBytes": 366000000,
+      "tier": "lightweight",
+      "needs": {"memoryMiB": 995, "gpu": false},
+      "capabilities": ["tools"],
+      "status": "available",
+      "note": "Default; CPU tiny"
+    },
+    {
+      "tag": "granite4:350m",
+      "publisher": "IBM",
+      "license": {"name": "Apache-2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0", "category": 2},
+      "digest": "sha256:5eee845b49c4b72ef9e385463a1e2ea9f6f937e08b019f3bbecec12bc1927221",
+      "sizeBytes": 708000000,
+      "tier": "lightweight",
+      "needs": {"memoryMiB": 962, "gpu": false},
+      "capabilities": ["tools"],
+      "status": "available",
+      "note": "CPU tiny; the default before 0.3.0"
+    },
+    {
+      "tag": "qwen3:1.7b",
+      "publisher": "Alibaba",
+      "license": {"name": "Apache-2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0", "category": 2},
+      "digest": "sha256:8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+      "sizeBytes": 1400000000,
+      "tier": "balanced",
+      "needs": {"memoryMiB": 2458, "gpu": false},
+      "capabilities": ["tools", "thinking"],
+      "status": "available",
+      "note": "CPU 4 vCPU; better prose"
+    },
+    {
+      "tag": "qwen3:4b-instruct",
+      "publisher": "Alibaba",
+      "license": {"name": "Apache-2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0", "category": 2},
+      "digest": "sha256:0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+      "sizeBytes": 2500000000,
+      "tier": "capable",
+      "needs": {"memoryMiB": 3686, "gpu": false},
+      "capabilities": ["tools"],
+      "status": "available",
+      "note": "GPU / deep"
+    },
+    {
+      "tag": "qwen3:4b",
+      "publisher": "Alibaba",
+      "license": {"name": "Apache-2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0", "category": 2},
+      "tier": "capable",
+      "status": "deprecated",
+      "note": "An alias that moved to another model: kept for installs that run it, never pulled"
+    },
+    {
+      "tag": "qwen2.5:7b",
+      "publisher": "Alibaba",
+      "license": {"name": "Apache-2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0", "category": 2},
+      "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+      "sizeBytes": 4700000000,
+      "tier": "capable",
+      "needs": {"memoryMiB": 8192, "gpu": true},
+      "capabilities": ["tools"],
+      "status": "deprecated",
+      "note": "Deprecated: kept for installs that run it, no longer offered"
+    },
+    {
+      "tag": "qwen2.5:3b",
+      "publisher": "Alibaba",
+      "license": {"name": "Qwen Research (non-commercial)", "category": 4},
+      "status": "blocked"
+    },
+    {
+      "tag": "command-r7b",
+      "publisher": "Cohere",
+      "license": {"name": "CC-BY-NC-4.0 (non-commercial)", "category": 4},
+      "status": "blocked"
+    },
+    {
+      "tag": "exaone3.5",
+      "publisher": "LG AI Research",
+      "license": {"name": "EXAONE AI Model License (non-commercial)", "category": 4},
+      "status": "blocked"
+    },
+    {
+      "tag": "exaone-deep",
+      "publisher": "LG AI Research",
+      "license": {"name": "EXAONE AI Model License (non-commercial)", "category": 4},
+      "status": "blocked"
+    },
+    {
+      "tag": "codestral",
+      "publisher": "Mistral AI",
+      "license": {"name": "Mistral AI Non-Production License", "category": 4},
+      "status": "blocked"
+    }
+  ]
+}

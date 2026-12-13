@@ -151,10 +151,7 @@ func TestLedgerJSONRoundTripsThroughRealMapperAndKeysAreCamelCase(t *testing.T) 
 		}
 	}
 
-	mapped, err := restmapper.MapToJSONPayload(ledger)
-	if err != nil {
-		t.Fatalf("map: %v", err)
-	}
+	mapped := restmapper.MapToJSONPayload(ledger)
 	if _, bad := mapped[""]; bad {
 		t.Fatalf("mapper produced an empty key: %v", mapped)
 	}

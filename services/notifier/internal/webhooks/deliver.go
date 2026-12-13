@@ -14,12 +14,14 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	dataconstants "github.com/telark/telark/internal/data/constants"
 	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/notifier/internal/constants"
@@ -316,11 +318,11 @@ func errorText(err error) string {
 	return text
 }
 
-// Redis is untrusted: only an entry signed with the service token for this stream is an event.
+// Redis is untrusted: only an entry signed for this stream with the key the exporter shares is an event.
 func readEvent(msg redis.XMessage) (notifclient.QueuedEvent, error) {
 	var event notifclient.QueuedEvent
 	raw, isString := msg.Values[notifclient.EventField].(string)
-	payload, ok := xauthz.VerifyRedisEntry(notifclient.EventsStream, raw)
+	payload, ok := xauthz.VerifyRedisEntry(os.Getenv(dataconstants.EnvEventsSigningKey), notifclient.EventsStream, raw)
 	if !isString || !ok {
 		return event, errUnsignedEntry
 	}

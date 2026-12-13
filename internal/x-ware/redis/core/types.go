@@ -14,6 +14,7 @@ type (
 	RedisConfig struct {
 		Host     string
 		Port     string
+		Username string
 		Password string
 		DB       int
 	}
@@ -27,8 +28,13 @@ type (
 	BasicConfig struct {
 		Host     string
 		Port     string
+		Username string
 		Password string
 		DB       int
+	}
+	TLSConfig struct {
+		Enabled bool
+		CAFile  string
 	}
 	BufferConfig struct {
 		ReadBufferSize  int

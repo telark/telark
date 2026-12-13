@@ -5,6 +5,15 @@ type AuthChallenge struct {
 	UserID           string `json:"userId"`
 	CreatedTimestamp string `json:"createdTimestamp"`
 	ExpiresTimestamp string `json:"expiresTimestamp"`
+	// The bootstrap generation the ceremony began under, empty for every account but the pinned one.
+	Generation string `json:"-"`
+}
+
+// What auth read when a ceremony began: the bootstrap generation, and the digest of the enrollment link that opened
+// it, if one did. It travels with each write the ceremony ends in.
+type Stamp struct {
+	Generation string
+	Link       string
 }
 
 type Passkey struct {
@@ -26,6 +35,9 @@ type Session struct {
 	ExpiresTimestamp string         `json:"expiresTimestamp"`
 	IPAddress        *string        `json:"ipAddress,omitempty"`
 	DeviceMetadata   DeviceMetadata `json:"deviceMetadata"`
+	// The sign-in's WebAuthn assertion as JSON, kept for the pinned bootstrap account only: the exporter takes the
+	// session as that account's while one of its anchored passkeys signed for the session's name and times.
+	Proof string `json:"proof,omitempty"`
 }
 
 type DeviceMetadata struct {

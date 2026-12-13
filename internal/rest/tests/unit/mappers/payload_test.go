@@ -1,6 +1,7 @@
 package mappers_test
 
 import (
+	"maps"
 	"testing"
 
 	dataplans "github.com/telark/telark/internal/data/plans"
@@ -19,6 +20,7 @@ const (
 	keyExclusions     = "exclusions"
 	keyKinds          = "kinds"
 	keyResources      = "resources"
+	keySet            = "set"
 
 	sampleApprovalMode  = "required"
 	sampleApprovalState = "pending"
@@ -37,7 +39,7 @@ const (
 func TestPatchTaxonomyClearReachesWire(t *testing.T) {
 	t.Run("empty pointers reach the wire", func(t *testing.T) {
 		empty := constants.EmptyString
-		result := mustPayload(t, plans.PatchProtectionPlanRequest{EnvironmentRef: &empty, TagRefs: &[]string{}})
+		result := mappers.MapToJSONPayload(plans.PatchProtectionPlanRequest{EnvironmentRef: &empty, TagRefs: &[]string{}})
 		if got, ok := result[keyEnvironmentRef]; !ok || got != constants.EmptyString {
 			t.Fatalf("expected environmentRef %q, got %v (present=%v)", constants.EmptyString, got, ok)
 		}
@@ -48,7 +50,7 @@ func TestPatchTaxonomyClearReachesWire(t *testing.T) {
 	})
 
 	t.Run("nil pointers are omitted", func(t *testing.T) {
-		result := mustPayload(t, plans.PatchProtectionPlanRequest{})
+		result := mappers.MapToJSONPayload(plans.PatchProtectionPlanRequest{})
 		for _, key := range []string{keyEnvironmentRef, keyTagRefs} {
 			if _, ok := result[key]; ok {
 				t.Fatalf("expected %s absent, got %v", key, result[key])
@@ -57,8 +59,32 @@ func TestPatchTaxonomyClearReachesWire(t *testing.T) {
 	})
 }
 
+type unmappedFields struct {
+	hidden string
+	NilPtr *string `json:"nilPtr"`
+	NilAny any     `json:"nilAny"`
+	Set    any     `json:"set"`
+}
+
+func TestPayloadCarriesOnlyWhatIsSet(t *testing.T) {
+	var nilRequest *plans.CreateProtectionPlanRequest
+	if got := mappers.MapToJSONPayload(nil); got != nil {
+		t.Errorf("nil input = %#v, want nil", got)
+	}
+	if got := mappers.MapToJSONPayload(nilRequest); got != nil {
+		t.Errorf("nil pointer = %#v, want nil", got)
+	}
+	if got := mappers.MapToJSONPayload(sampleResourceKind); got == nil || len(got) != constants.EmptySliceLength {
+		t.Errorf("non-struct = %#v, want an empty map", got)
+	}
+	got := mappers.MapToJSONPayload(unmappedFields{hidden: sampleResourceName, Set: sampleResourceKind})
+	if want := map[string]any{keySet: sampleResourceKind}; !maps.Equal(got, want) {
+		t.Errorf("payload = %#v, want %#v", got, want)
+	}
+}
+
 func TestCreatePlanPayloadOmitsNilApproval(t *testing.T) {
-	result := mustPayload(t, plans.CreateProtectionPlanRequest{})
+	result := mappers.MapToJSONPayload(plans.CreateProtectionPlanRequest{})
 	for _, key := range []string{keyApproval, keyApprovalMode} {
 		if _, ok := result[key]; ok {
 			t.Fatalf("expected %s absent, got %v", key, result[key])
@@ -67,7 +93,7 @@ func TestCreatePlanPayloadOmitsNilApproval(t *testing.T) {
 }
 
 func TestCreatePlanPayloadEmitsNestedApproval(t *testing.T) {
-	result := mustPayload(t, plans.CreateProtectionPlanRequest{
+	result := mappers.MapToJSONPayload(plans.CreateProtectionPlanRequest{
 		ApprovalMode: sampleApprovalMode,
 		Approval: &plans.ApprovalRequest{
 			State:       sampleApprovalState,
@@ -97,18 +123,9 @@ func TestCreatePlanPayloadEmitsNestedApproval(t *testing.T) {
 	}
 }
 
-func mustPayload(t *testing.T, request any) map[string]any {
-	t.Helper()
-	result, err := mappers.MapToJSONPayload(request)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	return result
-}
-
 func scopePayload(t *testing.T, scope plans.ScopeRequest) map[string]any {
 	t.Helper()
-	result := mustPayload(t, plans.CreateProtectionPlanRequest{Scope: scope})
+	result := mappers.MapToJSONPayload(plans.CreateProtectionPlanRequest{Scope: scope})
 	payload, ok := result[keyScope].(map[string]any)
 	if !ok {
 		t.Fatalf("expected scope as map, got %#v", result[keyScope])

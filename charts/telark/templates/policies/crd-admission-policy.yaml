@@ -60,11 +60,20 @@ spec:
       expression: >-
         request.resource.resource == 'applications' && has(request.subResource) && request.subResource == 'status'
         ? variables.ownersApplications : variables.ownersAll
+    # People create auth requests themselves: the auth-request policy rules that write, and every other one stays here.
+    - name: authRequestCreate
+      expression: >-
+        request.resource.resource == 'authrequests' && !has(request.subResource) && request.operation == 'CREATE' &&
+        request.namespace == '{{ $ns }}'
+    # The namespace controller deletes what a terminating namespace still holds; nothing reads it any more.
+    - name: namespaceEnding
+      expression: >-
+        request.operation == 'DELETE' && namespaceObject != null && has(namespaceObject.metadata.deletionTimestamp)
   validations:
     # userInfo is set by the API server from the authenticated request, so it is
     # the one field a caller cannot forge. DELETE carries no object, only
     # oldObject, which is why nothing here reads request.object.
-    - expression: request.userInfo.username in variables.allowed
+    - expression: variables.authRequestCreate || variables.namespaceEnding || request.userInfo.username in variables.allowed
       reason: Forbidden
       messageExpression: '"writes to " + request.resource.resource + "." + request.resource.group + " are reserved to {{ $.Values.app.name }}; use its API so the role model applies"'
 ---
@@ -120,9 +129,11 @@ spec:
         variables.hadKey
         ? (variables.hasKey && object.data.googleJwkJson == oldObject.data.googleJwkJson)
         : (!variables.hasKey || size(object.data.googleJwkJson) == 0)
+    - name: namespaceEnding
+      expression: "request.operation == 'DELETE' && has(namespaceObject.metadata.deletionTimestamp)"
   validations:
     - expression: >-
-        request.userInfo.username in variables.allowed
+        request.userInfo.username in variables.allowed || variables.namespaceEnding
         || (request.operation != 'DELETE' && variables.keyUnchanged)
       reason: Forbidden
       messageExpression: '"the OIDC trust keys are reserved to {{ $.Values.app.name }}; set them through its API"'

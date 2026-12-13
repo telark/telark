@@ -1,6 +1,5 @@
-# Build: bump the dashboard UI version, build + push its image, scan and sign
-# it, prepend the UI CHANGELOG.md, tag the source repo and release the tag, then
-# record the bump.
+# Build: bump the dashboard UI version (ui/package.json, recorded in the chart values), build
+# + push its image from ui/, scan and sign it, then record the bump.
 name: Build · UI Image
 run-name: Build UI image (bump "${{ inputs.build_type }}")
 on:
@@ -14,15 +13,10 @@ on:
         options:
           - skip
           - scan
-      ui_branch:
-        required: false
-        type: string
-        description: dashboard-ui branch to build the image from (blank = main)
-        default: ""
       branch:
         required: false
         type: string
-        description: Telark branch the version bump commits to (blank = main)
+        description: Source branch (blank = main)
         default: ""
       build_type:
         required: false
@@ -39,10 +33,6 @@ on:
         required: false
         type: string
         default: scan
-      ui_branch:
-        required: false
-        type: string
-        default: ""
       branch:
         required: false
         type: string
@@ -70,24 +60,15 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout telark (composite actions)
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: release
           ref: ${{ inputs.branch || 'main' }}
 
-      - name: Checkout UI repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: telark/dashboard-ui
-          token: ${{ secrets.ACCESS_TOKEN }}
-          path: service
-          ref: ${{ inputs.ui_branch || 'main' }}
-
       - name: Type-check, lint and build
-        uses: ./release/.github/actions/ui-gate
+        uses: ./.github/actions/ui-gate
         with:
-          working-directory: service
+          working-directory: ui
 
   build:
     needs: gate-ui
@@ -106,15 +87,6 @@ jobs:
           path: release
           ref: ${{ inputs.branch || 'main' }}
 
-      - name: Checkout UI repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: telark/dashboard-ui
-          token: ${{ secrets.ACCESS_TOKEN }}
-          path: service
-          ref: ${{ inputs.ui_branch || 'main' }}
-          fetch-depth: 0   # full history + tags so git-cliff can write the UI changelog
-
       # The UI image is amd64-only; the cluster runs it on amd64 nodes, and
       # nothing foreign-arch runs at build time, so QEMU stays off.
       - name: Release UI image
@@ -124,13 +96,10 @@ jobs:
           service: ${{ env.SERVICE }}
           build_type: ${{ inputs.build_type }}
           values_file: ${{ env.CHART_VALUES }}
-          context: service
-          dockerfile: ./service/Dockerfile
+          version_file: release/ui/package.json
+          context: release/ui
+          dockerfile: ./release/ui/Dockerfile
           platforms: linux/amd64
           registry_username: ${{ github.actor }}
           registry_password: ${{ secrets.GITHUB_TOKEN }}
           image_scan: ${{ inputs.image_scan }}
-          source_repo_path: service
-          source_repo_branch: ${{ inputs.ui_branch || 'main' }}
-          changelog_config: release/.github/cliff-ui.toml
-          source_repo_token: ${{ secrets.ACCESS_TOKEN }}

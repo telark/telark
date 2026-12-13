@@ -4,12 +4,14 @@ import (
 	"github.com/telark/telark/internal/rest/base"
 	applicationeps "github.com/telark/telark/internal/rest/endpoints/applications"
 	clustereps "github.com/telark/telark/internal/rest/endpoints/cluster"
+	imageseps "github.com/telark/telark/internal/rest/endpoints/images"
 	insightseps "github.com/telark/telark/internal/rest/endpoints/insights"
 	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
 	"github.com/telark/telark/internal/rest/router"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	resourceslist "github.com/telark/telark/services/discovery/internal/handlers/analyze/resources"
 	workloadslist "github.com/telark/telark/services/discovery/internal/handlers/analyze/workloads"
+	imageshandler "github.com/telark/telark/services/discovery/internal/handlers/images"
 	insightshandler "github.com/telark/telark/services/discovery/internal/handlers/insights"
 	namespacehandler "github.com/telark/telark/services/discovery/internal/handlers/namespaces"
 	protectionplanhandler "github.com/telark/telark/services/discovery/internal/handlers/plans/protection"
@@ -26,6 +28,14 @@ var Routes = []router.Route{
 	router.CreateRoute(base.Get, insightseps.Applications, insightshandler.GetApplicationsInsights),
 	// Cluster-wide insights list (served from the per-replica row index)
 	router.CreateRoute(base.Get, insightseps.List, insightshandler.ListInsights),
+	// Image inventory (written by the leader's collector, read from Valkey)
+	router.CreateRoute(base.Get, imageseps.List, imageshandler.ListImages),
+	router.CreateRoute(base.Get, imageseps.Repository, imageshandler.GetRepository),
+	router.CreateRoute(base.Get, imageseps.Compare, imageshandler.CompareVersions),
+	router.CreateRoute(base.Get, imageseps.Application, imageshandler.GetApplication),
+	router.CreateRoute(base.Get, imageseps.RegistryAccess, imageshandler.GetRegistryAccess),
+	router.CreateRoute(base.Get, imageseps.RegistryWork, imageshandler.GetRegistryWork),
+	router.CreateRoute(base.Post, imageseps.RegistryResults, imageshandler.PostRegistryResults),
 
 	// Application routes
 	router.CreateRoute(base.Post, applicationeps.TriggerRollback, applicationhandler.TriggerRollback),

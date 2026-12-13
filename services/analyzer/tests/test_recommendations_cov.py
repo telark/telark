@@ -1,4 +1,4 @@
-"""Checks for recommendations.py: all 60 v1 rules, each with a positive, a negative and a false-positive-guard
+"""Checks for recommendations.py: all 62 v1 rules, each with a positive, a negative and a false-positive-guard
 fixture, plus the registry, family completeness, the hardened base, severities, suggestions and secret hygiene.
 
 A wrong recommendation costs trust in every other one, so each rule is pinned by three
@@ -325,6 +325,17 @@ CASES = {
         lambda: with_hpa(min_replicas=2, max_replicas=3, behavior={"scaleUp": {"selectPolicy": "Disabled"}})),
     "networking.network_policy_allows_all": (lambda: build(netpols=[netpol(ingress=[{}])]), hardened,
                                              lambda: build(netpols=[netpol(ingress=[{"ports": [{"port": 8080}]}])])),
+    "images.tag_moved": (lambda: _imaged(_moved()), lambda: _imaged(_moved(days=8)),
+                         lambda: _imaged(_moved(prevDigest=None))),
+    "images.version_behind_in_cluster": (lambda: _imaged(_behind()), lambda: _imaged(_record()),
+                                         lambda: _imaged(_behind(newer={"tag": "1.29"}))),
+    "images.restart_regression": (lambda: _compared(restarts=_verdict("higher", "low", 0, 4.5, 0)), lambda: _compared(),
+                                  lambda: _compared(restarts=_verdict("higher"), to=None)),
+    "images.memory_regression": (lambda: _compared(memory=_verdict("higher")), lambda: _compared(memory=_verdict("lower")),
+                                 lambda: _compared(memory=_verdict("higher", "low"))),
+    "images.memory_improvement": (lambda: _compared(memory=_verdict("lower", "medium", 120 * MI, 100 * MI, -16.67)),
+                                  lambda: _compared(memory=_verdict("higher")),
+                                  lambda: _compared(memory=_verdict("lower", "low"))),
 }
 
 
@@ -367,6 +378,50 @@ def _statefulset(**spec):
     return build([obj])
 
 
+OLD_DIGEST, NEW_DIGEST = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+
+
+def _record(container="app", **over):
+    record = {"container": container, "init": False, "image": "nginxinc/nginx-unprivileged:1.27",
+              "repository": "docker.io/nginxinc/nginx-unprivileged", "tag": "1.27", "digest": NEW_DIGEST,
+              "local": False, "pods": 2, "restarts": 0, "oomKills": 0}
+    return {k: v for k, v in {**record, **over}.items() if v is not None}
+
+
+def _moved(days=2, **over):
+    return _record(**{"prevDigest": OLD_DIGEST, "tagMovedAt": int((NOW - timedelta(days=days)).timestamp()), **over})
+
+
+def _behind(**over):
+    return _record(**{"newer": {"tag": "1.29", "workloads": 3}, **over})
+
+
+def _imaged(*records):
+    """The hardened base with discovery's image records of its workload, the images family complete."""
+    inputs = hardened()
+    inputs.complete.add("I")
+    inputs.images[(NS, SUBJECT)] = list(records)
+    return inputs
+
+
+def _verdict(outcome="same", confidence="high", a=100 * MI, b=120 * MI, change=20.0):
+    return {"outcome": outcome, "confidence": confidence, "a": a, "b": b, "changePercent": change, "reasons": []}
+
+
+def _comparison(container="app", memory=None, restarts=None, **over):
+    record = {"container": container, "repository": "docker.io/nginxinc/nginx-unprivileged", "from": OLD_DIGEST,
+              "to": NEW_DIGEST, "at": int(NOW.timestamp()), "memory": memory or _verdict(),
+              "restarts": restarts or _verdict()}
+    return {k: v for k, v in {**record, **over}.items() if v is not None}
+
+
+def _compared(*records, **one):
+    """The hardened base with discovery's before-and-after verdicts of its workload, the images family complete."""
+    inputs = _imaged()
+    inputs.comparisons[(NS, SUBJECT)] = list(records) or [_comparison(**one)]
+    return inputs
+
+
 V1_RULES = sorted([
     "reliability.single_replica", "reliability.no_pdb", "reliability.pdb_blocks_eviction",
     "reliability.no_readiness_probe", "reliability.no_liveness_probe", "reliability.liveness_same_as_readiness",
@@ -389,6 +444,10 @@ V1_RULES = sorted([
     "security.run_as_root_group", "security.proc_mount_unmasked", "images.pull_policy_never",
     "images.digest_not_pinned_production", "config.subpath_no_reload", "scaling.hpa_scale_down_disabled",
     "networking.network_policy_allows_all",
+    # FEAT-14b
+    "images.tag_moved", "images.version_behind_in_cluster",
+    # FEAT-14d
+    "images.restart_regression", "images.memory_regression", "images.memory_improvement",
 ])
 
 
@@ -396,11 +455,12 @@ def _reasons(inputs):
     return {f.reason for f in R.evaluate(inputs, NOW)[0]}
 
 
-def test_registry_has_exactly_the_60_v1_rules():
-    assert len(V1_RULES) == 60
+def test_registry_has_exactly_the_65_v1_rules():
+    assert len(V1_RULES) == 65
     assert V1_RULES == sorted(R.RULES) == sorted(RECOMMENDATION_TEXT) == sorted(CASES)
     for reason, rule in R.RULES.items():
-        assert rule.families <= {"W", "S", "P", "H", "N", "U", "A", "D", "X"} and rule.families, reason
+        assert rule.families <= {"W", "S", "P", "H", "N", "U", "A", "D", "X", "I"}, reason
+        assert rule.families, reason
         assert reason.partition(".")[0] in {"reliability", "resources", "scaling", "security", "images", "config",
                                             "networking", "change_risk", "protection", "consistency"}
 
@@ -779,3 +839,88 @@ def test_findings_most_severe_first():
 def test_complete_set_constant():
     assert ALL == {"W", "S", "P", "H", "N", "U", "A", "D", "X"}
     assert copy.deepcopy(hardened()).complete == ALL
+
+
+def _image_finding(inputs, reason):
+    findings, evaluated = R.evaluate(inputs, NOW)
+    assert (reason, NS, SUBJECT) in evaluated
+    return next((f for f in findings if f.reason == reason), None)
+
+
+def test_tag_moved_aggregates_containers_and_states_the_latest_move():
+    inputs = _imaged(_moved(), _moved(container="sidecar", days=1, tag="2.0", prevDigest="sha256:" + "c" * 64),
+                     _moved(container="old", days=9), _record("steady"))
+    f = _image_finding(inputs, "images.tag_moved")
+    assert (f.severity, f.confidence) == ("warning", "high")
+    assert f.params == {"workload": "web", "namespace": NS, "containers": "app, sidecar", "tag": "2.0",
+                        "from": "c" * 12, "to": "b" * 12, "at": ts(days=1)}
+    assert [e.ref for e in f.evidence] == [f"spec:{SUBJECT}#containers/app/image",
+                                           f"spec:{SUBJECT}#containers/sidecar/image"]
+    title, summary = messages.render_recommendation(f.reason, f.params)
+    assert title == "web's image tag 2.0 now points to a different build"
+    assert f"moved from {'c' * 12} to {'b' * 12} at {ts(days=1)}" in summary
+
+
+@pytest.mark.parametrize("record", [
+    _moved(tagMovedAt=10**15),  # no date can be stated for it
+    _moved(tagMovedAt="1758700000"),
+    _moved(digest=7),
+    _moved(container=""),
+    _moved(tag=None),
+])
+def test_tag_moved_skips_a_garbled_record(record):
+    assert _image_finding(_imaged(record), "images.tag_moved") is None
+
+
+def test_tag_moved_counts_a_move_a_little_ahead_of_the_clock():
+    inputs = _imaged(_moved(tagMovedAt=int(NOW.timestamp()) + 30))
+    assert _image_finding(inputs, "images.tag_moved") is not None
+
+
+def test_version_behind_aggregates_containers():
+    inputs = _imaged(_behind(container="worker", tag="1.25", newer={"tag": "1.27", "workloads": 1}), _behind(), _record("x"))
+    f = _image_finding(inputs, "images.version_behind_in_cluster")
+    assert (f.severity, f.confidence) == ("info", "medium")
+    assert f.params == {"workload": "web", "namespace": NS, "containers": "app, worker", "tag": "1.27",
+                        "newerTag": "1.29", "workloads": "3"}
+    title, summary = messages.render_recommendation(f.reason, f.params)
+    assert title == "web runs an older image version than the cluster"
+    assert "runs tag 1.27, while 1.29 of the same image already runs in other workloads of the cluster (3)" in summary
+
+
+@pytest.mark.parametrize("record", [
+    _behind(newer="1.29"),
+    _behind(newer={"tag": "", "workloads": 3}),
+    _behind(newer={"tag": "1.29", "workloads": "3"}),
+    _behind(tag=None),
+])
+def test_version_behind_skips_a_garbled_record(record):
+    assert _image_finding(_imaged(record), "images.version_behind_in_cluster") is None
+
+
+def test_image_rules_resolve_a_workload_without_records():
+    """A complete family with no key for the workload (scaled to zero, pruned): evaluated, nothing found."""
+    inputs = _imaged()
+    del inputs.images[(NS, SUBJECT)]
+    assert _image_finding(inputs, "images.tag_moved") is None
+    assert _image_finding(inputs, "images.version_behind_in_cluster") is None
+
+
+def test_version_change_states_the_container_that_changed_most():
+    inputs = _compared(_comparison(memory=_verdict("higher", "medium")),
+                       _comparison("sidecar", memory=_verdict("higher", "high", 200 * MI, 300 * MI, 50.0)))
+    f = _image_finding(inputs, "images.memory_regression")
+    assert f.severity == "warning"
+    assert f.confidence == "high"
+    assert f.params == {"workload": "web", "namespace": NS, "containers": "app, sidecar", "before": "200Mi",
+                        "after": "300Mi", "change": "50", "level": "high", "from": "a" * 12, "to": "b" * 12}
+    f = _image_finding(_compared(restarts=_verdict("higher", "low", 0.5, 4.25, 0)), "images.restart_regression")
+    assert (f.params["before"], f.params["after"], f.confidence) == ("0.5", "4.25", "low")
+    assert _image_finding(_compared(memory=_verdict("lower")), "images.memory_improvement").severity == "info"
+
+
+@pytest.mark.parametrize("memory", ["higher", {"outcome": "higher", "confidence": "high", "a": "1", "b": 2, "changePercent": 3},
+                                    {"outcome": "higher", "confidence": "certain", "a": 1, "b": 2, "changePercent": 3}],
+                         ids=["not a verdict", "a text for a number", "an unknown confidence"])
+def test_version_change_skips_a_garbled_verdict(memory):
+    assert _image_finding(_compared(memory=memory), "images.memory_regression") is None

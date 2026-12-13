@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/telark-favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#111827" />
+    <!-- Mirrors PAGE_COLORS' PAGE_BG so the first paint matches before applyColorVariables() runs. -->
+    <style>
+      :root { --color-page-bg: #111827; }
+      :root[data-theme='light'] { --color-page-bg: #f8fafc; }
+    </style>
+    <script src="/theme-init.js"></script>
+    <meta name="description" content="Telark dashboard: a protection gate for your Kubernetes applications." />
+    
+    <!-- DNS Prefetch & Preconnect for faster font loading -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
+    
+    <!-- A plain stylesheet link: the CSP forbids inline handlers such as onload. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Geist+Mono:wght@100..900&display=swap"
+      rel="stylesheet"
+    />
+    <title>Telark</title>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

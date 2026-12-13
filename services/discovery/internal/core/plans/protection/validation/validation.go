@@ -442,7 +442,7 @@ func ExcludedNamespaces(namespaces, excluded []string) error {
 }
 
 func PlatformNamespaces(namespaces []string, own string) error {
-	if own != constants.EmptyString && slices.Contains(namespaces, own) {
+	if slices.Contains(namespaces, own) {
 		return Invalidf(fmtPlatformNamespaces, []string{own})
 	}
 	return nil
@@ -456,7 +456,7 @@ func IgnoredNamespaces(ctx context.Context) ([]string, error) {
 		return nil, &UnavailableError{Msg: fmt.Sprintf(fmtExcludedUnavailable, err)}
 	}
 	ignored := slices.Clone(excluded)
-	if own := telarkconfig.OwnNamespace(); own != constants.EmptyString && !slices.Contains(ignored, own) {
+	if own := telarkconfig.OwnNamespace(); !slices.Contains(ignored, own) {
 		ignored = append(ignored, own)
 	}
 	return ignored, nil

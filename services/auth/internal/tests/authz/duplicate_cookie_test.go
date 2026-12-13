@@ -25,7 +25,7 @@ func (noSessions) GrantsForUser(string) (xauthz.Grants, error) { return xauthz.G
 // stays the way out, and a route that needs a session answers 401 with the code the dashboard explains.
 func TestDuplicateSessionCookies(t *testing.T) {
 	middleware, err := xauthz.New(xauthz.Config{Resolver: noSessions{}, Requirements: authz.Requirements(),
-		RouteKey: router.KeyFromRequest, ServiceToken: "service-token"})
+		RouteKey: router.KeyFromRequest})
 	if err != nil {
 		t.Fatal(err)
 	}

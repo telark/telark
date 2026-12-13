@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 
+	authdata "github.com/telark/telark/internal/data/auth"
 	"github.com/telark/telark/internal/data/resources/finalizers"
 	resourcesshared "github.com/telark/telark/internal/data/resources/shared"
 	userresource "github.com/telark/telark/internal/data/resources/user"
@@ -66,6 +67,12 @@ func (c *Client) GetAllUsers() ([]*userresource.User, error) {
 func (c *Client) PatchUserByID(id string, body map[string]any) *response.GenericResponse {
 	byID := c.WithParams(map[string]string{constants.IDParam: id})
 	return byID.Update(eps.PatchUserByID, body)
+}
+
+// A patch that ends a ceremony on the account, such as the identity of a passkey it registered.
+func (c *Client) PatchUserByIDStamped(id string, body map[string]any, stamp authdata.Stamp) *response.GenericResponse {
+	byID := c.WithParams(map[string]string{constants.IDParam: id})
+	return shared.ExecuteRequestWithHeaders(byID, base.Patch, eps.PatchUserByID, body, stamp.Headers())
 }
 
 func (c *Client) DeleteUserByID(id string) *response.GenericResponse {

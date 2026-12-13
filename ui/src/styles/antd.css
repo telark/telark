@@ -1,0 +1,694 @@
+/* antd's CSS-in-JS loads before this file, so an equal selector already wins. An override that
+   must beat a deeper antd selector starts from #root (in the app) or :root (portals), never !important. */
+
+/* Generic app table overrides */
+#root .app-table .ant-table-thead > tr > th.ant-table-selection-column {
+  background: var(--color-page-bg);
+}
+#root .app-table .ant-table-thead > tr > th,
+#root .app-table .ant-table-tbody > tr > td {
+  border-inline-end: 0;
+  border-right: 0;
+}
+/* The pinned row-actions cell lays the selection tint over the page color: a see-through
+   tint would show the columns scrolling under it. */
+.app-table
+  .ant-table-tbody
+  > tr.ant-table-row.ant-table-row-selected
+  > td.ant-table-cell.ant-table-cell-fix,
+.app-table
+  .ant-table-tbody
+  > tr.ant-table-row.ant-table-row-selected:hover
+  > td.ant-table-cell.ant-table-cell-fix {
+  background:
+    linear-gradient(var(--color-neutral-tint), var(--color-neutral-tint)), var(--color-page-bg);
+}
+
+/* Clickable rows take focus (PageLayout). Their ring goes in the cells: the table clips the row's
+   own outline, and the pinned actions cell covers its end. */
+.app-table .ant-table-tbody > tr.ant-table-row:focus-visible {
+  outline: none;
+}
+.app-table .ant-table-tbody > tr.ant-table-row:focus-visible > td {
+  box-shadow:
+    inset 0 2px var(--color-text-secondary),
+    inset 0 -2px var(--color-text-secondary);
+}
+.app-table .ant-table-tbody > tr.ant-table-row:focus-visible > td:first-child {
+  box-shadow:
+    inset 2px 2px var(--color-text-secondary),
+    inset 0 -2px var(--color-text-secondary);
+}
+.app-table .ant-table-tbody > tr.ant-table-row:focus-visible > td:last-child {
+  box-shadow:
+    inset -2px 2px var(--color-text-secondary),
+    inset 0 -2px var(--color-text-secondary);
+}
+.app-table .ant-table-tbody > tr.ant-table-row:focus-visible > td:only-child {
+  box-shadow: inset 0 0 0 2px var(--color-text-secondary);
+}
+
+/* One keyboard ring on the dark page, antd's colorPrimaryBorder (App.tsx). !important beats the
+   inline resets (all: unset, outline: none); panels and table rows keep their own rings. */
+#root :focus-visible:not(.app-panel-surface, .app-panel-surface *, tr) {
+  outline: 2px solid var(--color-text-secondary) !important;
+  outline-offset: 2px !important;
+}
+
+/* Reduce spacing between selection column and first data column (its width is
+   components.Table.selectionColumnWidth in App.tsx) */
+#root .app-table .ant-table-tbody > tr > td.ant-table-selection-column,
+#root .app-table .ant-table-thead > tr > th.ant-table-selection-column {
+  padding-right: 0;
+  padding-left: 0;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  height: 32px;
+  box-sizing: border-box;
+}
+
+#root .app-table .ant-table-selection {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  margin-left: 0;
+  padding-left: 0;
+}
+
+#root .app-table .ant-table-selection .ant-checkbox-wrapper {
+  margin: 0;
+  margin-left: 0;
+  padding: 0;
+}
+
+#root .role-list-container .ant-checkbox-wrapper {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+}
+
+#root .role-list-container .ant-checkbox {
+  flex-shrink: 0;
+}
+
+/* First data column - move it closer to checkbox column */
+#root .app-table .ant-table-thead > tr > th:nth-child(2),
+#root .app-table .ant-table-tbody > tr > td:nth-child(2) {
+  padding-left: 0;
+}
+
+#root .app-table .ant-table-thead > tr > th:not(.ant-table-selection-column):first-of-type,
+#root .app-table .ant-table-tbody > tr > td:not(.ant-table-selection-column):first-of-type {
+  padding-left: 0;
+}
+
+/* Reduce row height by decreasing cell padding and forcing height */
+#root .app-table .ant-table-thead > tr > th {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+/* The measure row antd adds for horizontal scroll must keep its zero height. */
+#root .app-table .ant-table-tbody > tr:not(.ant-table-measure-row) {
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+}
+
+#root .app-table .ant-table-tbody > tr:not(.ant-table-measure-row) > td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  height: 32px;
+  line-height: 1.3;
+}
+
+/* Form labels take their size, color and gap from components.Form in App.tsx; antd has no
+   token for their line height. */
+:root .ant-form-item-label,
+:root .ant-form-item-label > label {
+  line-height: 1.5;
+}
+
+#root .app-section .ant-form-vertical .ant-form-item .ant-form-item-label {
+  margin-bottom: var(--form-label-gap);
+  padding-bottom: 0;
+}
+#root .app-section .ant-form-vertical .ant-form-item .ant-form-item-control {
+  margin-top: 0;
+}
+
+/* Extra compact spacing for shared labeled inputs/selects */
+#root .form-item-compact .ant-form-item-label {
+  margin-bottom: var(--form-label-gap);
+  padding-bottom: 0;
+}
+#root .form-item-compact .ant-form-item-control {
+  margin-top: 0;
+}
+
+/* Generic app section spacing (title, subtitle, content) */
+#root .app-section .ant-collapse-header {
+  padding-top: 2px; /* Title spacing */
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+#root .app-section .ant-collapse-content,
+#root .app-section .ant-collapse-content > .ant-collapse-content-box {
+  padding-top: 0;
+  margin-top: 0;
+}
+
+/* Every solid primary or danger CTA is semibold, like BUTTON_CONFIGS.PRIMARY_BUTTON.FONT_WEIGHT;
+   antd has no primary-only weight token. */
+.ant-btn-variant-solid.ant-btn-color-primary,
+.ant-btn-variant-solid.ant-btn-color-dangerous {
+  font-weight: 600;
+}
+
+/* White fails on the teal track (2.1:1): the checked label takes the primary button's dark text. */
+.ant-switch.ant-switch-checked .ant-switch-inner .ant-switch-inner-checked {
+  color: var(--color-text-on-surface);
+}
+
+/* The footer Cancel (ActionButtons, PANEL_FOOTER.CANCEL_CLASS) is muted text that inverts on
+   hover. It sets antd's own button variables, so the focus ring and disabled state stay antd's. */
+.app-panel-surface .ant-btn.ant-btn-variant-text.tk-footer-cancel {
+  --ant-btn-text-color: var(--color-text-on-surface-muted);
+  --ant-btn-text-color-hover: var(--color-surface-white);
+  --ant-btn-text-color-active: var(--color-surface-white);
+  --ant-btn-bg-color-hover: var(--color-text-on-surface);
+  --ant-btn-bg-color-active: var(--color-text-on-surface);
+  font-weight: 500;
+}
+
+/* A TextArea's showCount counter hangs below the box, out of flow, and nothing else reserves
+   its line, so the box does, and the fields and actions below stay clear of it. */
+body .ant-input-textarea-show-count {
+  margin-bottom: calc(var(--ant-font-size) * var(--ant-line-height));
+}
+
+/* A FieldError right under the box takes the counter's line instead, as close to the box as an
+   error under a plain input: the error on the left, the counter on the right, never under it. */
+body .ant-input-textarea-show-count:has(+ [role='alert']) {
+  margin-bottom: 0;
+}
+body .ant-input-textarea-show-count + [role='alert'] {
+  padding-inline-end: 8em;
+}
+
+/* Button icon vertical alignment */
+:root .ant-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+:root .ant-btn .anticon,
+:root .ant-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  line-height: 1;
+}
+:root .ant-btn > span {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.plan-date-range {
+  position: relative;
+  padding-bottom: 22px;
+}
+.plan-date-range .ant-form-item {
+  position: relative;
+}
+.plan-date-range .ant-form-item .ant-form-item-explain {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 2px;
+  min-height: 0;
+}
+
+/* The current page's fill and text are components.Pagination in App.tsx. antd draws its border in
+   colorPrimary, which also colors the jump arrows and the page input, so it is set here alone. */
+.app-pagination .ant-pagination-item-active,
+.app-pagination .ant-pagination-item-active:hover {
+  border-color: var(--color-muted-fill);
+}
+
+/* The light theme's page takes the panels' hover and the darker "Off" track. */
+html[data-theme='light'] {
+  --app-toolbar-hover-bg: var(--color-surface-hover);
+  --app-switch-off-color: var(--color-text-muted);
+}
+
+/* Side panels keep the light surface they had before the dark theme, so the
+   global dark-text rules above must not reach inside them. */
+.app-panel-surface {
+  --app-toolbar-text-color: var(--color-text-on-surface);
+  --app-toolbar-border-color: var(--color-surface-border);
+  --app-toolbar-disabled-color: var(--color-text-on-surface-disabled);
+  --app-toolbar-hover-bg: var(--color-surface-hover);
+  --app-muted-text-color: var(--color-text-on-surface-muted);
+  /* The track carries the white "Off" label, so it stays dark enough to read. */
+  --app-switch-off-color: var(--color-text-on-surface-muted);
+}
+
+/* A menu's selected item is bold like a Select's (antd sets menu items to normal weight). */
+.ant-dropdown .ant-dropdown-menu-item.ant-dropdown-menu-item-selected {
+  font-weight: var(--ant-font-weight-strong);
+}
+
+/* Select.colorText is unset on purpose: it would drive the closed control and
+   the dropdown alike, and those sit on opposite surfaces. The control inherits
+   its surface, and the dropdown is always a white panel rendered in a portal
+   (so outside .app-panel-surface), which is what this pins. */
+:root .ant-select-dropdown .ant-select-item-option-content,
+:root .ant-select-dropdown .ant-select-item-option,
+:root .ant-select-dropdown .ant-select-item-empty,
+:root .ant-select-dropdown .ant-empty-description {
+  color: var(--color-text-on-surface);
+}
+
+/* Multi-select tags are white pills (multipleItemBg), so their label and remove
+   icon need the dark ink: antd has no token for an enabled tag's text, and it
+   would otherwise inherit the page's white and vanish against the pill. */
+:root .ant-select.ant-select-multiple .ant-select-selection-item-content,
+:root .ant-select.ant-select-multiple .ant-select-selection-item-remove {
+  color: var(--color-text-on-surface);
+}
+
+#root .app-panel-surface .ant-form-item-label > label,
+#root .app-panel-surface .ant-input,
+#root .app-panel-surface .ant-input-number-input,
+#root .app-panel-surface textarea.ant-input,
+#root .app-panel-surface .ant-select-selection-item,
+#root .app-panel-surface .ant-select-selection-item-content,
+#root .app-panel-surface .ant-select-selection-search-input,
+#root .app-panel-surface .ant-select-item-option-content,
+#root .app-panel-surface .ant-picker-input > input,
+#root .app-panel-surface .ant-checkbox-wrapper,
+#root .app-panel-surface .ant-radio-wrapper,
+#root .app-panel-surface .ant-select-selection-item-remove,
+#root .app-panel-surface .ant-select-arrow,
+#root .app-panel-surface .ant-picker-suffix,
+#root .app-panel-surface .ant-input-suffix .anticon,
+#root .app-panel-surface .ant-input-prefix .anticon {
+  color: var(--color-text-on-surface);
+}
+
+/* PANEL_THEME_TOKENS set these colors too, but antd would tint a disabled field gray. */
+#root .app-panel-surface .ant-select-selector,
+#root .app-panel-surface .ant-input,
+#root .app-panel-surface .ant-input-affix-wrapper,
+#root .app-panel-surface .ant-picker,
+#root .app-panel-surface .ant-input-number {
+  background-color: var(--color-surface-white);
+  border-color: var(--color-surface-border);
+}
+
+/* With a counter, the box is the wrapper: a filled square textarea would paint over its corners. */
+#root .app-panel-surface .ant-input-textarea-affix-wrapper > textarea.ant-input {
+  background-color: transparent;
+}
+
+/* That pin also hid antd's hover, focus and error borders. A hovered or focused field takes the
+   muted ink, like App.tsx's hoverBorderColor and activeBorderColor (selects already do), and an
+   invalid field keeps the error red. A disabled field doesn't react. */
+#root .app-panel-surface .ant-input:focus,
+#root .app-panel-surface .ant-input:hover:where(:not(.ant-input-disabled)),
+#root .app-panel-surface .ant-input-affix-wrapper-focused,
+#root
+  .app-panel-surface
+  .ant-input-affix-wrapper:hover:where(:not(.ant-input-affix-wrapper-disabled)),
+#root .app-panel-surface .ant-input-number-focused,
+#root .app-panel-surface .ant-input-number:hover:where(:not(.ant-input-number-disabled)) {
+  border-color: var(--color-text-on-surface-muted);
+}
+
+#root .app-panel-surface .ant-picker.ant-picker-outlined.ant-picker-focused,
+#root .app-panel-surface .ant-picker.ant-picker-outlined:hover {
+  border-color: var(--color-text-on-surface-muted);
+  box-shadow: none;
+}
+
+#root .app-panel-surface .ant-picker.ant-picker-outlined.ant-picker-disabled:hover {
+  border-color: var(--color-surface-border);
+}
+
+#root .app-panel-surface .ant-input.ant-input-status-error,
+#root .app-panel-surface .ant-input-affix-wrapper.ant-input-status-error,
+#root .app-panel-surface .ant-input-number.ant-input-number-status-error,
+#root .app-panel-surface .ant-select.ant-select-status-error,
+#root .app-panel-surface .ant-picker.ant-picker-outlined.ant-picker-status-error {
+  border-color: var(--color-danger);
+}
+
+/* Pills are antd Tags (TAG_THEME and TAG_CLASS in src/constants/layout/tags.ts). Font,
+   line height and wrapping follow the parent, as the span pills before them did. */
+.ant-tag.tk-pill {
+  /* From the pill's edge to its line, border included. */
+  --tk-pill-padding-block: 2px;
+  padding: var(--tk-pill-padding-block) 10px;
+  /* Not `all`: any table re-layout (each frame of a sidebar slide) restarted one on every pill. */
+  transition-property: color, background-color, border-color;
+  font-family: inherit;
+  font-weight: 700;
+  line-height: inherit;
+  white-space: inherit;
+  text-align: inherit;
+  text-transform: capitalize;
+}
+
+.ant-tag.tk-pill-md {
+  font-size: 12px;
+}
+
+.ant-tag.tk-pill-xs {
+  font-size: 10px;
+}
+
+.ant-tag.tk-pill-as-is {
+  text-transform: none;
+}
+
+.ant-tag.tk-pill-truncate {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ant-tag.tk-pill-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 8px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.ant-tag.tk-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* OUTLINE: a quiet status pill. The 1px border takes 1px of padding, so it is as tall as a filled one. */
+.ant-tag.tk-pill.tk-pill-outline {
+  --tk-pill-border: 1px;
+  padding: 1px 9px;
+  background: transparent;
+  border: var(--tk-pill-border) solid currentColor;
+}
+
+/* antd spaces an icon from the label with a margin; ICON pills use their gap. */
+.ant-tag.tk-pill-icon > .anticon + span {
+  margin-inline-start: 0;
+}
+
+/* The inherited line height gave pills a fractional height, so box and baseline snapped apart by
+   viewport width and caps sat high. Trimmed to cap height on a whole-pixel baseline, caps center. */
+@supports (text-box-trim: trim-both) and (text-box-edge: cap alphabetic) {
+  /* META and ICON are flex containers, which text-box-trim doesn't reach. */
+  .ant-tag.tk-pill:not(.tk-pill-meta, .tk-pill-icon) {
+    /* The height nearest the old one that centers the rounded cap on a whole-pixel baseline (22px
+       at 11px, 23px at 12px, 19px at 10px). Rounding 1cap keeps ties on whole-pixel line heights. */
+    --tk-pill-baseline: calc(
+      round(1lh + 2 * var(--tk-pill-padding-block) + round(1cap, 1px), 2px) / 2
+    );
+    --tk-pill-height: calc(2 * var(--tk-pill-baseline) - round(1cap, 1px));
+    /* With align-content, holds the baseline on its pixel where Chrome trims 1/64px short of 1cap. */
+    min-height: var(--tk-pill-height);
+    padding-block: calc(var(--tk-pill-baseline) - 1cap - var(--tk-pill-border, 0px))
+      calc(var(--tk-pill-height) - var(--tk-pill-baseline) - var(--tk-pill-border, 0px));
+    align-content: end;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+  }
+
+  /* Flex pills hold 11px text: an 18px line makes them 22px (META 20px) and centers the caps. */
+  .ant-tag.tk-pill-meta,
+  .ant-tag.tk-pill-icon {
+    line-height: 18px;
+  }
+
+  /* Firefox 155 doesn't trim a box with overflow: hidden, so the pill grew. clip keeps the ellipsis. */
+  .ant-tag.tk-pill-truncate {
+    overflow: clip;
+  }
+}
+
+/* Empty states are antd Empty with one EMPTY_CLASS per surface
+   (src/constants/layout/empty.ts): an icon as `image`, a Title and Text as `description`. */
+.ant-empty.tk-empty-page,
+.ant-empty.tk-empty-panel,
+.ant-empty.tk-empty-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+
+.tk-empty-page .ant-empty-image,
+.tk-empty-panel .ant-empty-image,
+.tk-empty-section .ant-empty-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+  margin: 0;
+  opacity: 1;
+}
+
+.tk-empty-page .ant-empty-image:empty,
+.tk-empty-panel .ant-empty-image:empty,
+.tk-empty-section .ant-empty-image:empty {
+  display: none;
+}
+
+.tk-empty-page .ant-empty-description,
+.tk-empty-panel .ant-empty-description,
+.tk-empty-section .ant-empty-description {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tk-empty-page .ant-empty-description .ant-typography,
+.tk-empty-panel .ant-empty-description .ant-typography,
+.tk-empty-section .ant-empty-description .ant-typography {
+  display: block;
+  margin: 0;
+}
+
+/* Page: the whole content area of a list with nothing in it. */
+.ant-empty.tk-empty-page {
+  width: 100%;
+  height: 100%;
+  padding-inline: var(--ant-margin-lg);
+}
+
+/* In a page (PageContainer, which spans the pane) it sits at the page's exact center, whatever
+   title, toolbar or status row is above it. Not when content follows it (Applications' help card),
+   and a no-access card keeps its own place. */
+.tk-page .ant-empty.tk-empty-page:last-child:not(.tk-empty-no-access) {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: auto;
+  transform: translateY(-50%);
+}
+
+/* Where anchors work, it also stays a margin below the list toolbar (LIST_TOOLBAR.ANCHOR_NAME):
+   centered in a band that keeps that margin on both sides, or right under it on a short page. */
+@supports (top: anchor(--tk-any bottom)) {
+  .tk-page .ant-empty.tk-empty-page:last-child:not(.tk-empty-no-access) {
+    top: calc(anchor(--tk-list-toolbar bottom, 0px) + var(--ant-margin-lg));
+    bottom: calc(100% - anchor(--tk-list-toolbar bottom, 100%) + var(--ant-margin-lg));
+    align-self: safe center;
+    transform: none;
+  }
+}
+
+/* Without anchors, ListToolbar sets that bottom on the page box (LIST_TOOLBAR.BOTTOM_VAR) for the
+   same band, which the empty state fills and centers its content in. */
+@supports not (top: anchor(--tk-any bottom)) {
+  .tk-page .ant-empty.tk-empty-page:last-child:not(.tk-empty-no-access) {
+    top: calc(var(--tk-list-toolbar-bottom, 0px) + var(--ant-margin-lg));
+    bottom: calc(var(--tk-list-toolbar-bottom, 0px) + var(--ant-margin-lg));
+    justify-content: safe center;
+    transform: none;
+  }
+}
+
+.tk-empty-page .ant-empty-image {
+  margin-bottom: var(--ant-margin-lg);
+  color: var(--ant-color-text-secondary);
+}
+
+.tk-empty-page .ant-empty-description {
+  max-width: 400px;
+}
+
+/* An h2 in the page outline, at the h3 size. */
+.tk-empty-page .ant-empty-description h2.ant-typography {
+  margin-bottom: var(--ant-margin-xs);
+  font-size: var(--ant-font-size-heading-3);
+  font-weight: 700;
+  line-height: var(--ant-line-height-heading-3);
+  color: var(--ant-color-text-heading);
+}
+
+.tk-empty-page .ant-empty-description span.ant-typography {
+  max-width: 360px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--ant-color-text-description);
+}
+
+.tk-empty-page .ant-empty-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ant-margin-sm);
+  margin-top: var(--ant-margin);
+}
+
+.ant-empty.tk-empty-no-access .ant-empty-image {
+  margin-bottom: var(--ant-margin-sm);
+}
+
+.tk-empty-no-access .ant-empty-description h2.ant-typography {
+  margin-bottom: 0;
+}
+
+/* Two lines (2 x 1.65) whether or not the hint wraps. */
+.tk-empty-no-access .ant-empty-description span.ant-typography {
+  min-height: 3.3em;
+}
+
+/* Panel: the light surface of a slide-out panel. */
+.ant-empty.tk-empty-panel {
+  flex: 1;
+  height: 100%;
+  min-height: 320px;
+  padding: 28px 16px;
+  gap: 6px;
+}
+
+.tk-empty-panel .ant-empty-image {
+  font-size: 26px;
+  line-height: 1;
+  color: var(--color-text-on-surface-muted);
+}
+
+.tk-empty-panel .ant-empty-description {
+  gap: 2px;
+}
+
+.tk-empty-panel .ant-empty-description h5.ant-typography {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--color-text-on-surface);
+}
+
+.tk-empty-panel .ant-empty-description span.ant-typography {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-on-surface-muted);
+}
+
+.tk-empty-panel .ant-empty-footer {
+  margin-top: 6px;
+}
+
+/* Section: inside a detail-page card. */
+.ant-empty.tk-empty-section {
+  min-height: 96px;
+  padding: 14px 12px;
+}
+
+.tk-empty-section .ant-empty-image {
+  margin-bottom: var(--ant-margin-sm);
+  font-size: 32px;
+  color: var(--color-icon-muted);
+}
+
+.tk-empty-section .ant-empty-description h3.ant-typography {
+  margin-bottom: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: inherit;
+  color: var(--color-text-primary);
+}
+
+.tk-empty-section .ant-empty-description span.ant-typography {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.tk-empty-section .ant-empty-footer {
+  margin-top: 0;
+}
+
+/* FIELD_ERROR: every field error (antd's help line and FieldError) leads with antd's CloseCircleFilled,
+   a field warning with ExclamationCircleFilled, as masks on the status token; the message keeps its surface color. */
+.tk-field-error::before,
+.tk-field-warning::before {
+  content: '';
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 6px;
+  vertical-align: -0.15em;
+  mask: center / contain no-repeat;
+}
+.tk-field-error::before {
+  background-color: var(--color-danger);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='64 64 896 896'%3E%3Cpath d='M512 64c247.4 0 448 200.6 448 448S759.4 960 512 960 64 759.4 64 512 264.6 64 512 64zm127.98 274.82h-.04l-.08.06L512 466.75 384.14 338.88c-.04-.05-.06-.06-.08-.06a.12.12 0 00-.07 0c-.03 0-.05.01-.09.05l-45.02 45.02a.2.2 0 00-.05.09.12.12 0 000 .07v.02a.27.27 0 00.06.06L466.75 512 338.88 639.86c-.05.04-.06.06-.06.08a.12.12 0 000 .07c0 .03.01.05.05.09l45.02 45.02a.2.2 0 00.09.05.12.12 0 00.07 0c.02 0 .04-.01.08-.05L512 557.25l127.86 127.87c.04.04.06.05.08.05a.12.12 0 00.07 0c.03 0 .05-.01.09-.05l45.02-45.02a.2.2 0 00.05-.09.12.12 0 000-.07v-.02a.27.27 0 00-.05-.06L557.25 512l127.87-127.86c.04-.04.05-.06.05-.08a.12.12 0 000-.07c0-.03-.01-.05-.05-.09l-45.02-45.02a.2.2 0 00-.09-.05.12.12 0 00-.07 0z'/%3E%3C/svg%3E");
+}
+.tk-field-warning::before {
+  background-color: var(--color-warning);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='64 64 896 896'%3E%3Cpath d='M512 64C264.6 64 64 264.6 64 512s200.6 448 448 448 448-200.6 448-448S759.4 64 512 64zm-32 232c0-4.4 3.6-8 8-8h48c4.4 0 8 3.6 8 8v272c0 4.4-3.6 8-8 8h-48c-4.4 0-8-3.6-8-8V296zm32 440a48.01 48.01 0 010-96 48.01 48.01 0 010 96z'/%3E%3C/svg%3E");
+}
+
+/* Modals (BaseModal) animate in CSS rather than through antd's motion, whose prepare and start
+   steps held the first frame back by about 90ms: these start on the frame the modal mounts, and
+   a modal closes at once. Durations are MOTION.BASE_MS (dialog) and MOTION.FAST_MS (mask). */
+.app-modal {
+  --app-modal-drop: -24px;
+  /* Exponential ease-out: fast start, soft landing. */
+  animation: app-modal-drop-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.app-modal-root .ant-modal-mask {
+  animation: app-modal-fade-in 150ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-modal {
+    --app-modal-drop: 0px;
+  }
+}
+@keyframes app-modal-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--app-modal-drop));
+  }
+}
+@keyframes app-modal-fade-in {
+  from {
+    opacity: 0;
+  }
+}

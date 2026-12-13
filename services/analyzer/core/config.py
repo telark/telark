@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 
 from core.constants import (
     ANALYZER_MODES,
+    BYTES_PER_MIB,
     COOKIE_SESSION,
     COOKIE_SESSION_HOST_PREFIX,
     CORS_ANY_ORIGIN,
@@ -19,6 +20,7 @@ from core.constants import (
     APPLICATIONS_LIST_PATH,
     PLAN_ENVIRONMENTS_PATH,
     PLANS_LIST_PATH,
+    QUANTITY_UNITS,
     AUTHZ_PERMISSIONS_PATH,
     DEFAULT_ANALYZER_AUTO_COOLDOWN_SEC,
     DEFAULT_ANALYZER_CHARS_PER_TOKEN,
@@ -60,10 +62,12 @@ from core.constants import (
     DEFAULT_OLLAMA_AUTO_PULL,
     DEFAULT_OLLAMA_HOST,
     DEFAULT_OLLAMA_PRUNE_MODELS,
+    DEFAULT_RUNTIME_GPU,
     DEFAULT_REDIS_HOST,
     DEFAULT_REDIS_POOL_SIZE,
     DEFAULT_REDIS_PORT,
-    DEFAULT_SERVICE_TOKEN,
+    DEFAULT_REDIS_TLS_ENABLED,
+    DEFAULT_SERVICE_TOKEN_FILE,
     ENV_ANALYZER_AUTO_COOLDOWN_SEC,
     ENV_ANALYZER_CHARS_PER_TOKEN,
     ENV_ANALYZER_CONFIG_POLL_SEC,
@@ -86,14 +90,21 @@ from core.constants import (
     ENV_OLLAMA_AUTO_PULL,
     ENV_OLLAMA_HOST,
     ENV_OLLAMA_PRUNE_MODELS,
+    ENV_RUNTIME_GPU,
+    ENV_RUNTIME_MEMORY_REQUEST,
+    ENV_RUNTIME_VOLUME_SIZE,
     ENV_REDIS_HOST,
     ENV_REDIS_PASSWORD,
     ENV_REDIS_POOL_SIZE,
     ENV_REDIS_PORT,
+    ENV_REDIS_TLS_CA_FILE,
+    ENV_REDIS_TLS_ENABLED,
     ENV_REDIS_URL,
-    ENV_SERVICE_TOKEN,
+    ENV_REDIS_USERNAME,
+    ENV_SERVICE_TOKEN_FILE,
     ENV_TRUE_VALUES,
     CONFIG_PATH,
+    REDIS_TLS_URL_TEMPLATE,
     REDIS_URL_TEMPLATE,
 )
 
@@ -112,16 +123,34 @@ def _bool(name: str, default: bool) -> bool:
     return os.environ.get(name, str(default)).strip().lower() in ENV_TRUE_VALUES
 
 
-# REDIS_URL overrides REDIS_HOST + REDIS_PORT when set.
+def mib(quantity: str) -> int | None:
+    """A Kubernetes quantity ("1536Mi", "6Gi") in MiB; None when the chart rendered none."""
+    quantity = quantity.strip()
+    if not quantity:
+        return None
+    unit = next((u for u in QUANTITY_UNITS if quantity.endswith(u)), "")
+    return int(float(quantity.removesuffix(unit)) * QUANTITY_UNITS.get(unit, 1) / BYTES_PER_MIB)
+
+
+# REDIS_URL overrides REDIS_HOST + REDIS_PORT when set. TLS takes the rediss scheme.
 REDIS_HOST: str = os.environ.get(ENV_REDIS_HOST, DEFAULT_REDIS_HOST)
 REDIS_PORT: str = os.environ.get(ENV_REDIS_PORT, DEFAULT_REDIS_PORT)
-REDIS_URL: str = os.environ.get(ENV_REDIS_URL) or REDIS_URL_TEMPLATE.format(REDIS_HOST, REDIS_PORT)
+REDIS_TLS_ENABLED: bool = _bool(ENV_REDIS_TLS_ENABLED, DEFAULT_REDIS_TLS_ENABLED)
+REDIS_TLS_CA_FILE: str | None = os.environ.get(ENV_REDIS_TLS_CA_FILE) or None
+REDIS_URL: str = os.environ.get(ENV_REDIS_URL) or (
+    REDIS_TLS_URL_TEMPLATE if REDIS_TLS_ENABLED else REDIS_URL_TEMPLATE
+).format(REDIS_HOST, REDIS_PORT)
 REDIS_POOL_SIZE: int = _int(ENV_REDIS_POOL_SIZE, DEFAULT_REDIS_POOL_SIZE)
+REDIS_USERNAME: str | None = os.environ.get(ENV_REDIS_USERNAME) or None
 REDIS_PASSWORD: str | None = os.environ.get(ENV_REDIS_PASSWORD) or None
 
 OLLAMA_HOST: str = os.environ.get(ENV_OLLAMA_HOST, DEFAULT_OLLAMA_HOST)
 OLLAMA_AUTO_PULL: bool = _bool(ENV_OLLAMA_AUTO_PULL, DEFAULT_OLLAMA_AUTO_PULL)
 OLLAMA_PRUNE_MODELS: bool = _bool(ENV_OLLAMA_PRUNE_MODELS, DEFAULT_OLLAMA_PRUNE_MODELS)
+# The bundled runtime's request, volume and GPU, rendered by the chart; unset for a runtime Telark doesn't size.
+RUNTIME_MEMORY_MIB: int | None = mib(os.environ.get(ENV_RUNTIME_MEMORY_REQUEST, ""))
+RUNTIME_VOLUME_MIB: int | None = mib(os.environ.get(ENV_RUNTIME_VOLUME_SIZE, ""))
+RUNTIME_GPU: bool = _bool(ENV_RUNTIME_GPU, DEFAULT_RUNTIME_GPU)
 
 LOG_LEVEL: str = os.environ.get(ENV_LOG_LEVEL, DEFAULT_LOG_LEVEL)
 API_PORT: int = _int(ENV_API_PORT, DEFAULT_API_PORT)
@@ -135,7 +164,7 @@ APPLICATION_URL_TEMPLATE: str = EXPORTER_SERVICE_URL.rstrip("/") + APPLICATION_G
 APPLICATIONS_URL: str = EXPORTER_SERVICE_URL.rstrip("/") + APPLICATIONS_LIST_PATH
 PLANS_URL: str = EXPORTER_SERVICE_URL.rstrip("/") + PLANS_LIST_PATH
 PLAN_ENVIRONMENTS_URL: str = EXPORTER_SERVICE_URL.rstrip("/") + PLAN_ENVIRONMENTS_PATH
-SERVICE_TOKEN: str = os.environ.get(ENV_SERVICE_TOKEN, DEFAULT_SERVICE_TOKEN)
+SERVICE_TOKEN_FILE: str = os.environ.get(ENV_SERVICE_TOKEN_FILE, DEFAULT_SERVICE_TOKEN_FILE)
 # Exact origins only, as the Go services: with credentials, a "*" anywhere in an entry would let other origins in.
 CORS_ALLOWED_ORIGINS: list[str] = [
     origin.strip()

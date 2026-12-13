@@ -1,6 +1,6 @@
 ---
 name: graph-refactor-safely
-description: Use to plan and apply renames, find dead code or look for refactoring opportunities with dependency analysis when the code-review-graph MCP server is connected and list_graph_stats shows this repository indexed. Without an indexed graph, find references with normal search instead.
+description: Use to plan and apply renames, find dead code or look for refactoring opportunities with dependency analysis, when the code-review-graph MCP server has this repository indexed.
 ---
 
 # Refactor safely with the graph

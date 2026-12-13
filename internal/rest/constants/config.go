@@ -27,6 +27,9 @@ const (
 	HTTPErrorCode                                 = 400
 	HTTPServerErrorCode                           = 500
 	PeerServerErrorMessage                        = "upstream service error"
+	PeerErrorMessageLimit                         = 2048
+	PeerErrorBodyLimit                            = 1 << 20
+	DropRune                                      = -1
 	ReplaceCount                                  = 1
 	EmptySliceLength                              = 0
 	FirstIndex                                    = 0
@@ -36,6 +39,9 @@ const (
 	QuerySeparator                                = "?"
 	HeaderCacheControl                            = "Cache-Control"
 	CacheControlNoCache                           = "no-cache"
+	ETagListSeparator                             = ","
+	ETagWildcard                                  = "*"
+	WeakETagPrefix                                = "W/"
 	NameParam                                     = "{name}"
 	UserIDParam                                   = "{userId}"
 	IDParam                                       = "{id}"
@@ -50,9 +56,9 @@ const (
 	ConnectivitySyncIntervalSeconds               = 1
 	ConnectivityKeyTTLSeconds                     = 3
 	ConnectivityRedisOpTimeoutMillis              = 200
-	ErrStatus                        errors.Error = "status: %d"
 	ErrConnectivityServiceNotReady   errors.Error = "service not ready: %s"
 	ErrConfigReadFailed              errors.Error = "failed to read telark config before patch: %v"
+	ErrRegistryReportFailed          errors.Error = "registry report refused: %s"
 	ErrConfigResponseData            errors.Error = "invalid telark config response data"
 	ErrConfigMetadataMissing         errors.Error = "telark config metadata is missing"
 	ErrConfigVersionMissing          errors.Error = "telark config resourceVersion is missing"

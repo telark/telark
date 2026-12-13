@@ -8,10 +8,12 @@ Run: python -m pytest tests/test_review_cov.py
 """
 
 import asyncio
+import base64
 import json
 import os
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime
 
 import httpx
@@ -23,6 +25,7 @@ from analysis import insights, recommendations, review  # noqa: E402
 from core import exporter  # noqa: E402
 from core.models import AppInsights, Insight, Run  # noqa: E402
 from fakes import FakeRedis  # noqa: E402
+from redis import RedisError  # noqa: E402
 from tools import k8s_tools  # noqa: E402
 from tools.k8s_tools import K8s  # noqa: E402
 
@@ -110,7 +113,7 @@ def test_gather_reads_budget():
     inputs, api = _gather()
     # 4 lists x 2 namespaces (infra is excluded) + (GET + pods) x 2 workloads + 1 selector Service.
     assert inputs.gets == 4 * 2 + 2 * 2 + 1 == len(api.requests)
-    assert inputs.complete == {"W", "S", "P", "H", "N", "U", "A", "D", "X"}
+    assert inputs.complete == {"W", "S", "P", "H", "N", "A", "D", "X"}
     assert inputs.namespaces == ["shop", "shop-db"] and not any("/infra/" in p for p in api.paths())
     assert inputs.excluded == ["infra"], "the rules resolve the cards of a namespace excluded later"
     assert set(inputs.workloads) == {("shop", "deployment/api"), ("shop-db", "statefulset/db")}
@@ -212,7 +215,9 @@ def test_gather_timeout_and_wall(monkeypatch):
 def test_gather_without_cluster_access(_env):
     _env["fail"] = True
     inputs, api = _gather(k8s=False)
-    assert inputs.complete == {"A", "D", "U"} and api.requests == [] and inputs.plans is None
+    assert inputs.complete == {"A", "D"}
+    assert api.requests == []
+    assert inputs.plans is None
 
 
 def test_events_family_only_in_run():
@@ -239,36 +244,6 @@ def test_workload_cap_prefers_incident_workloads(monkeypatch):
     assert set(inputs.workloads) == {("shop", "deployment/api")}
 
 
-def _usage(ts, cpu="12m", mem="45.23Mi", available=True):
-    return {"resourceName": "api", "resourceKind": "Deployment", "namespace": "shop", "usage": {
-        "available": available, "timestamp": ts, "resources": {"usagePerInstance": [
-            {"name": "p1", "containers": [{"name": "app", "cpu": cpu, "memory": mem}]},
-            {"name": "p2", "containers": [{"name": "app", "cpu": "0.05", "memory": "10Mi"},
-                                          {"name": "side", "cpu": "bogus", "memory": "1Mi"}]}]}}}
-
-
-def test_usage_sample_appended_deduped_trimmed(monkeypatch):
-    redis = FakeRedis()
-    app = _app(metrics={"workloads": [_usage("2026-09-24T10:00:00Z")]})
-    inputs, _ = _gather(app=app, redis=redis)
-    (samples,) = inputs.usage.values()
-    assert list(inputs.usage) == [("shop", "deployment/api")]
-    assert samples[0]["containers"] == {"app": {"cpu_m": 50, "mem_b": 47427093}, "side": {"cpu_m": None, "mem_b": 1048576}}
-    # The same timestamp again: no new sample, no write.
-    redis.hashes["analyzer:usage"]["shop/shop"] = json.dumps(json.loads(redis.hashes["analyzer:usage"]["shop/shop"]))
-    inputs, _ = _gather(app=app, redis=redis)
-    assert len(inputs.usage[("shop", "deployment/api")]) == 1
-    # Unavailable or undated usage adds nothing; newer samples append and the oldest drop past USAGE_SAMPLES_MAX.
-    for bad in (_usage("2026-09-24T11:00:00Z", available=False), _usage("not a time"), _usage(None),
-                {**_usage("2026-09-24T11:00:00Z"), "usage": {"available": True, "timestamp": "2026-09-24T11:00:00Z"}}):
-        _gather(app=_app(metrics={"workloads": [bad]}), redis=redis)
-    monkeypatch.setattr(review, "USAGE_SAMPLES_MAX", 3)
-    for hour in range(11, 16):
-        _gather(app=_app(metrics={"workloads": [_usage(f"2026-09-24T{hour}:00:00Z")]}), redis=redis)
-    stored = json.loads(redis.hashes["analyzer:usage"]["shop/shop"])["shop/deployment/api"]
-    assert [s["t"] for s in stored] == [datetime(2026, 9, 24, h, tzinfo=UTC).timestamp() for h in (13, 14, 15)]
-
-
 def test_usage_family_needs_min_samples_and_span(monkeypatch):
     monkeypatch.setattr(review, "ANALYZER_USAGE_MIN_SAMPLES", 3)
     monkeypatch.setattr(review, "ANALYZER_USAGE_MIN_SPAN_SEC", 100)
@@ -278,14 +253,102 @@ def test_usage_family_needs_min_samples_and_span(monkeypatch):
     assert not review.sufficient([])
 
 
-def test_usage_redis_failure_leaves_family_incomplete():
-    class Down(FakeRedis):
-        async def hget(self, name, key):
-            from redis import ConnectionError as RedisConnectionError
-            raise RedisConnectionError("down")
+def _images_redis(last_pass_ago=10, api=None):
+    redis = FakeRedis()
+    if last_pass_ago is not None:
+        redis.hashes["images:meta"] = {"lastPassAt": str(int(time.time()) - last_pass_ago), "complete": "1"}
+    if api is not None:
+        redis.hashes["images:wc:shop/deployment/api"] = api
+    return redis
 
-    inputs, _ = _gather(redis=Down())
-    assert "U" not in inputs.complete and "W" in inputs.complete
+
+def _encoded(*fields):
+    """A rollup bucket as discovery writes it: unsigned varints in base64 without padding."""
+    out = bytearray()
+    for value in fields:
+        while value >= 0x80:
+            out.append(value & 0x7F | 0x80)
+            value >>= 7
+        out.append(value)
+    return base64.b64encode(bytes(out)).decode().rstrip("=")
+
+
+def _rollup(cpu_p95=50, mem_p95_kib=1024, samples=60):
+    return _encoded(3600, samples, 1, 40, cpu_p95, 60, 900, mem_p95_kib, 2000)
+
+
+NEW_HOURS = "images:ru:h:docker.io/library/nginx|sha256:new|shop|deployment|api|api"
+OLD_HOURS = "images:ru:h:docker.io/library/nginx|sha256:old|shop|deployment|api|api"
+
+
+def _usage_redis(sample_ago=10, hours=None, earlier=None):
+    record = {"container": "api", "repository": "docker.io/library/nginx", "digest": "sha256:new", "prevDigest": "sha256:old"}
+    redis = _images_redis(api={"c/api": json.dumps(record), "c/unnamed": json.dumps({"digest": "sha256:new"})})
+    if sample_ago is not None:
+        redis.hashes["images:ru:meta"] = {"lastSampleAt": str(int(time.time()) - sample_ago)}
+    redis.hashes[NEW_HOURS] = hours or {}
+    redis.hashes[OLD_HOURS] = earlier or {}
+    return redis
+
+
+def test_usage_reads_the_rollups_of_the_current_and_the_earlier_digest(monkeypatch):
+    # Skipped: a field that is no hour, no base64, a cut varint, too few fields, an hour without a reading.
+    hours = {"100": _rollup(50, 1024), "101": _rollup(70, 2048), "bad": _rollup(), "102": "%%%", "103": "gA",
+             "104": _encoded(1, 2), "105": _rollup(samples=0)}
+    redis = _usage_redis(hours=hours, earlier={"99": _rollup(10, 512), "100": _rollup(999, 9999)})
+    inputs, _ = _gather(redis=redis)
+    assert "U" in inputs.complete
+    assert inputs.usage == {("shop-db", "statefulset/db"): [], ("shop", "deployment/api"): [
+        {"t": 99 * 3600, "containers": {"api": {"cpu_m": 10, "mem_b": 512 * 1024}}},
+        {"t": 100 * 3600, "containers": {"api": {"cpu_m": 50, "mem_b": 1024 * 1024}}},
+        {"t": 101 * 3600, "containers": {"api": {"cpu_m": 70, "mem_b": 2048 * 1024}}}]}
+    monkeypatch.setattr(review, "USAGE_SAMPLES_MAX", 2)
+    inputs, _ = _gather(redis=redis)
+    assert [s["t"] for s in inputs.usage[("shop", "deployment/api")]] == [100 * 3600, 101 * 3600]
+
+
+class _FailingRollups(FakeRedis):
+    async def hgetall(self, name):
+        if name.startswith("images:ru:h:"):
+            raise RedisError("NOPERM")
+        return await super().hgetall(name)
+
+
+def _failing_rollups():
+    redis = _FailingRollups()
+    redis.hashes = _usage_redis().hashes
+    return redis
+
+
+@pytest.mark.parametrize("redis", [
+    _usage_redis(sample_ago=None),  # the sampler never ran (or is off)
+    _usage_redis(sample_ago=901),  # its last sample is stale
+    _usage_redis(sample_ago=-10**12),  # far ahead of this clock
+    _failing_rollups(),
+], ids=["missing", "stale", "future", "redis error"])
+def test_usage_stays_incomplete_without_a_fresh_sample(redis):
+    inputs, _ = _gather(redis=redis)
+    assert "U" not in inputs.complete
+    assert "I" in inputs.complete
+    assert "W" in inputs.complete
+
+
+def test_usage_is_not_read_without_the_image_records():
+    redis = _usage_redis()
+    del redis.hashes["images:meta"]
+    inputs, _ = _gather(redis=redis)
+    assert "U" not in inputs.complete
+    assert inputs.usage == {}
+
+
+def test_gather_reads_the_fresh_verdicts_of_each_reviewed_workload():
+    fresh = {"container": "api", "at": int(time.time()) - 60, "memory": {"outcome": "higher"}}
+    redis = _images_redis(api={})
+    redis.hashes["images:cmp:shop/deployment/api"] = {
+        "api": json.dumps(fresh), "old": json.dumps({**fresh, "at": int(time.time()) - 4 * 3600}),
+        "undated": json.dumps({"container": "x"}), "garbled": "{"}
+    inputs, _ = _gather(redis=redis)
+    assert inputs.comparisons == {("shop", "deployment/api"): [fresh], ("shop-db", "statefulset/db"): []}
 
 
 def test_selector_string_and_service_probe_skips():
@@ -298,6 +361,42 @@ def test_selector_string_and_service_probe_skips():
     assert inputs.selector_pods == {} and inputs.gets == 12
     inputs, _ = _gather(app=_app(services=(("infra", "x"), ("shop", "gone"))))
     assert inputs.selector_pods == {}
+
+
+def test_gather_reads_the_image_records_of_each_reviewed_workload():
+    good = {"container": "api", "tag": "1.27", "newer": {"tag": "1.29", "workloads": 2}}
+    redis = _images_redis(api={"c/api": json.dumps(good), "i/big": json.dumps({"x": "y" * 8192}),
+                               "c/garbled": "{not json", "c/list": "[1]"})
+    inputs, _ = _gather(redis=redis)
+    assert "I" in inputs.complete
+    # Oversized and garbled values are skipped; the workload without a key has nothing to report.
+    assert inputs.images == {("shop", "deployment/api"): [good], ("shop-db", "statefulset/db"): []}
+
+
+class _FailingHashes(FakeRedis):
+    async def hgetall(self, name):
+        raise RedisError("NOPERM")
+
+
+@pytest.mark.parametrize("redis", [
+    _images_redis(last_pass_ago=None),  # the collector never ran (or is off)
+    _images_redis(last_pass_ago=1801),  # its last pass is stale: off or failing
+    _images_redis(last_pass_ago=-10**12),  # far ahead of this clock
+], ids=["missing", "stale", "future"])
+def test_gather_leaves_images_incomplete_without_a_fresh_pass(redis):
+    inputs, _ = _gather(redis=redis)
+    assert "I" not in inputs.complete
+
+
+def test_gather_leaves_images_incomplete_on_a_bad_meta_or_a_redis_error():
+    redis = _images_redis()
+    redis.hashes["images:meta"]["lastPassAt"] = "-5"
+    assert "I" not in _gather(redis=redis)[0].complete
+    redis = _FailingHashes()
+    redis.hashes["images:meta"] = {"lastPassAt": str(int(time.time()))}
+    inputs, _ = _gather(redis=redis)
+    assert "I" not in inputs.complete
+    assert "W" in inputs.complete
 
 
 def test_invalid_production_pattern_fails_import():

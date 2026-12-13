@@ -34,9 +34,7 @@ func NewSnapshotClient() *SnapshotClient {
 }
 
 func (c *SnapshotClient) CreateSnapshotAndReturnPath(
-	id string,
-	scope string,
-	namespace string,
+	id, scope, namespace string,
 	generation int,
 	manifest any,
 ) (string, error) {
@@ -60,9 +58,7 @@ func (c *SnapshotClient) CreateSnapshotAndReturnPath(
 }
 
 func (c *SnapshotClient) createSnapshotOnce(
-	id string,
-	scope string,
-	namespace string,
+	id, scope, namespace string,
 	generation int,
 	manifest any,
 ) (string, error) {
@@ -77,9 +73,7 @@ func (c *SnapshotClient) createSnapshotOnce(
 }
 
 func (c *SnapshotClient) createSnapshotCall(
-	id string,
-	scope string,
-	namespace string,
+	id, scope, namespace string,
 	generation int,
 	manifest any,
 ) (string, error) {
@@ -94,7 +88,7 @@ func (c *SnapshotClient) createSnapshotCall(
 	err := circuitbreaker.ExecuteExporter(func() error {
 		resp := c.client.CreateSnapshot(payload)
 		if resp == nil {
-			return errors.New(string(constants.ErrFailedCreateSnapshot))
+			return errors.New(string(constants.ErrCreateSnapshotNoResponse))
 		}
 		if resp.Status != http.StatusOK {
 			return classifyStatus(resp.Status, fmt.Errorf(
@@ -129,9 +123,7 @@ func snapshotPathFrom(data any) (string, error) {
 }
 
 func (c *SnapshotClient) verifySnapshotReadable(
-	id string,
-	scope string,
-	namespace string,
+	id, scope, namespace string,
 	generation int,
 ) error {
 	var lastErr error
@@ -154,9 +146,7 @@ func (c *SnapshotClient) verifySnapshotReadable(
 }
 
 func (c *SnapshotClient) DeleteSnapshot(
-	id string,
-	scope string,
-	namespace string,
+	id, scope, namespace string,
 	generation int,
 ) error {
 	return circuitbreaker.ExecuteExporter(func() error {
@@ -165,7 +155,7 @@ func (c *SnapshotClient) DeleteSnapshot(
 			return classifyWrapped(err, fmt.Errorf(string(constants.ErrFailedDeleteSnapshot), err))
 		}
 		if resp == nil {
-			return errors.New(string(constants.ErrFailedDeleteSnapshot))
+			return errors.New(string(constants.ErrDeleteSnapshotNoResponse))
 		}
 		if resp.Status != http.StatusOK {
 			return classifyStatus(resp.Status, fmt.Errorf(
@@ -180,9 +170,7 @@ func (c *SnapshotClient) DeleteSnapshot(
 
 func (c *SnapshotClient) GetSnapshotManifest(
 	ctx context.Context,
-	snapshotID string,
-	scope string,
-	namespace string,
+	snapshotID, scope, namespace string,
 	generation int,
 ) ([]unstructured.Unstructured, error) {
 	var out []unstructured.Unstructured

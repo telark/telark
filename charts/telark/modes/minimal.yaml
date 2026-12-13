@@ -1,6 +1,6 @@
 # Install mode minimal (--set app.mode=minimal), the smallest footprint: one replica per service,
 # no disruption budgets, small resources that fit one dev node. For development, demos and
-# evaluation: a lost node takes the service down. Sizes telark's own services only (redis, nats and
+# evaluation: a lost node takes the service down. Sizes telark's own services only (valkey, nats and
 # kyverno are the same in every mode) and says nothing about security (app.security.crdGuard is separate).
 # As applications grow, discovery outgrows 256Mi and the exporter's 20 QPS limit throttles bulk
 # deletes, so use standard.

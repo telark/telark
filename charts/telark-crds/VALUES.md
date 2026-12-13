@@ -1,6 +1,6 @@
 # telark-crds
 
-![Version: 0.1.1](https://img.shields.io/badge/Version-0.1.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.2.1](https://img.shields.io/badge/AppVersion-0.2.1-informational?style=flat-square)
+![Version: 0.2.0](https://img.shields.io/badge/Version-0.2.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.3.0](https://img.shields.io/badge/AppVersion-0.3.0-informational?style=flat-square)
 
 Custom resource definitions for Telark, a protection gate for Kubernetes applications. Bundled by the telark chart, or installed standalone.
 
@@ -18,7 +18,7 @@ Custom resource definitions for Telark, a protection gate for Kubernetes applica
 
 ## Requirements
 
-Kubernetes: `>=1.30.0-0`
+Kubernetes: `>=1.34.0-0`
 
 ## Values
 

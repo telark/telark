@@ -2,10 +2,12 @@ package authz
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	authmetadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
 	"github.com/telark/telark/internal/x-ware/authz"
+	pin "github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"
 	sessionutils "github.com/telark/telark/services/exporter/internal/utils/auth/session"
@@ -32,6 +34,14 @@ func (*Resolver) UserIDForToken(token string) (string, error) {
 	session, err := sessionutils.ValidateSessionExpiration(resource)
 	if err != nil {
 		return constants.EmptyString, authz.ErrSessionExpired
+	}
+
+	// An unproven session of the pinned account has ended; a bootstrap status that can't be read is an outage.
+	if err := pin.ProveSession(resource.GetName(), session); err != nil {
+		if errors.Is(err, pin.ErrSessionProof) {
+			return constants.EmptyString, authz.ErrSessionExpired
+		}
+		return constants.EmptyString, err
 	}
 
 	return session.UserID, nil

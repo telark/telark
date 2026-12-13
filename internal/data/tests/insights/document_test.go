@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	seededModel = "granite4:350m"
+	seededModel = "granite4:350m-h"
 
 	sampleNamespace   = "prod"
 	sampleName        = "api"

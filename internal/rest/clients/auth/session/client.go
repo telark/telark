@@ -9,6 +9,7 @@ import (
 	"github.com/telark/telark/internal/rest/clients/shared"
 	"github.com/telark/telark/internal/rest/constants"
 	eps "github.com/telark/telark/internal/rest/endpoints/auth"
+	restmapper "github.com/telark/telark/internal/rest/mappers"
 	"github.com/telark/telark/internal/rest/response"
 )
 
@@ -39,8 +40,9 @@ func selfHeaders(token string) map[string]string {
 	return map[string]string{dataconstants.HeaderSessionToken: authdata.SessionName(token)}
 }
 
-func (c *Client) CreateSessionByUser(userID string, session *authdata.Session) *response.GenericResponse {
-	return c.withUser(userID).Create(eps.CreateSessionByUser, session)
+func (c *Client) CreateSessionByUser(userID string, session *authdata.Session, stamp authdata.Stamp) *response.GenericResponse {
+	return shared.ExecuteRequestWithHeaders(c.withUser(userID), base.Post, eps.CreateSessionByUser,
+		restmapper.MapToJSONPayload(session), stamp.Headers())
 }
 
 func (c *Client) GetAllSessionsByUser(userID string) ([]*authdata.Session, error) {

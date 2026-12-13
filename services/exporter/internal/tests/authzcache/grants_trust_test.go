@@ -2,14 +2,15 @@ package authzcache
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
 	roledata "github.com/telark/telark/internal/data/resources/role"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
+	rediscache "github.com/telark/telark/internal/x-ware/redis/cache"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
@@ -18,40 +19,51 @@ import (
 const (
 	grantsUserID  = "u-victim"
 	plantedGrants = `{"scopes":{"settings":"owner"},"rules":{}}`
-	serviceToken  = "test-service-token"
+	// A key a Secret holds, which the cache's own never is.
+	secretHeldKey = "test-events-signing-key"
 
 	generationKey = "authz:generation"
 	// Below any generation a bump leaves behind.
 	rolledBackGen = "0"
 
-	signWithTokenFailed = "SignGrantsEntry failed with a service token present"
+	signWithTokenFailed = "SignGrantsEntry failed"
 )
 
 // Redis is untrusted, so a cached grant is attacker-controllable. An
 // entry without a valid signature must be ignored, not obeyed — otherwise
-// anyone able to write one key grants themselves any permission.
+// anyone able to write one key grants themselves any permission. The cache's key is this
+// process's own, so an entry signed with a key read from a Secret is as planted as a bare one.
 func TestPlantedGrantsAreNotTrusted(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, serviceToken)
-
-	mr := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	t.Cleanup(func() { _ = client.Close() })
-	exprdb.Set(client)
-
-	if err := mr.Set(cacheKey(currentGeneration(t, mr)), plantedGrants); err != nil {
-		t.Fatalf("planting the cache entry: %v", err)
+	plant := map[string]func(gen string) string{
+		"unsigned": func(string) string { return plantedGrants },
+		"signed with a key a Secret holds": func(gen string) string {
+			binding := rediscache.BuildKey(constants.AuthzKeyGrants, gen, grantsUserID)
+			signed, _ := xauthz.SignRedisEntry(secretHeldKey, binding, `{"issuedAt":`+strconv.FormatInt(time.Now().Unix(), 10)+`,"grants":{}}`)
+			return signed
+		},
 	}
+	for name, entry := range plant {
+		t.Run(name, func(t *testing.T) {
+			mr := miniredis.RunT(t)
+			client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+			t.Cleanup(func() { _ = client.Close() })
+			exprdb.Set(client)
 
-	if _, err := authz.NewResolver().GrantsForUser(grantsUserID); err == nil {
-		t.Fatal("planted grants were accepted as this user's permissions")
+			gen := currentGeneration(t, mr)
+			if err := mr.Set(cacheKey(gen), entry(gen)); err != nil {
+				t.Fatalf("planting the cache entry: %v", err)
+			}
+
+			if _, err := authz.NewResolver().GrantsForUser(grantsUserID); err == nil {
+				t.Fatal("planted grants were accepted as this user's permissions")
+			}
+		})
 	}
 }
 
 // Rejecting a planted entry only proves something if the key it was planted at
 // is the key the cache actually reads, so the same key must work when signed.
 func TestSignedGrantsAtTheCacheKeyAreUsed(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, serviceToken)
-
 	mr := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = client.Close() })
@@ -102,7 +114,6 @@ func plantSigned(t *testing.T, mr *miniredis.Miniredis, gen string, issuedAt tim
 // Signed entries are copyable out of an untrusted Redis; pinning the
 // generation back to theirs, or keeping them past the TTL, must not replay them.
 func TestReplayedGrantsAreNotTrusted(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceToken, serviceToken)
 	tests := []struct {
 		name       string
 		rolledBack bool

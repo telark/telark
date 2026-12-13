@@ -8,11 +8,16 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	webauthnlib "github.com/go-webauthn/webauthn/webauthn"
 
+	authdata "github.com/telark/telark/internal/data/auth"
 	dataerrors "github.com/telark/telark/internal/data/errors"
+	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	userresource "github.com/telark/telark/internal/data/resources/user"
+	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	"github.com/telark/telark/services/auth/internal/bootstrap"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
 	"github.com/telark/telark/services/auth/internal/helpers/shared"
@@ -58,10 +63,7 @@ func TestBuildUsername(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := authhelper.BuildUsername(c.email)
-			if err != nil {
-				t.Fatalf("BuildUsername(%q) = %v", c.email, err)
-			}
+			got := authhelper.BuildUsername(c.email)
 			if !strings.HasPrefix(got, c.prefix) {
 				t.Fatalf("BuildUsername(%q) = %q, want prefix %q", c.email, got, c.prefix)
 			}
@@ -72,10 +74,7 @@ func TestBuildUsername(t *testing.T) {
 	}
 
 	long := strings.Repeat("x", longLocalPartLen) + "@x.com"
-	got, err := authhelper.BuildUsername(long)
-	if err != nil {
-		t.Fatalf("BuildUsername(long) = %v", err)
-	}
+	got := authhelper.BuildUsername(long)
 	if len(got) > constants.UsernameMaxLocalLen+separatorLen+hexCharsPerByte*constants.UsernameRandomBytes {
 		t.Fatalf("local part not truncated: %q", got)
 	}
@@ -266,7 +265,7 @@ func TestPasskeyMutationsFailClosed(t *testing.T) {
 		t.Fatal("CreatePasskeyFromCredential returned nil")
 	}
 
-	if _, err := authhelper.CreatePasskey(testUserID, passkey); err == nil {
+	if _, err := authhelper.CreatePasskey(testUserID, passkey, authdata.Stamp{}); err == nil {
 		t.Fatal("CreatePasskey should fail with no backend")
 	}
 	if _, err := authhelper.UpdatePasskey(testUserID, testCredID, map[string]any{"k": "v"}); err == nil {
@@ -274,7 +273,7 @@ func TestPasskeyMutationsFailClosed(t *testing.T) {
 	}
 
 	user := &userresource.User{ID: testUserID}
-	if err := authhelper.AttachPasskeyIdentity(testUserID, user, &webauthnlib.Credential{ID: []byte{1}}); err == nil {
+	if err := authhelper.AttachPasskeyIdentity(testUserID, user, testCredID, authdata.Stamp{}); err == nil {
 		t.Fatal("AttachPasskeyIdentity should fail with no backend")
 	}
 }
@@ -311,10 +310,9 @@ func TestEnrollmentFailsClosedWithoutRedis(t *testing.T) {
 	}
 }
 
-// Without Redis break-glass holds no run and no freeze and drops no ceremony: each step fails closed.
-func TestBreakGlassFailsClosedWithoutRedis(t *testing.T) {
+// Without Redis an auth request holds no run and drops no ceremony: each step fails closed.
+func TestAuthRequestFailsClosedWithoutRedis(t *testing.T) {
 	steps := map[string]func() error{
-		"freeze": func() error { return authhelper.Freeze(testUserID) },
 		"lock the run": func() error {
 			_, err := authhelper.LockRun()
 			return err
@@ -331,6 +329,17 @@ func TestBreakGlassFailsClosedWithoutRedis(t *testing.T) {
 	}
 }
 
+// Without Redis no passkey is held, so nothing can be co-signed: the ceremony reports the backend unavailable.
+func TestCoSignFailsClosedWithoutRedis(t *testing.T) {
+	testutil.StubBackend(t, &testutil.FakeExporter{
+		Bootstrap: telarkconfig.BootstrapStatus{UserID: testUserID, PinnedAt: time.Now().UTC().Format(time.RFC3339)},
+	})
+	start := httptest.NewRequestWithContext(t.Context(), http.MethodPost, rootPath, http.NoBody)
+	if _, err := bootstrap.StartApproval(start, testCredID, bootstrapeps.ActionAddPasskey); !errors.Is(err, shared.ErrBackendUnavailable) {
+		t.Fatalf("start = %v, want %v", err, shared.ErrBackendUnavailable)
+	}
+}
+
 // A session is minted from the cached config; with no backend the create call
 // fails, and a returned token is never empty.
 func TestCreateUserSession(t *testing.T) {
@@ -338,7 +347,7 @@ func TestCreateUserSession(t *testing.T) {
 	t.Setenv("RP_NAME", "Test")
 	t.Setenv("RP_ORIGIN", "http://localhost:3000")
 
-	token, _, err := authhelper.CreateUserSession(testUserID, nil)
+	token, _, err := authhelper.CreateUserSession(testUserID, nil, authdata.Stamp{})
 	if err == nil && token == "" {
 		t.Fatal("CreateUserSession returned an empty token without an error")
 	}
@@ -367,7 +376,7 @@ func TestCreateUserSessionRefusesTerminatingOrInactiveUser(t *testing.T) {
 				w.WriteHeader(c.status)
 				_, _ = w.Write([]byte(c.body))
 			}))
-			token, _, err := authhelper.CreateUserSession(testUserID, nil)
+			token, _, err := authhelper.CreateUserSession(testUserID, nil, authdata.Stamp{})
 			if err == nil || token != "" {
 				t.Fatalf("CreateUserSession = (%q, %v), want refusal", token, err)
 			}
@@ -378,6 +387,55 @@ func TestCreateUserSessionRefusesTerminatingOrInactiveUser(t *testing.T) {
 				t.Fatalf("refusal %v carries no code", err)
 			}
 			testutil.Equal(t, "code", refusal.Code, c.code)
+		})
+	}
+}
+
+// The exporter's 403 for a bootstrap session no anchored passkey proves is the one refusal of a session create that
+// auth names to the person signing in, matched on the status and the exact text. Every other answer stays a fault.
+func TestOpenSessionNamesAnUnprovenBootstrapSession(t *testing.T) {
+	active := `{"data":{"id":"uid","status":{"phase":"active"}}}`
+	answer := func(message string) string {
+		raw, err := json.Marshal(map[string]any{"error": true, "message": message})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	unproven := string(authdata.ErrSessionUnproven)
+	cases := []struct {
+		name    string
+		status  int
+		message string
+		want    int
+	}{
+		{"the proof refusal", http.StatusForbidden, unproven, http.StatusForbidden},
+		{"another 403", http.StatusForbidden, "the caller may not create sessions", http.StatusInternalServerError},
+		{"a 409", http.StatusConflict, unproven, http.StatusInternalServerError},
+		{"a 400", http.StatusBadRequest, unproven, http.StatusInternalServerError},
+		{"a 500", http.StatusInternalServerError, unproven, http.StatusInternalServerError},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			testutil.StubBackend(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					w.WriteHeader(c.status)
+					_, _ = w.Write([]byte(answer(c.message)))
+					return
+				}
+				_, _ = w.Write([]byte(active))
+			}))
+			err := authhelper.OpenSession(&authdata.Session{}, testUserID, nil, authdata.Stamp{})
+			if err == nil {
+				t.Fatal("OpenSession opened a refused session")
+			}
+			testutil.Equal(t, "status", shared.GetStatusCodeForSessionError(err), c.want)
+			refusal, coded := errors.AsType[*shared.RefusalError](err)
+			testutil.Equal(t, "coded", coded, c.want == http.StatusForbidden)
+			if coded {
+				testutil.Equal(t, "code", refusal.Code, constants.RefusalBootstrapSessionUnproven)
+				testutil.Equal(t, "message", err.Error(), string(constants.ErrBootstrapSessionUnproven))
+			}
 		})
 	}
 }

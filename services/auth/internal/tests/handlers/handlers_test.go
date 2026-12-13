@@ -28,7 +28,7 @@ const (
 	emptyJSON = "{}"
 	emailBody = `{"email":"a@b.com"}`
 	// Auth signs the Redis entries that decide who registers a passkey with it.
-	testServiceToken = "test-service-token"
+	testSigningKey = "test-signing-key"
 )
 
 // Shared by the package: tests read keys and move the clock of the Redis behind auth.
@@ -48,7 +48,7 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv("REDIS_PORT", mr.Port()); err != nil {
 		panic(err)
 	}
-	if err := os.Setenv(dataconstants.EnvServiceToken, testServiceToken); err != nil {
+	if err := os.Setenv(dataconstants.EnvAuthSigningKey, testSigningKey); err != nil {
 		panic(err)
 	}
 	redishelper.NewRedisClientWithRetry(context.Background())

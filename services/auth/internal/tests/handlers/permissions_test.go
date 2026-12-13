@@ -58,6 +58,7 @@ func stubExporter(t *testing.T, stub http.RoundTripper) {
 		clients.GetUserClient().GetHTTPClient(),
 		clients.GetPasskeyClient().GetHTTPClient(),
 		clients.GetConfigClient().GetHTTPClient(),
+		clients.GetBootstrapClient().GetHTTPClient(),
 	} {
 		previous := c.Transport
 		c.Transport = stub

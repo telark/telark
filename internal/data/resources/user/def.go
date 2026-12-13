@@ -20,9 +20,10 @@ type User struct {
 }
 
 type UserSettings struct {
-	Timezone string `json:"timezone,omitempty"`
-	Region   string `json:"region,omitempty"`
-	Theme    string `json:"theme,omitempty"`
+	Timezone   string `json:"timezone,omitempty"`
+	Region     string `json:"region,omitempty"`
+	Theme      string `json:"theme,omitempty"`
+	ImagesView string `json:"imagesView,omitempty"`
 }
 
 type UserIdentity struct {

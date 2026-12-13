@@ -55,6 +55,7 @@ func TestRequestRoutesRefuseMalformedBodies(t *testing.T) {
 		{"open, not JSON", requestsPath, notJSON, http.StatusUnprocessableEntity},
 		{"open, mistyped", requestsPath, mistypedEmail, http.StatusBadRequest},
 		{"open, no email", requestsPath, blankEmail, http.StatusBadRequest},
+		{"approve, not JSON", requestsPath + pathSep + requestID + pathSep + approve, notJSON, http.StatusUnprocessableEntity},
 		{"cancel, not JSON", requestsPath + pathSep + requestID + pathSep + cancel, notJSON, http.StatusUnprocessableEntity},
 		{"complete, not JSON", requestsPath + pathSep + requestID + pathSep + complete, notJSON, http.StatusUnprocessableEntity},
 		{"complete, mistyped", requestsPath + pathSep + requestID + pathSep + complete, mistypedKeep, http.StatusBadRequest},
@@ -106,7 +107,7 @@ func TestGarbledStampsFailTheRequest(t *testing.T) {
 		{"a run over a completed replacement", completedReplacement,
 			func(t *testing.T) { open(t, otherEmail, http.StatusInternalServerError) }},
 		{"an approval", garbled(replacement(telarkconfig.BootstrapStatePending, time.Now())),
-			func(t *testing.T) { act(t, requestID, approve, constants.EmptyString, http.StatusInternalServerError) }},
+			func(t *testing.T) { act(t, requestID, approve, unsignedApproval, http.StatusInternalServerError) }},
 		{"a sign-in's cancel", garbled(pending(time.Now())),
 			func(t *testing.T) { act(t, requestID, cancel, signedInBody, http.StatusInternalServerError) }},
 		{"a keep pass on an ended recovery", garbled(recovery(telarkconfig.BootstrapStateCanceled, time.Now())),
@@ -124,8 +125,8 @@ func TestGarbledStampsFailTheRequest(t *testing.T) {
 }
 
 func TestApprovalAfterTheWaitIsRefused(t *testing.T) {
-	pinnedDirectory(t, replacement(telarkconfig.BootstrapStatePending, time.Now().Add(-justOver)))
-	equal(t, "eligible", act(t, requestID, approve, constants.EmptyString, http.StatusConflict).Eligible, false)
+	client := pinnedDirectory(t, replacement(telarkconfig.BootstrapStatePending, time.Now().Add(-justOver)))
+	equal(t, "eligible", approveSigned(t, client, requestID, http.StatusConflict).Eligible, false)
 }
 
 func TestAPendingReplacementCompletesOnlyOnceApproved(t *testing.T) {
@@ -329,7 +330,7 @@ func TestPinAtStartReturnsReadFailures(t *testing.T) {
 	}
 }
 
-// A first passkey's pin that fails can't fail the passkey, saved by then: it is logged, and break-glass waits for the
+// A first passkey's pin that fails can't fail the passkey, saved by then: it is logged, and an auth request waits for the
 // next start. The markers after a pin that landed are only logged too.
 func TestFirstPasskeyPinFailuresAreLogged(t *testing.T) {
 	cases := []struct {

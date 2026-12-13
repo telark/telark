@@ -1,0 +1,132 @@
+/* Initial value only; useSidebarCollapse sets it on the content pane. Not inherited, so a toggle
+   restyles the pane alone instead of every element on the page. */
+@property --sidebar-width {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 260px;
+}
+
+/* A drag moves the edge itself: neither the sidebar nor the content may trail the pointer. */
+body[data-sidebar-dragging] .tk-sidebar,
+body[data-sidebar-dragging] #app-content {
+  transition: none !important;
+}
+
+html,
+body,
+#root,
+#root *,
+.ant-app,
+.ant-app * {
+  font-family:
+    'Geist',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif !important;
+}
+
+/* The page background must live on the document, not only on the layout element:
+   the layout is only as tall as its content, so scrolling past it (or rubber-band
+   overscroll) would otherwise expose the browser's white default. */
+html,
+body {
+  background-color: var(--color-page-bg);
+  /* Makes scrollbars and overscroll render dark instead of light. */
+  color-scheme: dark;
+}
+
+html[data-theme='light'],
+html[data-theme='light'] body {
+  color-scheme: light;
+}
+
+/* Pages scroll in the content pane. A tooltip at the screen edge pokes out a few pixels, and a
+   window scrollbar for it would shrink and reflow the whole app for a moment. */
+html {
+  overflow-x: hidden;
+}
+
+/* Chrome paints autofilled text via a UA !important rule, which outranks every
+   author rule, and picks its color from color-scheme — so under the dark root
+   above it goes white. Light surfaces must declare their own scheme or their
+   autofilled fields render white-on-white. */
+.auth-root[data-theme='light'],
+.app-panel-surface {
+  color-scheme: light;
+}
+
+/* Under color-scheme: dark the UA paints autofilled fields with its own blue
+   background. Nothing but an inset shadow overrides it, so the field keeps the
+   surface its component defines. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px transparent inset;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+/* The UA selection highlight is blue under color-scheme: dark. Slate reads on
+   both the dark page and the white panel surfaces. */
+::selection {
+  background: var(--color-selection-bg);
+}
+
+/* Manifests are code: they must stay monospace. The `#root *` Geist rule above is
+   !important AND id-scoped, so this must be id-scoped too to out-specify it. */
+#root .manifest-code,
+#root .manifest-code *,
+.ant-app .manifest-code,
+.ant-app .manifest-code *,
+/* Portals (popovers) render outside #root, where only the bare class reaches. */
+.manifest-code,
+.manifest-code * {
+  font-family:
+    'Geist Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, monospace !important;
+}
+
+body {
+  font-weight: 400;
+}
+
+h1,
+h2,
+h3 {
+  text-rendering: optimizeSpeed;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* Hide asterisks from required form fields but keep validation */
+#root
+  .no-asterisk
+  .ant-form-item-label
+  > label.ant-form-item-required:not(.ant-form-item-required-mark-optional)::before {
+  display: none;
+}
+
+/* Scrollable lists that must not show a scrollbar (change-log entries). */
+.tk-scroll-hidden {
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.tk-scroll-hidden::-webkit-scrollbar {
+  display: none;
+}
+
+/* List row actions reset every style inline (all: unset), so only !important brings back
+   their keyboard focus ring. */
+.tk-row-action:focus-visible {
+  outline: 2px solid var(--color-info) !important;
+}
+
+/* The panel's plain buttons (SLIDE_OUT.HEADER_BUTTON_CLASS) get the ring antd draws on the panel
+   surface (PANEL_THEME_TOKENS); !important beats the inline all: unset some of them carry. */
+.tk-panel-header-button:focus-visible {
+  outline: 3px solid var(--color-text-on-surface-muted) !important;
+  outline-offset: 1px !important;
+}

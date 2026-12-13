@@ -205,7 +205,8 @@ class FakeOllama:
     `overrides[path]` (an httpx.Response or an exception to raise) replaces the default
     answer; `hook(path)` runs before each answer. A pull installs the model only when
     its scripted lines end with 'success'. /api/chat answers the fast narration with
-    `narration`, a list of (title, summary).
+    `narration`, a list of (title, summary). `details[model]` adds a size and a digest to its
+    /api/tags row, `licenses[model]` a license text to its /api/show answer.
     """
 
     def __init__(self, models=("qwen3:4b",), capabilities=("completion", "tools")):
@@ -214,6 +215,8 @@ class FakeOllama:
         self.overrides: dict = {}
         self.pull_lines = [{"status": "pulling manifest"}, {"status": "success"}]
         self.narration: list[tuple[str, str]] = []
+        self.details: dict[str, dict] = {}
+        self.licenses: dict[str, str] = {}
         self.hook = None
         self.paths: list[str] = []
 
@@ -228,12 +231,14 @@ class FakeOllama:
         if override is not None:
             return override
         if path == "/api/tags":
-            return httpx.Response(200, json={"models": [{"name": m} for m in sorted(self.models)]})
+            return httpx.Response(200, json={"models": [{"name": m, **self.details.get(m, {})}
+                                                        for m in sorted(self.models)]})
         body = json.loads(request.content)
         if path == "/api/show":
             if body["model"] not in self.models:
                 return httpx.Response(404, json={"error": f"model '{body['model']}' not found"})
-            return httpx.Response(200, json={"capabilities": self.capabilities})
+            return httpx.Response(200, json={"capabilities": self.capabilities,
+                                             "license": self.licenses.get(body["model"], "")})
         if path == "/api/chat":
             content = json.dumps({"insights": [{"title": t, "summary": s} for t, s in self.narration]})
             return httpx.Response(200, json={"message": {"role": "assistant", "content": content}, "done": True})

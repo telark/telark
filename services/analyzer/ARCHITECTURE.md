@@ -187,7 +187,7 @@ restarted.
 
 ## Recommendations
 
-The 60 setup-review rules fall into 10 families (`reliability`, `resources`, `scaling`, `security`,
+The setup-review rules fall into 10 families (`reliability`, `resources`, `scaling`, `security`,
 `images`, `config`, `networking`, `change_risk`, `protection`, `consistency`). Their cards share the
 document as `category: recommendation` (`kind` = family, `reason` = `<family>.<rule>`), one per
 workload and rule (the four usage rules: per container and resource), capped at the 40 most severe
@@ -213,9 +213,16 @@ text is exact.
   resolves only when a complete review no longer finds it. A workload GET that answers 404 is not a
   failure: discovery keeps an Application's last resource list when its last workload is deleted, so
   the workload counts as gone and its cards resolve.
-- **Usage rules** need the Application metrics (`metrics.workloads[].usage`, metrics-server): each
-  review appends one sample (max over instances) to `analyzer:usage` (≤ 48 per workload); the rules
-  use the p95 of at least `ANALYZER_USAGE_MIN_SAMPLES` samples over `ANALYZER_USAGE_MIN_SPAN_SEC`.
+- **Usage rules** read discovery's hourly usage rollups (`images:ru:h:<series>`, read-only): for each
+  container, the series of the digest it runs and of the one it ran before, one sample per hour (the
+  hour's p95 per replica), the newest 48. The rules use the p95 of at least
+  `ANALYZER_USAGE_MIN_SAMPLES` samples over `ANALYZER_USAGE_MIN_SPAN_SEC`. With the sampler off or
+  stale (`images:ru:meta`'s `lastSampleAt` older than 15 minutes) the usage family is incomplete, and
+  the rules neither fire nor resolve.
+- **Version-change rules** (`images.restart_regression`, `images.memory_regression`,
+  `images.memory_improvement`) read discovery's before-and-after verdicts (`images:cmp:<workload>`,
+  one record per container whose version changed, judged again every hour). The analyzer never
+  compares versions itself; a record older than three hours is ignored.
 - **Production**: an app is production when a namespace, or the environment of a protection plan that
   covers it, matches `ANALYZER_PRODUCTION_PATTERN`; that enables the protection rules. A workload is
   judged by its own namespace and the environments of the covering plans whose scope reaches it: that
@@ -254,9 +261,9 @@ sweep due=12 reviewed=12 removed=0
   `lastReviewAt` even when no card changes.
 - **Index and review keys**: `analyzer:index` (ZSET, member `<ns>/<name>`, score = last document
   write in unix ms; written after the document, removed after it; discovery's Insights page reads
-  its rows from it), `analyzer:usage` (hash, per app: ≤ 48 usage samples per workload) and
+  its rows from it), and
   `analyzer:review` (hash, per app: `<generation>:<epoch>` of its last review). The sweep removes
-  all three for a deleted app. Discovery's application reset (the API and auto-cleanup) removes them
+  both for a deleted app. Discovery's application reset (the API and auto-cleanup) removes them
   at once, with the app's document, cooldowns and run lease in every namespace, so a recreated app
   starts clean.
 - **The contract is frozen in Go** (`internal/data/insights`,

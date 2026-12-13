@@ -7,6 +7,7 @@ import (
 	"github.com/telark/telark/internal/rest/base"
 	applicationeps "github.com/telark/telark/internal/rest/endpoints/applications"
 	clustereps "github.com/telark/telark/internal/rest/endpoints/cluster"
+	imageseps "github.com/telark/telark/internal/rest/endpoints/images"
 	insightseps "github.com/telark/telark/internal/rest/endpoints/insights"
 	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
 	"github.com/telark/telark/internal/rest/router"
@@ -21,6 +22,7 @@ func Requirements() map[string]authz.Requirement {
 	addCluster(requirements)
 	addApplications(requirements)
 	addInsights(requirements)
+	addImages(requirements)
 	addPlans(requirements)
 
 	return requirements
@@ -58,6 +60,17 @@ func addApplications(r map[string]authz.Requirement) {
 func addInsights(r map[string]authz.Requirement) {
 	r[router.Key(base.Get, insightseps.Applications)] = authz.Read(roledata.ScopeInsights)
 	r[router.Key(base.Get, insightseps.List)] = authz.Read(roledata.ScopeInsights)
+}
+
+func addImages(r map[string]authz.Requirement) {
+	r[router.Key(base.Get, imageseps.List)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Get, imageseps.Repository)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Get, imageseps.Compare)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Get, imageseps.Application)] = authz.Read(roledata.ScopeImages)
+	// It names the Secret the reader signs in with, so it reads like the setting that holds the reference.
+	r[router.Key(base.Get, imageseps.RegistryAccess)] = authz.Read(roledata.ScopeSettings)
+	r[router.Key(base.Get, imageseps.RegistryWork)] = authz.Internal
+	r[router.Key(base.Post, imageseps.RegistryResults)] = authz.Internal
 }
 
 func addPlans(r map[string]authz.Requirement) {

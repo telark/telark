@@ -1,9 +1,14 @@
 package authz
 
 import (
+	"context"
+	"crypto/sha256"
 	"net/http"
+	"sync"
+	"time"
 
 	roledata "github.com/telark/telark/internal/data/resources/role"
+	authenticationclient "k8s.io/client-go/kubernetes/typed/authentication/v1"
 )
 
 type (
@@ -38,6 +43,24 @@ type Identity struct {
 	Grants   Grants
 }
 
+// An invalid token answers ErrServiceTokenInvalid; any other error is an outage.
+type ServiceVerifier interface {
+	ServiceForToken(ctx context.Context, token string) (string, error)
+}
+
+type (
+	serviceVerdict struct {
+		service string
+		expires time.Time
+	}
+	tokenReviewVerifier struct {
+		reviews  authenticationclient.TokenReviewInterface
+		accounts map[string]string
+		mu       sync.Mutex
+		verdicts map[[sha256.Size]byte]serviceVerdict
+	}
+)
+
 type Resolver interface {
 	UserIDForToken(token string) (string, error)
 	GrantsForUser(userID string) (Grants, error)
@@ -50,6 +73,9 @@ type (
 		// Requirements must cover every route: a missing key denies.
 		Requirements map[string]Requirement
 		RouteKey     RouteKeyFunc
-		ServiceToken string
+		// Nil where no service calls in: every service token is then refused.
+		Services ServiceVerifier
+		// The services each route takes calls from: a service is refused on every route that does not list it.
+		Callers map[string][]string
 	}
 )

@@ -51,8 +51,8 @@ func NamesFromList[T any](
 	return names, nil
 }
 
-// Fails closed: names in excluded namespaces and in the release namespace (the service token
-// Secret among them) are never listed, and an unknown excluded list refuses every namespace.
+// Fails closed: names in excluded namespaces and in the release namespace (the signing-key
+// Secrets among them) are never listed, and an unknown excluded list refuses every namespace.
 func NamespaceListable(w http.ResponseWriter, r *http.Request, namespace string) bool {
 	ctx, cancel := context.WithTimeout(r.Context(), constants.InsightsReadTimeout)
 	defer cancel()

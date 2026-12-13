@@ -1,0 +1,47 @@
+{{/*
+The registry reader holds a registry credential and parses what registries answer: it reaches DNS, discovery,
+the API server (for the one Secret it was granted) and the registries' ports outside the pod and service CIDRs,
+so no registry redirect reaches the cluster's services (Valkey, NATS, the other APIs). Ingress follows the shared
+policies.
+*/}}
+{{- $values := include "telark.modeValues" . | fromYaml }}
+{{- if and $values.app.security.networkPolicy.enabled .Values.services.registry.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "telark.fullname" . }}-registry-reader
+  namespace: {{ .Values.app.namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ .Values.services.registry.name }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "telark.selectorLabels" (dict "root" . "component" .Values.services.registry.name) | nindent 6 }}
+  policyTypes:
+    - Egress
+  egress:
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "telark.selectorLabels" (dict "root" . "component" .Values.services.discovery.name) | nindent 14 }}
+      ports:
+        - port: http
+          protocol: TCP
+    {{- with .Values.services.registry.egressPorts }}
+    # The registries and the API server sit outside the pod network's selectors, so an address block and the port
+    # limit them. A rule without ports would open every port, hence the with.
+    - to:
+        {{- include "telark.outsideClusterTo" $.Values.services.registry.clusterCIDRs | nindent 8 }}
+      ports:
+        {{- range . }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+    {{- end }}
+{{- end }}

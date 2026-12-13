@@ -25,13 +25,10 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 func TestReportWireKeysAreCamelCaseAndComplete(t *testing.T) {
-	payload, err := mappers.MapToJSONPayload(reports.CreatePlanReportRequest{
+	payload := mappers.MapToJSONPayload(reports.CreatePlanReportRequest{
 		Meta:  reports.ReportMeta{ID: sampleID, PlanID: samplePlanID},
 		Files: map[string]string{reports.FormatHTML: sampleHTML},
 	})
-	if err != nil {
-		t.Fatalf(unexpectedErr, err)
-	}
 	wantTop := []string{keyFiles, keyMeta}
 	if got := sortedKeys(payload); !slices.Equal(got, wantTop) {
 		t.Fatalf(wantKeys, wantTop, got)

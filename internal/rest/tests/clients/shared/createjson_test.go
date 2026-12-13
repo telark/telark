@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	dataconstants "github.com/telark/telark/internal/data/constants"
@@ -16,15 +18,19 @@ import (
 
 const (
 	testServiceToken = "test-service-token"
+	tokenFileMode    = 0o600
 	verbatimBody     = `{"planId":"p","n":1}`
 )
 
-// The token is read once per process, so it must be set before any test in
-// this binary sends its first request.
-func init() {
-	if err := os.Setenv(dataconstants.EnvServiceToken, testServiceToken); err != nil {
-		panic(err)
+// The client reads the token file on each call, as a pod reads the one the kubelet rotates.
+func mountServiceToken(t *testing.T, token string) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(file, []byte(token), tokenFileMode); err != nil {
+		t.Fatalf("write the token file: %v", err)
 	}
+	t.Setenv(dataconstants.EnvServiceTokenFile, file)
+	return file
 }
 
 func forwardTo(server *httptest.Server) roundTripFunc {
@@ -36,6 +42,7 @@ func forwardTo(server *httptest.Server) roundTripFunc {
 }
 
 func TestCreateJSONPostsBodyVerbatim(t *testing.T) {
+	mountServiceToken(t, testServiceToken)
 	var gotBody, gotToken, gotContentType, gotMethod string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
@@ -71,5 +78,37 @@ func TestCreateJSONPostsBodyVerbatim(t *testing.T) {
 	}
 	if gotContentType != string(base.JSON) {
 		t.Fatalf("expected Content-Type %q, got %q", base.JSON, gotContentType)
+	}
+}
+
+// Each call sends the token the file holds at that moment, and none once the file is gone.
+func TestServiceTokenIsReadOnEachCall(t *testing.T) {
+	file := mountServiceToken(t, " first-token\n")
+	var seen []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Header.Get(dataconstants.HeaderServiceToken))
+		if _, err := w.Write([]byte(okBody)); err != nil {
+			t.Errorf("write response: %v", err)
+		}
+	}))
+	defer server.Close()
+	client := shared.New(base.Exporter)
+	client.GetHTTPClient().Transport = forwardTo(server)
+
+	client.CreateJSON(reports.CreatePlanReport, json.RawMessage(verbatimBody))
+	if err := os.WriteFile(file, []byte("second-token"), tokenFileMode); err != nil {
+		t.Fatalf("rotate the token file: %v", err)
+	}
+	client.CreateJSON(reports.CreatePlanReport, json.RawMessage(verbatimBody))
+	if err := os.Remove(file); err != nil {
+		t.Fatalf("remove the token file: %v", err)
+	}
+	client.CreateJSON(reports.CreatePlanReport, json.RawMessage(verbatimBody))
+
+	if want := []string{"first-token", "second-token", ""}; !slices.Equal(seen, want) {
+		t.Fatalf("tokens sent = %q, want %q", seen, want)
+	}
+	if got := shared.ServiceToken(); got != "" {
+		t.Fatalf("ServiceToken without a file = %q, want none", got)
 	}
 }

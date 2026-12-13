@@ -9,7 +9,12 @@ import (
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )
 
-const cpuRequest = "100m"
+const (
+	cpuRequest     = "100m"
+	prodNamespace  = "prod"
+	deploymentKind = "Deployment"
+	apiWorkload    = "api"
+)
 
 // DiffBaseline emits one change per differing request/limit field and nothing
 // when the baselines match.
@@ -104,4 +109,23 @@ func TestPopulateApplicationMetrics(t *testing.T) {
 // A nil application is a no-op, not a panic.
 func TestPopulateNilApp(*testing.T) {
 	metrics.PopulateApplicationMetrics(nil)
+}
+
+// A workload with replicas asks for its pods; off-cluster that fails, so its usage stays unavailable and its
+// stored baseline is kept.
+func TestPopulateWorkloadUsageWithoutCluster(t *testing.T) {
+	baseline := appresource.MetricsBaseline{Replicas: constants.TwoValue, Fingerprint: "seeded"}
+	app := &appresource.Application{
+		Resources: []appresource.Resource{{Namespace: prodNamespace, Kind: deploymentKind, Name: apiWorkload}},
+		Metrics: appresource.ApplicationMetrics{Workloads: []appresource.WorkloadUsage{{
+			Namespace: prodNamespace, ResourceKind: deploymentKind, ResourceName: apiWorkload, Baseline: baseline,
+		}}},
+	}
+	metrics.PopulateApplicationMetrics(app)
+	testutil.Equal(t, "workloads", len(app.Metrics.Workloads), constants.DefaultAddValue)
+	got := app.Metrics.Workloads[constants.DefaultInitValue]
+	testutil.Equal(t, "baseline", got.Baseline.Fingerprint, baseline.Fingerprint)
+	if got.Usage.Available || got.Usage.QoS != "" {
+		t.Fatalf("usage without a cluster = %+v, want unavailable and no QoS", got.Usage)
+	}
 }

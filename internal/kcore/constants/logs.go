@@ -8,6 +8,7 @@ import (
 const (
 	ErrFailedToInitializeMetricsClient errors.Error     = "failed to initialize metrics client: %v"
 	ErrFailedToCreateMetricsClient     errors.Error     = "failed to create metrics client: %v"
+	ErrMetricsInClusterConfig          errors.Error     = "failed to create Kubernetes in-cluster config: %w"
 	ErrMetricsAPICheckFailed           errors.Error     = "metrics API check failed: %v"
 	ErrFailedToGetPodMetrics           errors.Error     = "failed to get pod metrics: %v"
 	ErrNoPodsFoundMatchingSelectors    errors.Error     = "no pods found matching selectors"
@@ -45,7 +46,10 @@ const (
 		"%s: %v"
 	ErrFailedToGetDeployment    errors.Error = "failed to get deployment %s from namespace %s: %v"
 	ErrFailedToGetService       errors.Error = "failed to get service %s from namespace %s: %v"
-	ErrFailedToGetPodQoS        errors.Error = "failed to get QoS for pods in namespace %s: %v"
+	ErrWorkloadPodSelector      errors.Error = "pod selector of %s %s/%s: %w"
+	ErrWorkloadPodSelectorEmpty errors.Error = "%s %s/%s has no pod selector"
+	ErrUnsupportedWorkloadKind  errors.Error = "unsupported workload kind %q"
+	ErrFailedToListWorkloadPods errors.Error = "failed to list pods of %s %s/%s: %w"
 	ErrFailedToGetServerVersion errors.Error = "failed to get server version: %v"
 
 	ErrServiceInformerFailedToSync   errors.Error     = "service informer failed to sync"

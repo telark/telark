@@ -123,12 +123,12 @@ jobs:
         run: python -m compileall -q .
 
       # Same two-process split and ratchet floor as ci.yaml, so local, CI and
-      # build never disagree. Never lower 95.
+      # build never disagree. Never lower 98.
       - name: Test
         run: |
           python -m pytest --cov=. --cov-report= tests/test_*_cov.py -q
           python -m pytest --cov=. --cov-append --cov-report= tests/test_authz.py tests/test_insights.py tests/test_exporter.py -q
-          python -m coverage report --fail-under=95
+          python -m coverage report --fail-under=98
 
   build:
     needs: [gate-go, gate-analyzer]

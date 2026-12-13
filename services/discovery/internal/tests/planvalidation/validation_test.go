@@ -161,7 +161,6 @@ func TestNormalize(t *testing.T) {
 // The release namespace is skipped by the policy engine, so a plan there protects nothing.
 func TestPlatformNamespaces(t *testing.T) {
 	testutil.Equal(t, "other", validation.PlatformNamespaces([]string{appNamespace}, ownNamespace), nil)
-	testutil.Equal(t, "unknown own", validation.PlatformNamespaces([]string{appNamespace}, constants.EmptyString), nil)
 	err := validation.PlatformNamespaces([]string{appNamespace, ownNamespace}, ownNamespace)
 	testutil.Equal(t, "own rejected", validation.IsValidation(err), true)
 }

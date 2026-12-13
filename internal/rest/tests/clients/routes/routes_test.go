@@ -9,12 +9,15 @@ import (
 
 	authdata "github.com/telark/telark/internal/data/auth"
 	dataconstants "github.com/telark/telark/internal/data/constants"
+	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	"github.com/telark/telark/internal/rest/clients/auth/passkey"
 	"github.com/telark/telark/internal/rest/clients/auth/session"
 	"github.com/telark/telark/internal/rest/clients/categories"
+	"github.com/telark/telark/internal/rest/clients/config"
 	"github.com/telark/telark/internal/rest/clients/groups"
 	"github.com/telark/telark/internal/rest/clients/notifications"
 	"github.com/telark/telark/internal/rest/clients/plans/protection"
+	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
 )
 
 const (
@@ -28,8 +31,14 @@ const (
 	finalizerName    = "telark.io/group-cleanup"
 	notificationID   = "n-1"
 	planID           = "plan-1"
+	planPath         = "/api/v1/protectionplans/" + planID
+	planName         = "freeze-orders"
+	deviceName       = "laptop"
 	secretToken      = "raw-token"
 	okBody           = `{"status":200,"data":{"items":[]}}`
+	versionedConfig  = `{"status":200,"data":{"metadata":{"resourceVersion":"7"}}}`
+	versionedPrefix  = `{"metadata":{"resourceVersion":"7"},"spec":`
+	clusterVersion   = "v1.37.0"
 )
 
 type request struct {
@@ -113,17 +122,38 @@ func routeCases() []routeCase {
 			c := protection.NewClient()
 			c.GetHTTPClient().Transport = rt
 			c.Delete(planID, false)
-		}, http.MethodDelete, "/api/v1/protectionplans/" + planID, none, none},
+		}, http.MethodDelete, planPath, none, none},
 		{"plan delete keeping reports", func(rt http.RoundTripper) {
 			c := protection.NewClient()
 			c.GetHTTPClient().Transport = rt
 			c.Delete(planID, true)
-		}, http.MethodDelete, "/api/v1/protectionplans/" + planID, "keepReports=true", none},
+		}, http.MethodDelete, planPath, "keepReports=true", none},
+	}
+}
+
+func bodyCases() []routeCase {
+	return []routeCase{
+		{"passkey create sends the passkey", func(rt http.RoundTripper) {
+			c := passkey.NewClient()
+			c.GetHTTPClient().Transport = rt
+			c.CreatePasskeyByUser(userID, &authdata.Passkey{UserID: userID, DeviceName: deviceName}, authdata.Stamp{})
+		}, http.MethodPost, "/api/v1/internal/auth/passkeys", none, `"deviceName":"` + deviceName + `"`},
+		{"plan create sends the plan", func(rt http.RoundTripper) {
+			c := protection.NewClient()
+			c.GetHTTPClient().Transport = rt
+			c.Create(userID, planseps.CreateProtectionPlanRequest{ID: planID, Name: planName})
+		}, http.MethodPost, "/api/v1/protectionplans", none, `"name":"` + planName + `"`},
+		{"plan patch sends only what changes", func(rt http.RoundTripper) {
+			c := protection.NewClient()
+			c.GetHTTPClient().Transport = rt
+			name := planName
+			c.Patch(userID, planID, planseps.PatchProtectionPlanRequest{Name: &name})
+		}, http.MethodPatch, planPath, none, `{"name":"` + planName + `"}`},
 	}
 }
 
 func TestClientsAddressResources(t *testing.T) {
-	for _, tc := range routeCases() {
+	for _, tc := range append(routeCases(), bodyCases()...) {
 		t.Run(tc.name, func(t *testing.T) {
 			var got request
 			tc.invoke(capture(&got))
@@ -150,5 +180,42 @@ func TestSelfSessionHeaderNeverCarriesTheRawToken(t *testing.T) {
 	c.PatchSessionByToken(secretToken, map[string]any{})
 	if sent != authdata.SessionName(secretToken) {
 		t.Fatalf("header = %q, want the session name", sent)
+	}
+}
+
+// The exporter lists different services on the two config writes, so each client call keeps to its own route,
+// under the version it just read.
+func TestConfigWritesAddressTheirOwnRoute(t *testing.T) {
+	cases := []struct {
+		name       string
+		invoke     func(c *config.Client)
+		path, body string
+	}{
+		{"the whole config", func(c *config.Client) {
+			c.PatchConfig(map[string]any{telarkconfig.FieldSelfRegistration: true})
+		}, "/api/v1/config", versionedPrefix + `{"selfRegistration":true}}`},
+		{"the cluster view key", func(c *config.Client) {
+			c.PatchCluster(telarkconfig.Cluster{Version: clusterVersion})
+		}, "/api/v1/config/cluster", versionedPrefix + `{"cluster":{"version":"` + clusterVersion + `"}}}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var patched request
+			c := config.NewClient()
+			c.GetHTTPClient().Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.Method == http.MethodGet {
+					body := io.NopCloser(strings.NewReader(versionedConfig))
+					return &http.Response{StatusCode: http.StatusOK, Body: body, Header: http.Header{}}, nil
+				}
+				return capture(&patched)(r)
+			})
+			tc.invoke(c)
+			if patched.method != http.MethodPatch || patched.path != tc.path {
+				t.Fatalf("got %s %s, want PATCH %s", patched.method, patched.path, tc.path)
+			}
+			if strings.TrimSpace(patched.body) != tc.body {
+				t.Fatalf("body = %s, want %s", patched.body, tc.body)
+			}
+		})
 	}
 }

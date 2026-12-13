@@ -116,7 +116,7 @@ func TestSessionNameIsNoCredential(t *testing.T) {
 // the code the dashboard explains.
 func TestDuplicateSessionCookies(t *testing.T) {
 	middleware, err := xauthz.New(xauthz.Config{Resolver: &countingResolver{}, Requirements: authz.Requirements(),
-		RouteKey: router.KeyFromRequest, ServiceToken: "service-token"})
+		RouteKey: router.KeyFromRequest})
 	if err != nil {
 		t.Fatal(err)
 	}

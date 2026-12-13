@@ -2,7 +2,6 @@ package client
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/metrics/metricstypes"
@@ -22,10 +21,10 @@ func NewMetricsAdapter() (*metricstypes.MetricsAdapter, error) {
 
 func GetWorkloadMetrics(
 	ma *metricstypes.MetricsAdapter,
-	namespace string,
-	selectors map[string]string,
+	namespace, selector string,
+	owned map[string]struct{},
 ) (map[string]*metricstypes.ContainerMetrics, error) {
-	matchingPods, err := matchingPodMetrics(ma, namespace, selectors)
+	matchingPods, err := matchingPodMetrics(ma, namespace, selector, owned)
 	if err != nil {
 		return nil, err
 	}
@@ -42,10 +41,10 @@ func GetWorkloadMetrics(
 
 func GetAllPodMetrics(
 	ma *metricstypes.MetricsAdapter,
-	namespace string,
-	selectors map[string]string,
+	namespace, selector string,
+	owned map[string]struct{},
 ) ([]*metricstypes.PodMetrics, error) {
-	matchingPods, err := matchingPodMetrics(ma, namespace, selectors)
+	matchingPods, err := matchingPodMetrics(ma, namespace, selector, owned)
 	if err != nil {
 		return nil, err
 	}
@@ -60,8 +59,8 @@ func GetAllPodMetrics(
 
 func matchingPodMetrics(
 	ma *metricstypes.MetricsAdapter,
-	namespace string,
-	selectors map[string]string,
+	namespace, selector string,
+	owned map[string]struct{},
 ) ([]*metricstypes.PodMetrics, error) {
 	if ma == nil || ma.Client == nil {
 		return nil, fmt.Errorf(constants.ErrorFormatString, constants.ErrMetricsAdapterOrClientNil)
@@ -70,14 +69,14 @@ func matchingPodMetrics(
 		return nil, fmt.Errorf(constants.ErrorFormatString, constants.InfoMetricsAPIUnavailable)
 	}
 
-	podMetrics, err := ListPodMetrics(ma.Client, namespace)
+	podMetrics, err := ListPodMetrics(ma.Client, namespace, selector)
 	if err != nil {
 		return nil, fmt.Errorf(string(constants.InfoFailedToListPodMetrics), err)
 	}
 
 	var matchingPods []*metricstypes.PodMetrics
 	for _, pm := range podMetrics {
-		if matchesSelectors(pm.PodName, selectors) {
+		if _, ok := owned[pm.PodName]; ok {
 			matchingPods = append(matchingPods, pm)
 		}
 	}
@@ -100,17 +99,4 @@ func AdapterGetContainerMetrics(
 
 func IsMetricsAvailable(ma *metricstypes.MetricsAdapter) bool {
 	return shared.IsClientAvailable(ma.Client)
-}
-
-func matchesSelectors(podName string, selectors map[string]string) bool {
-	if len(selectors) == constants.EmptySliceLength {
-		return false
-	}
-
-	for _, value := range selectors {
-		if !strings.Contains(podName, value) {
-			return false
-		}
-	}
-	return true
 }

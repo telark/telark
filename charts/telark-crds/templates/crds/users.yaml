@@ -106,6 +106,12 @@ spec:
                       type: string
                       description: UI theme preference
                       maxLength: 32
+                    imagesView:
+                      type: string
+                      description: How the Images list opens, as package cards or as the ledger table
+                      enum:
+                        - packages
+                        - ledger
                 status:
                   type: object
                   description: User status information

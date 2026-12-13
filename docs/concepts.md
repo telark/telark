@@ -99,15 +99,15 @@ Analysis runs when you select **Analyze**, or automatically on incidents and rec
 
 ### Setup review
 
-The analyzer also reviews each application against 60 rules in 10 categories: reliability, resources, scaling, security, images, config, networking, change risk, protection and consistency. It lists what to fix as recommendation cards, such as a single replica with no disruption budget in production. Reviews run after every analysis and every 2 hours by default, and never use the model.
+The analyzer also reviews each application against setup rules in 10 categories: reliability, resources, scaling, security, images, config, networking, change risk, protection and consistency. It lists what to fix as recommendation cards, such as a single replica with no disruption budget in production. Reviews run after every analysis and every 2 hours by default, and never use the model.
 
 An application counts as production when a namespace, or the environment of a protection plan covering it, matches a naming pattern (by default names containing `prod`, `production` or `prd`). Production raises the severity of some rules.
 
 ### How findings are produced
 
-Deterministic rules decide every finding: its cause, its evidence and its severity. A small open-weight model (by default `granite4:350m`) then rewrites the title and summary of incident cards to read more naturally. Telark discards any rewrite that drops a fact from the rule's text or adds one, and keeps the rule's text instead. Recommendation cards are never rewritten.
+Deterministic rules decide every finding: its cause, its evidence and its severity. A small open-weight model (by default `granite4:350m-h`) then rewrites the title and summary of incident cards to read more naturally. Telark discards any rewrite that drops a fact from the rule's text or adds one, and keeps the rule's text instead. Recommendation cards are never rewritten.
 
-The model runs in your cluster through Ollama, which ships with the chart. No data leaves the cluster, no API key is needed, and it works air-gapped once the model is loaded.
+The model runs in your cluster through Ollama, which the chart installs on request (`ollama.enabled=true`, off by default); without it the cards keep the rule text. No data leaves the cluster, no API key is needed, and it works air-gapped once the model is loaded.
 
 ### Limits
 
@@ -123,13 +123,13 @@ Depth: [how the analyzer works](../services/analyzer/ARCHITECTURE.md), [analyzer
 
 ### Signing in
 
-People sign in with a passkey or with Google SSO; there are no passwords. The bootstrap admin enrolls with a one-time token from the break-glass command. Admins create other accounts on **Members** and send each owner a one-time enrollment link. Once the bootstrap admin turns them on in **Settings**, Google SSO and passkey self-registration let people create their own ReadOnly account. Admins then grant roles. See [First admin](INSTALL.md#2-first-admin) and [Login and SSO](../services/auth/OIDC.md).
+People sign in with a passkey or with Google SSO; there are no passwords. The bootstrap admin enrolls with a one-time link from `telark auth enroll`. Admins create other accounts on **Members** and send each owner a one-time enrollment link. Once the bootstrap admin turns them on in **Settings**, Google SSO and passkey self-registration let people create their own ReadOnly account. Admins then grant roles. See [First admin](INSTALL.md#2-first-admin) and [Login and SSO](../services/auth/OIDC.md).
 
 ### Roles, levels and deny rules
 
 Permissions are managed under **Administration**, with users, groups and roles.
 
-A role grants a level on one or more areas, such as `applications`, `protectionplans`, `insights`, `users` or `settings`, or on `ALL` areas. The levels, from lowest to highest:
+A role grants a level on one or more areas, such as `applications`, `protection-plans`, `insights`, `images`, `users` or `settings`, or on `ALL` areas. The levels, from lowest to highest:
 
 | Level | Typical use |
 |---|---|

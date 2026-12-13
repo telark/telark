@@ -3,9 +3,9 @@ package telarkconfig
 import (
 	"context"
 	"fmt"
-	"os"
 	"slices"
 
+	globalshared "github.com/telark/telark/internal/data/shared"
 	cfgclient "github.com/telark/telark/internal/rest/clients/config"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -60,7 +60,6 @@ func SelectableNamespaces(names []string) []string {
 	return slices.DeleteFunc(names, func(name string) bool { return name == hidden })
 }
 
-// Empty outside a cluster, which disables every own-namespace check rather than failing them.
 func OwnNamespace() string {
-	return os.Getenv(constants.EnvPodNamespace)
+	return globalshared.ReleaseNamespace()
 }

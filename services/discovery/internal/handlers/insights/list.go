@@ -5,21 +5,16 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/rest/utils/request"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/insightsindex"
 	redishelper "github.com/telark/telark/services/discovery/internal/helpers/redis"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"
-)
-
-const (
-	etagListSeparator = ","
-	etagWildcard      = "*"
 )
 
 var index atomic.Pointer[insightsindex.Index]
@@ -53,7 +48,7 @@ func ListInsights(w http.ResponseWriter, r *http.Request) {
 		catchUp(ctx, idx, arrived)
 	}
 	now := time.Now()
-	if etag := idx.ETag(&q, excluded, now); matchesETag(r.Header.Get(constants.HeaderIfNoneMatch), etag) {
+	if etag := idx.ETag(&q, excluded, now); request.MatchesIfNoneMatch(r.Header.Get(constants.HeaderIfNoneMatch), etag) {
 		w.Header().Set(constants.HeaderETag, etag)
 		w.WriteHeader(http.StatusNotModified)
 		return
@@ -81,13 +76,4 @@ func notReady(w http.ResponseWriter) {
 	w.Header().Set(constants.HeaderRetryAfter, strconv.Itoa(constants.InsightsIndexRetryAfterSec))
 	responseutils.SendResponse(w, http.StatusServiceUnavailable, response.OperationError,
 		string(constants.InfoInsightsListNotReady), nil)
-}
-
-func matchesETag(header, etag string) bool {
-	for candidate := range strings.SplitSeq(header, etagListSeparator) {
-		if trimmed := strings.TrimSpace(candidate); trimmed == etag || trimmed == etagWildcard {
-			return true
-		}
-	}
-	return false
 }

@@ -6,13 +6,14 @@ How the services depend on each other and how data and control move between them
 
 | Component | Runtime | State it owns | Calls |
 |---|---|---|---|
-| exporter | Go | every Telark CR (through the Kubernetes API), snapshot and report volumes, in-app notifications (with their change and webhook event streams) and the authz cache in Redis | Kubernetes API only; no other service |
-| discovery | Go | Redis coordination keys, insights row index (in memory) | exporter; Kubernetes API (informers, rollback writes, Kyverno policies); NATS publish; Redis |
-| auth | Go | WebAuthn challenges, OIDC nonces and JWKS, enrollment tokens, cleanup streams (Redis DB 1) | exporter; Google (optional); Redis |
-| notifier | Go | webhook consumer groups and retry hints in Redis | exporter, discovery (reset); NATS consume; Redis (heartbeat, `notif:events`); webhook targets (egress) |
-| analyzer | Python | insights in Redis (`analyzer:*`) | auth (permissions), exporter (read), Kubernetes API (read), Ollama, Redis |
-| ui | nginx + SPA (separate repo) | none | the service APIs |
-| Redis | subchart, password from a chart-generated Secret | coordination, queues, caches | |
+| exporter | Go | every Telark CR (through the Kubernetes API), snapshot and report volumes, in-app notifications (with their change and webhook event streams) and the authz cache in Valkey | Kubernetes API only; no other service |
+| discovery | Go | Valkey coordination keys, insights row index (in memory) | exporter; Kubernetes API (informers, rollback writes, Kyverno policies); NATS publish; Valkey |
+| auth | Go | WebAuthn challenges, OIDC nonces and JWKS, enrollment tokens, cleanup streams (Valkey DB 1) | exporter; Google (optional); Valkey |
+| notifier | Go | webhook consumer groups and retry hints in Valkey | exporter, discovery (reset); NATS consume; Valkey (heartbeat, `notif:events`); webhook targets (egress) |
+| analyzer | Python | insights in Valkey (`analyzer:*`) | auth (permissions), exporter (read), Kubernetes API (read), Ollama, Valkey |
+| registry reader | Go (a second binary of the discovery image) | none | discovery (registry work and results); Kubernetes API (the one Secret a cluster admin granted); the registries (egress) |
+| ui | nginx + SPA (in `ui/`) | none | the service APIs |
+| Valkey | subchart, one user per service | coordination, queues, caches | |
 | NATS JetStream | subchart, password auth | stream `telark_applications` | |
 | Kyverno | subchart | admission webhooks | |
 | Ollama | subchart | model files | |
@@ -22,14 +23,16 @@ Shared packages: `data` (CRD types, constants, errors, plan templates and Kyvern
 ## Service-to-service calls
 
 - Every `rest` client targets `http://telark-<service>-service:8080/api/v1/<endpoint>` (`rest/base/def.go`); the analyzer's defaults are the same host names (`services/analyzer/core/constants.py`). The chart passes no service URLs, so the service names are fixed by `app.name`.
-- All `rest` clients call the exporter, except `ResetApplicationByName`, which calls discovery (`rest/clients/applications/client.go`).
-- Every client sends the service token (`X-Service-Token`), so service calls are Internal ([security](../security/README.md#service-token)).
+- All `rest` clients call the exporter, except `ResetApplicationByName`, which calls discovery (`rest/clients/applications/client.go`), and the registry reader's client (`rest/clients/images`), which calls discovery.
+- Every client sends its pod's own ServiceAccount token (`X-Service-Token`, audience `telark`). The receiver reviews it with the API server and treats the call as Internal only on the routes its capability map lists for that service, else 403 ([security](../security/README.md#service-identities)).
 
 ```
 auth      -> exporter   sessions, passkeys, users, groups, access roles, config
 discovery -> exporter   applications, snapshots, plans, reports and ledgers, notifications, config, sessions/users/groups/access roles (authz)
 notifier  -> exporter   application patch / create
 notifier  -> discovery  application reset
+registry reader -> discovery  registry work and results
+registry reader -> registries  manifests and configs over https (egress)
 notifier  -> webhook targets   signed event POSTs (outside the cluster unless allowPrivate)
 analyzer  -> auth       GET /api/v1/auth/permissions (every user request)
 analyzer  -> exporter   config, applications, plans, categories (read)
@@ -41,7 +44,7 @@ discovery reaches the exporter through the wrappers in `services/discovery/inter
 
 **NATS JetStream.** discovery publishes `telark.applications.update` (`services/discovery/internal/publisher/base.go`). notifier consumes `telark.applications.{create,update,delete}` from stream `telark_applications` (work-queue retention, file storage, 24 h max age) with durable pull consumers (`x-ware/nats/streams`). No code publishes `create` or `delete`: application deletes go through discovery's reset (auto-cleanup calls it in process).
 
-**Redis** (auth uses DB 1 via `REDIS_DB`; the others the default DB):
+**Valkey** (auth uses DB 1 via `REDIS_DB`; the others the default DB):
 
 | Owner | Keys | Purpose |
 |---|---|---|
@@ -50,6 +53,7 @@ discovery reaches the exporter through the wrappers in `services/discovery/inter
 | discovery | `forcesync:*`, `lock:plan-name:*`, `lock:plan-decision:*`, `lock:reports:ledger:*`, `lock:rollback:*` | force sync queue and per-object locks |
 | discovery | `coalesce:buf:<app>` (5 min TTL) | the app's coalesced informer pre-images and flush deadline, so a new leader finishes the flush; the prewarm tick defers while it exists |
 | discovery | `coalesce:held:<app>` (5 min TTL) | pre-images of a flush that found no inputs (every workload deleted), taken once by the app's next event, on this leader or the next |
+| discovery | `images:sum`, `images:repo:<repository>`, `images:wc:<ns>/<kind>/<name>`, `images:hist:<repository>`, `images:moved`, `images:meta`, `images:reg`, `images:regaccess`, `images:regissued` | the image inventory the leader collects from Running pods every `DISCOVERY_IMAGES_INTERVAL_SEC`, and the registry metadata the registry reader reports, capped and expiring ([discovery README](../../services/discovery/README.md#api)); the analyzer reads it and never writes it |
 | discovery | `history:floor:<app>` (10 min TTL) | last generation the leader published; a stored copy behind it is stale |
 | discovery | `history:recorded:<app>` (hash, 24 h TTL, refreshed by the reconcile tick) | per resource, the fingerprint of the object the last flush diffed against |
 | discovery | `history:post:<app>` (hash, same TTL as `history:recorded:`) | compared roots of each resource the last flush changed, and the `generation` whose flush wrote them |
@@ -69,11 +73,11 @@ discovery reaches the exporter through the wrappers in `services/discovery/inter
 | analyzer | `analyzer:inflight:<ns>:<name>` (540 s TTL) | one analysis or review run per app at a time; discovery's auto-cleanup does not reset the app while it exists |
 | exporter | `notif:user:*`, `notif:item:*` | per-user in-app notifications |
 | exporter | `notif:changed` (stream, ~1,000 entries) | one entry per write that changes a user's list; every replica's hub reads it to wake that user's notification streams |
-| exporter → notifier | `notif:events` (stream, ~1,000 entries, groups `webhook:<name>`), `notif:event:<sha256>` (10 min TTL) | webhook events, each signed with the service token and queued once per 10 minutes by the first copy written (new or merged into an unread one); the notifier drops what doesn't verify and keeps a consumer group per target |
+| exporter → notifier | `notif:events` (stream, ~1,000 entries, groups `webhook:<name>`), `notif:event:<sha256>` (10 min TTL) | webhook events, each signed with the events key the exporter and notifier share and queued once per 10 minutes by the first copy written (new or merged into an unread one); the notifier drops what doesn't verify and keeps a consumer group per target |
 | notifier | `webhook:retry-after:<name>:<id>` (TTL = the receiver's `Retry-After`, at most 4 h) | holds a delivery's next attempt back |
 | exporter | authz generation and signed grant entries | grants cache ([security](../security/README.md#where-each-service-resolves-sessions-and-grants)) |
 | exporter | `exporter:snapshot:gc`, `exporter:reports:gc`, list-cache generations | GC tick locks, list cache |
-| auth | `auth:webauthn:challenge:*`, `auth:bootstrap:assert:*`, `auth:webauthn:frozen:*`, `auth:oidc:nonce:*`, `auth:oidc:jwks:google`, `auth:passkey:enroll-token:*`, `auth:passkey:enroll-tokens-of:*`, `auth:passkey:invite:*`, `auth:passkey:invite-of:*`, `auth:ratelimit:*` (60 s TTL), `auth:breakglass:run`, `auth:cleanup:<users\|groups\|accessroles>` | sign-in, registration and break-glass approval ceremonies (one key each, named by the challenge's SHA-256 digest), an account frozen while break-glass recovers it, the lock that lets one break-glass run at a time, enrollment links (keyed by the token's SHA-256 digest, never the token), the sign-in starts' per-route and per-client counts and the deletion cleanup streams |
+| auth | `auth:webauthn:challenge:*`, `auth:bootstrap:assert:*`, `auth:bootstrap:passkey:*` (120 s), `auth:oidc:nonce:*`, `auth:oidc:jwks:google`, `auth:passkey:enroll-token:*`, `auth:passkey:enroll-tokens-of:*`, `auth:passkey:invite:*`, `auth:passkey:invite-of:*`, `auth:ratelimit:*` (60 s TTL), `auth:request:run`, `auth:cleanup:<users\|groups\|accessroles>` | sign-in, registration and auth request approval ceremonies (one key each, named by the challenge's SHA-256 digest), the bootstrap account's new passkeys while they wait for a co-sign, the lock that lets one auth request run at a time, enrollment links (keyed by the token's SHA-256 digest, never the token), the sign-in starts' per-route and per-client counts and the deletion cleanup streams |
 
 Constants: `services/<svc>/internal/constants/` (discovery `coordination.go`, `forcesync.go`, `informers.go`; auth `config.go`; exporter `config.go`, `authz.go`), `services/analyzer/core/constants.py`.
 
@@ -91,11 +95,11 @@ Constants: `services/<svc>/internal/constants/` (discovery `coordination.go`, `f
 
 **Change history, snapshots and rollback.** On a material change discovery stores sanitized pre-change manifests through the exporter, which writes them to the snapshots volume (`/snapshots/apps/<app>/<ns>/V<generation>.json`, `services/exporter/internal/utils/snapshot/paths.go`). A rollback request appends an intent through the exporter; the leader's rollback controller fetches the snapshot, writes the objects back (create, or update to replace; `services/discovery/internal/handlers/rollback/replace.go`) and patches the rollback status on the CR ([discovery README](../../services/discovery/README.md#rollback)).
 
-**Application delete.** discovery's reset (`POST .../applications/{name}/reset`, from auto-cleanup or the API) clears the app's Redis state and deletes the CR through the exporter, which deletes its snapshot files.
+**Application delete.** discovery's reset (`POST .../applications/{name}/reset`, from auto-cleanup or the API) clears the app's Valkey state and deletes the CR through the exporter, which deletes its snapshot files.
 
 **Insights.** The analyzer consumes `insights:jobs`, reads the app with read-only tools, applies its detection rules and has the local model reword the cards, writes `analyzer:<ns>:<name>` and indexes it, and streams updates over SSE (`GET /api/v1/insights/events`, in-process broadcaster). The UI reads insight lists through discovery (`insights/applications`, `insights`) and asks the analyzer for analyze, triage, runtime and events. discovery's index also sends each new Critical incident to the bell of every Insights reader, through the exporter. Details: [analyzer ARCHITECTURE.md](../../services/analyzer/ARCHITECTURE.md).
 
-**Notifications.** Producers emit through the exporter's `POST internal/notifications`, one per recipient. The write adds the user to `notif:changed`, and each exporter replica's hub wakes that user's open `GET notifications/events` streams; the bell then refetches its list, and polls every 30 s only while its stream is down. The first copy of a webhook event type, written or merged, is also queued on `notif:events`, signed with the service token, and the notifier delivers it to each target that lists the type ([INSTALL](../INSTALL.md#webhooks)).
+**Notifications.** Producers emit through the exporter's `POST internal/notifications`, one per recipient. The write adds the user to `notif:changed`, and each exporter replica's hub wakes that user's open `GET notifications/events` streams; the bell then refetches its list, and polls every 30 s only while its stream is down. The first copy of a webhook event type, written or merged, is also queued on `notif:events`, signed with the events key (`TELARK_EVENTS_SIGNING_KEY`), and the notifier delivers it to each target that lists the type ([INSTALL](../INSTALL.md#webhooks)).
 
 **Protection plans.** [protection-plans.md](protection-plans.md).
 
@@ -107,10 +111,10 @@ Constants: `services/<svc>/internal/constants/` (discovery `coordination.go`, `f
 
 | Service | Order in `main` | Probes (`/api/v1/status/...`) |
 |---|---|---|
-| exporter | snapshot and report directories → Redis → `TelarkConfig` `default` only if absent → migration steps (exits on a failed step or on data two or more releases newer, [CRDS.md](../CRDS.md#migrations)) → bootstrap pin (pins the enrolled bootstrap account, clears other markers) → seed built-ins (access roles upserted, categories merged) → GC loops → application and session informers → authz → HTTP | `live`, `ready` (Redis and the application mirror synced) |
-| discovery | authz → HTTP server with a self-supervisor → async bootstrap: Redis, consumer group, informers, insights index, leader loop, consumer, force sync, rollback, plans, auto-cleanup | `live`, `ready` (fails only on Redis; bootstrap, exporter breaker and Kubernetes report degraded) |
-| auth | subcommand dispatch → config and bootstrap-admin check → WebAuthn → Redis → cleanup system → authz → HTTP | `health`, `ready`, `live` |
-| notifier | Redis → NATS (creates the streams) → status server | `live`, `ready` (NATS connected) |
-| analyzer | uvicorn; lifespan starts the config poll, the job worker and the review loop | `live`, `ready` (Redis ping) |
+| exporter | snapshot and report directories → Valkey → `TelarkConfig` `default` only if absent → migration steps (exits on a failed step or on data two or more releases newer, [CRDS.md](../CRDS.md#migrations)) → bootstrap pin (pins the enrolled bootstrap account, clears other markers) → seed built-ins (access roles upserted, categories merged) → GC loops → application, session, `AuthRequest` and `TelarkConfig` informers → authz → HTTP | `live`, `ready` (Valkey and the application mirror synced) |
+| discovery | authz → HTTP server with a self-supervisor → async bootstrap: Valkey, consumer group, informers, insights index, leader loop, consumer, force sync, rollback, plans, auto-cleanup | `live`, `ready` (fails only on Valkey; bootstrap, exporter breaker and Kubernetes report degraded) |
+| auth | config and bootstrap-admin check → WebAuthn → Valkey → cleanup system → authz → HTTP | `health`, `ready`, `live` |
+| notifier | Valkey → NATS (creates the streams) → status server | `live`, `ready` (NATS connected) |
+| analyzer | uvicorn; lifespan starts the config poll, the job worker and the review loop | `live`, `ready` (Valkey ping) |
 
 All listen on 8080 in the cluster.

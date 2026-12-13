@@ -2,7 +2,7 @@
 
 Custom resource definitions for [Telark](https://telark.io), a protection gate for Kubernetes applications. The `telark` chart bundles this chart as a subchart, so `helm install telark` includes the CRDs. Install it on its own only when you manage CRDs out of band, for example with GitOps, and set `crds.enabled=false` on the `telark` chart.
 
-The CRDs carry `helm.sh/resource-policy: keep`, so they survive an uninstall. Removing them is part of the [full teardown](https://github.com/telark/telark/blob/main/docs/INSTALL.md#full-teardown). Field-level reference: [CRD reference](https://github.com/telark/telark/blob/main/docs/CRDS.md).
+The CRDs carry `helm.sh/resource-policy: keep`, so they survive an uninstall. Removing them is part of the [full teardown](https://github.com/telark/telark/blob/main/docs/INSTALL.md#full-teardown).
 
 ## Standalone install
 
@@ -38,5 +38,6 @@ Every CRD is in group `telark.io`, version `v1alpha1`, namespaced. `kubectl get 
 | AccessRole | `accessroles` | `trole` | `telark` | no |
 | Passkey | `passkeys` | `tpk` | `telark-auth` | no |
 | Session | `sessions` | `tsess` | `telark-auth` | no |
+| AuthRequest | `authrequests` | `tauth` | `telark-auth` | yes |
 
-ProtectionPlan phases (`status.phase`): `draft`, `pending_approval`, `scheduled`, `active`, `terminated`, `canceled`, `failed`. Optional metadata `environmentRef`, `kindRef` and `tagRefs` (category ids, at most 20 tags) classify a plan. `timeMode: repeating` with `repeat` {days[], startTime, endTime, timeZone} gives a plan weekly windows on a time zone's wall clock, and `status.window` holds the open window or the next one. Optional spec field `approvalMode` (`automatic` | `required`, absent = automatic) and `status.approval` (state, requester, decider, comment, history of at most 20 events) drive plan approval. Optional `scope.exclusions` {kinds[], resources[]{kind,name,namespace}} excludes kinds (any scope) or named resources (applications scope only) from enforcement.
+Fields of each kind, plan phases included, are in the [CRD reference](https://github.com/telark/telark/blob/main/docs/CRDS.md#spec-and-status).

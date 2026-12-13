@@ -18,21 +18,48 @@ import httpx
 
 from core import exporter
 from core.app_logger import logger
-from core.config import ANALYZER_MODE, OLLAMA_AUTO_PULL, OLLAMA_PRUNE_MODELS
+from core.catalog import CATALOG, Entry, License, ModelInfo, ModelsResponse
+from core.config import (
+    ANALYZER_MODE,
+    OLLAMA_AUTO_PULL,
+    OLLAMA_PRUNE_MODELS,
+    RUNTIME_GPU,
+    RUNTIME_MEMORY_MIB,
+    RUNTIME_VOLUME_MIB,
+)
 from core.constants import (
+    API_ERROR_INSUFFICIENT_DISK,
+    BYTES_PER_MIB,
     CAPABILITY_TOOLS,
+    CUSTOM_MEMORY_MARGIN,
+    CUSTOM_MEMORY_OVERHEAD_MIB,
     DEFAULT_ANALYZER_MODEL,
+    DIGEST_PREFIX,
     EVENT_RUNTIME_CHANGED,
     EVENT_RUNTIME_PULL,
-    LICENSES,
+    FIT_FITS,
+    FIT_NEEDS_DISK,
+    FIT_NEEDS_GPU,
+    FIT_NEEDS_MEMORY,
+    FIT_TIGHT,
+    FIT_TIGHT_FACTOR,
+    FIT_UNKNOWN,
     LOG_PRUNE_FAILED,
     LOG_PULL_FAILED,
+    LOG_RUNTIME_PROBE_FAILED,
     MODE_DEEP,
     MODEL_IN_USE_POLL_S,
     MODEL_NAME_PATTERN,
+    MODEL_STATUS_AVAILABLE,
+    MODEL_STATUS_BLOCKED,
+    MODEL_STATUS_CUSTOM,
+    OLLAMA_NO_SPACE_MARKER,
     PULL_DEADLINE_S,
     PULL_PROGRESS_INTERVAL_S,
+    RUN_ERROR_INSUFFICIENT_MEMORY,
     RUN_ERROR_MODEL_NOT_INSTALLED,
+    RUNTIME_REASON_DISK_FULL,
+    RUNTIME_REASON_PULL_FAILED,
     RUNTIME_REASON_TEMPLATE,
     RUNTIME_STATE_ABSENT,
     RUNTIME_STATE_MODEL_MISSING,
@@ -44,7 +71,7 @@ from core.constants import (
     VALIDATE_REASON_MODEL_LACKS_TOOLS,
 )
 from core.events import Broadcaster
-from core.models import PullProgress, RuntimeStatus, ValidateModelResponse
+from core.models import InstalledModel, PullProgress, RuntimeStatus, ValidateModelResponse
 from providers import ollama
 from providers.ollama import ModelMissing, OllamaAbsent, OllamaError
 
@@ -58,9 +85,62 @@ _VALIDATE_REASONS = {
 
 
 def pull_allowed(model: str) -> bool:
-    """Only catalog models are pulled: an arbitrary library model could fill the Ollama volume.
-    A row with a warning (a non-commercial license) is there for validate() only."""
-    return model in LICENSES and not LICENSES[model][1]
+    """Only catalog tags are pulled: an arbitrary library model could fill the Ollama volume.
+    Entries without a digest (a moved alias, a non-commercial license) are there for validate() only."""
+    entry = CATALOG.get(model)
+    return entry is not None and entry.pullable
+
+
+def memory_need(entry: Entry | None, size_bytes: int) -> int | None:
+    """MiB the model holds once loaded: the catalog's figure, else an estimate from the file's size."""
+    if entry and entry.needs:
+        return entry.needs.memoryMiB
+    if size_bytes:
+        return int((size_bytes / BYTES_PER_MIB + CUSTOM_MEMORY_OVERHEAD_MIB) * CUSTOM_MEMORY_MARGIN)
+    return None
+
+
+def volume_short(tag: str, size_bytes: int, installed: list[InstalledModel]) -> bool:
+    """A pull prunes every catalog model but the default, so the volume must hold the default, the models
+    the catalog doesn't list and the new one."""
+    if RUNTIME_VOLUME_MIB is None or any(m.name == tag for m in installed):
+        return False
+    kept = sum(m.size for m in installed if CATALOG.get(m.name) is None)
+    if tag != DEFAULT_ANALYZER_MODEL:
+        kept += CATALOG.get(DEFAULT_ANALYZER_MODEL).sizeBytes
+    return kept + size_bytes > RUNTIME_VOLUME_MIB * BYTES_PER_MIB
+
+
+def fit_of(memory_mib: int | None, needs_gpu: bool, short_of_disk: bool) -> str:
+    """How the model fits the bundled runtime. A runtime Telark doesn't size is unknown."""
+    if RUNTIME_MEMORY_MIB is None:
+        return FIT_UNKNOWN
+    if needs_gpu and not RUNTIME_GPU:
+        return FIT_NEEDS_GPU
+    if short_of_disk:
+        return FIT_NEEDS_DISK
+    # On a GPU the weights load into its memory, whose size the chart doesn't know.
+    if RUNTIME_GPU:
+        return FIT_FITS
+    if memory_mib is None:
+        return FIT_UNKNOWN
+    if memory_mib <= RUNTIME_MEMORY_MIB:
+        return FIT_FITS
+    return FIT_TIGHT if memory_mib <= FIT_TIGHT_FACTOR * RUNTIME_MEMORY_MIB else FIT_NEEDS_MEMORY
+
+
+def _digest_matches(entry: Entry | None, installed: InstalledModel | None) -> bool | None:
+    if not (entry and entry.digest and installed and installed.digest):
+        return None
+    return installed.digest.removeprefix(DIGEST_PREFIX) == entry.digest.removeprefix(DIGEST_PREFIX)
+
+
+def _mark_recommended(rows: list[ModelInfo]) -> None:
+    """The largest offered model that fits; the default while none does or the fit is unknown."""
+    fitting = [r for r in rows if r.status == MODEL_STATUS_AVAILABLE and r.fit == FIT_FITS]
+    pick = max(fitting, key=lambda r: r.memoryMiB).tag if fitting else DEFAULT_ANALYZER_MODEL
+    for row in rows:
+        row.recommended = row.tag == pick
 
 
 class Runtime:
@@ -82,6 +162,8 @@ class Runtime:
         self._pull_published_at = 0.0
         self._in_use = 0
         self._prune_failed = False
+        self._installed: list[InstalledModel] = []
+        self._load_refused: set[str] = set()
 
     @property
     def pulling(self) -> bool:
@@ -118,21 +200,39 @@ class Runtime:
     async def _probe(self, model: str) -> tuple[str, str, list[str]]:
         """(state, reason, capabilities); a pull's error stays the reason while its model is missing."""
         try:
-            await ollama.tags(self._client)
+            self._installed = await ollama.tags(self._client)
         except OllamaAbsent as e:
-            return RUNTIME_STATE_ABSENT, str(e), []
+            return self._failed(RUNTIME_STATE_ABSENT, str(e))
         except OllamaError as e:
-            return RUNTIME_STATE_UNREACHABLE, str(e), []
+            return self._failed(RUNTIME_STATE_UNREACHABLE, str(e))
         try:
             capabilities = await ollama.show(self._client, model)
         except ModelMissing:
             return RUNTIME_STATE_MODEL_MISSING, self._pull_errors.get(model, ""), []
         except OllamaError as e:
-            return RUNTIME_STATE_UNREACHABLE, str(e), []
+            return self._failed(RUNTIME_STATE_UNREACHABLE, str(e))
         # Only the deep loop calls tools; the fast narration needs just an installed model.
         if self.status.mode == MODE_DEEP and CAPABILITY_TOOLS not in capabilities:
             return RUNTIME_STATE_UNSUPPORTED, "", capabilities
-        return RUNTIME_STATE_READY, "", capabilities
+        return RUNTIME_STATE_READY, self._load_reason(model), capabilities
+
+    def _failed(self, state: str, error: str) -> tuple[str, str, list[str]]:
+        # An OllamaError holds a class name or HTTP status: logged here, never a reason the UI shows.
+        if self.status.state != state:
+            logger.warning(LOG_RUNTIME_PROBE_FAILED, state, error)
+        return state, "", []
+
+    def _load_reason(self, model: str) -> str:
+        return RUN_ERROR_INSUFFICIENT_MEMORY if model in self._load_refused else ""
+
+    def set_load_refused(self, model: str, refused: bool) -> None:
+        """After each model call: a load the runtime refused for memory stays the reason until one succeeds."""
+        if refused:
+            self._load_refused.add(model)
+        else:
+            self._load_refused.discard(model)
+        if (self.status.state, self.status.model) == (RUNTIME_STATE_READY, model):
+            self._set(RUNTIME_STATE_READY, model, self._load_reason(model))
 
     async def check(self, model: str) -> str:
         """Probe and publish any change. While a pull runs the state stays pulling."""
@@ -144,10 +244,19 @@ class Runtime:
         return RUNTIME_STATE_PULLING
 
     def ensure_model(self, model: str) -> None:
-        """Pull the model only when it is missing, in the catalog, autoPull is on and no pull runs."""
-        if (self.status.state == RUNTIME_STATE_MODEL_MISSING and OLLAMA_AUTO_PULL and not self.pulling
+        """Pull the model only when it is missing, in the catalog, autoPull is on, no pull runs and the volume
+        has room for it."""
+        if not (self.status.state == RUNTIME_STATE_MODEL_MISSING and OLLAMA_AUTO_PULL and not self.pulling
                 and pull_allowed(model)):
-            self.start_pull(model)
+            return
+        if self.disk_short(model):
+            self._pull_errors[model] = API_ERROR_INSUFFICIENT_DISK
+            return
+        self.start_pull(model)
+
+    def disk_short(self, model: str) -> bool:
+        """For a catalog tag, against the models the last probe listed."""
+        return volume_short(model, CATALOG.get(model).sizeBytes, self._installed)
 
     def start_pull(self, model: str) -> None:
         if self.pulling:
@@ -166,7 +275,8 @@ class Runtime:
         except Exception as e:  # any failure ends the pull; the re-check below reports the state
             if not quiet:
                 logger.warning(LOG_PULL_FAILED, type(e).__name__)
-            self._pull_errors[model] = str(e) or type(e).__name__
+            full = OLLAMA_NO_SPACE_MARKER in str(e).lower()
+            self._pull_errors[model] = RUNTIME_REASON_DISK_FULL if full else RUNTIME_REASON_PULL_FAILED
         self.status.pull = None
         state, reason, _caps = await self._probe(model)
         self._set(state, model, reason)
@@ -200,8 +310,9 @@ class Runtime:
         """The volume holds the default plus one catalog model, never the old one beside the new."""
         while self._in_use:
             await asyncio.sleep(MODEL_IN_USE_POLL_S)
-        for name in await ollama.tags(self._client):
-            if name in LICENSES and name not in (keep, DEFAULT_ANALYZER_MODEL):
+        for installed in await ollama.tags(self._client):
+            name = installed.name
+            if CATALOG.get(name) is not None and name not in (keep, DEFAULT_ANALYZER_MODEL):
                 await ollama.delete(self._client, name)
 
     def _on_progress(self, progress: PullProgress) -> None:
@@ -215,8 +326,11 @@ class Runtime:
 
     async def validate(self, model: str) -> ValidateModelResponse:
         """Report whether the model can run the analyzer; never changes the runtime state."""
-        license_, warning = LICENSES.get(model, ("", ""))
-        resp = ValidateModelResponse(model=model, license=license_, warning=warning)
+        entry = CATALOG.find(model)
+        resp = ValidateModelResponse(model=model)
+        if entry:
+            resp.license, resp.licenseUrl, resp.category = entry.license.name, entry.license.url, entry.license.category
+            resp.aup, resp.warning = entry.aup, entry.warning
         if not re.fullmatch(MODEL_NAME_PATTERN, model):
             resp.reason = VALIDATE_REASON_INVALID_MODEL_NAME
             return resp
@@ -224,3 +338,46 @@ class Runtime:
         resp.reason = _VALIDATE_REASONS[state]
         resp.ok = state == RUNTIME_STATE_READY
         return resp
+
+    async def models(self) -> ModelsResponse:
+        """The catalog as this runtime sees it, plus every installed model the catalog doesn't list."""
+        try:
+            self._installed = await ollama.tags(self._client)
+        except OllamaError:
+            self._installed = []
+        installed = {m.name: m for m in self._installed}
+        rows = [self._row(e.tag, e, e.status, installed.get(e.tag))
+                for e in CATALOG.models if e.status != MODEL_STATUS_BLOCKED or e.tag in installed]
+        for name, model in installed.items():
+            if CATALOG.get(name) is None:
+                rows.append(await self._custom_row(name, model))
+        _mark_recommended(rows)
+        return ModelsResponse(managed=RUNTIME_MEMORY_MIB is not None, models=rows, profiles=CATALOG.profiles)
+
+    def _row(self, tag: str, entry: Entry | None, status: str, installed: InstalledModel | None) -> ModelInfo:
+        size = (entry.sizeBytes if entry else 0) or (installed.size if installed else 0)
+        need = memory_need(entry, size)
+        gpu = bool(entry and entry.needs and entry.needs.gpu)
+        fit = fit_of(need, gpu, volume_short(tag, size, self._installed))
+        row = ModelInfo(tag=tag, status=status, sizeBytes=size, memoryMiB=need or 0, gpu=gpu, fit=fit,
+                        installed=installed is not None, digestMatches=_digest_matches(entry, installed))
+        if fit in (FIT_TIGHT, FIT_NEEDS_MEMORY, FIT_NEEDS_GPU):
+            row.profile = CATALOG.profile_for(need, gpu)
+        if entry:
+            row.publisher, row.tier, row.license, row.aup = entry.publisher, entry.tier, entry.license, entry.aup
+            row.warning, row.digest, row.capabilities, row.note = entry.warning, entry.digest, entry.capabilities, entry.note
+        return row
+
+    async def _custom_row(self, name: str, installed: InstalledModel) -> ModelInfo:
+        """An installed tag the catalog names only by its model (a blocked license), or not at all."""
+        family = CATALOG.find(name)
+        if family:
+            row = self._row(name, None, family.status, installed)
+            row.license, row.warning, row.publisher = family.license, family.warning, family.publisher
+            return row
+        row = self._row(name, None, MODEL_STATUS_CUSTOM, installed)
+        try:
+            row.license = License(name=await ollama.show_license(self._client, name))
+        except OllamaError:
+            pass
+        return row

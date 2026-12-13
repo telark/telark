@@ -25,8 +25,7 @@ var (
 )
 
 func isNotFoundError(err error) bool {
-	return errors.Is(err, restshared.ErrNotFound) ||
-		(err != nil && strings.Contains(err.Error(), constants.NotFoundStatusMarker))
+	return errors.Is(err, restshared.ErrNotFound)
 }
 
 // Reached only when no user carries the token's subject. Attaching by email binds
@@ -95,10 +94,7 @@ func attachGoogleIdentity(
 func createNewOIDCUser(
 	userClient *userclient.Client, claims *oidchelper.GoogleClaims,
 ) (*userresource.User, error) {
-	username, err := authhelper.BuildUsername(claims.Email)
-	if err != nil {
-		return nil, fmt.Errorf(string(constants.ErrOIDCBuildUsernameFailed), err)
-	}
+	username := authhelper.BuildUsername(claims.Email)
 
 	resp := userClient.CreateUser(BuildOIDCUser(claims, username))
 
@@ -111,7 +107,7 @@ func createNewOIDCUser(
 	case http.StatusConflict:
 		return fetchAndRepairIdentity(userClient, claims)
 	default:
-		return nil, fmt.Errorf(string(constants.ErrOIDCCreateUserStatus), resp.Status, resp.Message)
+		return nil, fmt.Errorf(string(constants.ErrOIDCCreateUserStatus), resp.Status, shared.ExporterMessage(resp.Message))
 	}
 }
 

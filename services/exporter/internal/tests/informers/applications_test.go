@@ -3,6 +3,7 @@ package informers
 import (
 	"context"
 	"testing"
+	"time"
 
 	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
 	"github.com/telark/telark/services/exporter/internal/informers"
@@ -48,7 +49,7 @@ func TestRunApplicationsServesTheStoreOnceSynced(t *testing.T) {
 		}
 	}
 
-	informers.RunApplications(ctx, dyn)
+	informers.RunApplications(ctx, dyn, nil)
 
 	if !informers.ApplicationsSynced() {
 		t.Fatal("informer did not sync against the fake client")
@@ -62,6 +63,55 @@ func TestRunApplicationsServesTheStoreOnceSynced(t *testing.T) {
 	}
 	if list.Items[0].GetName() != "alpha" || list.Items[1].GetName() != "beta" {
 		t.Errorf("order = %s, %s, want alpha, beta", list.Items[0].GetName(), list.Items[1].GetName())
+	}
+}
+
+// Discovery patches status and kubectl writes specs past this service: each write
+// the watch sees reports a change, and the records listed at start report none.
+func TestRunApplicationsReportsEachWriteAfterTheSync(t *testing.T) {
+	md := metadata.ApplicationMetadata
+	gvr := schema.GroupVersionResource{Group: md.BaseGroup, Version: md.Version, Resource: md.Plural}
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
+		runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: md.Kind + "List"},
+	)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	t.Cleanup(func() { informers.Use(nil, nil) })
+	apps := dyn.Resource(gvr).Namespace(md.Namespace)
+	if _, err := apps.Create(ctx, application("listed", md.Namespace), metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	changes := make(chan struct{}, wantNamespacedApps)
+
+	informers.RunApplications(ctx, dyn, func() { changes <- struct{}{} })
+
+	written := application("written", md.Namespace)
+	writes := map[string]func() error{
+		"create": func() error {
+			_, err := apps.Create(ctx, written, metav1.CreateOptions{})
+			return err
+		},
+		"status patch": func() error {
+			written.Object["status"] = map[string]any{"rollbacks": []any{}}
+			_, err := apps.UpdateStatus(ctx, written, metav1.UpdateOptions{})
+			return err
+		},
+		"delete": func() error { return apps.Delete(ctx, written.GetName(), metav1.DeleteOptions{}) },
+	}
+	for _, name := range []string{"create", "status patch", "delete"} {
+		if err := writes[name](); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-changes:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s: no change reported", name)
+		}
+	}
+	select {
+	case <-changes:
+		t.Error("a record listed at start, or one write twice, reported a change")
+	default:
 	}
 }
 

@@ -9,22 +9,22 @@ import (
 	"github.com/telark/telark/internal/rest/constants"
 )
 
-func MapToJSONPayload(input any) (map[string]any, error) {
+func MapToJSONPayload(input any) map[string]any {
 	if input == nil {
-		return nil, nil
+		return nil
 	}
 
 	value := reflect.ValueOf(input)
 	if value.Kind() == reflect.Pointer {
 		if value.IsNil() {
-			return nil, nil
+			return nil
 		}
 		value = value.Elem()
 	}
 
 	result := make(map[string]any)
 	if value.Kind() != reflect.Struct {
-		return result, nil
+		return result
 	}
 
 	typeOfInput := value.Type()
@@ -41,17 +41,12 @@ func MapToJSONPayload(input any) (map[string]any, error) {
 			continue
 		}
 
-		fieldValue, err := processFieldValue(field)
-		if err != nil {
-			return nil, err
-		}
-
-		if fieldValue != nil {
+		if fieldValue := processFieldValue(field); fieldValue != nil {
 			result[key] = fieldValue
 		}
 	}
 
-	return result, nil
+	return result
 }
 
 func parseJSONTag(tag string) (string, bool) {
@@ -89,9 +84,9 @@ func isZeroValue(v reflect.Value) bool {
 	}
 }
 
-func processFieldValue(field reflect.Value) (any, error) {
+func processFieldValue(field reflect.Value) any {
 	if !field.CanInterface() {
-		return nil, nil
+		return nil
 	}
 
 	switch field.Kind() {
@@ -103,35 +98,30 @@ func processFieldValue(field reflect.Value) (any, error) {
 		return processMapValue(field)
 	case reflect.Pointer:
 		if field.IsNil() {
-			return nil, nil
+			return nil
 		}
 		return processFieldValue(field.Elem())
 	case reflect.Interface:
 		if field.IsNil() {
-			return nil, nil
+			return nil
 		}
-		return field.Interface(), nil
+		return field.Interface()
 	default:
-		return field.Interface(), nil
+		return field.Interface()
 	}
 }
 
-func processSliceValue(field reflect.Value) (any, error) {
+func processSliceValue(field reflect.Value) any {
 	length := field.Len()
 	slice := make([]any, constants.EmptySliceLength, length)
 	for i := range length {
-		elem := field.Index(i)
-		value, err := processFieldValue(elem)
-		if err != nil {
-			return nil, err
-		}
-		slice = append(slice, value)
+		slice = append(slice, processFieldValue(field.Index(i)))
 	}
 
-	return slice, nil
+	return slice
 }
 
-func processMapValue(field reflect.Value) (any, error) {
+func processMapValue(field reflect.Value) any {
 	result := make(map[string]any, field.Len())
 	iter := field.MapRange()
 	for iter.Next() {
@@ -143,13 +133,8 @@ func processMapValue(field reflect.Value) (any, error) {
 			keyStr = fmt.Sprintf("%v", key.Interface())
 		}
 
-		valueProcessed, err := processFieldValue(value)
-		if err != nil {
-			return nil, err
-		}
-
-		result[keyStr] = valueProcessed
+		result[keyStr] = processFieldValue(value)
 	}
 
-	return result, nil
+	return result
 }

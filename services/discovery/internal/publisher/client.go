@@ -3,6 +3,7 @@ package publisher
 import (
 	"crypto/rand"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"math/big"
 	"sync"
@@ -17,8 +18,9 @@ import (
 )
 
 var (
-	mu sync.RWMutex
-	lg = constants.GetLogger(constants.LoggerPrefixEventPublisher)
+	mu                    sync.RWMutex
+	lg                    = constants.GetLogger(constants.LoggerPrefixEventPublisher)
+	errClientNotConnected = stderrors.New(string(errors.ErrNatsClientNotConnected))
 )
 
 func PublishEvent(natsClient *natscore.NATSClient, topic string, msg any) (*nats.PubAck, error) {
@@ -48,10 +50,11 @@ func PublishEvent(natsClient *natscore.NATSClient, topic string, msg any) (*nats
 
 func attemptPublish(natsClient *natscore.NATSClient, topic string, data []byte) (*nats.PubAck, error) {
 	maxRetries := constants.NatsPublishMaxRetries
+	var lastErr error
 	for i := range maxRetries {
 		if !isNatsClientHealthy(natsClient) {
-			err := fmt.Errorf(string(constants.ErrNatsClientNotConnected), string(errors.ErrNatsConnectionFailed))
-			lg.Error(err.Error())
+			lastErr = errClientNotConnected
+			lg.Error(lastErr.Error())
 			if i < maxRetries-constants.RetryBackoff {
 				time.Sleep(calculateNatsRetryDelay(i))
 			}
@@ -62,6 +65,10 @@ func attemptPublish(natsClient *natscore.NATSClient, topic string, data []byte) 
 		if err == nil && ack != nil {
 			return ack, nil
 		}
+		if err == nil {
+			err = nats.ErrInvalidJSAck
+		}
+		lastErr = err
 
 		lg.Error(fmt.Sprintf(string(constants.ErrNatsPublishRetry), i+1, maxRetries, err))
 		if i < maxRetries-constants.RetryBackoff {
@@ -69,8 +76,7 @@ func attemptPublish(natsClient *natscore.NATSClient, topic string, data []byte) 
 		}
 	}
 
-	return nil, fmt.Errorf(string(constants.ErrNatsTopicPublishAfterAttempts),
-		string(errors.ErrNatsTopicPublish), topic, maxRetries)
+	return nil, fmt.Errorf(string(constants.ErrNatsTopicPublishAfterAttempts), maxRetries, lastErr)
 }
 
 func isNatsClientHealthy(natsClient *natscore.NATSClient) bool {

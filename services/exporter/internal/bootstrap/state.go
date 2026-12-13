@@ -10,6 +10,7 @@ import (
 	"github.com/telark/telark/internal/data/resources/telarkconfig"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/constants"
+	"github.com/telark/telark/services/exporter/internal/informers"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -48,9 +49,20 @@ func NotifyAdmins() bool {
 
 // A config stored before the switch existed has no value, which reads as the default: on.
 func alertsOn(config *unstructured.Unstructured) bool {
-	on, found, err := unstructured.NestedBool(config.Object, constants.SpecField, telarkconfig.FieldBreakGlassAlerts,
+	on, found, err := unstructured.NestedBool(config.Object, constants.SpecField, telarkconfig.FieldAuthAlerts,
 		telarkconfig.FieldNotifyAdmins)
 	return on || !found || err != nil
+}
+
+// Whether the mirror, synced and readable, pins an account other than userID's. It is read only to spare that
+// account's sessions an API server call: it may trail a write, so it never proves or refuses a pinned session.
+func unpinnedOnMirror(userID string) bool {
+	config, found := informers.GetTelarkConfig()
+	if !found {
+		return false
+	}
+	status, err := decode(config)
+	return err == nil && (!status.Pinned() || status.UserID != userID)
 }
 
 // The resourceVersion returned is the one a write must carry.

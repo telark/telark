@@ -61,6 +61,7 @@ from core.constants import (
     ROLE_USER,
     RUN_ERROR_BUSY,
     RUN_ERROR_CONTEXT_OVERFLOW,
+    RUN_ERROR_INSUFFICIENT_MEMORY,
     RUN_ERROR_INVALID_OUTPUT,
     RUN_ERROR_INVALID_TOOL_CALLS,
     RUN_ERROR_MODEL_NOT_INSTALLED,
@@ -102,6 +103,7 @@ from prompts.analyzer_prompt import (
 from providers import ollama
 from providers.ollama import (
     ContextOverflow,
+    InsufficientMemory,
     ModelMissing,
     ModelUnsupported,
     OllamaAbsent,
@@ -122,6 +124,7 @@ _FAILURES = {
     ModelUnsupported: RUN_ERROR_MODEL_UNSUPPORTED,
     ModelMissing: RUN_ERROR_MODEL_NOT_INSTALLED,
     ContextOverflow: RUN_ERROR_CONTEXT_OVERFLOW,
+    InsufficientMemory: RUN_ERROR_INSUFFICIENT_MEMORY,
 }
 _FAILURE_TYPES = tuple(_FAILURES)
 

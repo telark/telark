@@ -55,14 +55,17 @@ func doPatchClusterVersion(ctx context.Context, lg interface {
 		return fmt.Errorf(string(constants.WarnClusterVersionPatchFailed), err)
 	}
 
+	return ReportClusterVersion(ver.GitVersion, lg)
+}
+
+// Exported for tests: the version comes from the in-cluster client, which nothing off-cluster reaches.
+func ReportClusterVersion(version string, lg interface{ Info(string) }) error {
 	// A status field: the exporter routes the cluster view key to the TelarkConfig /status.
-	resp := cfgclient.NewClient().PatchConfig(map[string]any{
-		telarkconfig.FieldCluster: telarkconfig.Cluster{Version: ver.GitVersion},
-	})
+	resp := cfgclient.NewClient().PatchCluster(telarkconfig.Cluster{Version: version})
 	if resp == nil || resp.Status != http.StatusOK {
 		return fmt.Errorf(string(constants.WarnClusterVersionPatchFailedStatus), resp)
 	}
 
-	lg.Info(fmt.Sprintf(string(constants.InfoClusterVersionPatched), ver.GitVersion))
+	lg.Info(fmt.Sprintf(string(constants.InfoClusterVersionPatched), version))
 	return nil
 }

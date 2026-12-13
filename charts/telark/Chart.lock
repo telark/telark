@@ -1,16 +1,16 @@
 dependencies:
 - name: telark-crds
   repository: oci://ghcr.io/telark/charts
-  version: 0.1.1
-- name: redis
-  repository: https://charts.bitnami.com/bitnami
-  version: 23.0.10
+  version: 0.2.0
+- name: valkey
+  repository: https://valkey.io/valkey-helm/
+  version: 1.0.0
 - name: nats
-  repository: https://charts.bitnami.com/bitnami
-  version: 9.0.28
+  repository: https://nats-io.github.io/k8s/helm/charts/
+  version: 2.15.3
 - name: kyverno
   repository: https://kyverno.github.io/kyverno/
-  version: 3.9.2
+  version: 3.10.0
 - name: metrics-server
   repository: https://kubernetes-sigs.github.io/metrics-server/
   version: 3.12.2
@@ -19,6 +19,6 @@ dependencies:
   version: 5.1.0
 - name: ollama
   repository: https://helm.otwld.com/
-  version: 1.50.0
-digest: sha256:be0939dc37e4f6f95c5c2ec175a9475ec7dd1f9673d5fe9442c63c01cceca52a
-generated: "2026-11-11T12:37:45.313304+01:00"
+  version: 1.96.0
+digest: sha256:58049f8354853d7939bbf5cf9189e1e999fb77a804ee655e3d6ae4ea6edb2e27
+generated: "2026-12-13T12:17:53.857870401Z"

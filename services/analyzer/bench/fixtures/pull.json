@@ -1,0 +1,969 @@
+{
+ "app": {
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-07T15:19:11Z",
+    "reason": "Created",
+    "status": "True",
+    "type": "Published"
+   }
+  ],
+  "configMapRefs": [],
+  "createdAt": "2026-12-07T15:15:54Z",
+  "displayName": "Lab Pull",
+  "envVarKeys": [],
+  "health": {
+   "readyReplicas": 1,
+   "status": "healthy",
+   "totalReplicas": 1
+  },
+  "history": {
+   "changeLog": [
+    {
+     "changeClass": "deployment",
+     "changes": [
+      {
+       "changeType": "updated",
+       "description": "Image updated: busybox:1.37 \u2192 busybox:0.0.0-missing",
+       "field": "image",
+       "newValue": "busybox:0.0.0-missing",
+       "oldValue": "busybox:1.37"
+      }
+     ],
+     "detectedAt": "2026-12-07T15:16:55Z",
+     "fingerprint": "3872442b",
+     "generation": 2,
+     "isIncident": false,
+     "isRecovery": false,
+     "severity": "medium"
+    }
+   ],
+   "generation": 2,
+   "hasDrift": true,
+   "lastModifiedAt": "2026-12-07T15:16:55Z"
+  },
+  "id": "lab-pull",
+  "images": [
+   "busybox:0.0.0-missing"
+  ],
+  "ingressRules": [],
+  "lastUpdated": "2026-12-07T15:15:54Z",
+  "managed": {
+   "by": "unknown"
+  },
+  "metadata": {
+   "name": "lab-pull",
+   "namespace": "telark"
+  },
+  "metrics": {
+   "derived": {
+    "changeVelocityPerDay": 0,
+    "changesByClass": {
+     "deployment": 1
+    },
+    "changesBySeverity": {
+     "medium": 1
+    },
+    "firstChangeDetectedAt": "2026-12-07T15:16:55Z",
+    "lastChangeDetectedAt": "2026-12-07T15:16:55Z",
+    "snapshotCount": 2,
+    "totalChanges": 1,
+    "totalIncidents": 0,
+    "totalRecoveries": 0,
+    "uniqueFingerprints": 1
+   },
+   "workloads": [
+    {
+     "baseline": {
+      "fingerprint": "91b79b89",
+      "limits": {
+       "cpu": "",
+       "memory": ""
+      },
+      "replicas": 1,
+      "requests": {
+       "cpu": "",
+       "memory": ""
+      }
+     },
+     "namespace": "bench-lab",
+     "resourceKind": "Deployment",
+     "resourceName": "lab-pull",
+     "usage": {
+      "available": true,
+      "qos": "BestEffort",
+      "resources": {
+       "totalCpu": "0m",
+       "totalMemory": "336.00Ki",
+       "usagePerInstance": [
+        {
+         "containers": [
+          {
+           "cpu": "0m",
+           "memory": "336.00Ki",
+           "name": "app"
+          }
+         ],
+         "name": "lab-pull-55b47b96b9-mh8nc",
+         "totalCpu": "0m",
+         "totalMemory": "336.00Ki"
+        }
+       ]
+      },
+      "timestamp": "2026-12-07T15:19:11Z"
+     }
+    }
+   ]
+  },
+  "name": "lab-pull",
+  "namespaces": {
+   "items": [
+    {
+     "name": "bench-lab",
+     "resourceCount": 1
+    }
+   ],
+   "total": 1
+  },
+  "ports": [],
+  "resourceCount": 1,
+  "resourceSummary": {
+   "ConfigMap": 0,
+   "CronJob": 0,
+   "DaemonSet": 0,
+   "Deployment": 1,
+   "HorizontalPodAutoscaler": 0,
+   "Ingress": 0,
+   "Job": 0,
+   "NetworkPolicy": 0,
+   "PersistentVolumeClaim": 0,
+   "Secret": 0,
+   "Service": 0,
+   "ServiceAccount": 0,
+   "StatefulSet": 0,
+   "VerticalPodAutoscaler": 0
+  },
+  "resources": [
+   {
+    "kind": "Deployment",
+    "name": "lab-pull",
+    "namespace": "bench-lab"
+   }
+  ],
+  "rollbacks": [],
+  "secretRefs": [],
+  "serviceMappings": [],
+  "snapshots": [
+   {
+    "changeClass": "initial",
+    "generation": 1,
+    "id": "snap-98459f61",
+    "namespace": "bench-lab",
+    "path": "/snapshots/apps/snap-98459f61/bench-lab/V1.json",
+    "severity": "low",
+    "takenAt": "2026-12-07T15:16:06.919937919Z"
+   },
+   {
+    "changeClass": "deployment",
+    "generation": 2,
+    "id": "snap-a3ff4838",
+    "namespace": "bench-lab",
+    "path": "/snapshots/apps/snap-a3ff4838/bench-lab/V2.json",
+    "severity": "medium",
+    "takenAt": "2026-12-07T15:17:00.39872565Z"
+   }
+  ]
+ },
+ "k8s": {
+  "/api/v1/namespaces/bench-lab/events?fieldSelector=type%3DWarning&limit=200": {
+   "body": {
+    "apiVersion": "v1",
+    "items": [
+     {
+      "count": 6,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:06Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-crash-57b94b9b7-dpcd8",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:19Z",
+      "message": "Back-off restarting failed container app in pod lab-crash-57b94b9b7-dpcd8_bench-lab(d0c3749e-fd0e-43fa-b72a-83d9ed9e1b88)",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:06Z",
+       "name": "lab-crash-57b94b9b7-dpcd8.18ef01a0e9120ea0",
+       "namespace": "bench-lab"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 6,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:12Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-oom-659bcc9d59-zvr96",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:27Z",
+      "message": "Back-off restarting failed container app in pod lab-oom-659bcc9d59-zvr96_bench-lab(4919163f-02ec-49fa-9a29-7e26a3e41cf0)",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:12Z",
+       "name": "lab-oom-659bcc9d59-zvr96.18ef01a2211338f2",
+       "namespace": "bench-lab"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 25,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:01Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-probe-584d7955fd-64vl5",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:39Z",
+      "message": "Readiness probe failed: cat: can't open '/tmp/ready': No such file or directory\n",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:01Z",
+       "name": "lab-probe-584d7955fd-64vl5.18ef019f8ce206a5",
+       "namespace": "bench-lab"
+      },
+      "reason": "Unhealthy",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 4,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:58Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-pull-65647669fc-njshl",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:18:24Z",
+      "message": "Failed to pull image \"busybox:0.0.0-missing\": Error response from daemon: manifest for busybox:0.0.0-missing not found: manifest unknown: manifest unknown",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:58Z",
+       "name": "lab-pull-65647669fc-njshl.18ef01acdfd7a174",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 4,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:58Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-pull-65647669fc-njshl",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:18:24Z",
+      "message": "Error: ErrImagePull",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:58Z",
+       "name": "lab-pull-65647669fc-njshl.18ef01acdfda7669",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 11,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:59Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{app}",
+       "kind": "Pod",
+       "name": "lab-pull-65647669fc-njshl",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:42Z",
+      "message": "Error: ImagePullBackOff",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:59Z",
+       "name": "lab-pull-65647669fc-njshl.18ef01ad0e9d4443",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 3,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:15:54Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "kind": "Pod",
+       "name": "lab-sched-77fd98d455-zgww2",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:17:26Z",
+      "message": "0/1 nodes are available: 1 Insufficient cpu. preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:15:54Z",
+       "name": "lab-sched-77fd98d455-zgww2.18ef019e1076547a",
+       "namespace": "bench-lab"
+      },
+      "reason": "FailedScheduling",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "",
+      "source": {
+       "component": "default-scheduler"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 5,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:01Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{cache}",
+       "kind": "Pod",
+       "name": "multi-cache-69965886df-jlg75",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:01Z",
+      "message": "Failed to pull image \"busybox:0.0.0-missing\": Error response from daemon: manifest for busybox:0.0.0-missing not found: manifest unknown: manifest unknown",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:01Z",
+       "name": "multi-cache-69965886df-jlg75.18ef019f8b8024d0",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 5,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:01Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{cache}",
+       "kind": "Pod",
+       "name": "multi-cache-69965886df-jlg75",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:01Z",
+      "message": "Error: ErrImagePull",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:01Z",
+       "name": "multi-cache-69965886df-jlg75.18ef019f8ca3670a",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 13,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:01Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{cache}",
+       "kind": "Pod",
+       "name": "multi-cache-69965886df-jlg75",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:40Z",
+      "message": "Error: ImagePullBackOff",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:01Z",
+       "name": "multi-cache-69965886df-jlg75.18ef019fa823fb73",
+       "namespace": "bench-lab"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 6,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:06Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{web}",
+       "kind": "Pod",
+       "name": "multi-web-8498d76c6-tqqfw",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:14Z",
+      "message": "Back-off restarting failed container web in pod multi-web-8498d76c6-tqqfw_bench-lab(2ffe024d-5c36-4fdf-bd11-d59626b2d3fa)",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:06Z",
+       "name": "multi-web-8498d76c6-tqqfw.18ef01a0e754319e",
+       "namespace": "bench-lab"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     },
+     {
+      "count": 6,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T15:16:12Z",
+      "involvedObject": {
+       "apiVersion": "v1",
+       "fieldPath": "spec.containers{worker}",
+       "kind": "Pod",
+       "name": "multi-worker-8c8655bbc-zmc9v",
+       "namespace": "bench-lab"
+      },
+      "lastTimestamp": "2026-12-07T15:19:17Z",
+      "message": "Back-off restarting failed container worker in pod multi-worker-8c8655bbc-zmc9v_bench-lab(0f116f3f-c6d7-49b7-a57b-9d31e07b035c)",
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:12Z",
+       "name": "multi-worker-8c8655bbc-zmc9v.18ef01a21fb9021e",
+       "namespace": "bench-lab"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "minikube",
+      "source": {
+       "component": "kubelet",
+       "host": "minikube"
+      },
+      "type": "Warning"
+     }
+    ],
+    "kind": "EventList",
+    "metadata": {}
+   }
+  },
+  "/api/v1/namespaces/bench-lab/pods?labelSelector=app.kubernetes.io%2Fname%3Dlab-pull": {
+   "body": {
+    "apiVersion": "v1",
+    "items": [
+     {
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:15:54Z",
+       "generateName": "lab-pull-55b47b96b9-",
+       "generation": 1,
+       "labels": {
+        "app.kubernetes.io/name": "lab-pull",
+        "pod-template-hash": "55b47b96b9"
+       },
+       "name": "lab-pull-55b47b96b9-mh8nc",
+       "namespace": "bench-lab",
+       "ownerReferences": [
+        {
+         "apiVersion": "apps/v1",
+         "blockOwnerDeletion": true,
+         "controller": true,
+         "kind": "ReplicaSet",
+         "name": "lab-pull-55b47b96b9"
+        }
+       ]
+      },
+      "spec": {
+       "containers": [
+        {
+         "command": [
+          "sleep",
+          "86400"
+         ],
+         "image": "busybox:1.37",
+         "imagePullPolicy": "IfNotPresent",
+         "name": "app",
+         "resources": {},
+         "terminationMessagePath": "/dev/termination-log",
+         "terminationMessagePolicy": "File",
+         "volumeMounts": [
+          {
+           "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+           "name": "kube-api-access-mtchp",
+           "readOnly": true
+          }
+         ]
+        }
+       ],
+       "dnsPolicy": "ClusterFirst",
+       "enableServiceLinks": true,
+       "nodeName": "minikube",
+       "preemptionPolicy": "PreemptLowerPriority",
+       "priority": 0,
+       "restartPolicy": "Always",
+       "schedulerName": "default-scheduler",
+       "securityContext": {},
+       "serviceAccount": "default",
+       "serviceAccountName": "default",
+       "terminationGracePeriodSeconds": 30,
+       "tolerations": [
+        {
+         "effect": "NoExecute",
+         "key": "node.kubernetes.io/not-ready",
+         "operator": "Exists",
+         "tolerationSeconds": 300
+        },
+        {
+         "effect": "NoExecute",
+         "key": "node.kubernetes.io/unreachable",
+         "operator": "Exists",
+         "tolerationSeconds": 300
+        }
+       ],
+       "volumes": [
+        {
+         "name": "kube-api-access-mtchp",
+         "projected": {
+          "defaultMode": 420,
+          "sources": [
+           {
+            "serviceAccountToken": {
+             "expirationSeconds": 3607,
+             "path": "token"
+            }
+           },
+           {
+            "configMap": {
+             "items": [
+              {
+               "key": "ca.crt",
+               "path": "ca.crt"
+              }
+             ],
+             "name": "kube-root-ca.crt"
+            }
+           },
+           {
+            "downwardAPI": {
+             "items": [
+              {
+               "fieldRef": {
+                "apiVersion": "v1",
+                "fieldPath": "metadata.namespace"
+               },
+               "path": "namespace"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "status": {
+       "conditions": [
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:15:58Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "PodReadyToStartContainers"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:15:54Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "Initialized"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:16:00Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "Ready"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:16:00Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "ContainersReady"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:15:54Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "PodScheduled"
+        }
+       ],
+       "containerStatuses": [
+        {
+         "image": "busybox:1.37",
+         "lastState": {},
+         "name": "app",
+         "ready": true,
+         "resources": {},
+         "restartCount": 0,
+         "started": true,
+         "state": {
+          "running": {
+           "startedAt": "2026-12-07T15:15:58Z"
+          }
+         },
+         "volumeMounts": [
+          {
+           "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+           "name": "kube-api-access-mtchp",
+           "readOnly": true,
+           "recursiveReadOnly": "Disabled"
+          }
+         ]
+        }
+       ],
+       "observedGeneration": 1,
+       "phase": "Running",
+       "qosClass": "BestEffort",
+       "resources": {},
+       "startTime": "2026-12-07T15:15:54Z"
+      }
+     },
+     {
+      "metadata": {
+       "creationTimestamp": "2026-12-07T15:16:55Z",
+       "generateName": "lab-pull-65647669fc-",
+       "generation": 1,
+       "labels": {
+        "app.kubernetes.io/name": "lab-pull",
+        "pod-template-hash": "65647669fc"
+       },
+       "name": "lab-pull-65647669fc-njshl",
+       "namespace": "bench-lab",
+       "ownerReferences": [
+        {
+         "apiVersion": "apps/v1",
+         "blockOwnerDeletion": true,
+         "controller": true,
+         "kind": "ReplicaSet",
+         "name": "lab-pull-65647669fc"
+        }
+       ]
+      },
+      "spec": {
+       "containers": [
+        {
+         "command": [
+          "sleep",
+          "86400"
+         ],
+         "image": "busybox:0.0.0-missing",
+         "imagePullPolicy": "IfNotPresent",
+         "name": "app",
+         "resources": {},
+         "terminationMessagePath": "/dev/termination-log",
+         "terminationMessagePolicy": "File",
+         "volumeMounts": [
+          {
+           "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+           "name": "kube-api-access-f5pxx",
+           "readOnly": true
+          }
+         ]
+        }
+       ],
+       "dnsPolicy": "ClusterFirst",
+       "enableServiceLinks": true,
+       "nodeName": "minikube",
+       "preemptionPolicy": "PreemptLowerPriority",
+       "priority": 0,
+       "restartPolicy": "Always",
+       "schedulerName": "default-scheduler",
+       "securityContext": {},
+       "serviceAccount": "default",
+       "serviceAccountName": "default",
+       "terminationGracePeriodSeconds": 30,
+       "tolerations": [
+        {
+         "effect": "NoExecute",
+         "key": "node.kubernetes.io/not-ready",
+         "operator": "Exists",
+         "tolerationSeconds": 300
+        },
+        {
+         "effect": "NoExecute",
+         "key": "node.kubernetes.io/unreachable",
+         "operator": "Exists",
+         "tolerationSeconds": 300
+        }
+       ],
+       "volumes": [
+        {
+         "name": "kube-api-access-f5pxx",
+         "projected": {
+          "defaultMode": 420,
+          "sources": [
+           {
+            "serviceAccountToken": {
+             "expirationSeconds": 3607,
+             "path": "token"
+            }
+           },
+           {
+            "configMap": {
+             "items": [
+              {
+               "key": "ca.crt",
+               "path": "ca.crt"
+              }
+             ],
+             "name": "kube-root-ca.crt"
+            }
+           },
+           {
+            "downwardAPI": {
+             "items": [
+              {
+               "fieldRef": {
+                "apiVersion": "v1",
+                "fieldPath": "metadata.namespace"
+               },
+               "path": "namespace"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "status": {
+       "conditions": [
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:16:57Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "PodReadyToStartContainers"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:16:55Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "Initialized"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:16:55Z",
+         "message": "containers with unready status: [app]",
+         "observedGeneration": 1,
+         "reason": "ContainersNotReady",
+         "status": "False",
+         "type": "Ready"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:16:55Z",
+         "message": "containers with unready status: [app]",
+         "observedGeneration": 1,
+         "reason": "ContainersNotReady",
+         "status": "False",
+         "type": "ContainersReady"
+        },
+        {
+         "lastProbeTime": null,
+         "lastTransitionTime": "2026-12-07T15:16:55Z",
+         "observedGeneration": 1,
+         "status": "True",
+         "type": "PodScheduled"
+        }
+       ],
+       "containerStatuses": [
+        {
+         "image": "busybox:0.0.0-missing",
+         "lastState": {},
+         "name": "app",
+         "ready": false,
+         "restartCount": 0,
+         "started": false,
+         "state": {
+          "waiting": {
+           "message": "Back-off pulling image \"busybox:0.0.0-missing\": ErrImagePull: Error response from daemon: manifest for busybox:0.0.0-missing not found: manifest unknown: manifest unknown",
+           "reason": "ImagePullBackOff"
+          }
+         },
+         "volumeMounts": [
+          {
+           "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+           "name": "kube-api-access-f5pxx",
+           "readOnly": true,
+           "recursiveReadOnly": "Disabled"
+          }
+         ]
+        }
+       ],
+       "observedGeneration": 1,
+       "phase": "Pending",
+       "qosClass": "BestEffort",
+       "resources": {},
+       "startTime": "2026-12-07T15:16:55Z"
+      }
+     }
+    ],
+    "kind": "PodList",
+    "metadata": {}
+   }
+  },
+  "/apis/apps/v1/namespaces/bench-lab/deployments/lab-pull?": {
+   "body": {
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+     "creationTimestamp": "2026-12-07T15:15:54Z",
+     "generation": 2,
+     "labels": {
+      "app.kubernetes.io/name": "lab-pull"
+     },
+     "name": "lab-pull",
+     "namespace": "bench-lab"
+    },
+    "spec": {
+     "progressDeadlineSeconds": 600,
+     "replicas": 1,
+     "revisionHistoryLimit": 10,
+     "selector": {
+      "matchLabels": {
+       "app.kubernetes.io/name": "lab-pull"
+      }
+     },
+     "strategy": {
+      "rollingUpdate": {
+       "maxSurge": "25%",
+       "maxUnavailable": "25%"
+      },
+      "type": "RollingUpdate"
+     },
+     "template": {
+      "metadata": {
+       "labels": {
+        "app.kubernetes.io/name": "lab-pull"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "command": [
+          "sleep",
+          "86400"
+         ],
+         "image": "busybox:0.0.0-missing",
+         "imagePullPolicy": "IfNotPresent",
+         "name": "app",
+         "resources": {},
+         "terminationMessagePath": "/dev/termination-log",
+         "terminationMessagePolicy": "File"
+        }
+       ],
+       "dnsPolicy": "ClusterFirst",
+       "restartPolicy": "Always",
+       "schedulerName": "default-scheduler",
+       "securityContext": {},
+       "terminationGracePeriodSeconds": 30
+      }
+     }
+    },
+    "status": {
+     "availableReplicas": 1,
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-07T15:16:00Z",
+       "lastUpdateTime": "2026-12-07T15:16:00Z",
+       "message": "Deployment has minimum availability.",
+       "reason": "MinimumReplicasAvailable",
+       "status": "True",
+       "type": "Available"
+      },
+      {
+       "lastTransitionTime": "2026-12-07T15:15:54Z",
+       "lastUpdateTime": "2026-12-07T15:16:55Z",
+       "message": "ReplicaSet \"lab-pull-65647669fc\" is progressing.",
+       "reason": "ReplicaSetUpdated",
+       "status": "True",
+       "type": "Progressing"
+      }
+     ],
+     "observedGeneration": 2,
+     "readyReplicas": 1,
+     "replicas": 2,
+     "terminatingReplicas": 0,
+     "unavailableReplicas": 1,
+     "updatedReplicas": 1
+    }
+   }
+  }
+ },
+ "name": "lab-pull",
+ "namespace": "bench-lab",
+ "recordedAt": "2026-12-07T15:19:46.618455Z"
+}

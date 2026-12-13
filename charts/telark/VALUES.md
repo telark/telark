@@ -1,6 +1,6 @@
 # telark
 
-![Version: 0.2.3](https://img.shields.io/badge/Version-0.2.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.2.3](https://img.shields.io/badge/AppVersion-0.2.3-informational?style=flat-square)
+![Version: 0.3.0](https://img.shields.io/badge/Version-0.3.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.3.0](https://img.shields.io/badge/AppVersion-0.3.0-informational?style=flat-square)
 
 A protection gate for your Kubernetes applications. Decide what can change an app, and when; see every change that got through and why an app broke.
 
@@ -18,27 +18,30 @@ A protection gate for your Kubernetes applications. Decide what can change an ap
 
 ## Requirements
 
-Kubernetes: `>=1.30.0-0`
+Kubernetes: `>=1.34.0-0`
 
 | Repository | Name | Version |
 |------------|------|---------|
-| https://charts.bitnami.com/bitnami | nats | 9.0.28 |
-| https://charts.bitnami.com/bitnami | redis | 23.0.10 |
 | https://charts.fairwinds.com/stable | vpa | 5.1.0 |
-| https://helm.otwld.com/ | ollama | 1.50.0 |
+| https://helm.otwld.com/ | ollama | 1.96.0 |
 | https://kubernetes-sigs.github.io/metrics-server/ | metrics-server | 3.12.2 |
-| https://kyverno.github.io/kyverno/ | kyverno | 3.9.2 |
-| oci://ghcr.io/telark/charts | telark-crds | 0.1.1 |
+| https://kyverno.github.io/kyverno/ | kyverno | 3.10.0 |
+| https://nats-io.github.io/k8s/helm/charts/ | nats | 2.15.3 |
+| https://valkey.io/valkey-helm/ | valkey | 1.0.0 |
+| oci://ghcr.io/telark/charts | telark-crds | 0.2.0 |
 
 ## Values
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | app.auth.bootstrap.admin | string | `""` |  |
+| app.auth.bootstrap.deviceBoundOnly | bool | `false` |  |
 | app.auth.oidc.existingSecret | string | `""` |  |
 | app.auth.passkey.id | string | `""` |  |
 | app.auth.passkey.name | string | `"Dashboard App"` |  |
 | app.auth.passkey.origin | string | `""` |  |
+| app.auth.request.subjects | list | `[]` |  |
+| app.auth.request.waitHours | int | `24` |  |
 | app.image.kubectl | string | `"registry.k8s.io/kubectl:v1.37.1@sha256:b7cab618e281b1ee7484e7b706a96e2135fbb6e072c2a573a7dab4e87d7f2385"` |  |
 | app.image.pullPolicy | string | `"Always"` |  |
 | app.image.pullSecrets | list | `[]` |  |
@@ -52,14 +55,17 @@ Kubernetes: `>=1.30.0-0`
 | app.persistence.reportsSize | string | `"512Mi"` |  |
 | app.persistence.snapshotsSize | string | `"512Mi"` |  |
 | app.persistence.storageClass | string | `""` |  |
-| app.security.breakGlass.waitHours | int | `24` |  |
 | app.security.crdGuard.enabled | bool | `true` |  |
 | app.security.crdGuard.enforce | bool | `true` |  |
 | app.security.crdGuard.extraAllowedUsers | list | `[]` |  |
+| app.security.exec.allowedUsers | list | `[]` |  |
 | app.security.networkPolicy.enabled | bool | `true` |  |
-| app.security.serviceToken.envVar | string | `"TELARK_SERVICE_TOKEN"` |  |
-| app.security.serviceToken.existingSecret | string | `""` |  |
-| app.security.serviceToken.value | string | `""` |  |
+| app.security.signingKeys.auth | string | `""` |  |
+| app.security.signingKeys.events | string | `""` |  |
+| app.security.valkeyTLS.certManager.duration | string | `"2160h"` |  |
+| app.security.valkeyTLS.certManager.enabled | bool | `false` |  |
+| app.security.valkeyTLS.certManager.issuerRef | object | `{}` |  |
+| app.security.valkeyTLS.certManager.renewBefore | string | `"720h"` |  |
 | app.selfMonitoring.enabled | bool | `false` |  |
 | app.serviceDefaults.affinity | object | `{}` |  |
 | app.serviceDefaults.autoscaling.enabled | bool | `true` |  |
@@ -101,7 +107,7 @@ Kubernetes: `>=1.30.0-0`
 | app.shared.podSecurityContext.runAsGroup | int | `1001` |  |
 | app.shared.podSecurityContext.runAsUser | int | `1001` |  |
 | app.shared.podSecurityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
-| app.shared.redis.REDIS_HOST | string | `"{{ .Release.Name }}-redis-master"` |  |
+| app.shared.redis.REDIS_HOST | string | `"{{ .Release.Name }}-valkey"` |  |
 | app.shared.redis.REDIS_PORT | string | `"6379"` |  |
 | app.shared.resources.limits.cpu | string | `"1000m"` |  |
 | app.shared.resources.limits.ephemeral-storage | string | `"2Gi"` |  |
@@ -109,6 +115,7 @@ Kubernetes: `>=1.30.0-0`
 | app.shared.resources.requests.cpu | string | `"100m"` |  |
 | app.shared.resources.requests.ephemeral-storage | string | `"50Mi"` |  |
 | app.shared.resources.requests.memory | string | `"128Mi"` |  |
+| app.upgrade.startValkeyEmpty | bool | `false` |  |
 | app.webhooks.existingSecret | string | `""` |  |
 | app.webhooks.targets | list | `[]` |  |
 | commonAnnotations | object | `{}` |  |
@@ -154,7 +161,6 @@ Kubernetes: `>=1.30.0-0`
 | kyverno.cleanupController.resources.requests.memory | string | `"128Mi"` |  |
 | kyverno.enabled | bool | `true` |  |
 | kyverno.features.forceFailurePolicyIgnore.enabled | bool | `true` |  |
-| kyverno.namespaceOverride | string | `"telark"` |  |
 | kyverno.reportsController.extraArgs.clientRateLimitBurst | int | `100` |  |
 | kyverno.reportsController.extraArgs.clientRateLimitQPS | int | `50` |  |
 | kyverno.reportsController.replicas | int | `1` |  |
@@ -173,42 +179,72 @@ Kubernetes: `>=1.30.0-0`
 | monitoring.serviceMonitor.labels | object | `{}` |  |
 | monitoring.serviceMonitor.path | string | `"/metrics"` |  |
 | nameOverride | string | `""` |  |
-| nats.configuration | string | `"server_name: nats-server\nport: 4222\njetstream {\n  store_dir: \"/data\"\n  max_mem: 1G\n  # Below the 1Gi volume, so JetStream refuses new messages before the disk fills.\n  max_file: 700M\n}\nauthorization {\n  users = [\n    {\n      user: $NATS_PUBLISHER_USER,\n      password: $NATS_PUBLISHER_PASSWORD,\n      permissions: {\n        publish   = [\"telark.applications.*\"]\n        subscribe = [\"_INBOX.>\"]\n      }\n    },\n    {\n      user: $NATS_CONSUMER_USER,\n      password: $NATS_CONSUMER_PASSWORD,\n      permissions: {\n        publish   = [\"$JS.API.>\", \"$JS.ACK.>\"]\n        subscribe = [\"telark.applications.*\", \"_INBOX.>\"]\n      }\n    }\n  ]\n}\n"` |  |
-| nats.customLivenessProbe.failureThreshold | int | `6` |  |
-| nats.customLivenessProbe.initialDelaySeconds | int | `30` |  |
-| nats.customLivenessProbe.periodSeconds | int | `10` |  |
-| nats.customLivenessProbe.tcpSocket.port | string | `"client"` |  |
-| nats.customLivenessProbe.timeoutSeconds | int | `5` |  |
-| nats.customReadinessProbe.failureThreshold | int | `6` |  |
-| nats.customReadinessProbe.initialDelaySeconds | int | `5` |  |
-| nats.customReadinessProbe.periodSeconds | int | `10` |  |
-| nats.customReadinessProbe.tcpSocket.port | string | `"client"` |  |
-| nats.customReadinessProbe.timeoutSeconds | int | `5` |  |
+| nats.config.jetstream.enabled | bool | `true` |  |
+| nats.config.jetstream.fileStore.maxSize | string | `"700M"` |  |
+| nats.config.jetstream.fileStore.pvc.size | string | `"1Gi"` |  |
+| nats.config.jetstream.memoryStore.enabled | bool | `true` |  |
+| nats.config.jetstream.memoryStore.maxSize | string | `"1G"` |  |
+| nats.config.merge.authorization.users[0].password | string | `"<< $NATS_PUBLISHER_PASSWORD >>"` |  |
+| nats.config.merge.authorization.users[0].permissions.publish[0] | string | `"telark.applications.*"` |  |
+| nats.config.merge.authorization.users[0].permissions.subscribe[0] | string | `"_INBOX.>"` |  |
+| nats.config.merge.authorization.users[0].user | string | `"<< $NATS_PUBLISHER_USER >>"` |  |
+| nats.config.merge.authorization.users[1].password | string | `"<< $NATS_CONSUMER_PASSWORD >>"` |  |
+| nats.config.merge.authorization.users[1].permissions.publish[0] | string | `"$JS.API.>"` |  |
+| nats.config.merge.authorization.users[1].permissions.publish[1] | string | `"$JS.ACK.>"` |  |
+| nats.config.merge.authorization.users[1].permissions.subscribe[0] | string | `"telark.applications.*"` |  |
+| nats.config.merge.authorization.users[1].permissions.subscribe[1] | string | `"_INBOX.>"` |  |
+| nats.config.merge.authorization.users[1].user | string | `"<< $NATS_CONSUMER_USER >>"` |  |
+| nats.config.monitor.enabled | bool | `false` |  |
+| nats.container.env.NATS_CONSUMER_PASSWORD.valueFrom.secretKeyRef.key | string | `"password"` |  |
+| nats.container.env.NATS_CONSUMER_PASSWORD.valueFrom.secretKeyRef.name.$tplYaml | string | `"{{ .Values.existingSecrets.consumer | default \"telark-nats-consumer-secret\" }}"` |  |
+| nats.container.env.NATS_CONSUMER_USER.valueFrom.secretKeyRef.key | string | `"username"` |  |
+| nats.container.env.NATS_CONSUMER_USER.valueFrom.secretKeyRef.name.$tplYaml | string | `"{{ .Values.existingSecrets.consumer | default \"telark-nats-consumer-secret\" }}"` |  |
+| nats.container.env.NATS_PUBLISHER_PASSWORD.valueFrom.secretKeyRef.key | string | `"password"` |  |
+| nats.container.env.NATS_PUBLISHER_PASSWORD.valueFrom.secretKeyRef.name.$tplYaml | string | `"{{ .Values.existingSecrets.publisher | default \"telark-nats-publisher-secret\" }}"` |  |
+| nats.container.env.NATS_PUBLISHER_USER.valueFrom.secretKeyRef.key | string | `"username"` |  |
+| nats.container.env.NATS_PUBLISHER_USER.valueFrom.secretKeyRef.name.$tplYaml | string | `"{{ .Values.existingSecrets.publisher | default \"telark-nats-publisher-secret\" }}"` |  |
+| nats.container.image.pullPolicy | string | `"IfNotPresent"` |  |
+| nats.container.image.registry | string | `"docker.io"` |  |
+| nats.container.image.repository | string | `"nats"` |  |
+| nats.container.image.tag | string | `"2.12.15-scratch"` |  |
+| nats.container.merge.livenessProbe.failureThreshold | int | `6` |  |
+| nats.container.merge.livenessProbe.periodSeconds | int | `10` |  |
+| nats.container.merge.livenessProbe.tcpSocket.port | string | `"nats"` |  |
+| nats.container.merge.livenessProbe.timeoutSeconds | int | `5` |  |
+| nats.container.merge.readinessProbe.failureThreshold | int | `6` |  |
+| nats.container.merge.readinessProbe.periodSeconds | int | `10` |  |
+| nats.container.merge.readinessProbe.tcpSocket.port | string | `"nats"` |  |
+| nats.container.merge.readinessProbe.timeoutSeconds | int | `5` |  |
+| nats.container.merge.securityContext.allowPrivilegeEscalation | bool | `false` |  |
+| nats.container.merge.securityContext.capabilities.drop[0] | string | `"ALL"` |  |
+| nats.container.merge.securityContext.readOnlyRootFilesystem | bool | `true` |  |
+| nats.container.merge.startupProbe.failureThreshold | int | `90` |  |
+| nats.container.merge.startupProbe.periodSeconds | int | `10` |  |
+| nats.container.merge.startupProbe.tcpSocket.port | string | `"nats"` |  |
+| nats.container.merge.startupProbe.timeoutSeconds | int | `5` |  |
+| nats.container.resources.limits.cpu | string | `"150m"` |  |
+| nats.container.resources.limits.ephemeral-storage | string | `"2Gi"` |  |
+| nats.container.resources.limits.memory | string | `"192Mi"` |  |
+| nats.container.resources.requests.cpu | string | `"100m"` |  |
+| nats.container.resources.requests.ephemeral-storage | string | `"50Mi"` |  |
+| nats.container.resources.requests.memory | string | `"128Mi"` |  |
 | nats.enabled | bool | `true` |  |
 | nats.existingSecrets.consumer | string | `""` |  |
 | nats.existingSecrets.publisher | string | `""` |  |
-| nats.extraEnvVars[0].name | string | `"NATS_PUBLISHER_USER"` |  |
-| nats.extraEnvVars[0].valueFrom.secretKeyRef.key | string | `"username"` |  |
-| nats.extraEnvVars[0].valueFrom.secretKeyRef.name | string | `"{{ .Values.existingSecrets.publisher | default \"telark-nats-publisher-secret\" }}"` |  |
-| nats.extraEnvVars[1].name | string | `"NATS_PUBLISHER_PASSWORD"` |  |
-| nats.extraEnvVars[1].valueFrom.secretKeyRef.key | string | `"password"` |  |
-| nats.extraEnvVars[1].valueFrom.secretKeyRef.name | string | `"{{ .Values.existingSecrets.publisher | default \"telark-nats-publisher-secret\" }}"` |  |
-| nats.extraEnvVars[2].name | string | `"NATS_CONSUMER_USER"` |  |
-| nats.extraEnvVars[2].valueFrom.secretKeyRef.key | string | `"username"` |  |
-| nats.extraEnvVars[2].valueFrom.secretKeyRef.name | string | `"{{ .Values.existingSecrets.consumer | default \"telark-nats-consumer-secret\" }}"` |  |
-| nats.extraEnvVars[3].name | string | `"NATS_CONSUMER_PASSWORD"` |  |
-| nats.extraEnvVars[3].valueFrom.secretKeyRef.key | string | `"password"` |  |
-| nats.extraEnvVars[3].valueFrom.secretKeyRef.name | string | `"{{ .Values.existingSecrets.consumer | default \"telark-nats-consumer-secret\" }}"` |  |
-| nats.image.pullPolicy | string | `"IfNotPresent"` |  |
-| nats.image.registry | string | `"docker.io"` |  |
-| nats.image.repository | string | `"nats"` |  |
-| nats.image.tag | string | `"2.12.15-scratch"` |  |
-| nats.networkPolicy.enabled | bool | `false` |  |
-| nats.persistence.enabled | bool | `true` |  |
-| nats.persistence.path | string | `"/data"` |  |
-| nats.persistence.size | string | `"1Gi"` |  |
-| nats.service.type | string | `"ClusterIP"` |  |
-| ollama.enabled | bool | `true` |  |
+| nats.natsBox.enabled | bool | `false` |  |
+| nats.podTemplate.configChecksumAnnotation | bool | `true` |  |
+| nats.podTemplate.merge.spec.automountServiceAccountToken | bool | `false` |  |
+| nats.podTemplate.merge.spec.pullSecrets.$tplYamlSpread | string | `"{{- with .Values.global.imagePullSecrets }}\nimagePullSecrets:\n{{- range . }}\n  - name: {{ if kindIs \"string\" . }}{{ . }}{{ else }}{{ .name }}{{ end }}\n{{- end }}\n{{- end }}"` |  |
+| nats.podTemplate.merge.spec.securityContext.fsGroup | int | `1001` |  |
+| nats.podTemplate.merge.spec.securityContext.runAsGroup | int | `1001` |  |
+| nats.podTemplate.merge.spec.securityContext.runAsNonRoot | bool | `true` |  |
+| nats.podTemplate.merge.spec.securityContext.runAsUser | int | `1001` |  |
+| nats.podTemplate.merge.spec.securityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
+| nats.reloader.enabled | bool | `false` |  |
+| nats.serviceAccount.enabled | bool | `true` |  |
+| nats.serviceAccount.merge.automountServiceAccountToken | bool | `false` |  |
+| nats.statefulSet.name.$tplYaml | string | `"{{ include \"nats.fullname\" $ }}-server"` |  |
+| ollama.enabled | bool | `false` |  |
 | ollama.extraEnv[0].name | string | `"OLLAMA_NO_CLOUD"` |  |
 | ollama.extraEnv[0].value | string | `"true"` |  |
 | ollama.extraEnv[1].name | string | `"OLLAMA_CONTEXT_LENGTH"` |  |
@@ -237,24 +273,6 @@ Kubernetes: `>=1.30.0-0`
 | ollama.securityContext.capabilities.drop[0] | string | `"ALL"` |  |
 | ollama.securityContext.readOnlyRootFilesystem | bool | `true` |  |
 | ollama.securityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
-| redis.architecture | string | `"standalone"` |  |
-| redis.auth.enabled | bool | `true` |  |
-| redis.auth.existingSecret | string | `"{{ .Release.Name }}-redis-secret"` |  |
-| redis.image.digest | string | `"sha256:33a5a129cadcc5dfa294e5a1fe622efcbe3774a8b85c731ac14d0532877b7d16"` |  |
-| redis.master.disableCommands[0] | string | `"FLUSHDB"` |  |
-| redis.master.disableCommands[1] | string | `"FLUSHALL"` |  |
-| redis.master.disableCommands[2] | string | `"CONFIG"` |  |
-| redis.master.disableCommands[3] | string | `"ACL"` |  |
-| redis.master.persistence.enabled | bool | `true` |  |
-| redis.master.persistence.size | string | `"2Gi"` |  |
-| redis.master.resources.limits.cpu | string | `"500m"` |  |
-| redis.master.resources.limits.ephemeral-storage | string | `"2Gi"` |  |
-| redis.master.resources.limits.memory | string | `"512Mi"` |  |
-| redis.master.resources.requests.cpu | string | `"100m"` |  |
-| redis.master.resources.requests.ephemeral-storage | string | `"50Mi"` |  |
-| redis.master.resources.requests.memory | string | `"128Mi"` |  |
-| redis.networkPolicy.allowExternal | bool | `false` |  |
-| redis.networkPolicy.enabled | bool | `true` |  |
 | services.analyzer.autoscaling.enabled | bool | `false` |  |
 | services.analyzer.category | string | `"ai-insights"` |  |
 | services.analyzer.enabled | bool | `true` |  |
@@ -287,14 +305,17 @@ Kubernetes: `>=1.30.0-0`
 | services.analyzer.env.OLLAMA_HOST | string | `"{{ default (printf \"http://%s-ollama:11434\" .Release.Name) .Values.app.ollama.runtimeUrl }}"` |  |
 | services.analyzer.env.OLLAMA_PRUNE_MODELS | string | `"{{ and (dig \"ollama\" \"enabled\" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) }}"` |  |
 | services.analyzer.env.REDIS_POOL_SIZE | string | `"10"` |  |
+| services.analyzer.env.RUNTIME_GPU | string | `"{{ dig \"ollama\" \"gpu\" \"enabled\" false .Values.ollama }}"` |  |
+| services.analyzer.env.RUNTIME_MEMORY_REQUEST | string | `"{{ if and (dig \"ollama\" \"enabled\" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) }}{{ dig \"requests\" \"memory\" \"\" .Values.ollama.resources }}{{ end }}"` |  |
+| services.analyzer.env.RUNTIME_VOLUME_SIZE | string | `"{{ if and (dig \"ollama\" \"enabled\" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) .Values.ollama.persistentVolume.enabled (not .Values.ollama.persistentVolume.existingClaim) }}{{ .Values.ollama.persistentVolume.size }}{{ end }}"` |  |
 | services.analyzer.name | string | `"analyzer-service"` |  |
 | services.analyzer.pdb.enabled | bool | `false` |  |
 | services.analyzer.repository | string | `"analyzer"` |  |
 | services.auth.automountServiceAccountToken | bool | `false` |  |
 | services.auth.category | string | `"auth"` |  |
 | services.auth.enabled | bool | `true` |  |
+| services.auth.env.AUTH_REQUEST_WAIT_HOURS | string | `"{{ dig \"auth\" \"request\" \"waitHours\" \"\" .Values.app }}"` |  |
 | services.auth.env.BOOTSTRAP_ADMIN | string | `"{{ .Values.app.auth.bootstrap.admin }}"` |  |
-| services.auth.env.BREAK_GLASS_WAIT_HOURS | string | `"{{ dig \"security\" \"breakGlass\" \"waitHours\" \"\" .Values.app }}"` |  |
 | services.auth.env.CHALLENGE_TIMEOUT | string | `"60"` |  |
 | services.auth.env.CLEANUP_DEDUP_TTL_SECONDS | string | `"600"` |  |
 | services.auth.env.CLEANUP_JOB_MAX_ATTEMPTS | string | `"5"` |  |
@@ -328,6 +349,7 @@ Kubernetes: `>=1.30.0-0`
 | services.auth.name | string | `"auth-service"` |  |
 | services.auth.pdb.enabled | bool | `false` |  |
 | services.auth.repository | string | `"auth"` |  |
+| services.auth.signingKey | string | `"auth"` |  |
 | services.auth.terminationGracePeriodSec | int | `30` |  |
 | services.auth.volumeMounts[0].name | string | `"oidc-trust"` |  |
 | services.auth.volumeMounts[0].path | string | `"/etc/telark/oidc"` |  |
@@ -354,12 +376,21 @@ Kubernetes: `>=1.30.0-0`
 | services.discovery.env.DISCOVERY_AUTO_CLEANUP_ENABLED | string | `"true"` |  |
 | services.discovery.env.DISCOVERY_AUTO_CLEANUP_GRACE_PERIOD_SEC | string | `"0"` |  |
 | services.discovery.env.DISCOVERY_COALESCE_BUFFER_MAX_ENTRIES | string | `"500"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_INTERVAL_SEC | string | `"300"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_RETENTION_HOURS | string | `"168"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_USAGE_DAILY_DAYS | string | `"90"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_USAGE_HOURLY_DAYS | string | `"14"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_USAGE_MAX_SERIES | string | `"2000"` |  |
+| services.discovery.env.DISCOVERY_IMAGES_USAGE_SAMPLE_SEC | string | `"60"` |  |
 | services.discovery.env.DISCOVERY_INFORMER_COALESCING_MAX_WAIT_SEC | string | `"10"` |  |
 | services.discovery.env.DISCOVERY_INFORMER_COALESCING_WINDOW_SEC | string | `"5"` |  |
 | services.discovery.env.DISCOVERY_INFORMER_RESYNC_JITTER_FRACTION | string | `"0.2"` |  |
 | services.discovery.env.DISCOVERY_INFORMER_RESYNC_SEC | string | `"600"` |  |
 | services.discovery.env.DISCOVERY_K8S_CLIENT_BURST | string | `"200"` |  |
 | services.discovery.env.DISCOVERY_K8S_CLIENT_QPS | string | `"100"` |  |
+| services.discovery.env.DISCOVERY_KUBELET_INSECURE_TLS | string | `"false"` |  |
+| services.discovery.env.DISCOVERY_KUBELET_READER_SA | string | `"{{ include \"telark.kubeletReaderAccount\" . }}"` |  |
+| services.discovery.env.DISCOVERY_REGISTRY_READER_SA | string | `"{{ if .Values.services.registry.enabled }}{{ include \"telark.serviceAccountName\" (dict \"root\" . \"serviceConfig\" .Values.services.registry) }}{{ end }}"` |  |
 | services.discovery.env.DISCOVERY_ROLLBACK_INFORMER_RESYNC_SEC | string | `"600"` |  |
 | services.discovery.env.DISCOVERY_ROLLBACK_K8S_CLIENT_BURST | string | `"200"` |  |
 | services.discovery.env.DISCOVERY_ROLLBACK_K8S_CLIENT_QPS | string | `"100"` |  |
@@ -386,6 +417,7 @@ Kubernetes: `>=1.30.0-0`
 | services.discovery.env.SELF_MONITORING_ENABLED | string | `"{{ .Values.app.selfMonitoring.enabled }}"` |  |
 | services.discovery.env.SNAPSHOT_WRITE_MAX_ATTEMPTS | string | `"5"` |  |
 | services.discovery.env.SNAPSHOT_WRITE_RETRY_INTERVAL_SEC | string | `"2"` |  |
+| services.discovery.env.TELARK_SERVICE_CALLERS | string | `"{{ include \"telark.serviceCallers\" (dict \"root\" . \"services\" (list \"discovery\" \"notifier\" \"registry\")) }}"` |  |
 | services.discovery.name | string | `"discovery-service"` |  |
 | services.discovery.natsUser | string | `"publisher"` |  |
 | services.discovery.pdb.enabled | bool | `false` |  |
@@ -398,8 +430,10 @@ Kubernetes: `>=1.30.0-0`
 | services.exporter.autoscaling.enabled | bool | `false` |  |
 | services.exporter.category | string | `"persistence-manager"` |  |
 | services.exporter.enabled | bool | `true` |  |
+| services.exporter.env.AUTH_REQUEST_RETENTION_DAYS | string | `"30"` |  |
+| services.exporter.env.AUTH_REQUEST_WAIT_HOURS | string | `"{{ dig \"auth\" \"request\" \"waitHours\" \"\" .Values.app }}"` |  |
 | services.exporter.env.BOOTSTRAP_ADMIN | string | `"{{ .Values.app.auth.bootstrap.admin }}"` |  |
-| services.exporter.env.BREAK_GLASS_WAIT_HOURS | string | `"{{ dig \"security\" \"breakGlass\" \"waitHours\" \"\" .Values.app }}"` |  |
+| services.exporter.env.BOOTSTRAP_DEVICE_BOUND_ONLY | string | `"{{ dig \"auth\" \"bootstrap\" \"deviceBoundOnly\" false .Values.app }}"` |  |
 | services.exporter.env.CORS_ALLOWED_ORIGINS | string | `""` |  |
 | services.exporter.env.EXPORTER_K8S_CLIENT_BURST | string | `"100"` |  |
 | services.exporter.env.EXPORTER_K8S_CLIENT_QPS | string | `"50"` |  |
@@ -408,14 +442,17 @@ Kubernetes: `>=1.30.0-0`
 | services.exporter.env.REPORTS_PATH | string | `"/reports"` |  |
 | services.exporter.env.REPORTS_PVC_NAME | string | `"{{ include \"telark.exporterReportsPvcName\" . }}"` |  |
 | services.exporter.env.REPORTS_PVC_NAMESPACE | string | `"{{ .Values.app.namespace }}"` |  |
+| services.exporter.env.SESSION_EXPIRY | string | `"{{ dig \"auth\" \"env\" \"SESSION_EXPIRY\" \"\" .Values.services }}"` |  |
 | services.exporter.env.SNAPSHOTS_PATH | string | `"/snapshots"` |  |
 | services.exporter.env.SNAPSHOTS_PVC_NAME | string | `"{{ include \"telark.exporterSnapshotsPvcName\" . }}"` |  |
 | services.exporter.env.SNAPSHOTS_PVC_NAMESPACE | string | `"{{ .Values.app.namespace }}"` |  |
 | services.exporter.env.SNAPSHOT_GC_INTERVAL_SEC | string | `"3600"` |  |
+| services.exporter.env.TELARK_SERVICE_CALLERS | string | `"{{ include \"telark.serviceCallers\" (dict \"root\" . \"services\" (list \"auth\" \"discovery\" \"notifier\" \"analyzer\")) }}"` |  |
 | services.exporter.name | string | `"exporter-service"` |  |
 | services.exporter.pdb.enabled | bool | `false` |  |
 | services.exporter.replicas | int | `1` |  |
 | services.exporter.repository | string | `"exporter"` |  |
+| services.exporter.signingKey | string | `"events"` |  |
 | services.exporter.volumeMounts[0].name | string | `"snapshots-storage"` |  |
 | services.exporter.volumeMounts[0].path | string | `"/snapshots"` |  |
 | services.exporter.volumeMounts[1].name | string | `"reports-storage"` |  |
@@ -433,6 +470,7 @@ Kubernetes: `>=1.30.0-0`
 | services.notifier.natsUser | string | `"consumer"` |  |
 | services.notifier.pdb.enabled | bool | `false` |  |
 | services.notifier.repository | string | `"notifier"` |  |
+| services.notifier.signingKey | string | `"events"` |  |
 | services.notifier.terminationGracePeriodSec | int | `30` |  |
 | services.notifier.useNatsCreds | bool | `true` |  |
 | services.notifier.volumeMounts[0].name | string | `"webhooks"` |  |
@@ -440,6 +478,23 @@ Kubernetes: `>=1.30.0-0`
 | services.notifier.volumeMounts[0].readOnly | bool | `true` |  |
 | services.notifier.volumes[0].name | string | `"webhooks"` |  |
 | services.notifier.volumes[0].secret.name | string | `"{{ include \"telark.webhooksSecretName\" . }}"` |  |
+| services.registry.automountServiceAccountToken | bool | `false` |  |
+| services.registry.autoscaling.enabled | bool | `false` |  |
+| services.registry.category | string | `"image-metadata"` |  |
+| services.registry.clusterCIDRs[0] | string | `"10.244.0.0/16"` |  |
+| services.registry.clusterCIDRs[1] | string | `"10.96.0.0/12"` |  |
+| services.registry.command[0] | string | `"./registry-reader"` |  |
+| services.registry.egressPorts[0] | int | `443` |  |
+| services.registry.egressPorts[1] | int | `6443` |  |
+| services.registry.enabled | bool | `true` |  |
+| services.registry.env.REGISTRY_READER_DOCKER_HUB_GAP_SEC | string | `"600"` |  |
+| services.registry.env.REGISTRY_READER_INTERVAL_SEC | string | `"30"` |  |
+| services.registry.imageOf | string | `"discovery"` |  |
+| services.registry.kubeApiToken | bool | `true` |  |
+| services.registry.name | string | `"registry-reader"` |  |
+| services.registry.pdb.enabled | bool | `false` |  |
+| services.registry.replicas | int | `1` |  |
+| services.registry.useRedis | bool | `false` |  |
 | services.ui.automountServiceAccountToken | bool | `false` |  |
 | services.ui.category | string | `"ui"` |  |
 | services.ui.containerSecurityContext.allowPrivilegeEscalation | bool | `false` |  |
@@ -467,5 +522,32 @@ Kubernetes: `>=1.30.0-0`
 | services.ui.volumes[0].name | string | `"nginx-cache"` |  |
 | services.ui.volumes[1].emptyDir | object | `{}` |  |
 | services.ui.volumes[1].name | string | `"tmp"` |  |
+| valkey.auth.aclUsers.analyzer.permissions | string | `"resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs %R~images:*"` |  |
+| valkey.auth.aclUsers.auth.permissions | string | `"resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"` |  |
+| valkey.auth.aclUsers.default.permissions | string | `"resetchannels -@all +ping"` |  |
+| valkey.auth.aclUsers.discovery.permissions | string | `"resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~forcesync:* ~force_sync:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~rollback:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~health_check ~connectivity:service:*"` |  |
+| valkey.auth.aclUsers.exporter.permissions | string | `"resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"` |  |
+| valkey.auth.aclUsers.notifier.permissions | string | `"resetchannels +@all -@admin -@dangerous ~webhook:* ~notif:events ~health_check ~connectivity:service:*"` |  |
+| valkey.auth.enabled | bool | `true` |  |
+| valkey.auth.usersExistingSecret | string | `"{{ .Release.Name }}-valkey-users"` |  |
+| valkey.extraConfig | string | `"appendonly yes\nsave \"\"\ntls-auto-reload-interval 3600\n"` |  |
+| valkey.networkPolicy.allowExternal | bool | `false` |  |
+| valkey.networkPolicy.enabled | bool | `true` |  |
+| valkey.persistence.enabled | bool | `true` |  |
+| valkey.persistence.keepOnUninstall | bool | `true` |  |
+| valkey.persistence.size | string | `"2Gi"` |  |
+| valkey.resources.limits.cpu | string | `"500m"` |  |
+| valkey.resources.limits.ephemeral-storage | string | `"2Gi"` |  |
+| valkey.resources.limits.memory | string | `"512Mi"` |  |
+| valkey.resources.requests.cpu | string | `"100m"` |  |
+| valkey.resources.requests.ephemeral-storage | string | `"50Mi"` |  |
+| valkey.resources.requests.memory | string | `"128Mi"` |  |
+| valkey.serviceAccount.create | bool | `false` |  |
+| valkey.serviceAccount.name | string | `"telark-valkey"` |  |
+| valkey.tls.caPublicKey | string | `"ca.crt"` |  |
+| valkey.tls.enabled | bool | `false` |  |
+| valkey.tls.existingSecret | string | `""` |  |
+| valkey.tls.serverKey | string | `"tls.key"` |  |
+| valkey.tls.serverPublicKey | string | `"tls.crt"` |  |
 | vpa.enabled | bool | `false` |  |
 

@@ -1,0 +1,79 @@
+{{- $certManager := .Values.app.security.valkeyTLS.certManager -}}
+{{- if and .Values.valkey.tls.enabled $certManager.enabled }}
+{{- $name := printf "%s-valkey" .Release.Name -}}
+{{- $namespace := .Values.app.namespace -}}
+{{- $issuer := $certManager.issuerRef -}}
+{{- if not $issuer }}
+{{- $issuer = dict "name" (printf "%s-ca" $name) "kind" "Issuer" "group" "cert-manager.io" }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}-selfsigned
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}-ca
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+spec:
+  isCA: true
+  # Clients read the CA once, at start, so it outlives every server certificate it signs.
+  duration: 87600h
+  commonName: {{ $name }}-ca
+  secretName: {{ $name }}-ca
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: {{ $name }}-selfsigned
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}-ca
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+spec:
+  ca:
+    secretName: {{ $name }}-ca
+---
+{{- end }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+spec:
+  secretName: {{ tpl .Values.valkey.tls.existingSecret . }}
+  duration: {{ $certManager.duration }}
+  renewBefore: {{ $certManager.renewBefore }}
+  # Clients verify the name they dial (REDIS_HOST), and the pod's own probes dial localhost.
+  dnsNames:
+    - {{ $name }}
+    - {{ $name }}.{{ $namespace }}
+    - {{ $name }}.{{ $namespace }}.svc
+    - {{ $name }}.{{ $namespace }}.svc.{{ .Values.valkey.clusterDomain | default "cluster.local" }}
+    - localhost
+  ipAddresses:
+    - 127.0.0.1
+  privateKey:
+    rotationPolicy: Always
+  issuerRef:
+    {{- toYaml $issuer | nindent 4 }}
+{{- end }}

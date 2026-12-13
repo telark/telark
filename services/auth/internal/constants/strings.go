@@ -18,7 +18,6 @@ const (
 	RequestFieldGoogleClientID    = "googleClientID"
 	RequestFieldUsername          = "username"
 	DefaultForceLastDelete        = false
-	DefaultCleanupOrphaned        = false
 	DefaultWebAuthnEnforce        = true
 	WebAuthnKeyID                 = "id"
 	WebAuthnKeyResponse           = "response"
@@ -57,11 +56,8 @@ const (
 	RoleSourceInherited           = "inherited"
 	JWTHeaderAlg                  = "alg"
 	JWTHeaderKid                  = "kid"
-	NotFoundStatusMarker          = "status: 404"
 	JSONObjectStart               = "{"
 	SyntheticRequestPath          = "/"
-	BootstrapActionApprove        = "approve"
-	BootstrapActionDeny           = "deny"
 )
 
 // A refusal's code is what clients branch on, so its message can be reworded freely.
@@ -80,5 +76,6 @@ const (
 	RefusalAccountSuspended            = "account_suspended"
 	RefusalAccountNotActive            = "account_not_active"
 	RefusalBootstrapPasskeyOnly        = "bootstrap_passkey_only"
+	RefusalBootstrapSessionUnproven    = "bootstrap_session_unproven"
 	RefusalUserNotFound                = "user_not_found"
 )

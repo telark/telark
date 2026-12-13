@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/telark/telark/internal/data/logger"
 	"github.com/telark/telark/internal/data/messages"
 	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
 	"github.com/telark/telark/internal/data/resources/telarkconfig"
@@ -15,6 +16,7 @@ import (
 	kshared "github.com/telark/telark/internal/kcore/shared"
 	"github.com/telark/telark/internal/rest/response"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/oidctrust"
@@ -40,24 +42,22 @@ func GetConfig() func(http.ResponseWriter, *http.Request) {
 }
 
 func PatchConfig() func(http.ResponseWriter, *http.Request) {
+	return patchGuardedBy(authz.GuardConfigPatch)
+}
+
+func PatchCluster() func(http.ResponseWriter, *http.Request) {
+	return patchGuardedBy(authz.GuardClusterPatch)
+}
+
+// One write path for both routes: only the guard, which says what the body may hold, differs.
+func patchGuardedBy(guard func(http.ResponseWriter, *http.Request, map[string]any) bool) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := sharedutils.GetSpec(w, r)
 		if err != nil {
 			return
 		}
 		specPatch := extractSpecPatch(body)
-		if !authz.GuardConfigPatch(w, r, specPatch) {
-			return
-		}
-		if !canonicalSpecKeys(w, specPatch) {
-			return
-		}
-		if err := sharedutils.CheckTextFields(specPatch, sharedutils.ConfigTextFields...); err != nil {
-			responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
-			return
-		}
-		maxPerApp := constants.FieldSnapshotsMaxPerApp
-		if !sharedutils.CheckRangeOrRespond(w, specPatch, maxPerApp, constants.MinSnapshotsPerApp, constants.MaxSnapshotsPerApp) {
+		if !guard(w, r, specPatch) || !validSpecPatch(w, specPatch) {
 			return
 		}
 		jwk, ok := writeJWK(w, specPatch)
@@ -85,8 +85,32 @@ func PatchConfig() func(http.ResponseWriter, *http.Request) {
 			)
 			return
 		}
+		logImagesChange(r, specPatch)
 		sendConfigView(w, res, jwk, messages.SuccessUpdateRes)
 	}
+}
+
+func validSpecPatch(w http.ResponseWriter, specPatch map[string]any) bool {
+	if !canonicalSpecKeys(w, specPatch) {
+		return false
+	}
+	if err := sharedutils.CheckTextFields(specPatch, sharedutils.ConfigTextFields...); err != nil {
+		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
+		return false
+	}
+	maxPerApp := constants.FieldSnapshotsMaxPerApp
+	return sharedutils.CheckRangeOrRespond(w, specPatch, maxPerApp, constants.MinSnapshotsPerApp, constants.MaxSnapshotsPerApp)
+}
+
+// The reference says which Secret the registry reader signs in with, so each stored change names who made it.
+func logImagesChange(r *http.Request, specPatch map[string]any) {
+	images, changed := specPatch[telarkconfig.FieldImages]
+	if !changed {
+		return
+	}
+	identity, _ := xauthz.FromContext(r.Context())
+	logger.NewCustomLogger(constants.PrefixMain).Info(
+		fmt.Sprintf(string(constants.InfConfigImagesChanged), identity.UserID, fmt.Sprint(images)))
 }
 
 // The Secret is written first: a CR patch naming a trust anchor that failed to
@@ -121,8 +145,8 @@ func sendConfigView(w http.ResponseWriter, cr *unstructured.Unstructured, jwk st
 	if _, stored := out[telarkconfig.FieldSelfRegistration]; !stored {
 		out[telarkconfig.FieldSelfRegistration] = telarkconfig.DefaultTelarkConfig().SelfRegistration
 	}
-	if _, stored := out[telarkconfig.FieldBreakGlassAlerts]; !stored {
-		out[telarkconfig.FieldBreakGlassAlerts] = telarkconfig.DefaultTelarkConfig().BreakGlassAlerts
+	if _, stored := out[telarkconfig.FieldAuthAlerts]; !stored {
+		out[telarkconfig.FieldAuthAlerts] = telarkconfig.DefaultTelarkConfig().AuthAlerts
 	}
 	oidctrust.MergeJWK(out, jwk)
 	msg := fmt.Sprintf(string(success), cr.GetName(), cr.GetKind())

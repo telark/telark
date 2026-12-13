@@ -15,6 +15,7 @@
   (dict "apiGroups" (list (include "telark.apiGroup" $)) "resources" (list "applications") "verbs" (list "get" "list" "watch"))
   (dict "apiGroups" (list (include "telark.apiGroup" $)) "resources" (list "applications/status") "verbs" (list "patch"))
   (dict "apiGroups" (list "metrics.k8s.io") "resources" (list "pods") "verbs" (list "get" "list"))
+  (dict "apiGroups" (list "authentication.k8s.io") "resources" (list "tokenreviews") "verbs" (list "create"))
   (dict "apiGroups" (list "policies.kyverno.io") "resources" (list "namespacedvalidatingpolicies") "verbs" (list "create" "list" "update" "delete" "patch"))
 )) }}
 {{- end }}

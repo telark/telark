@@ -3,11 +3,11 @@ package group
 import (
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
 	groupdata "github.com/telark/telark/internal/data/resources/group"
 	"github.com/telark/telark/internal/rest/response"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
+	resourcesshared "github.com/telark/telark/services/exporter/internal/utils/resources/shared"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -19,20 +19,7 @@ func GetExistingGroupForPatch(w http.ResponseWriter, groupID string) (*groupdata
 	}
 
 	sharedutils.ProjectDeletionTimestamp(existingResource)
-	existingGroup, err := ExtractGroupFromUnstructured(existingResource)
-	if err != nil {
-		responseutils.LogAndSendResponse(
-			w,
-			http.StatusInternalServerError,
-			response.OperationError,
-			string(dataerrors.ErrRestUnmarshalResourceToJSON),
-			nil,
-			err,
-		)
-		return nil, false
-	}
-
-	return existingGroup, true
+	return resourcesshared.DecodeOrRespond(w, existingResource, ExtractGroupFromUnstructured)
 }
 
 func ExtractGroupFromUnstructured(resource *unstructured.Unstructured) (*groupdata.Group, error) {

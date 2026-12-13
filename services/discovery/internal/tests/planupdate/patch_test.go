@@ -106,10 +106,7 @@ func TestBuildPatchNeverEmitsApprovalKeys(t *testing.T) {
 	req.ApprovalMode = strptr(plans.ApprovalModeAutomatic)
 
 	patch, _ := update.BuildPatch(plan, req, plan.Policies, nil, userID, now)
-	body, err := restmapper.MapToJSONPayload(patch)
-	if err != nil {
-		t.Fatalf("map patch: %v", err)
-	}
+	body := restmapper.MapToJSONPayload(patch)
 	for _, key := range []string{protection.FieldApproval, protection.FieldApprovalMode} {
 		if _, found := body[key]; found {
 			t.Fatalf("patch must never carry %q, got %v", key, body[key])

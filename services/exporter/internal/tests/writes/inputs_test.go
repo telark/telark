@@ -3,6 +3,7 @@ package writes
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -102,7 +103,7 @@ func TestOverLimitFieldsAnswer400BeforeAnyWrite(t *testing.T) {
 		{"config key set", http.MethodPatch, configPath,
 			`{"oidc":` + fieldBody(telarkconfig.OIDCSecretKey, over(constants.MaxOIDCJWKBytes)) + closeObject, telarkconfig.OIDCSecretKey, nil},
 		{"passkey create", http.MethodPost, passkeysPath, newPasskey + over(constants.MaxPasskeyDeviceNameLength) + `"}`, keyDeviceName,
-			func(t *testing.T) []seed { return []seed{adminUser(t, userID, nil, nil, false)} }},
+			func(t *testing.T) []seed { return []seed{defaultConfig(), adminUser(t, userID, nil, nil, false)} }},
 		{"role validity", http.MethodPost, rolesPath, `{"validity":{"type":"temporary","durationHours":8761}}`, constants.FieldValidityHours, nil},
 		{"role patch validity", http.MethodPatch, rolesPath + pathSep + storedRoleID, `{"validity":{"type":"temporary","durationHours":0}}`,
 			constants.FieldValidityHours, func(t *testing.T) []seed { return []seed{storedRole(t, roledata.Protection{})} }},
@@ -117,7 +118,7 @@ func TestOverLimitFieldsAnswer400BeforeAnyWrite(t *testing.T) {
 				seeds = c.seeds(t)
 			}
 			client := installFake(t, seeds...)
-			w := serviceCall(t, c.method, c.path, c.body)
+			w := inputCall(t, c.name, c.method, c.path, c.body)
 			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), c.field) {
 				t.Fatalf("%s = %d %s, want 400 naming %s", c.name, w.Code, w.Body.String(), c.field)
 			}
@@ -163,14 +164,14 @@ func TestWritesStoreTrimmedValues(t *testing.T) {
 			strings.Repeat(overChar, constants.MaxPlanReasonLength)},
 		{"session create", http.MethodPost, sessionsPath,
 			`{"sessionToken":"` + forgedID + `","deviceMetadata":` + fieldBody(keyUserAgent, over(constants.MaxSessionMetadataLength)) + closeObject,
-			nil, v1alpha1.SessionMetadata, []string{keySpec, keyDeviceMeta, keyUserAgent},
+			[]seed{defaultConfig()}, v1alpha1.SessionMetadata, []string{keySpec, keyDeviceMeta, keyUserAgent},
 			strings.Repeat(overChar, constants.MaxSessionMetadataLength)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			client := installFake(t, c.seeds...)
 			k8sclient.SetDynamicClient(jsonCreates{client})
-			if w := serviceCall(t, c.method, c.path, c.body); w.Code != http.StatusOK {
+			if w := inputCall(t, c.name, c.method, c.path, c.body); w.Code != http.StatusOK {
 				t.Fatalf("%s = %d %s", c.name, w.Code, w.Body.String())
 			}
 			got, _, _ := unstructured.NestedFieldNoCopy(onlyObject(t, client, c.md), c.keys...)
@@ -179,6 +180,17 @@ func TestWritesStoreTrimmedValues(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A service's token writes only auth's config fields, so the cases on a session-governed one come from an Admin on ALL.
+var sessionCases = []string{"config patch", "config snapshots"}
+
+func inputCall(t *testing.T, name, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	if slices.Contains(sessionCases, name) {
+		return serveAs(t, adminCaller(), method, path, body)
+	}
+	return serviceCall(t, method, path, body)
 }
 
 func equalJSON(t *testing.T, got, want any) bool {

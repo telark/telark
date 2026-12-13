@@ -19,7 +19,7 @@ func ExecuteRequestWithHeaders(
 ) *response.GenericResponse {
 	jsonPayload, err := marshalToJSON(payload)
 	if err != nil {
-		return CreateErrorResponse(string(errors.ErrRestMarshalPayload), err)
+		return CreateErrorResponse(err.Error(), err)
 	}
 
 	result, err := doHTTPRequest(client, method, endpoint, jsonPayload, headers)

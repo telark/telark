@@ -7,6 +7,7 @@ import (
 	"github.com/telark/telark/internal/rest/response"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
+	resourcesshared "github.com/telark/telark/services/exporter/internal/utils/resources/shared"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )
 
@@ -17,20 +18,7 @@ func GetExistingRoleForPatch(w http.ResponseWriter, roleID string) (*roledata.Ac
 	}
 
 	sharedutils.ProjectDeletionTimestamp(existingResource)
-	existingRole, err := ExtractRoleFromUnstructured(existingResource)
-	if err != nil {
-		responseutils.LogAndSendResponse(
-			w,
-			http.StatusInternalServerError,
-			response.OperationError,
-			string(constants.ErrRoleExtractData),
-			nil,
-			err,
-		)
-		return nil, false
-	}
-
-	return existingRole, true
+	return resourcesshared.DecodeOrRespond(w, existingResource, ExtractRoleFromUnstructured)
 }
 
 func ExtractAndMergeRoleForPatch(existingRole *roledata.AccessRole, body map[string]any, w http.ResponseWriter) (*roledata.AccessRole, bool) {

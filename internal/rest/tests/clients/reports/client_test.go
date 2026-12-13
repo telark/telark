@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 
 	dataconstants "github.com/telark/telark/internal/data/constants"
@@ -19,6 +20,7 @@ import (
 
 const (
 	testServiceToken = "test-service-token"
+	tokenFileMode    = 0o600
 	planID           = "p1"
 	reportID         = "r1"
 	fileHTML         = "<html></html>"
@@ -28,14 +30,6 @@ const (
 	ledgerPath       = "/api/v1/internal/protectionplans/p1/ledger"
 	ledgerBody       = `{"planId":"p1","run":"r","checkpoints":[{"at":"t","health":"healthy","violationsSeen":1}],"violations":[]}`
 )
-
-// The token is read once per process, so it must be set before any test in
-// this binary sends its first request.
-func init() {
-	if err := os.Setenv(dataconstants.EnvServiceToken, testServiceToken); err != nil {
-		panic(err)
-	}
-}
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
@@ -48,6 +42,12 @@ type captured struct {
 
 func serve(t *testing.T, status int, reply string) (*reportsclient.Client, *captured) {
 	t.Helper()
+	// The client reads the token file on each call, as a pod reads the one the kubelet rotates.
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(tokenFile, []byte(testServiceToken), tokenFileMode); err != nil {
+		t.Fatalf("write the token file: %v", err)
+	}
+	t.Setenv(dataconstants.EnvServiceTokenFile, tokenFile)
 	got := &captured{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)

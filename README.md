@@ -22,7 +22,7 @@
   <a href="https://codecov.io/gh/telark/telark"><img src="https://codecov.io/gh/telark/telark/graph/badge.svg" alt="Coverage"></a>
   <a href="https://github.com/telark/telark/releases"><img src="https://img.shields.io/github/v/release/telark/telark?sort=semver&color=2f6feb" alt="Release"></a>
   <a href="https://artifacthub.io/packages/search?repo=telark"><img src="https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/telark" alt="Artifact Hub"></a>
-  <img src="https://img.shields.io/badge/Kubernetes-%E2%89%A51.30-326ce5?logo=kubernetes&logoColor=white" alt="Kubernetes 1.30+">
+  <img src="https://img.shields.io/badge/Kubernetes-%E2%89%A51.34-326ce5?logo=kubernetes&logoColor=white" alt="Kubernetes 1.34+">
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-Elastic--2.0-2f6feb.svg" alt="License: Elastic-2.0"></a>
 </p>
 
@@ -35,7 +35,7 @@
 
 ## Why Telark
 
-It is 23:40, the release is half out, and someone scales `checkout` to zero from a terminal they forgot was pointed at production. Kubernetes allowed it, because RBAC decides *who* may change a workload, never *when*. Then the pages start, and the first question is always the same: what changed?
+It is 23:40, the release is half out, and someone scales `checkout` to zero from a terminal they forgot was pointed at production: Kubernetes allows it, because RBAC decides *who* may change a workload, never *when*.
 
 Telark turns that night into a non-event:
 
@@ -68,37 +68,25 @@ Guide: [Let AI agents work on your cluster](https://docs.telark.io/guides/ai-age
 
 ## Insights: decision support, not autopilot
 
-When an application degrades, Telark reads its events, pod status and recent changes and writes one card per affected workload: crash loop, out of memory, image pull failure, scheduling, failing probes, stuck rollout, or a regression right after a config change. Each card cites the evidence and the change it followed, and resolves itself when the workload recovers. Telark also reviews every application's setup against 60 rules and lists what to fix, such as a single replica with no disruption budget in production.
+When an application degrades, Telark writes one card per affected workload with the likely cause, the evidence and the change it followed, and it reviews every application's setup for what to fix. Deterministic rules decide every finding by default, and an optional small open-weight model only rewrites the wording. It is read-only and runs in your cluster: no data leaves it, no API key is needed, and it works air-gapped.
 
-How it stays trustworthy:
-
-- By default, deterministic rules decide every finding. A small open-weight model only rewrites the wording, and Telark discards any rewrite that drops or invents a fact. Opt-in deep mode, for bigger nodes or a GPU, lets the model investigate with the same read-only tools.
-- It is read-only and runs in your cluster through Ollama: no data leaves it, no API key is needed, and it works air-gapped.
-- It is on by default, you can switch it off in Settings, and the rest of Telark works without it. Details: [Concepts](docs/concepts.md#insights).
+Details: [Concepts](docs/concepts.md#insights).
 
 ## Quick start
 
-You need Kubernetes 1.30+, Helm 3, and a default StorageClass (managed clusters and kind, minikube or k3d have one). Replace `test@example.com` with your email.
+You need Kubernetes 1.34+, Helm 3, and a default StorageClass (managed clusters and kind, minikube or k3d have one). Replace `test@example.com` with your email.
 
 ```sh
 helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
   --set app.auth.bootstrap.admin=test@example.com
 ```
 
-**Already running Kyverno?** Install with the bundled Kyverno disabled and Telark uses yours:
+Already running Kyverno 1.18 or later? Add `--set kyverno.enabled=false` and Telark uses yours ([Install](docs/INSTALL.md#1-install)).
+
+When the pods are Running, enroll yourself as the first admin with the [telark CLI](docs/CLI.md) (`brew install telark/tap/telark`, or `curl -sSfL https://telark.io/install.sh | sh`; [other ways](docs/CLI.md#installing-the-cli)) and open the dashboard:
 
 ```sh
-helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
-  --set app.auth.bootstrap.admin=test@example.com \
-  --set kyverno.enabled=false
-```
-
-Telark is tested with Kyverno v1.19.2, the version the chart bundles, and needs Kyverno 1.18 or later with the `policies.kyverno.io` CRDs ([Install](docs/INSTALL.md#1-install)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
-
-When the pods are Running, enroll yourself as the first admin and open the dashboard:
-
-```sh
-kubectl exec -n telark deploy/telark-auth-service -- ./main break-glass --email test@example.com --enroll
+telark auth enroll -n telark --email test@example.com
 kubectl port-forward -n telark svc/telark-ui-service 3000:8080
 # open the link printed above, with http://localhost:3000 in place of <dashboard-url>
 ```
@@ -112,24 +100,34 @@ Your applications appear on their own. Create a protection plan in audit mode to
 | [Getting started](docs/getting-started.md) | Install, first login, first protection plan |
 | [Concepts](docs/concepts.md) | Applications, protection plans, insights, access control |
 | [Install and configure](docs/INSTALL.md) | Sizing, exposure, SSO, networking, upgrades, uninstall |
-| [Chart values](charts/telark/VALUES.md) | Every configurable value |
+| [telark CLI](docs/CLI.md) | Install, check, upgrade and uninstall, first admin and recovery, the model runtime |
+| [Chart values](charts/telark/VALUES.md) | Index of every key and default |
 | [Custom resources](docs/CRDS.md) | The `telark.io` API |
 | [Architecture](docs/architecture.md) | Services and data flow |
 | [Security model](docs/security/README.md) | Authentication, authorization, trust boundaries |
 
 ## Compatibility
 
-Kubernetes 1.30 or newer; 1.33+ is the tested target. Only GA Kubernetes APIs are used. Runs on EKS, GKE, AKS and OpenShift. Tested with Kyverno v1.19.2, the version the chart bundles.
+Kubernetes 1.34 or newer. Of the built-in Kubernetes APIs, only GA versions are used, apart from `metrics.k8s.io/v1beta1`, the version metrics-server serves. Runs on EKS, GKE, AKS, OpenShift and bare-metal clusters. Tested with Kyverno v1.20.0, the version the chart bundles, which supports Kubernetes 1.34 to 1.37.
+
+| Telark | Kubernetes | Bundled Kyverno |
+|---|---|---|
+| 0.3.0 | 1.34 to 1.37 | v1.20.0 (chart 3.10.0) |
+| 0.2.x | 1.30 to 1.34 | v1.19.1 (chart 3.9.1), v1.19.2 (chart 3.9.2) from 0.2.3 |
+| 0.1.x | 1.30 to 1.34 | v1.19.1 (chart 3.9.1) |
+
+The lower bound is the chart's `kubeVersion`, which Helm enforces on install and upgrade. CI validates the rendered chart against the API schemas of every release in the range. A newer release installs but is untested.
 
 ## Known limitations
 
 - The API is `telark.io/v1alpha1` and may change before 1.0. Pin the chart version.
 - Single cluster per install.
-- By default the chart bundles Kyverno, Redis, NATS, metrics-server and Ollama. The bundled Kyverno can be turned off to use one you already run ([Quick start](#quick-start)), and the bundled metrics-server with `metrics-server.enabled=false`.
+
+The install guide has [the rest](docs/INSTALL.md#known-limitations).
 
 ## Community
 
-Questions and ideas go to [Discussions](https://github.com/telark/telark/discussions), bugs to [Issues](https://github.com/telark/telark/issues). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md); the dashboard lives in [telark/dashboard-ui](https://github.com/telark/dashboard-ui). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+Questions and ideas go to [Discussions](https://github.com/telark/telark/discussions), bugs to [Issues](https://github.com/telark/telark/issues). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md); the dashboard lives in [`ui/`](ui/). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

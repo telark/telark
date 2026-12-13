@@ -1,6 +1,6 @@
 ---
 name: graph-review-changes
-description: Use for a risk-ranked review of a diff or branch (what changed, what it affects, whether it is tested) when the code-review-graph MCP server is connected and list_graph_stats shows this repository indexed. Without an indexed graph, review from the diff and normal search instead.
+description: Use for a risk-ranked review of a diff or branch (what changed, what it affects, whether it is tested), when the code-review-graph MCP server has this repository indexed.
 ---
 
 # Review changes with the graph

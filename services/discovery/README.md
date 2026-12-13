@@ -2,7 +2,7 @@
 
 The discovery service watches the cluster, groups workloads into applications, records each
 change and a snapshot of the manifests, and runs rollbacks. It also drives the protection-plan lifecycle: approvals, the
-Kyverno policies, health checks, violations and reports. Replicas share the work over Redis.
+Kyverno policies, health checks, violations and reports. Replicas share the work over Valkey.
 
 Discovery never creates or edits the `Application` CR (`applications.telark.io`) itself: it
 publishes to NATS and lets [notifier](../notifier) persist through [exporter](../exporter). The one
@@ -27,7 +27,7 @@ flowchart LR
   EXP(exporter)
   NATS[("NATS JetStream")]
   NTF(notifier)
-  REDIS[("Redis")]
+  REDIS[("Valkey")]
 
   K8S -->|watch| INF
   DIFF -->|stored app| EXP
@@ -73,18 +73,18 @@ flowchart LR
     baseline, so it is analyzed and its recovery is recorded; degraded-at-birth is not.
   - Events that land while a flush is dropped (no inputs, or no stored app yet), or after a
     no-inputs drop (every workload deleted), keep their own flush and inherit its pre-images, so a
-    delete and recreate is recorded as one change. The drop's pre-images wait in Redis
+    delete and recreate is recorded as one change. The drop's pre-images wait in Valkey
     (`coalesce:held:<app>`, 5 min) past the coalescing window and across a leader change; an app
     reset or force sync clears them.
   - Any other change the tick sees without a pre-image (a resource that joined while discovery was
     down) waits two ticks for the informer flush and is then recorded against the live state, so the
     CR never stays stale.
 - **Publish:** emit `telark.applications.update` to NATS; notifier persists the CR via exporter.
-  An application reset deletes the CR through exporter and clears the app's Redis state (a
+  An application reset deletes the CR through exporter and clears the app's Valkey state (a
   re-discovered app also starts from a clean state). `POST applications/{name}/reset` and `POST applications/{name}/sync` answer 404 for an
   application the store does not hold. A non-leader replica forwards a reset to the leader only after
-  the Kubernetes API confirms the address advertised in Redis is the leader pod's IP and that pod
-  carries its own component label. The forward carries this replica's service token and the verified
+  the Kubernetes API confirms the address advertised in Valkey is the leader pod's IP and that pod
+  carries its own component label. The forward carries this replica's own ServiceAccount token and the verified
   `X-User-ID`, never the caller's headers, and only the status, `Content-Type` and body come back.
 - **Trigger:** on an authored incident/recovery change-log entry, XADD a job to `insights:jobs`
   (best effort, off the publish path, once the exporter serves that generation, at most 5 s later).
@@ -92,7 +92,7 @@ flowchart LR
   above) skips apps whose document namespace is excluded and drops cards whose workload namespace
   (`params.namespace`, else the document's) is excluded, keeping the stored `version`. The
   cluster-wide list (`GET insights`) comes from a per-replica row index fed from the
-  `analyzer:index` ZSET, with no Redis on the request path ([API](#api)).
+  `analyzer:index` ZSET, with no Valkey on the request path ([API](#api)).
 - **Protect:** drive the protection-plan lifecycle
   (`pending_approval → scheduled → active → terminated`). While active, deploy admission policies for the plan's scope (one policy per
   template and namespace, so an application spanning several namespaces is covered in each) and
@@ -171,7 +171,7 @@ version, resource membership, and counts. Overlapping signals collapse into one
 
 ## Distributed coordination
 
-Redis coordinates the replicas; it never carries application payloads (that is REST +
+Valkey coordinates the replicas; it never carries application payloads (that is REST +
 NATS). One leader enqueues work; workers consume a stream under a consumer group, each
 holding a per-app lock.
 
@@ -179,7 +179,7 @@ holding a per-app lock.
 %%{init: {"theme":"base","themeVariables":{"fontFamily":"ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif","fontSize":"13px","actorBkg":"#eef2ff","actorBorder":"#6366f1","actorTextColor":"#312e81","actorLineColor":"#cbd5e1","signalColor":"#64748b","signalTextColor":"#334155","noteBkgColor":"#fff7ed","noteBorderColor":"#f59e0b","noteTextColor":"#92400e"},"sequence":{"mirrorActors":false,"messageAlign":"center"}}}%%
 sequenceDiagram
   participant L as Leader replica
-  participant R as Redis
+  participant R as Valkey
   participant W as Worker replica
   participant NJ as NATS JetStream
   participant NTF as notifier
@@ -201,7 +201,7 @@ sequenceDiagram
 | Key pattern | Purpose | TTL source |
 |---|---|---|
 | leader lease | Single writer for batch enqueue | `COORDINATION_ELECTION_TTL_SEC` (15s), renewed every `…_RENEW_SEC` (5s) |
-| operations stream + consumer group | Hand work to workers | Redis retention |
+| operations stream + consumer group | Hand work to workers | Valkey retention |
 | per-app lock | Serialize processing per app | `COORDINATION_LOCK_TTL_SEC` (120s), heartbeat `…_HEARTBEAT_SEC` (30s) |
 | dedup key | Skip duplicate enqueue in a cycle | `COORDINATION_DEDUP_TTL_SEC` (60s) |
 | replica heartbeat | Detect dead stream consumers | swept every `COORDINATION_STALE_CLAIM_INTERVAL_SEC` (60s) |
@@ -254,17 +254,20 @@ sequenceDiagram
 | `internal/core/{applications,plans}` | Core application + protection-plan domain logic |
 | `internal/core/applications/insights` | Best-effort XADD of incident/recovery analysis jobs to `insights:jobs` |
 | `internal/core/insightsindex` | Per-replica insights row index (ZSET delta + MGET), plan environments, list query + ETag, Critical incident notifications |
+| `internal/core/images` | Image inventory: the leader's pass over Running pods, the Valkey records, the reads, and the registry reader's work list and results |
+| `cmd/registry-reader` · `internal/registry` | The registry reader, a second binary of this image: reads the referenced Secret in place and the registries' manifests and configs |
+| `internal/core/imageusage` | Image usage: the leader's sampler (PodMetrics, kubelet readings, pod events), the hourly and daily rollups, the comparison engine, the health scores and the compare read |
 | `internal/controllers/{plans}` | Protection-plan reconcile |
 | `internal/coordination/{forcesync,leadergate}` | Leader election, claim queue, force-sync |
 | `internal/publisher` · `internal/helpers/nats` | NATS JetStream publishing |
-| `internal/handlers/{analyze,resources,plans,rollback,insights,namespaces,cleanup,status}` | HTTP handlers |
+| `internal/handlers/{analyze,resources,plans,rollback,insights,images,namespaces,cleanup,status}` | HTTP handlers |
 | `internal/clients` | Exporter REST client wrappers |
 | `internal/state` · `internal/startup` · `internal/circuitbreaker` | Watch state, boot wiring, resiliency |
 
 ## Dependencies
 
 - **Shared packages:** `internal/data`, `internal/kcore` (informers/client), `internal/rest` (clients, router, server), `internal/x-ware` (Redis, NATS, authz, CORS).
-- **Infrastructure:** Kubernetes API (watch + admission policy), Redis (coordination), NATS JetStream (publish).
+- **Infrastructure:** Kubernetes API (watch + admission policy), Valkey (coordination), NATS JetStream (publish).
 - **Peers:** reads/stores via **exporter**; publishes to **notifier** (NATS).
 
 ## Configuration
@@ -272,8 +275,11 @@ sequenceDiagram
 The full env reference is in the
 [chart README](../../charts/telark/README.md#servicesdiscoveryenv): K8s client rate limits,
 informer resync/coalescing, coordination TTLs, snapshot writer, protection-plan tick,
-force-sync, auto-cleanup, the insights row index (`INSIGHTS_INDEX_REFRESH_SEC`, default `15`; `INSIGHTS_INDEX_RESYNC_SEC`, default `300`; `INSIGHTS_STALE_AFTER_SEC`, default `86400`), and protection plan reports (`PROTECTION_PLAN_REPORT_MAX_VIOLATIONS`, default `5000`, bounds the per-plan ledger; `PROTECTION_PLAN_REPORT_CHECKPOINT_SEC`, default `900`, clamped to 60–1800). Per-cluster sizing comes from the
+force-sync, auto-cleanup, the image inventory (`DISCOVERY_IMAGES_INTERVAL_SEC`, default `300`, `0` = off; `DISCOVERY_IMAGES_RETENTION_HOURS`, default `168`), the image usage sampler (`DISCOVERY_IMAGES_USAGE_SAMPLE_SEC`, default `60`, `0` = off; `DISCOVERY_IMAGES_USAGE_HOURLY_DAYS`, `_DAILY_DAYS` and `_MAX_SERIES`, defaults `14`, `90` and `2000`), the insights row index (`INSIGHTS_INDEX_REFRESH_SEC`, default `15`; `INSIGHTS_INDEX_RESYNC_SEC`, default `300`; `INSIGHTS_STALE_AFTER_SEC`, default `86400`), and protection plan reports (`PROTECTION_PLAN_REPORT_MAX_VIOLATIONS`, default `5000`, bounds the per-plan ledger; `PROTECTION_PLAN_REPORT_CHECKPOINT_SEC`, default `900`, clamped to 60–1800). Per-cluster sizing comes from the
 [install mode](../../docs/INSTALL.md#sizing-modes) (`--set app.mode`), not this service's defaults.
+
+**Valkey sign-in:** `REDIS_USERNAME` is `discovery` in the chart, `REDIS_PASSWORD` the key `discovery` of the Secret `telark-valkey-users`, and
+`REDIS_TLS_*` turn TLS on ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
 
 ## API
 
@@ -281,7 +287,8 @@ REST under `/api/v1/`: `cluster/namespaces` and `cluster/namespaces/{ns}/{worklo
 `applications/{name}/{sync,reset}`, `applications/{name}/rollbacks` (trigger) and
 `applications/{name}/rollbacks/{rollbackId}/abort`, `discovery/status`, `policytemplates`,
 `protectionplans/prepare` and `protectionplans/{id}/{cancel,duplicate,reactivate,clear,decision,revise,status,violations,reports}`,
-`insights/applications`, `insights`, and `/api/v1/status/{live,ready}`. Plan and rollback bodies are
+`insights/applications`, `insights`, `images`, `images/repository`, `images/repository/compare`, `images/application`,
+`images/registry`, `images/registry/{work,results}` (the registry reader's), and `/api/v1/status/{live,ready}`. Plan and rollback bodies are
 capped at 1 MiB (413) and unknown fields are refused (400). A cancel `reason` and the sync
 `?reason` are trimmed and at most 500 characters; a longer one, or one with a control or invisible
 character, is a 400 naming `reason`.
@@ -327,6 +334,99 @@ per-app read. A weak `ETag` changes with the index, the query, the excluded name
 turning stale; `If-None-Match` returns 304. 400 names the invalid parameter; 503 with
 `Retry-After: 5` until the replica's first index load (or while the excluded namespaces are
 unknown).
+
+**Image inventory.** A leader-gated collector (`internal/core/images`) runs one pass when it takes
+leadership and one every `DISCOVERY_IMAGES_INTERVAL_SEC`. A pass lists the Running pods of the
+cluster in pages of 500, skips the excluded namespaces, and reads each container's spec image and
+the digest in its status `imageID` (`internal/kcore/images`); a container without a sha256 or
+sha512 digest counts as unresolved and is not stored. A pod's workload comes from its controller
+owner reference (`workload.PodController`). The pass writes, under `images:`:
+
+| Key | Content | Bound |
+|---|---|---|
+| `images:sum` (hash) | one list row per repository | 1000 repositories |
+| `images:repo:<repository>` (hash) | one version per digest: tags, pods, workload refs | 32 versions, 8 tags and 20 refs each |
+| `images:wc:<ns>/<kind>/<name>` (hash) | one record per container of a Deployment, StatefulSet or DaemonSet: digest, previous digest, `tagMovedAt`, `newer` | 32 containers, 20,000 in all |
+| `images:hist:<repository>` (list) | digest changes, newest first | 50 events, 30 days |
+| `images:moved` (sorted set) | workloads whose tag moved, by time | 24 hours |
+| `images:meta` (hash) | the last pass: time, counts, `complete`, `truncated`, and a hash of the excluded namespaces it left out | |
+| `images:reg` (hash) | per `<repository>@<digest>`, what the registry reader read: state, check time, build date, size, OS, architecture, source and revision labels | versions the inventory holds |
+| `images:regaccess` (string) | whether the reader could read the referenced Secret: state, namespace, name, check time | 5 minutes |
+| `images:regissued` (string) | the `<repository>@<digest>` of the last work list, the only versions a report may answer | 1 hour |
+| `images:ru:h:<series>`, `images:ru:d:<series>` (hashes) | the usage sampler's hourly and daily rollups of one series (`<repository>\|<digest>\|<ns>\|<kind>\|<name>\|<container>`), one field per hour or day | `DISCOVERY_IMAGES_USAGE_MAX_SERIES` series, `DISCOVERY_IMAGES_USAGE_HOURLY_DAYS` and `_DAILY_DAYS` |
+| `images:ru:idx` (sorted set), `images:ru:repo:<repository>` (set) | every series by its last write, and the series of one repository | pruned after the hourly retention without a write |
+| `images:ru:x:<series>` (hash) | beside each hourly bucket, what the kubelets and pod events added: network and IO per replica and hour, storage, page cache, throttling, start, Ready and pull timings, probe failures | as `images:ru:h:` |
+| `images:ru:health` (hash) | per `<repository>@<digest>` and per `<repository>` (its lowest version), the 0–100 health score and its reasons | replaced every hour, 2 hours |
+| `images:ru:meta` (hash) | the last sample: time, whether metrics-server and every kubelet answered, whether the series cap was hit | |
+| `images:cmp:<ns>/<kind>/<name>` (hash) | per container whose version changed, the before-and-after verdict the analyzer's version-change rules read | rewritten or removed every hour |
+
+- A value is at most 8 KiB and a pass holds at most 16 MiB. Past a bound the entries with the most
+  pods stay, the rest are dropped, and `truncated` is set, which the page shows.
+- Every key but the history and `images:moved` expires after `DISCOVERY_IMAGES_RETENTION_HOURS`, and
+  a version no pod runs stays that long. Only fields whose value changed are rewritten, and
+  `lastSeen` moves once an hour.
+- A container's digest is the one most of its pods run, among the pods of its most common spec
+  image, so a rollout in progress changes nothing until the new digest holds the majority. A new
+  spec image is recorded as a change. The same tag with no `@digest` pin resolving to another
+  registry digest is a moved tag: it sets `tagMovedAt`, adds a history event and an `images:moved`
+  entry, which the analyzer's `images.tag_moved` rule and review trigger read. `newer` holds the
+  highest version of the same flavor (`1.25-alpine` against `1.27-alpine`) that another workload
+  runs, as a tag and a count, for `images.version_behind_in_cluster`.
+- A pass that can't read the excluded namespaces is skipped. One that fails to list every page
+  (an expired continue token included) writes and prunes nothing and sets `complete` to 0. Only a
+  complete pass deletes the `images:wc:` keys of workloads it no longer saw.
+- A pass also lists PodMetrics once, best effort: each version keeps the average CPU and memory of
+  the containers metrics-server reported and the average request and limit of those that set one
+  (`usage`, absent without metrics-server); each row names the applications whose workloads run it
+  (20 at most, from the exporter, kept from the last pass when it can't be read); and each workload
+  record the names of the pull secrets its pods carry.
+
+**Registry metadata.** The registry reader (`cmd/registry-reader`, `internal/registry`) is a second
+binary of this image, run as its own Deployment (`services.registry`) with its own ServiceAccount,
+no Valkey user and an egress NetworkPolicy. Each `REGISTRY_READER_INTERVAL_SEC` it asks
+`GET images/registry/work` (Internal, the reader only) for the Secret reference and at most one
+running version per registry host that lacks metadata or failed more than an hour ago, reads that
+Secret in place, reads each image's manifest and config, and posts what it read to
+`POST images/registry/results` (Internal, the reader only), which refuses more than 50 results,
+an unknown state, a malformed name or digest, or a version the last work list did not name, and
+stores only versions the inventory holds,
+with each string made printable and capped. A change of the reference or its access state drops
+the `authentication` failures so they are read again. `GET images/registry` (Read on `settings`)
+answers the reference, the reader's ServiceAccount and namespace for the grant commands, and the
+state the reader last reported for that reference (`pending` until it does, `off` without a reader).
+The reader's limits and credential handling are in the [security model](../../docs/security/README.md#registry-credentials).
+
+**Image usage.** A second leader-gated loop (`internal/core/imageusage`) samples PodMetrics every
+`DISCOVERY_IMAGES_USAGE_SAMPLE_SEC` against a pod index it refreshes every five minutes, and writes
+each series' current hour at every refresh and when the hour ends. A bucket holds, per replica, the
+CPU and memory average, p95 and peak, the pod time, restarts and OOM kills, and the requests,
+limits, config-reference mark and autoscaler flag the confidence rules read. Closing an hour adds it
+to the day, trims past the retention, prunes idle series and judges each container whose version
+changed, then scores each version sampled in it. Each sample also reads `/stats/summary` and
+`/metrics/cadvisor` from the kubelet of every node that runs an indexed pod, within half the interval,
+with short-lived tokens of the kubelet reader ServiceAccount (`internal/kcore/kubelet`,
+[security model](../../docs/security/README.md#kubelet-reads)), and each index reads the `Pulled` and
+`Unhealthy` Events and the Deployments' progress.
+`GET images/repository/compare?name=<repository>&a=<digest>[&b=<digest>][&workload=<ns>/<kind>/<name>/<container>]`
+answers the two sides (with network, storage, throttling, memory trend, start-up, pulls, probes, right-sizing and
+health), their chart points, the rollout of the chosen workload and one verdict each for memory, CPU and restarts.
+Without `b` it reads version `a` alone: the workloads that ran it are the candidates, side `b` stays empty, the tier
+is none and there is no verdict.
+
+`GET images`, `GET images/repository?name=<repository>`, the compare route and `GET images/application?name=<application>` (the containers of
+an application's workloads, 404 for one the exporter doesn't hold) need Read on the `images` scope. The repository read adds
+`registryUrl` (the registry's web page, derived from the name), `pulls` (the pull secret names per workload), the list
+row's `applications`, `oldestSince` and `lineup`, and, per version, its `applications` (from the pass), `registry`,
+`health` (the score of its last day with the CPU and memory median and p95, absent before 6 hours of samples) and, when
+the order is known, `behind` (the newer versions it trails, from the newest one running). The
+list returns every row with its `health` (the lowest of its versions) (the dashboard sorts and filters); the repository read returns its versions, newest first when every version has a
+tag that parses with one flavor (`orderKnown`), and its history. Both carry an `ETag`, the hash of the answer the reader
+gets, and answer 304 on a matching `If-None-Match`. Stored versions and rows count every namespace the pass listed, so when the excluded namespaces
+differ from the ones the last pass left out, the list reads as not collected yet and a repository
+as a 404 until the next pass, which then rebuilds the versions and rows from the pods it lists
+(earlier versions and first-seen times are dropped). Both also leave out excluded namespaces
+(a repository seen only there is a 404) and answer 503 with `Retry-After` when the excluded
+namespaces or Valkey can't be read. The repository name is a query parameter because it holds `/`.
 
 **Critical incident notifications.** Each index read also tells every user with Read on `insights`
 (the readers of `GET insights`) about each incident that is open or updated at `critical`, once per

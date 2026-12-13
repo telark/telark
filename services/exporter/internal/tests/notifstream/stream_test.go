@@ -95,10 +95,19 @@ func runHub(t *testing.T, addr string) *notifstorage.Hub {
 	t.Cleanup(func() {
 		cancel()
 		_ = client.Close()
-		<-done
+		awaitStopped(t, done)
 	})
 	waitUntilReading(t, hub, client)
 	return hub
+}
+
+func awaitStopped(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(waitFor):
+		t.Errorf("hub still running %s after cancel", waitFor)
+	}
 }
 
 // Run starts at the stream's newest entry, so an entry written before its first read is never seen.
@@ -231,7 +240,13 @@ func TestSubscribeLimitsAndClose(t *testing.T) {
 		t.Fatalf("another user's limit is their own: %v", err)
 	}
 	hub.Close()
-	if _, open := <-other; open {
+	closed := false
+	select {
+	case _, open := <-other:
+		closed = !open
+	case <-time.After(waitFor):
+	}
+	if !closed {
 		t.Error("Close left a stream open")
 	}
 	if _, _, err := hub.Subscribe(otherUserID); !errors.Is(err, notifstorage.ErrHubClosed) {

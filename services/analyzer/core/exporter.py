@@ -1,6 +1,6 @@
 """The analyzer's only exporter client (exporter is the sole CRD reader).
 
-Every read carries the service token. The TelarkConfig read keeps the last good
+Every read carries the pod's ServiceAccount token. The TelarkConfig read keeps the last good
 value, so a transient exporter blip never flips a working analyzer off. The review
 reads the app list (summary view), the protection plans and the plan environments.
 """
@@ -19,7 +19,7 @@ from core.config import (
     CONFIG_URL,
     PLAN_ENVIRONMENTS_URL,
     PLANS_URL,
-    SERVICE_TOKEN,
+    SERVICE_TOKEN_FILE,
 )
 from core.constants import (
     AI_FIELD_AUTO_ANALYZE,
@@ -51,9 +51,18 @@ class ExporterUnavailable(Exception):
 _current = AnalyzerConfig()
 
 
+def _service_token() -> str:
+    # Read on every call: the kubelet replaces the file before the token expires. Without one the exporter refuses.
+    try:
+        with open(SERVICE_TOKEN_FILE, encoding="utf-8") as token_file:
+            return token_file.read().strip()
+    except OSError:
+        return ""
+
+
 async def _get(client: httpx.AsyncClient, url: str, timeout: float = EXPORTER_TIMEOUT_S,
                params: dict | None = None) -> httpx.Response:
-    return await client.get(url, headers={HEADER_SERVICE_TOKEN: SERVICE_TOKEN}, timeout=timeout, params=params)
+    return await client.get(url, headers={HEADER_SERVICE_TOKEN: _service_token()}, timeout=timeout, params=params)
 
 
 async def fetch_config(client: httpx.AsyncClient) -> AnalyzerConfig:

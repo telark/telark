@@ -1,5 +1,5 @@
 name: 'Release Service Image'
-description: 'Bump a service version, build + push its image, scan, sign, tag and commit the bump.'
+description: 'Bump a service version, build + push its image, scan, sign and commit the bump.'
 inputs:
   service:
     description: 'Name of the service (the key under .services in the chart values)'
@@ -33,24 +33,8 @@ inputs:
     description: 'Install QEMU for foreign-arch builds'
     required: false
     default: 'false'
-  # Set only for a service whose source lives in its own repository: the bump
-  # commit tags in-repo services, so those leave this blank.
-  source_repo_path:
-    description: 'Checkout path of the external source repo to tag'
-    required: false
-    default: ''
-  source_repo_branch:
-    description: 'Branch the external source was built from, recorded in the tag'
-    required: false
-    default: ''
-  # With an external source repo: its CHANGELOG.md gains the version's section in the
-  # tagged release commit, and the tag gets a GitHub Release with the same notes.
-  changelog_config:
-    description: 'git-cliff config (workspace path) for the external source repo changelog'
-    required: false
-    default: ''
-  source_repo_token:
-    description: 'Token allowed to create releases in the external source repo'
+  version_file:
+    description: "package.json that holds the service's version, read and bumped in place of the values file's"
     required: false
     default: ''
   chart_dir:
@@ -79,18 +63,7 @@ runs:
         service: ${{ inputs.service }}
         build_type: ${{ inputs.build_type }}
         values_file_path: ${{ inputs.values_file }}
-
-    # Before the build: the UI bakes package.json's version into its bundle, so
-    # the image, the tag and the source repo must all carry the bumped version.
-    - name: Sync source package.json version
-      if: ${{ inputs.source_repo_path != '' }}
-      shell: bash
-      working-directory: ${{ inputs.source_repo_path }}
-      env:
-        VERSION: ${{ steps.service_data.outputs.service_new_version }}
-      run: |
-        [ -f package.json ] || exit 0
-        npm version "$VERSION" --no-git-tag-version --allow-same-version
+        version_file: ${{ inputs.version_file }}
 
     - name: Read image config from helm values
       id: image
@@ -131,7 +104,7 @@ runs:
         exit-code: '1'
 
     - name: Install cosign
-      uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
     # No empty-digest guard here: build-push-service-image already fails the
     # run when buildx produces no digest, so this step is unreachable without one.
@@ -141,42 +114,6 @@ runs:
         COSIGN_YES: "true"
         IMAGE: ${{ steps.image.outputs.registry }}/${{ steps.image.outputs.repository }}@${{ steps.build.outputs.image_digest }}
       run: cosign sign "$IMAGE"
-
-    - name: Render source release notes
-      if: ${{ inputs.source_repo_path != '' && inputs.changelog_config != '' }}
-      uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
-      with:
-        config: ${{ inputs.changelog_config }}
-        args: --repository ${{ inputs.source_repo_path }} --unreleased --tag v${{ steps.service_data.outputs.service_new_version }} --strip header
-      env:
-        OUTPUT: ${{ runner.temp }}/source-release-notes.md
-
-    # git-cliff --prepend needs the file to exist; the first run starts it with the header.
-    - name: Create source CHANGELOG.md
-      if: ${{ inputs.source_repo_path != '' && inputs.changelog_config != '' }}
-      shell: bash
-      working-directory: ${{ inputs.source_repo_path }}
-      run: touch CHANGELOG.md
-
-    - name: Prepend source CHANGELOG.md
-      if: ${{ inputs.source_repo_path != '' && inputs.changelog_config != '' }}
-      uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
-      with:
-        config: ${{ inputs.changelog_config }}
-        args: --repository ${{ inputs.source_repo_path }} --unreleased --tag v${{ steps.service_data.outputs.service_new_version }} --prepend ${{ inputs.source_repo_path }}/CHANGELOG.md
-      env:
-        OUTPUT: ${{ runner.temp }}/source-changelog.md
-
-    # In-repo services are tagged by the bump commit below; a service whose
-    # source lives elsewhere needs its own tag in that repository.
-    - name: Tag Source Repository
-      if: ${{ inputs.source_repo_path != '' }}
-      uses: ./release/.github/actions/tag-service-repo
-      with:
-        service_name: ${{ inputs.service }}
-        service_version: ${{ steps.service_data.outputs.service_new_version }}
-        service_path: ${{ inputs.source_repo_path }}
-        branch: ${{ inputs.source_repo_branch }}
 
     # The bump rewrote values.yaml, so the docs index is now stale. Regenerate
     # it here — add-and-commit picks it up — or the next CI run fails the
@@ -202,14 +139,3 @@ runs:
         SCRIPT_DIR: ${{ github.action_path }}/../../scripts
       run: bash "$SCRIPT_DIR/build-source-image.sh" "$IMAGE" "$SOURCE_IMAGE" --push
 
-    # Last for the same reason: CHANGELOG.md already carries the notes, and a missing
-    # release can be created by hand from them.
-    - name: Publish source repo release
-      if: ${{ inputs.source_repo_path != '' && inputs.changelog_config != '' }}
-      shell: bash
-      working-directory: ${{ inputs.source_repo_path }}
-      env:
-        GH_TOKEN: ${{ inputs.source_repo_token }}
-        TAG: v${{ steps.service_data.outputs.service_new_version }}
-        NOTES: ${{ runner.temp }}/source-release-notes.md
-      run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$NOTES"

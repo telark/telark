@@ -3,7 +3,6 @@ package user
 import (
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
 	userdata "github.com/telark/telark/internal/data/resources/user"
 	"github.com/telark/telark/internal/rest/response"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
@@ -20,20 +19,7 @@ func GetExistingUserForPatch(w http.ResponseWriter, userID string) (*userdata.Us
 	}
 
 	sharedutils.ProjectDeletionTimestamp(existingResource)
-	existingUser, err := ExtractUserFromUnstructured(existingResource)
-	if err != nil {
-		responseutils.LogAndSendResponse(
-			w,
-			http.StatusInternalServerError,
-			response.OperationError,
-			string(dataerrors.ErrRestUnmarshalResourceToJSON),
-			nil,
-			err,
-		)
-		return nil, false
-	}
-
-	return existingUser, true
+	return resourcesshared.DecodeOrRespond(w, existingResource, ExtractUserFromUnstructured)
 }
 
 func ExtractUserFromUnstructured(resource *unstructured.Unstructured) (*userdata.User, error) {
@@ -119,7 +105,7 @@ func StatusKeepsPhase(body map[string]any) bool {
 	return isMap && !phaseSet
 }
 
-func replaceStringIfProvided(body map[string]any, key string, newValue string, target *string) {
+func replaceStringIfProvided(body map[string]any, key, newValue string, target *string) {
 	if _, provided := body[key]; !provided {
 		return
 	}

@@ -10,6 +10,7 @@ import (
 	sessionutils "github.com/telark/telark/services/exporter/internal/utils/auth/session"
 	userutils "github.com/telark/telark/services/exporter/internal/utils/resources/user"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 func ListSessionsByUser(w http.ResponseWriter, userID string) {
@@ -47,6 +48,10 @@ func ListSessionsByUser(w http.ResponseWriter, userID string) {
 		filtered, err := sharedutils.FilterData(&sessions[i])
 		if err != nil {
 			continue
+		}
+		// The view is a clone of the spec, so the proof leaves the listing and stays on the stored session.
+		if view, ok := filtered.(*unstructured.Unstructured); ok {
+			delete(view.Object, constants.FieldSessionProof)
 		}
 		filteredItems = append(filteredItems, filtered)
 	}

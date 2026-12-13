@@ -205,7 +205,7 @@ func TestGenerateManualBusyReturnsErrRenderBusy(t *testing.T) {
 		}()
 	}
 	for range reports.MaxConcurrentRenders {
-		<-store.started
+		testutil.Within(t, "held render", store.started)
 	}
 
 	begin := time.Now()

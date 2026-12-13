@@ -29,13 +29,13 @@ func TestSignInTruncatesDeviceMetadata(t *testing.T) {
 	testutil.StubBackend(t, fake)
 	atLimit := strings.Repeat("b", constants.DeviceMetadataMaxLen)
 	rec := httptest.NewRecorder()
-	authhandler.LoginFinish(rec, jsonReq(assertionBody(t, priv, flagVerified, signInChallenge(t), map[string]any{
+	authhandler.LoginFinish(rec, signInFinish(t, priv, map[string]any{
 		"email":     " " + bootstrapEmail + " ",
 		"browser":   atLimit[1:],
 		"device":    atLimit,
 		"os":        atLimit + "b",
 		"userAgent": "  Mozilla" + string(rune(invisibleRune)) + "/5.0 " + strings.Repeat("u", metadataCut),
-	})))
+	}))
 	testutil.Equal(t, "status", rec.Code, http.StatusOK)
 	sessions := fake.Sessions()
 	testutil.Equal(t, "sessions", len(sessions), constants.DefaultIncrementValue)

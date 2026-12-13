@@ -50,8 +50,8 @@ func (s *Sweeper) tick(parent context.Context) {
 			}
 			continue
 		}
-		// The uninstall hook strips finalizers so a full teardown never hangs; a reinstall
-		// that kept the data gets them back here.
+		// An uninstall clears finalizers (`telark uninstall`, or kubectl after `helm uninstall`) so
+		// a teardown never hangs; a reinstall that kept the data gets them back here.
 		if !v.HasFinalizer(ops.Finalizer) {
 			s.restoreFinalizer(parent, ops, v.Name)
 		}

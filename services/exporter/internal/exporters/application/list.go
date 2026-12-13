@@ -1,6 +1,7 @@
 package application
 
 import (
+	"fmt"
 	"maps"
 	"net/http"
 
@@ -34,7 +35,7 @@ func SendApplicationList(w http.ResponseWriter, result shared.KubernetesAPIData,
 			w,
 			http.StatusInternalServerError,
 			response.OperationUnprocessed,
-			string(globalerrors.ErrFilterRes),
+			fmt.Sprintf(string(globalerrors.ErrFilterRes), err),
 			nil,
 			err,
 		)

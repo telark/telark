@@ -45,7 +45,7 @@ func GenericDeleteCustomResource(w http.ResponseWriter, md metadata.Metadata, na
 				w,
 				result.Status,
 				response.OperationError,
-				string(globalerrors.ErrDeleteRes),
+				sharedutils.GenerateResourceError(globalerrors.ErrDeleteRes, name, result.Error),
 				result.Data,
 				result.Error,
 			)

@@ -35,6 +35,7 @@ from core.constants import (
     API_ERROR_CSRF_HEADER_MISSING,
     API_ERROR_INVALID_APP,
     API_ERROR_INVALID_REQUEST,
+    API_ERROR_INSUFFICIENT_DISK,
     API_ERROR_MODEL_NOT_ALLOWED,
     API_ERROR_QUEUE_FULL,
     API_ERROR_SESSION_COOKIE_DUPLICATE,
@@ -90,6 +91,7 @@ from core.constants import (
     RUN_ERROR_STORAGE_UNAVAILABLE,
     RUN_STATUS_QUEUED,
     RUN_STATUS_RUNNING,
+    RUNTIME_MODELS_PATH,
     RUNTIME_PATH,
     RUNTIME_PULL_PATH,
     RUNTIME_REASON_TEMPLATE,
@@ -140,6 +142,7 @@ ROUTE_REQUIREMENTS: dict[tuple[str, str], tuple[tuple[str, str, str | None], ...
     (METHOD_POST, ANALYZE_PATH): ((SCOPE_INSIGHTS, PERMISSION_LEVEL_CONTRIBUTOR, ACTION_ANALYZE_INSIGHTS),),
     (METHOD_GET, EVENTS_PATH): _INSIGHTS_OR_SETTINGS_READ,
     (METHOD_GET, RUNTIME_PATH): _INSIGHTS_OR_SETTINGS_READ,
+    (METHOD_GET, RUNTIME_MODELS_PATH): _INSIGHTS_OR_SETTINGS_READ,
     (METHOD_POST, RUNTIME_VALIDATE_PATH): (_CONTROL_AI,),
     (METHOD_POST, RUNTIME_PULL_PATH): (_CONTROL_AI,),
     (METHOD_POST, TRIAGE_PATH): ((SCOPE_INSIGHTS, PERMISSION_LEVEL_CONTRIBUTOR, ACTION_TRIAGE_INSIGHTS),),
@@ -465,6 +468,10 @@ def create_app(
         await app.state.runtime.sync(app.state.exporter_client)
         return envelope(status.HTTP_200_OK, app.state.runtime.status)
 
+    @app.get(RUNTIME_MODELS_PATH, dependencies=guard(METHOD_GET, RUNTIME_MODELS_PATH))
+    async def runtime_models() -> JSONResponse:
+        return envelope(status.HTTP_200_OK, await app.state.runtime.models())
+
     @app.post(RUNTIME_VALIDATE_PATH, dependencies=guard(METHOD_POST, RUNTIME_VALIDATE_PATH))
     async def validate_model(body: ValidateModelRequest) -> JSONResponse:
         resp = await app.state.runtime.validate(body.model)
@@ -481,6 +488,9 @@ def create_app(
             return _error(status.HTTP_400_BAD_REQUEST, API_ERROR_MODEL_NOT_ALLOWED)
         if not OLLAMA_AUTO_PULL:
             return _error(status.HTTP_409_CONFLICT, API_ERROR_AUTO_PULL_DISABLED)
+        # Refused before any byte is fetched: a pull that fills the volume also breaks the installed models.
+        if app.state.runtime.disk_short(body.model):
+            return _error(status.HTTP_409_CONFLICT, API_ERROR_INSUFFICIENT_DISK)
         # A no-op while a pull runs: the answer is then that pull's status.
         app.state.runtime.start_pull(body.model)
         return envelope(status.HTTP_202_ACCEPTED, app.state.runtime.status)

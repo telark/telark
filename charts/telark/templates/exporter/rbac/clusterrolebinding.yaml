@@ -1,0 +1,18 @@
+{{/* The exporter asks the API server who a caller's ServiceAccount token belongs to: this role only reviews tokens and access. */}}
+{{- if $.Values.services.exporter.enabled }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "telark.fullname" $ }}-{{ .Values.services.exporter.name }}-auth-delegator
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ .Values.services.exporter.name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "telark.serviceAccountName" (dict "root" $ "serviceConfig" .Values.services.exporter) }}
+    namespace: {{ .Values.app.namespace }}
+roleRef:
+  kind: ClusterRole
+  name: system:auth-delegator
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}

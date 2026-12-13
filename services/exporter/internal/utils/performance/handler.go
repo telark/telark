@@ -13,6 +13,7 @@ import (
 
 	restconstants "github.com/telark/telark/internal/rest/constants"
 	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/rest/utils/request"
 	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
@@ -37,8 +38,7 @@ func NewOptimizedHandler(handler http.HandlerFunc, timeout time.Duration) *Optim
 
 func NewDynamicOptimizedHandlerFunc(
 	handler http.HandlerFunc,
-	resourceType string,
-	operation string,
+	resourceType, operation string,
 ) func(http.ResponseWriter, *http.Request) {
 	timeout := GetTimeoutForResource(resourceType, operation)
 	soh := NewOptimizedHandler(handler, timeout)
@@ -51,8 +51,7 @@ func NewCachedListHandlerFunc(
 	optimizer *Optimizer,
 	handler http.HandlerFunc,
 	cacheKeyFunc CacheKeyFunc,
-	resourceType string,
-	operation string,
+	resourceType, operation string,
 ) func(http.ResponseWriter, *http.Request) {
 	clh := NewCachedListHandler(optimizer, handler, cacheKeyFunc, resourceType, operation)
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -78,9 +77,10 @@ func (clh *CachedListHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	requestID := generateRequestID()
 	ctx = context.WithValue(ctx, RequestIDCtxKey, requestID)
 	r = r.WithContext(ctx)
-	// A caller deriving the next generation from the stored copy asks for a
-	// fresh read: CRs are also written outside this service.
-	if r.Header.Get(restconstants.HeaderCacheControl) == restconstants.CacheControlNoCache {
+	// An untagged no-cache read is fresh, since CRs are also written outside this service.
+	// Browsers add no-cache to every request that sets If-None-Match: a tagged one revalidates.
+	if r.Header.Get(restconstants.HeaderCacheControl) == restconstants.CacheControlNoCache &&
+		r.Header.Get(constants.HeaderIfNoneMatch) == constants.EmptyString {
 		clh.handler(w, r)
 		return
 	}
@@ -88,7 +88,8 @@ func (clh *CachedListHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	if etag := clh.etag(cacheKey); etag != constants.EmptyString {
 		w.Header().Set(constants.HeaderETag, etag)
 		w.Header().Set(restconstants.HeaderCacheControl, restconstants.CacheControlNoCache)
-		if r.Header.Get(constants.HeaderIfNoneMatch) == etag {
+		// An expired blob is rebuilt: writes past this service never move the generation.
+		if request.MatchesIfNoneMatch(r.Header.Get(constants.HeaderIfNoneMatch), etag) && clh.blobCached(cacheKey) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -102,7 +103,14 @@ func (clh *CachedListHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	clh.executeHandler(w, r, requestID, cacheKey)
 }
 
-func (clh *CachedListHandler) serveCached(w http.ResponseWriter, requestID string, cacheKey string) []byte {
+func (clh *CachedListHandler) blobCached(cacheKey string) bool {
+	if _, ok := clh.localGet(cacheKey); ok {
+		return true
+	}
+	return clh.optimizer.Has(cacheKey)
+}
+
+func (clh *CachedListHandler) serveCached(w http.ResponseWriter, requestID, cacheKey string) []byte {
 	blob, ok := clh.cachedBlob(cacheKey)
 	if ok {
 		serveBlob(w, requestID, cacheKey, blob)
@@ -110,7 +118,7 @@ func (clh *CachedListHandler) serveCached(w http.ResponseWriter, requestID strin
 	return blob
 }
 
-func serveBlob(w http.ResponseWriter, requestID string, cacheKey string, blob []byte) {
+func serveBlob(w http.ResponseWriter, requestID, cacheKey string, blob []byte) {
 	lg.Info(fmt.Sprintf(string(constants.InfOptimizerCacheHit), requestID, cacheKey))
 	writeCachedEnvelope(w, blob)
 }
@@ -145,15 +153,14 @@ func writeCachedEnvelope(w http.ResponseWriter, blob []byte) {
 	_, _ = w.Write(suffix)
 }
 
-// The key names the blob a client holds, so a poller still holding it is
-// answered before the blob is read. A single-resource key has no generation
-// and would never move. ponytail: a TTL rebuild under an unchanged generation
-// keeps the validator; a per-blob validator beside the blob would close that.
+// A single-resource key has no generation and would never move. The window retires a
+// tag that a write past this service left standing: a rebuild keeps the generation.
 func (clh *CachedListHandler) etag(cacheKey string) string {
 	if clh.operation != constants.OpList || cacheKey == constants.EmptyString {
 		return constants.EmptyString
 	}
-	return constants.WeakETagPrefix + strconv.Quote(cacheKey)
+	window := time.Now().Unix() / int64(constants.CacheTTL/time.Second)
+	return constants.WeakETagPrefix + strconv.Quote(fmt.Sprintf(constants.ETagWindowFormat, cacheKey, window))
 }
 
 func (clh *CachedListHandler) joinFlight(cacheKey string) (*listFlight, bool) {
@@ -173,7 +180,7 @@ func (clh *CachedListHandler) inflightRelease(cacheKey string) {
 	delete(clh.inflight, cacheKey)
 }
 
-func (clh *CachedListHandler) executeHandler(w http.ResponseWriter, r *http.Request, requestID string, cacheKey string) {
+func (clh *CachedListHandler) executeHandler(w http.ResponseWriter, r *http.Request, requestID, cacheKey string) {
 	if cacheKey == constants.EmptyString {
 		clh.render(w, r, requestID, cacheKey)
 		return
@@ -201,7 +208,7 @@ func (clh *CachedListHandler) executeHandler(w http.ResponseWriter, r *http.Requ
 
 // Deferred so a panicking render still frees its waiters; the entry goes before
 // done closes, so a woken waiter never rejoins a finished flight.
-func (clh *CachedListHandler) lead(w http.ResponseWriter, r *http.Request, requestID string, cacheKey string, flight *listFlight) {
+func (clh *CachedListHandler) lead(w http.ResponseWriter, r *http.Request, requestID, cacheKey string, flight *listFlight) {
 	defer close(flight.done)
 	defer clh.inflightRelease(cacheKey)
 	if flight.blob = clh.serveCached(w, requestID, cacheKey); flight.blob == nil {
@@ -209,7 +216,7 @@ func (clh *CachedListHandler) lead(w http.ResponseWriter, r *http.Request, reque
 	}
 }
 
-func (clh *CachedListHandler) render(w http.ResponseWriter, r *http.Request, requestID string, cacheKey string) []byte {
+func (clh *CachedListHandler) render(w http.ResponseWriter, r *http.Request, requestID, cacheKey string) []byte {
 	if !clh.acquireRender(r.Context()) {
 		refuseRender(w, requestID, cacheKey)
 		return nil
@@ -230,7 +237,7 @@ func (clh *CachedListHandler) render(w http.ResponseWriter, r *http.Request, req
 	return storeResponseInCache(clh, r, responseCapture, cacheKey, requestID)
 }
 
-func refuseRender(w http.ResponseWriter, requestID string, cacheKey string) {
+func refuseRender(w http.ResponseWriter, requestID, cacheKey string) {
 	lg.Warn(fmt.Sprintf(string(constants.WarnOptimizerRenderRefused), requestID, cacheKey))
 	w.Header().Del(constants.HeaderETag)
 	w.Header().Set(constants.HeaderRetryAfter, constants.ListRenderRetryAfter)

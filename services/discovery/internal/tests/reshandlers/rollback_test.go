@@ -52,7 +52,7 @@ type blockingBody struct {
 
 func (b *blockingBody) Read([]byte) (int, error) {
 	b.once.Do(func() { close(b.reached) })
-	<-b.release
+	testutil.Hold(b.release)
 	return constants.DefaultInitValue, io.EOF
 }
 
@@ -95,7 +95,7 @@ func TestTriggerRollbackWithoutBundleSerializesPerProcess(t *testing.T) {
 	body := &blockingBody{reached: make(chan struct{}), release: make(chan struct{})}
 	done := make(chan int)
 	go func() { done <- triggerRollbackWithBody("cart", body).Code }()
-	<-body.reached
+	testutil.Within(t, "body read", body.reached)
 
 	testutil.Equal(t, "second trigger while first holds", triggerRollback("cart").Code, http.StatusConflict)
 	close(body.release)

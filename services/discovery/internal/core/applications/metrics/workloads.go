@@ -2,9 +2,13 @@ package metrics
 
 import (
 	"github.com/telark/telark/internal/data/resources/application"
+	kcoreconstants "github.com/telark/telark/internal/kcore/constants"
+	"github.com/telark/telark/internal/kcore/k8sclient"
 	kcoremetrics "github.com/telark/telark/internal/kcore/metrics"
+	"github.com/telark/telark/internal/kcore/resilience/timeout"
 	"github.com/telark/telark/internal/kcore/resources/workload"
 	"github.com/telark/telark/services/discovery/internal/constants"
+	corev1 "k8s.io/api/core/v1"
 )
 
 func PopulateApplicationMetrics(app *application.Application) {
@@ -67,10 +71,23 @@ func workloadUsageForResource(r application.Resource, existing *application.Metr
 	if baseline.Replicas == int32(constants.DefaultInitValue) {
 		return wu
 	}
-	sel := workload.WorkloadPodMatchLabels(r.Namespace, r.Kind, r.Name)
-	qos := kcoremetrics.GetWorkloadQualityOfService(r.Namespace, sel)
-	if u := kcoremetrics.BuildWorkloadUsage(r.Namespace, qos, sel); u != nil {
+	pods, selector := workloadPods(r)
+	if u := kcoremetrics.BuildWorkloadUsage(r.Namespace, selector, pods); u != nil {
 		wu.Usage = *u
 	}
 	return wu
+}
+
+func workloadPods(r application.Resource) ([]corev1.Pod, string) {
+	client, err := k8sclient.InitKubernetesClient()
+	if err != nil {
+		return nil, constants.EmptyString
+	}
+	ctx, cancel := timeout.ContextWithTimeoutCause(kcoreconstants.PodListTimeout)
+	defer cancel()
+	pods, selector, err := workload.ListWorkloadPods(ctx, client, r.Namespace, r.Kind, r.Name)
+	if err != nil {
+		return nil, constants.EmptyString
+	}
+	return pods, selector
 }

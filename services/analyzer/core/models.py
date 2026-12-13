@@ -144,6 +144,14 @@ class PullProgress(BaseModel):
     total: int = 0
 
 
+class InstalledModel(BaseModel):
+    """One /api/tags row."""
+
+    name: str
+    size: int = 0
+    digest: str = ""
+
+
 class RuntimeStatus(_OmitEmpty):
     _omit_empty: ClassVar[tuple[str, ...]] = ("pull",)
 
@@ -164,6 +172,9 @@ class ValidateModelResponse(BaseModel):
     ok: bool = False
     model: str = ""
     license: str = ""
+    licenseUrl: str = ""
+    category: int = 0
+    aup: str = ""
     warning: str = ""
     reason: str = ""
     capabilities: list[str] = Field(default_factory=list)

@@ -24,6 +24,8 @@ const (
 	TestSelectorKey       = "app"
 	TestSelectorValue     = "test"
 	TestRateLimitInterval = time.Nanosecond
+	EnvServiceHost        = "KUBERNETES_SERVICE_HOST"
+	InClusterConfigPrefix = "failed to create Kubernetes in-cluster config: "
 
 	ExpectedFalseForNilMetricsClient              = "Expected false for nil MetricsClient"
 	ExpectedFalseForNilMetricsAdapter             = "Expected false for nil MetricsAdapter"
@@ -34,7 +36,6 @@ const (
 	ExpectedMetricsAdapterStructNotCreated        = "MetricsAdapter struct not created"
 	ExpectedErrorForNilAdapter                    = "Expected error for nil adapter %v"
 	ExpectedErrorForNilAdapterFormat              = "Expected error '%s' for nil adapter, got: %v"
-	ExpectedEmptyStringForEmptyNamespace          = "Expected empty string for empty namespace, got %q"
 	ExpectedUsageToBeUnavailableForEmptyNamespace = "Expected usage to be unavailable for empty namespace"
 	ExpectedFormatCPUReturnedEmptyString          = "FormatCPU(%d) returned empty string"
 	ExpectedFormatMemoryReturnedEmptyString       = "FormatMemory(%d) returned empty string"
@@ -42,7 +43,8 @@ const (
 	ExpectedParseMemoryReturned                   = "ParseMemory(%q) = %d, want %d"
 	ExpectedInitMetricsClientReturnedError        = "InitMetricsClient returned error: %v"
 	ExpectedClientOrErrorAfterReset               = "InitMetricsClient returned no client and no error after ResetClient"
+	ExpectedInClusterConfigError                  = "InitMetricsClient outside a cluster = %v, want %q wrapping rest.ErrNotInCluster"
 	ExpectedConvertToPodMetrics                   = "ConvertToPodMetrics = %+v, want pod %q in namespace %q with no containers"
 )
 
-var TestSelectors = map[string]string{TestSelectorKey: TestSelectorValue}
+const TestSelector = TestSelectorKey + "=" + TestSelectorValue

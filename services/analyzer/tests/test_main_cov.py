@@ -13,6 +13,7 @@ Run: python -m pytest tests/test_main_cov.py
 import asyncio
 import hashlib
 import os
+import ssl
 import sys
 from types import SimpleNamespace
 
@@ -44,7 +45,7 @@ from core.models import (  # noqa: E402
 from fakes import FakeOllama, FakeRedis  # noqa: E402
 from tools.k8s_tools import K8s  # noqa: E402
 
-ON = AnalyzerConfig(enabled=True, model="qwen3:4b", autoAnalyze=True)
+ON = AnalyzerConfig(enabled=True, model="qwen3:4b-instruct", autoAnalyze=True)
 FRESH_MS = 1000
 STALE_MS = JOB_MAX_AGE_S * 1000 + 1
 KEY = "analyzer:shop:api"
@@ -91,7 +92,7 @@ class Env:
         self.worker = main.worker_loop
         self.cfg = cfg
         self.redis = redis or Stream()
-        self.ollama = ollama or FakeOllama()
+        self.ollama = ollama or FakeOllama(models=("qwen3:4b-instruct",))
         self.apps = {"api": _app("api"), "web": _app("web")} if apps is None else apps
         self.analysis = lambda job, run: Outcome()
         self.candidates = lambda run: []
@@ -228,7 +229,7 @@ def test_recovery_resolves_without_model(monkeypatch):
     assert doc.lastRun.finishedAt and doc.version == 6
     events = env.events()
     assert [n for n, _ in events] == ["analysis.started", "insight.resolved", "insight.resolved", "analysis.finished"]
-    assert events[0][1] == {"version": 5, "runId": msg, "model": "qwen3:4b", "app": "shop/api"}
+    assert events[0][1] == {"version": 5, "runId": msg, "model": "qwen3:4b-instruct", "app": "shop/api"}
     assert events[1][1] == {"id": "a", "version": 6, "status": "resolved", "app": "shop/api"}
     assert events[-1][1] == {"version": 6, "runId": msg, "truncated": False, "created": 0, "updated": 0,
                              "resolved": 2, "app": "shop/api"}
@@ -249,7 +250,7 @@ def test_auto_cooldown(monkeypatch):
     first = env.add("incident")
     env.add("incident")
     env.consume()
-    assert env.runs == [("api", "qwen3:4b")]
+    assert env.runs == [("api", "qwen3:4b-instruct")]
     doc = env.doc()
     assert (doc.lastRun.status, doc.lastRun.runId) == ("done", first)
     assert [n for n, _ in env.events()].count("analysis.started") == 1
@@ -448,7 +449,8 @@ def test_job_waits_for_a_sweep_review_of_its_app(monkeypatch):
     msg = env.add("manual")
     _consume_under_review(env, release_after=2)
     assert env.sleeps == [constants.INFLIGHT_RETRY_S] * 2
-    assert (env.doc().lastRun.status, env.doc().lastRun.runId) == ("done", msg) and env.runs == [("api", "qwen3:4b")]
+    assert (env.doc().lastRun.status, env.doc().lastRun.runId) == ("done", msg)
+    assert env.runs == [("api", "qwen3:4b-instruct")]
     assert "analyzer:inflight:shop:api" not in env.redis.store and env.backlog() == (0, {})
 
 
@@ -485,11 +487,11 @@ def test_run_merges_and_announces(monkeypatch):
     doc = env.doc()
     assert {c.id: (c.status, c.runs) for c in doc.insights} == {api_id: ("open", 2), worker_id: ("open", 1)}
     last = doc.lastRun
-    assert (last.status, last.trigger, last.runId, last.queuedAt, last.model) == ("done", "manual", msg, RECENT, "qwen3:4b")
+    assert (last.status, last.trigger, last.runId, last.queuedAt, last.model) == ("done", "manual", msg, RECENT, "qwen3:4b-instruct")
     assert (last.steps, last.toolCalls, last.truncated, doc.version) == (3, 2, False, 4)
     events = env.events()
     assert events == [
-        ("analysis.started", {"version": 3, "runId": msg, "model": "qwen3:4b", "app": "shop/api"}),
+        ("analysis.started", {"version": 3, "runId": msg, "model": "qwen3:4b-instruct", "app": "shop/api"}),
         ("insight.created", {"id": worker_id, "version": 4, "status": "open", "app": "shop/api"}),
         ("insight.updated", {"id": api_id, "version": 4, "status": "open", "app": "shop/api"}),
         ("analysis.finished", {"version": 4, "runId": msg, "truncated": False, "created": 1, "updated": 1,
@@ -558,7 +560,7 @@ def test_failure_write_is_best_effort(monkeypatch):
     (lambda o: o.capabilities.remove("tools"), "model_unsupported", False),
 ])
 def test_runtime_not_ready_fails_run(monkeypatch, setup, code, backoff):
-    ollama = FakeOllama()
+    ollama = FakeOllama(models=("qwen3:4b-instruct",))
     setup(ollama)
     env = Env(monkeypatch, ollama=ollama)
     env.add("manual")
@@ -612,7 +614,7 @@ def test_config_poll_survives_errors(monkeypatch):
 @pytest.mark.parametrize(("auto_pull", "installed", "pulls", "state"), [
     (True, (), 1, "ready"),
     (False, (), 0, "model_missing"),
-    (True, ("qwen3:4b",), 0, "ready"),
+    (True, ("qwen3:4b-instruct",), 0, "ready"),
 ])
 def test_config_poll_pulls_a_missing_model_once(monkeypatch, auto_pull, installed, pulls, state):
     monkeypatch.setattr("providers.runtime.OLLAMA_AUTO_PULL", auto_pull)
@@ -681,6 +683,7 @@ def test_serve_builds_app_and_graceful_config(monkeypatch):
 
     monkeypatch.setattr(main.aioredis.Redis, "from_url", from_url)
     monkeypatch.setattr(main.uvicorn, "Server", Server)
+    monkeypatch.setattr(main, "REDIS_USERNAME", "analyzer")
     monkeypatch.setattr(main, "REDIS_PASSWORD", "test-password")
     asyncio.run(main.serve())
 
@@ -690,10 +693,38 @@ def test_serve_builds_app_and_graceful_config(monkeypatch):
     assert config.app.state.redis is fake
     assert config.app.router.lifespan_context is not None
     assert seen["redis"][1] == {
+        "username": "analyzer",
         "password": "test-password",
         "max_connections": main.REDIS_POOL_SIZE,
         "decode_responses": True,
     }
+
+
+def test_redis_options_verify_the_server_only_with_tls(monkeypatch):
+    assert not any(option.startswith("ssl") for option in main.redis_options())
+
+    monkeypatch.setattr(main, "REDIS_TLS_ENABLED", True)
+    monkeypatch.setattr(main, "REDIS_TLS_CA_FILE", certifi.where())
+    options = main.redis_options()
+    assert options["ssl_ca_certs"] == certifi.where()
+    assert options["ssl_cert_reqs"] == "required"
+    assert options["ssl_check_hostname"] is True
+    assert options["ssl_min_version"] is ssl.TLSVersion.TLSv1_2
+    # redis-py takes every one of them on a rediss URL, so a renamed option fails here and not at startup.
+    client = main.aioredis.Redis.from_url("rediss://telark-valkey:6379", **options)
+    assert client.connection_pool.connection_kwargs["ssl_check_hostname"] is True
+
+
+@pytest.mark.parametrize("ca_file", ["unset", "missing", "empty"])
+def test_redis_options_refuse_tls_without_a_ca_certificate(monkeypatch, tmp_path, ca_file):
+    # The Go services refuse to start the same way: TLS never falls back to the system trust store.
+    empty = tmp_path / "empty.crt"
+    empty.write_text("")
+    paths = {"unset": None, "missing": str(tmp_path / "missing.crt"), "empty": str(empty)}
+    monkeypatch.setattr(main, "REDIS_TLS_ENABLED", True)
+    monkeypatch.setattr(main, "REDIS_TLS_CA_FILE", paths[ca_file])
+    with pytest.raises((ValueError, OSError)):
+        main.redis_options()
 
 
 def test_run_configures_logging_then_serves(monkeypatch):
@@ -775,7 +806,7 @@ def test_fast_run_writes_twice_and_finishes(monkeypatch):
         "done", msg, 1, 4, False, "", 4)
     assert env.ollama.count("/api/chat") == 1 and env.runs == [("api", "rules")]
     assert env.events() == [
-        ("analysis.started", {"version": 2, "runId": msg, "model": "qwen3:4b", "app": "shop/api"}),
+        ("analysis.started", {"version": 2, "runId": msg, "model": "qwen3:4b-instruct", "app": "shop/api"}),
         ("insight.created", {"id": API_ID, "version": 3, "status": "open", "app": "shop/api"}),
         ("insight.updated", {"id": API_ID, "version": 4, "status": "open", "app": "shop/api"}),
         ("insight.resolved", {"id": WEB_ID, "version": 4, "status": "resolved", "app": "shop/api"}),
@@ -802,7 +833,7 @@ def test_fast_run_not_ready_still_writes_cards(monkeypatch):
 
 def test_fast_run_narration_ollama_500_still_done(monkeypatch):
     env = _fast(monkeypatch, truncated=True)
-    env.ollama.overrides["/api/chat"] = httpx.Response(500, json={"error": "model requires more system memory"})
+    env.ollama.overrides["/api/chat"] = httpx.Response(500, json={"error": "llama runner process has terminated"})
     msg = env.add("manual")
     env.consume()
 
@@ -816,6 +847,36 @@ def test_fast_run_narration_ollama_500_still_done(monkeypatch):
     assert [n for n, _ in events] == ["analysis.started", "insight.created", "analysis.finished"]
     assert events[-1][1] == {"version": 4, "runId": msg, "truncated": True, "created": 1, "updated": 0,
                              "resolved": 0, "app": "shop/api"}
+    assert env.state.runtime.status.reason == ""
+
+
+def test_fast_run_reports_a_load_refused_for_memory_until_one_succeeds(monkeypatch):
+    env = _fast(monkeypatch)
+    refusal = {"error": "model requires more system memory (3.1 GiB) than is available (1.2 GiB)"}
+    env.ollama.overrides["/api/chat"] = httpx.Response(500, json=refusal)
+    env.add("manual")
+    env.consume()
+    # Settings shows why the cards kept their rule text, instead of a silent rules-only run.
+    assert (env.doc().lastRun.status, env.state.runtime.status.state) == ("done", "ready")
+    assert env.state.runtime.status.reason == "insufficient_memory"
+
+    del env.ollama.overrides["/api/chat"]
+    env.add("manual")
+    env.consume()
+    assert env.state.runtime.status.reason == ""
+
+
+def test_deep_run_reports_a_load_refused_for_memory(monkeypatch):
+    env = Env(monkeypatch)
+    env.analysis = lambda job, run: Outcome(error="insufficient_memory")
+    env.add("manual")
+    env.consume()
+    assert (env.doc().lastRun.error, env.state.runtime.status.reason) == ("insufficient_memory", "insufficient_memory")
+
+    env.analysis = lambda job, run: Outcome()
+    env.add("manual")
+    env.consume()
+    assert (env.doc().lastRun.error, env.state.runtime.status.reason) == ("", "")
 
 
 def test_upgrade_keeps_one_card_per_incident(monkeypatch):
@@ -1021,6 +1082,36 @@ def test_sweep_orders_generation_changes_first(monkeypatch):
     assert env.redis.hashes["analyzer:review"]["shop/c"] == f"3:{int(env.redis.hashes['analyzer:review']['shop/c'].split(':')[1])}"
 
 
+def test_sweep_reviews_apps_whose_image_tag_moved_first(monkeypatch):
+    now = 1_800_000_000
+    apps = {"a": _app("a"), "b": _app("b", namespace="other"), "c": _app("c", namespace="calm")}
+    env = _reviewing(Env(monkeypatch, apps=apps), monkeypatch)
+    env.redis.hashes["analyzer:review"] = {"shop/a": f"3:{now - 60}", "other/b": f"3:{now - 60}",
+                                           "calm/c": f"3:{now - 8000}"}
+    env.redis.zsets["images:moved"] = {
+        "shop/deployment/a": now - 30,      # after a's last review: due first
+        "other/deployment/b": now - 120,    # before b's last review: not due
+        "gone/deployment/z": now - 10,      # no app there
+    }
+    _sweep(env, monkeypatch, [_summary("a"), _summary("b", namespace="other"), _summary("c", namespace="calm")],
+           clock=now)
+    assert [name for _, name, _, _ in env.gathered] == ["a", "c"]
+
+
+def test_moved_reads_the_lookback_and_survives_a_redis_error():
+    now = 1_800_000_000
+    redis = FakeRedis()
+    redis.zsets["images:moved"] = {"shop/deployment/a": now - 30, "shop/statefulset/b": now - 20,
+                                   "old/deployment/c": now - 86_401}
+    assert asyncio.run(main._moved(redis, now)) == {"shop": now - 20}
+
+    class Down(FakeRedis):
+        async def zrangebyscore(self, *args, **kwargs):
+            raise RedisConnectionError("down")
+
+    assert asyncio.run(main._moved(Down(), now)) == {}
+
+
 def test_sweep_budget_per_tick(monkeypatch):
     monkeypatch.setattr(main, "ANALYZER_REVIEW_APPS_PER_MIN", 1)
     apps = {f"a{i}": _app(f"a{i}") for i in range(5)}
@@ -1079,14 +1170,13 @@ def test_sweep_deletes_app_after_two_missing_listings(monkeypatch):
     gone = "analyzer:shop:gone"
     env.put(AppInsights(version=1, lastRun=LastRun(status="done")), key=gone)
     env.redis.zsets["analyzer:index"] = {"shop/gone": 1_800_000_000_000, "shop/api": 1_800_000_000_000}
-    env.redis.hashes["analyzer:usage"] = {"shop/gone": "{}"}
     env.redis.hashes["analyzer:review"] = {"shop/gone": "3:1800000000", "shop/api": "3:1800000000"}
     _, missing = _sweep(env, monkeypatch, [_summary("api")])
     assert gone in env.redis.store and missing == {"shop/gone": 1}
     _, missing = _sweep(env, monkeypatch, [_summary("api")], missing=missing)
     assert gone not in env.redis.store and missing == {}
     assert "shop/gone" not in env.redis.zsets["analyzer:index"]
-    assert "shop/gone" not in env.redis.hashes["analyzer:usage"] | env.redis.hashes["analyzer:review"]
+    assert "shop/gone" not in env.redis.hashes["analyzer:review"]
     # Back in the listing before the second miss: nothing is deleted.
     _, missing = _sweep(env, monkeypatch, [_summary("web")], missing={})
     _, missing = _sweep(env, monkeypatch, [_summary("api"), _summary("web")], missing=missing)
@@ -1110,7 +1200,6 @@ def test_sweep_forgets_the_last_app_after_two_empty_listings(monkeypatch):
     gone = "analyzer:shop:gone"
     env.put(AppInsights(version=1, lastRun=LastRun(status="done")), key=gone)
     env.redis.zsets["analyzer:index"] = {"shop/gone": 1_800_000_000_000}
-    env.redis.hashes["analyzer:usage"] = {"shop/gone": "{}"}
     env.redis.hashes["analyzer:review"] = {"shop/gone": "3:1800000000"}
     # One empty listing deletes nothing, and the app listed again resets the count.
     _, missing = _sweep(env, monkeypatch, [])
@@ -1118,14 +1207,14 @@ def test_sweep_forgets_the_last_app_after_two_empty_listings(monkeypatch):
     _, missing = _sweep(env, monkeypatch, [_summary("gone")], missing=missing)
     _, missing = _sweep(env, monkeypatch, [], missing=missing)
     assert gone in env.redis.store and missing == {"shop/gone": 1}
-    assert "shop/gone" in env.redis.hashes["analyzer:usage"]
+    assert "shop/gone" in env.redis.hashes["analyzer:review"]
     # A failed listing does not count: only the second successful empty one cleans up.
     _sweep(env, monkeypatch, [], missing=missing, fail=exporter.ExporterUnavailable(503))
     assert gone in env.redis.store and missing == {"shop/gone": 1}
     _, missing = _sweep(env, monkeypatch, [], missing=missing)
     assert gone not in env.redis.store and missing == {}
     assert "shop/gone" not in env.redis.zsets["analyzer:index"]
-    assert "shop/gone" not in env.redis.hashes["analyzer:usage"] | env.redis.hashes["analyzer:review"]
+    assert "shop/gone" not in env.redis.hashes["analyzer:review"]
 
 
 def test_sweep_gc_index(monkeypatch):
@@ -1147,8 +1236,13 @@ def test_sweep_review_failure_logged_and_next_app_reviewed(monkeypatch):
 
 
 def test_review_log_has_no_names(monkeypatch):
+    def every_family(name):
+        inputs = _single_replica_inputs(name)
+        inputs.complete.add("I")
+        return inputs
+
     env = _reviewing(Env(monkeypatch, apps={"secret-app": _app("secret-app", namespace="secret-ns")}), monkeypatch,
-                     factory=lambda name: _single_replica_inputs(name))
+                     factory=every_family)
     lines = []
     monkeypatch.setattr(main.logger, "info", lambda fmt, *args: lines.append(fmt.format(*args)))
     _sweep(env, monkeypatch, [_summary("secret-app", namespace="secret-ns")])

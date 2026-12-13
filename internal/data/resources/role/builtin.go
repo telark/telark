@@ -19,6 +19,7 @@ var builtinScopes = []string{
 	ScopeSettings,
 	ScopeProtectionPlans,
 	ScopeInsights,
+	ScopeImages,
 }
 
 func builtinProtection() *Protection {

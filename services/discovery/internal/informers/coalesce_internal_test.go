@@ -167,7 +167,11 @@ func TestEventsDuringFlushAreKept(t *testing.T) {
 		return nil
 	})
 	c.schedule(testAppName, "deploy/a", &unstructured.Unstructured{Object: map[string]any{testKeyKind: testKindDeployment}})
-	<-started
+	select {
+	case <-started:
+	case <-time.After(testSettle):
+		t.Fatal("first flush never started")
+	}
 	c.schedule(testAppName, "deploy/b", &unstructured.Unstructured{Object: map[string]any{testKeyKind: "Service"}})
 	close(release)
 
@@ -986,7 +990,11 @@ func TestEventsDuringDroppedFlushInheritItsPreImages(t *testing.T) {
 				return noInputs
 			})
 			c.schedule(testAppName, testDeployKey, testWorkload(testDeletedVersion))
-			<-started
+			select {
+			case <-started:
+			case <-time.After(testSettle):
+				t.Fatal("dropped flush never started")
+			}
 			c.schedule(testAppName, testDeployKey, nil)
 			close(release)
 
@@ -1048,7 +1056,7 @@ func TestNoInputsDropHoldsPreImagesForOneWindow(t *testing.T) {
 		return true
 	})
 	c.schedule(testAppName, testDeployKey, testWorkload(testDeletedVersion))
-	<-flushed
+	awaitDropped(t, flushed)
 	time.Sleep(testSettle)
 	c.schedule(testAppName, testDeployKey, nil)
 	select {

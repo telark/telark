@@ -227,6 +227,7 @@ const (
 	// The UI matches these phrases, so they are pinned here rather than read from constants.
 	bootstrapRefusal = "bootstrap administrator signs in with a passkey"
 	suspendedRefusal = "account is suspended"
+	exporterRefusal  = "the request names an unknown field"
 )
 
 // callbackExporter serves what a Google login reads: the OIDC config, the
@@ -235,6 +236,7 @@ const (
 type callbackExporter struct {
 	byIdentity *userresource.User
 	users      []*userresource.User
+	refused    string
 	mu         sync.Mutex
 	writes     int
 }
@@ -256,6 +258,9 @@ func (e *callbackExporter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(http.StatusOK, e.byIdentity)
 	case r.Method == http.MethodGet:
 		reply(http.StatusOK, map[string]any{"items": e.users})
+	case e.refused != constants.EmptyString && strings.HasSuffix(r.URL.Path, e.refused):
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": http.StatusUnprocessableEntity, "message": exporterRefusal})
 	default:
 		e.mu.Lock()
 		e.writes++
@@ -345,4 +350,34 @@ func TestGoogleCallbackRefusesASuspendedAccount(t *testing.T) {
 	backend.mu.Lock()
 	defer backend.mu.Unlock()
 	testutil.Equal(t, "writes", backend.writes, constants.DefaultInitValue)
+}
+
+// A write the exporter refuses fails the login with the exporter's own message, never the rest client's
+// "HTTP 422: {...}" around it.
+func TestGoogleCallbackRelaysAnExporterRefusal(t *testing.T) {
+	t.Setenv(constants.EnvRPName, rpName)
+	active := &userresource.User{ID: "u-active", Email: memberEmail,
+		Status: userresource.UserStatus{Phase: string(userresource.AccountPhaseActive)},
+		Identities: []*userresource.UserIdentity{{Provider: constants.IdentityProviderGoogle,
+			Issuer: constants.GoogleIssuer, Subject: callbackSubject}}}
+	createStatus := fmt.Sprintf(string(constants.ErrOIDCCreateUserStatus), http.StatusUnprocessableEntity, exporterRefusal)
+	cases := []struct {
+		name    string
+		backend *callbackExporter
+		want    string
+	}{
+		{"the account can't be created", &callbackExporter{refused: "/users"},
+			fmt.Sprintf(string(constants.ErrOIDCJITProvisioningFailed), createStatus)},
+		{"the session can't be saved", &callbackExporter{byIdentity: active, refused: "/sessions"},
+			fmt.Errorf(string(constants.ErrOIDCCreateSessionFailed), fmt.Errorf(string(constants.ErrFailedCreateSession), exporterRefusal)).Error()},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			testutil.StubBackend(t, c.backend)
+			rec := httptest.NewRecorder()
+			oidchandler.GoogleCallback(rec, jsonReq(signedCallbackBody(t, memberEmail)))
+			testutil.Equal(t, "status", rec.Code, http.StatusInternalServerError)
+			testutil.Equal(t, "body", rec.Body.String(), fmt.Sprintf(`{"error":true,"message":%q}`, c.want)+"\n")
+		})
+	}
 }

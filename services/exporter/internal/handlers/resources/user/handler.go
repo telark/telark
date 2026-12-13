@@ -148,14 +148,8 @@ func GetUserByIDWithCacheInvalidation() func(http.ResponseWriter, *http.Request)
 // A restricted caller must not learn that an administrator exists: the record
 // answers 404 exactly like a missing one. A visible bootstrap account comes back masked.
 func visibleUser(w http.ResponseWriter, r *http.Request, resource *unstructured.Unstructured) bool {
-	user, err := userutils.ExtractUserFromUnstructured(resource)
-	if err != nil || user == nil {
-		responseutils.LogAndSendResponse(
-			w, http.StatusInternalServerError, response.OperationError, string(errors.ErrRestUnmarshalResourceToJSON), nil, err,
-		)
-		return false
-	}
-	if !authz.GuardHiddenUser(w, r, user) {
+	user, ok := resourcesshared.DecodeOrRespond(w, resource, userutils.ExtractUserFromUnstructured)
+	if !ok || !authz.GuardHiddenUser(w, r, user) {
 		return false
 	}
 	authz.MaskIdentity(r, resource)
@@ -267,20 +261,8 @@ func ListUserResourcesWithCacheInvalidation() func(http.ResponseWriter, *http.Re
 
 func PatchUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, err := sharedutils.GetPathParam(w, r, constants.IDParam)
-		if err != nil {
-			return
-		}
-
-		// Judged before the body, so a hidden administrator answers 404 like a
-		// missing id, not 400 for a malformed body.
-		existingUser, ok := userutils.GetExistingUserForPatch(w, userID)
-		if !ok || !authz.GuardUserTarget(w, r, existingUser, nil, false) {
-			return
-		}
-
-		body, err := sharedutils.GetSpecFor[userdata.User](w, r, sharedutils.UserTextFields...)
-		if err != nil {
+		userID, existingUser, body, ok := userPatchRequest(w, r)
+		if !ok {
 			return
 		}
 
@@ -288,6 +270,12 @@ func PatchUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(h
 		if !ok {
 			return
 		}
+
+		release, ok := fenceIdentities(w, r, userID, body)
+		if !ok {
+			return
+		}
+		defer release()
 
 		_, rolesPatched := body[constants.FieldRoleRefs]
 		oldRoles := existingUser.RoleRefs
@@ -309,6 +297,31 @@ func PatchUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(h
 			bootstrap.MarkerSet(optimizer, userID)
 		}
 	}
+}
+
+func userPatchRequest(w http.ResponseWriter, r *http.Request) (userID string, existing *userdata.User, body map[string]any, ok bool) {
+	userID, err := sharedutils.GetPathParam(w, r, constants.IDParam)
+	if err != nil {
+		return userID, nil, nil, false
+	}
+	// Judged before the body, so a hidden administrator answers 404 like a
+	// missing id, not 400 for a malformed body.
+	existing, ok = userutils.GetExistingUserForPatch(w, userID)
+	if !ok || !authz.GuardUserTarget(w, r, existing, nil, false) {
+		return userID, nil, nil, false
+	}
+	body, err = sharedutils.GetSpecFor[userdata.User](w, r, sharedutils.UserTextFields...)
+	return userID, existing, body, err == nil
+}
+
+// Only a patch that writes identities passes the bootstrap account's fence.
+func fenceIdentities(w http.ResponseWriter, r *http.Request, userID string, body map[string]any) (release func(), ok bool) {
+	if _, identities := body[constants.FieldIdentities]; !identities {
+		return func() {
+			// No fence was taken.
+		}, true
+	}
+	return authz.GuardFence(w, r, userID)
 }
 
 func guardUserPatch(
@@ -348,7 +361,7 @@ func patchUserResource(w http.ResponseWriter, r *http.Request, userID string, bo
 	lock.Lock()
 	defer lock.Unlock()
 	// After the wait: written for a caller that gave up (or past the route's deadline), it could land after the last
-	// purge of a break-glass recovery, which waits out only a bounded write.
+	// purge of an auth request recovery, which waits out only a bounded write.
 	if r.Context().Err() != nil {
 		responseutils.SendResponse(w, http.StatusServiceUnavailable, response.OperationUnavailable, string(constants.ErrUserPatchBusy), nil)
 		return false

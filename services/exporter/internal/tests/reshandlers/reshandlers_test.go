@@ -72,6 +72,7 @@ func TestUserHandlers(t *testing.T) {
 	assertErrorResponse(t, userhandler.GetUserByIDWithCacheInvalidation(), idReq(testUserID), "GetUserByID")
 	assertErrorResponse(t, userhandler.ListUserResourcesWithCacheInvalidation(), idReq(testUserID), "ListUsers")
 	assertErrorResponse(t, userhandler.PatchUserByIDWithCacheInvalidation(o), idReq(testUserID), "PatchUser")
+	assertErrorResponse(t, userhandler.PatchUserByIDWithCacheInvalidation(o), postJSON(), "PatchUserWithoutID")
 	assertErrorResponse(t, userhandler.DeleteUserByIDWithCacheInvalidation(o), idReq(testUserID), "DeleteUser")
 }
 

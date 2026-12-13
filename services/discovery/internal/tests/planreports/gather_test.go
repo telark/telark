@@ -83,10 +83,13 @@ func (s *fakeStore) Create(req reportseps.CreatePlanReportRequest) (*reportseps.
 		panic("render exploded")
 	}
 	if s.started != nil {
-		s.started <- struct{}{}
+		select {
+		case s.started <- struct{}{}:
+		case <-time.After(testutil.Deadline):
+		}
 	}
 	if s.release != nil {
-		<-s.release
+		testutil.Hold(s.release)
 	}
 	begin := time.Now()
 	time.Sleep(s.createDelay)

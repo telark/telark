@@ -1,0 +1,189 @@
+# Changelog
+
+All notable changes to the Telark dashboard UI are documented here.
+
+## [0.2.3](https://github.com/telark/dashboard-ui/compare/v0.2.2...v0.2.3) - 2026-11-12
+
+### ✨ Features
+
+- Add one Categories page ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([9ab8ab0](https://github.com/telark/dashboard-ui/commit/9ab8ab0b90e0fca943b26965b5ec815b896c15f2))
+- Show Signed in for members without an enrollment link ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([b183e90](https://github.com/telark/dashboard-ui/commit/b183e90f931022219bf349870a3c43bb406988c5))
+
+### 🐛 Bug Fixes
+
+- Fix passkey and role error handling ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([929be47](https://github.com/telark/dashboard-ui/commit/929be478f01d987996070a3c19c63d9c871ac462))
+- Name dialogs for screen readers ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([158aee5](https://github.com/telark/dashboard-ui/commit/158aee57d701ee5190ed2c31fd41667396dadc3d))
+- Show plan load errors and close the duplicate panel once ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([91fe7f8](https://github.com/telark/dashboard-ui/commit/91fe7f8157909f671e1377dac295b04410174efa))
+- Clear the new Sonar issues and turn off antd's click wave in tests ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([c5ad79f](https://github.com/telark/dashboard-ui/commit/c5ad79fe5f15420e0bea965e64a519380ad70d14))
+- Use role none on the modal click wrappers ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([86bcb1e](https://github.com/telark/dashboard-ui/commit/86bcb1eee3deca63be2ab90792d494d27df63690))
+- Keep the page in place during a force sync ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([201e756](https://github.com/telark/dashboard-ui/commit/201e75654e5354c1b428463350c29319f7b0425a))
+- Keep the bottom space on tall pages ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([4257440](https://github.com/telark/dashboard-ui/commit/42574406c183ab130e016c9643f5a3aae4f3573e))
+- Sort tables by keyboard and handle floating promises ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([b9787d6](https://github.com/telark/dashboard-ui/commit/b9787d60a0947c88e64604e1d0bca5b7f3a45eb9))
+- Shorten long role descriptions and keep their case ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([eb86295](https://github.com/telark/dashboard-ui/commit/eb862956dc5ae0502c07ba3dbaee84526e19f19c))
+
+### 📚 Documentation
+
+- Add the test rules ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([88c67d9](https://github.com/telark/dashboard-ui/commit/88c67d9e356d42f7d10919f3d62fdc31c4179f67))
+- Add the pill and poll rules ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([4318396](https://github.com/telark/dashboard-ui/commit/431839661cf1182c1d9162c2466292258ec2ca61))
+- Give every green pill white text in the rules ([#65](https://github.com/telark/dashboard-ui/pull/65)) ([ef54d9e](https://github.com/telark/dashboard-ui/commit/ef54d9ea828cc1bbe8cac3d4209e514882eef3ce))
+
+### Contributors
+
+- [@hourki](https://github.com/hourki)
+
+## [0.2.2](https://github.com/telark/dashboard-ui/compare/v0.2.1...v0.2.2) - 2026-11-07
+
+### ✨ Features
+
+- Open Protect's plan panel in place ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([4b5431a](https://github.com/telark/dashboard-ui/commit/4b5431a7a3711d6c796bbea0319e163f42509ff7))
+- Add member state column and role source switch ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([eee02e2](https://github.com/telark/dashboard-ui/commit/eee02e2f1da3909a9eca3572be8c234e2693f5cf))
+- Add a theme switch with a light theme ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([ea44bd9](https://github.com/telark/dashboard-ui/commit/ea44bd986ffde73ecc14668d2796c8c11f781955))
+- Show a bootstrap pill in the profile menu ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([3c34906](https://github.com/telark/dashboard-ui/commit/3c349068ca9b19683bcce004eb960699bcfdb0a0))
+
+### 🐛 Bug Fixes
+
+- Smooth insight panels and clarify their tags ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([4e7bac3](https://github.com/telark/dashboard-ui/commit/4e7bac3729eeb9feac331f3409ff2380058dac98))
+- Add view all to Home's storage box ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([f5ab48c](https://github.com/telark/dashboard-ui/commit/f5ab48c349ec7b33bbc201bc26252fc8b69ca26b))
+- Clear the branch's SonarCloud findings ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([0df6b0b](https://github.com/telark/dashboard-ui/commit/0df6b0b45ef733d449d4b1e78cf1fee07ab5bfcf))
+- Open tooltips on keyboard focus ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([c6c6b85](https://github.com/telark/dashboard-ui/commit/c6c6b85f7c69e2302d9af4162ead32bef6f57e5c))
+- Show each storage load error once ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([a69fdfe](https://github.com/telark/dashboard-ui/commit/a69fdfe880c1d3c9285a220717cbcbb2f27cd9dc))
+- Drop an empty import from the button constants ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([ec1dc8e](https://github.com/telark/dashboard-ui/commit/ec1dc8e732598074185746e033fefc9878ecc5b7))
+- Defer the policies error and bump the node image ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([998eeff](https://github.com/telark/dashboard-ui/commit/998eeffab6b7b99230a9fa7ec73c956b4af15926))
+- Keep insight columns on laptops and sort environment ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([d0f60db](https://github.com/telark/dashboard-ui/commit/d0f60db689e3edc72debe0d0b32130773f6d80ab))
+- Show one error state for failed loads ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([e96564e](https://github.com/telark/dashboard-ui/commit/e96564e27cb79eba5d58638ade0397fd2e92d9d3))
+- Space settings cards on one scale ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([08c4b96](https://github.com/telark/dashboard-ui/commit/08c4b96237af2ff5098139357b7ba3dc9f8171aa))
+- Clear Sonar findings on the polish branch ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([9ddce1d](https://github.com/telark/dashboard-ui/commit/9ddce1dab534c42facb7ac97c312419be5ae0151))
+- Open modals faster and polish two status displays ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([cfdbf10](https://github.com/telark/dashboard-ui/commit/cfdbf10f29ef7073e199920b255762c4d43391b6))
+
+### ⚡ Performance
+
+- Load motion features through LazyMotion ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([617b6dd](https://github.com/telark/dashboard-ui/commit/617b6dd54a0cf928e800014d31dca4775a76b952))
+
+### 📚 Documentation
+
+- Update agent rules for pills and locked roles ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([8fc0e2b](https://github.com/telark/dashboard-ui/commit/8fc0e2b3b22e4ed9ad29c701d630c8e0fb7da379))
+- Update agent rules for the theme ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([9a17e3e](https://github.com/telark/dashboard-ui/commit/9a17e3e3c33c4eff2c4e3fdc7afc60969edb06df))
+- Add the new SonarCloud rules ([#64](https://github.com/telark/dashboard-ui/pull/64)) ([17005b5](https://github.com/telark/dashboard-ui/commit/17005b55346fc0f4d6f77229e7357b6f7c297451))
+
+### Contributors
+
+- [@hourki](https://github.com/hourki)
+
+## [0.2.1](https://github.com/telark/dashboard-ui/compare/v0.2.0...v0.2.1) - 2026-11-03
+
+### ✨ Features
+
+- Show report storage, and split the Discovery and Storage settings ([#56](https://github.com/telark/dashboard-ui/pull/56)) ([1d6d741](https://github.com/telark/dashboard-ui/commit/1d6d741fb7c27f7e256ffd65c99cd064ce746fbf))
+
+### 🐛 Bug Fixes
+
+- Rework the user menu and avatar rings ([#56](https://github.com/telark/dashboard-ui/pull/56)) ([0f24831](https://github.com/telark/dashboard-ui/commit/0f24831e649b87f93f474b337f6b47add287f302))
+- Keep sidebar items still while it opens and closes ([#56](https://github.com/telark/dashboard-ui/pull/56)) ([180a34a](https://github.com/telark/dashboard-ui/commit/180a34a4ddd48d8ac1bc2a6f6477e0ff6ff10de3))
+- One style for field errors and empty dropdowns ([#56](https://github.com/telark/dashboard-ui/pull/56)) ([193d777](https://github.com/telark/dashboard-ui/commit/193d7778cccd74e6774f565007614067c24cc80b))
+- Cap, clean and trim every text field ([#56](https://github.com/telark/dashboard-ui/pull/56)) ([46898ec](https://github.com/telark/dashboard-ui/commit/46898ec78b9dd4ed88af5fb217240742c9ef5d42))
+
+### Contributors
+
+- [@hourki](https://github.com/hourki)
+
+## [0.2.0](https://github.com/telark/dashboard-ui/compare/v0.1.2...v0.2.0) - 2026-10-27
+
+### ✨ Features
+
+- Make the plan page prove the plan works ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([47bb137](https://github.com/telark/dashboard-ui/commit/47bb1376ad18a6c845927be6b3becbc478a01ffd))
+- Add Get started, app protection status and the create review ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([2ee1b4c](https://github.com/telark/dashboard-ui/commit/2ee1b4ca94a32c9d434f03175abaaade7978a8b1))
+- Open critical incidents from the bell ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([3d50e8b](https://github.com/telark/dashboard-ui/commit/3d50e8bf11d5144a2c3b80d9ea1a2eda3dcdceb9))
+- Add Needs attention, docs links and help on empty Applications ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([14687be](https://github.com/telark/dashboard-ui/commit/14687be35b056c1a1b0bc640a3f2b219d592f80b))
+- Keep a plan's reports on delete and delete any report ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([701af3d](https://github.com/telark/dashboard-ui/commit/701af3d513bfa88f392aabcfd9916dd624121c0a))
+- Add plan kinds and repeating windows ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([fd23a06](https://github.com/telark/dashboard-ui/commit/fd23a06e21a88525bc9f21c2d41b7fbe6f80600f))
+- Update the bell from the live stream ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([54c2363](https://github.com/telark/dashboard-ui/commit/54c23636bfe26673cb45936099e8511129a19941))
+- Approve break-glass requests from the dashboard ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([8e2b617](https://github.com/telark/dashboard-ui/commit/8e2b617234ffa4e9e3b18d7c135b630536fa4c6f))
+- Keep the session in an HttpOnly cookie ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([b66d401](https://github.com/telark/dashboard-ui/commit/b66d4018157fba78340dbacbad749d3214594b0c))
+- Rework the cards and the application pages ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([af3a62c](https://github.com/telark/dashboard-ui/commit/af3a62cc1b3130a4457f6b82f7621cda5b9de1d8))
+- Let the bootstrap account choose break-glass alerts ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([0e59809](https://github.com/telark/dashboard-ui/commit/0e59809bbf1a318fd9ef6f9dc251da5a96c6891a))
+- Restyle protection plans like applications ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([54cebd4](https://github.com/telark/dashboard-ui/commit/54cebd44924673526e962f0c6945ddc9d5581ba1))
+- Restyle the home boxes like the cards ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([f8e1316](https://github.com/telark/dashboard-ui/commit/f8e1316c457e5742332a5b2d03a8537b9e592a63))
+- Make recovery deny-only and show Admins only the requests ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([b8843f3](https://github.com/telark/dashboard-ui/commit/b8843f326347b36756e49fd1f4ba6f6c3353da16))
+- Show the configured break-glass wait ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([d126d71](https://github.com/telark/dashboard-ui/commit/d126d7129a97c4033110459f44a1dde7ab806c45))
+
+### 🐛 Bug Fixes
+
+- Read enrollment links from the URL fragment ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([fbf107a](https://github.com/telark/dashboard-ui/commit/fbf107a9b24ecf24514376802c445b3e4f323aca))
+- Show facts as text, confirm wide grants and fix pill contrast ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([685fa85](https://github.com/telark/dashboard-ui/commit/685fa85c5716a3d3838b8cc71ac47b5be6281358))
+- Fix zero-plan protection status, empty-state copy and headings ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([8b4aa07](https://github.com/telark/dashboard-ui/commit/8b4aa07dc104e5a7a84b44a32984fb955c786a6b))
+- Use gold warnings, a readable red and no blue pills ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([a1053e3](https://github.com/telark/dashboard-ui/commit/a1053e371873ab2bbde2c181fcdaa33b31eabac0))
+- Show an error state with Retry on the detail pages ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([03264a8](https://github.com/telark/dashboard-ui/commit/03264a8457ed8bb35bbe888179cb03fb6f0ad78c))
+- Drop the Members bootstrap pill and fix Home and group copy ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([e4e450d](https://github.com/telark/dashboard-ui/commit/e4e450d22903326d6a92e5d30b6754f8ae32eff6))
+- Give each color one job ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([eeb1d0d](https://github.com/telark/dashboard-ui/commit/eeb1d0d343c41456883693cbe784f9251fdc65dc))
+- Keep a toolbar button readable when it disables itself ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([3bbcbda](https://github.com/telark/dashboard-ui/commit/3bbcbda1629dfb8f122d0672f4eab7737c0d7b12))
+- Center page empty states ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([3d4c0db](https://github.com/telark/dashboard-ui/commit/3d4c0db93e07deb4273e25a48e0910aa023f310e))
+- Make dialog notes neutral ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([281c824](https://github.com/telark/dashboard-ui/commit/281c824402651b087e7a58d612321888a9e8cde0))
+- Show a check in the empty notifications panel ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([d833fd8](https://github.com/telark/dashboard-ui/commit/d833fd83e9451d329a26414b5b68dc17934fe224))
+- Clear the noticed UI issues ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([2d979fd](https://github.com/telark/dashboard-ui/commit/2d979fdec85ded88eb90714bed17c94ec30b88d3))
+- Clear the SonarCloud findings and the Firefox empty-state gap ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([ee455f0](https://github.com/telark/dashboard-ui/commit/ee455f0a2cb13bf840d4ff533e998e054b3dbf6b))
+
+### 📚 Documentation
+
+- State the chart's CPU limit per mode ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([2ba1409](https://github.com/telark/dashboard-ui/commit/2ba1409460f60cc7bb27a7f085ce251e6890a2f9))
+- State CI, the new red's contrast and the color rules in the agent rules ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([cca65b9](https://github.com/telark/dashboard-ui/commit/cca65b90cfbaa3f3ce389fa7a46c128fb6906985))
+- State the plan card, picker, loader, empty-state and home box rules ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([9797f55](https://github.com/telark/dashboard-ui/commit/9797f55a405dfdaa07ce776c4af06a3c7705386f))
+- Point CLAUDE.md at AGENTS.md and add the SonarCloud rules ([#53](https://github.com/telark/dashboard-ui/pull/53)) ([64606c0](https://github.com/telark/dashboard-ui/commit/64606c0181b19d9a590af3295cacd7bb1f9d342f))
+
+### Contributors
+
+- [@hourki](https://github.com/hourki)
+
+## [0.1.2](https://github.com/telark/dashboard-ui/compare/v0.1.1...v0.1.2) - 2026-10-15
+
+### 🐛 Bug Fixes
+
+- End the session when the account is suspended ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([a131018](https://github.com/telark/dashboard-ui/commit/a131018e5fa7b53cb944177ec5f6ed8cd1b5ca16))
+- Show the model runtime and the model details as one list ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([14195e7](https://github.com/telark/dashboard-ui/commit/14195e7250d323ca421c965b694ad9a1c82614de))
+- Name Google in sign-in settings and color links from the theme ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([66a08c8](https://github.com/telark/dashboard-ui/commit/66a08c8d6572a70ff5a6571a6a77ee9f8abf9966))
+- Give panels and dialogs one footer from the theme ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([3440411](https://github.com/telark/dashboard-ui/commit/344041178271237fa3963d6a06cb85e8eb441a49))
+- Show a user-switch icon for the account-state action ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([26e2a7e](https://github.com/telark/dashboard-ui/commit/26e2a7ebf13720f323d4d51122a14be08353f594))
+- Point the auth footer's terms link at the license page ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([b0534b8](https://github.com/telark/dashboard-ui/commit/b0534b8aeb5d39b476796efe834f2e3af8f312f2))
+- Name a next step in every no-passkey message ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([ee77775](https://github.com/telark/dashboard-ui/commit/ee777753cadbf4fa47b96c883eb39a5c5a7b07ba))
+- Show each login error once, in the card ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([d310771](https://github.com/telark/dashboard-ui/commit/d310771d7004215c8ac0e67963dc67fc1c7cbd53))
+- Keep the enrollment link through a failed passkey prompt ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([a9cd0db](https://github.com/telark/dashboard-ui/commit/a9cd0db66aec8dcbbc0f57fe107a8d177f507302))
+- Drop the green glow behind the login brand panel ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([9d851bd](https://github.com/telark/dashboard-ui/commit/9d851bd411c73d27eedc4f5c5e8bc9f4d7d1de7d))
+- Measure element width when the node attaches ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([60e6d98](https://github.com/telark/dashboard-ui/commit/60e6d9884536325182e2cbe22e62452ca821e81d))
+- Show absolute times on focus and to screen readers ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([9473eb2](https://github.com/telark/dashboard-ui/commit/9473eb20b422dc1392efefb0635c21e7b833cc13))
+- Align colors, labels, confirms and home icons ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([a8e825f](https://github.com/telark/dashboard-ui/commit/a8e825f4c6c7082fd85881c856def16024f733d1))
+- Say what an audit plan does and download reports from one button ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([f775396](https://github.com/telark/dashboard-ui/commit/f7753963bf07279c724c1ff5a5cae9e82300a0ee))
+- Open at once, keep input on a failed save and manage focus ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([0fa83d3](https://github.com/telark/dashboard-ui/commit/0fa83d33a44057cc10ecfc7163eda0667798332c))
+- Pin row actions, keep tables still and open rows from the keyboard ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([70124bf](https://github.com/telark/dashboard-ui/commit/70124bf8a27ed514407f942dd457dd30a2415ead))
+- Load the right values, enable Save only on a change, clear warnings ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([b8751e9](https://github.com/telark/dashboard-ui/commit/b8751e930f7621735b75916505557dc01473a0b2))
+- Split the member, group and role view panels into tabs ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([089a82b](https://github.com/telark/dashboard-ui/commit/089a82b1b4e3477a743361f36eb20a6d86481836))
+
+### ⚡ Performance
+
+- Load less up front, poll less and re-render less ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([5cc4881](https://github.com/telark/dashboard-ui/commit/5cc4881c180620dbceb7b219a5caa1636ff81a1a))
+- Start the sidebar slide at once and keep navigation light ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([99e88ef](https://github.com/telark/dashboard-ui/commit/99e88efbfd9b7812a79716a5e3befc83fec55053))
+
+### 📚 Documentation
+
+- Describe the view panel tabs, stacked panels and role rows ([#46](https://github.com/telark/dashboard-ui/pull/46)) ([27b8f76](https://github.com/telark/dashboard-ui/commit/27b8f76c1b4150849440cc39add2ee808c69ede4))
+
+### Contributors
+
+- [@hourki](https://github.com/hourki)
+
+## [0.1.1](https://github.com/telark/dashboard-ui/compare/v0.1.0...v0.1.1) - 2026-10-08
+
+### 🐛 Bug Fixes
+
+- Read refusal codes, keep enroll links
+- Merge the Insights cards, refresh on save
+- Show group-role access, focus row actions
+- Keep disabled buttons dimmed
+
+### 📚 Documentation
+
+- Add copyright, carve-out and notices
+- List the port-forward commands
+
+### Contributors
+
+- [@hourki](https://github.com/hourki)
+

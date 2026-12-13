@@ -51,7 +51,7 @@ func FinishAssertion(w http.ResponseWriter, r *http.Request) {
 	case resp.Status == http.StatusOK:
 		shared.SendJSONResponse(w, http.StatusOK, resp.Data)
 	case resp.Status < http.StatusInternalServerError:
-		shared.SendErrorResponse(w, resp.Status, errors.New(resp.Message))
+		shared.SendErrorResponse(w, resp.Status, errors.New(shared.ExporterMessage(resp.Message)))
 	default:
 		shared.HandleError(w, errors.New(string(constants.ErrInternalServerError)), http.StatusInternalServerError, resp.Message)
 	}
@@ -71,6 +71,8 @@ func sendApprovalError(w http.ResponseWriter, err error, fallback int) {
 	switch {
 	case errors.Is(err, bootstrap.ErrAction):
 		shared.SendErrorResponse(w, http.StatusBadRequest, err)
+	case errors.Is(err, bootstrap.ErrNotHeld):
+		shared.SendErrorResponse(w, http.StatusNotFound, err)
 	case errors.Is(err, bootstrap.ErrNotOpen), errors.Is(err, bootstrap.ErrNoPasskey),
 		errors.Is(err, bootstrap.ErrApproveRecover), errors.Is(err, bootstrap.ErrDenyRecovering):
 		shared.SendErrorResponse(w, http.StatusConflict, err)

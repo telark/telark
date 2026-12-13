@@ -2,7 +2,7 @@
 
 The discovery service watches the cluster, groups workloads into applications, records each
 change and a snapshot of the manifests, and runs rollbacks. It also drives the protection-plan lifecycle: approvals, the
-Kyverno policies, health checks, violations and reports. Replicas share the work over Redis.
+Kyverno policies, health checks, violations and reports. Replicas share the work over Valkey.
 
 Discovery never creates or edits the `Application` CR (`applications.telark.io`) itself: it
 publishes to NATS and lets [notifier](../notifier) persist through [exporter](../exporter). The one
@@ -27,7 +27,7 @@ flowchart LR
   EXP(exporter)
   NATS[("NATS JetStream")]
   NTF(notifier)
-  REDIS[("Redis")]
+  REDIS[("Valkey")]
 
   K8S -->|watch| INF
   DIFF -->|stored app| EXP
@@ -73,17 +73,17 @@ flowchart LR
     baseline, so it is analyzed and its recovery is recorded; degraded-at-birth is not.
   - Events that land while a flush is dropped (no inputs, or no stored app yet), or after a
     no-inputs drop (every workload deleted), keep their own flush and inherit its pre-images, so a
-    delete and recreate is recorded as one change. The drop's pre-images wait in Redis
+    delete and recreate is recorded as one change. The drop's pre-images wait in Valkey
     (`coalesce:held:<app>`, 5 min) past the coalescing window and across a leader change; an app
     reset or force sync clears them.
   - Any other change the tick sees without a pre-image (a resource that joined while discovery was
     down) waits two ticks for the informer flush and is then recorded against the live state, so the
     CR never stays stale.
 - **Publish:** emit `telark.applications.update` to NATS; notifier persists the CR via exporter.
-  An application reset deletes the CR through exporter and clears the app's Redis state (a
+  An application reset deletes the CR through exporter and clears the app's Valkey state (a
   re-discovered app also starts from a clean state). `POST applications/{name}/reset` and `POST applications/{name}/sync` answer 404 for an
   application the store does not hold. A non-leader replica forwards a reset to the leader only after
-  the Kubernetes API confirms the address advertised in Redis is the leader pod's IP and that pod
+  the Kubernetes API confirms the address advertised in Valkey is the leader pod's IP and that pod
   carries its own component label. The forward carries this replica's own ServiceAccount token and the verified
   `X-User-ID`, never the caller's headers, and only the status, `Content-Type` and body come back.
 - **Trigger:** on an authored incident/recovery change-log entry, XADD a job to `insights:jobs`
@@ -92,7 +92,7 @@ flowchart LR
   above) skips apps whose document namespace is excluded and drops cards whose workload namespace
   (`params.namespace`, else the document's) is excluded, keeping the stored `version`. The
   cluster-wide list (`GET insights`) comes from a per-replica row index fed from the
-  `analyzer:index` ZSET, with no Redis on the request path ([API](#api)).
+  `analyzer:index` ZSET, with no Valkey on the request path ([API](#api)).
 - **Protect:** drive the protection-plan lifecycle
   (`pending_approval → scheduled → active → terminated`). While active, deploy admission policies for the plan's scope (one policy per
   template and namespace, so an application spanning several namespaces is covered in each) and
@@ -171,7 +171,7 @@ version, resource membership, and counts. Overlapping signals collapse into one
 
 ## Distributed coordination
 
-Redis coordinates the replicas; it never carries application payloads (that is REST +
+Valkey coordinates the replicas; it never carries application payloads (that is REST +
 NATS). One leader enqueues work; workers consume a stream under a consumer group, each
 holding a per-app lock.
 
@@ -179,7 +179,7 @@ holding a per-app lock.
 %%{init: {"theme":"base","themeVariables":{"fontFamily":"ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif","fontSize":"13px","actorBkg":"#eef2ff","actorBorder":"#6366f1","actorTextColor":"#312e81","actorLineColor":"#cbd5e1","signalColor":"#64748b","signalTextColor":"#334155","noteBkgColor":"#fff7ed","noteBorderColor":"#f59e0b","noteTextColor":"#92400e"},"sequence":{"mirrorActors":false,"messageAlign":"center"}}}%%
 sequenceDiagram
   participant L as Leader replica
-  participant R as Redis
+  participant R as Valkey
   participant W as Worker replica
   participant NJ as NATS JetStream
   participant NTF as notifier
@@ -201,7 +201,7 @@ sequenceDiagram
 | Key pattern | Purpose | TTL source |
 |---|---|---|
 | leader lease | Single writer for batch enqueue | `COORDINATION_ELECTION_TTL_SEC` (15s), renewed every `…_RENEW_SEC` (5s) |
-| operations stream + consumer group | Hand work to workers | Redis retention |
+| operations stream + consumer group | Hand work to workers | Valkey retention |
 | per-app lock | Serialize processing per app | `COORDINATION_LOCK_TTL_SEC` (120s), heartbeat `…_HEARTBEAT_SEC` (30s) |
 | dedup key | Skip duplicate enqueue in a cycle | `COORDINATION_DEDUP_TTL_SEC` (60s) |
 | replica heartbeat | Detect dead stream consumers | swept every `COORDINATION_STALE_CLAIM_INTERVAL_SEC` (60s) |
@@ -267,7 +267,7 @@ sequenceDiagram
 ## Dependencies
 
 - **Shared packages:** `internal/data`, `internal/kcore` (informers/client), `internal/rest` (clients, router, server), `internal/x-ware` (Redis, NATS, authz, CORS).
-- **Infrastructure:** Kubernetes API (watch + admission policy), Redis (coordination), NATS JetStream (publish).
+- **Infrastructure:** Kubernetes API (watch + admission policy), Valkey (coordination), NATS JetStream (publish).
 - **Peers:** reads/stores via **exporter**; publishes to **notifier** (NATS).
 
 ## Configuration
@@ -278,9 +278,8 @@ informer resync/coalescing, coordination TTLs, snapshot writer, protection-plan 
 force-sync, auto-cleanup, the image inventory (`DISCOVERY_IMAGES_INTERVAL_SEC`, default `300`, `0` = off; `DISCOVERY_IMAGES_RETENTION_HOURS`, default `168`), the image usage sampler (`DISCOVERY_IMAGES_USAGE_SAMPLE_SEC`, default `60`, `0` = off; `DISCOVERY_IMAGES_USAGE_HOURLY_DAYS`, `_DAILY_DAYS` and `_MAX_SERIES`, defaults `14`, `90` and `2000`), the insights row index (`INSIGHTS_INDEX_REFRESH_SEC`, default `15`; `INSIGHTS_INDEX_RESYNC_SEC`, default `300`; `INSIGHTS_STALE_AFTER_SEC`, default `86400`), and protection plan reports (`PROTECTION_PLAN_REPORT_MAX_VIOLATIONS`, default `5000`, bounds the per-plan ledger; `PROTECTION_PLAN_REPORT_CHECKPOINT_SEC`, default `900`, clamped to 60–1800). Per-cluster sizing comes from the
 [install mode](../../docs/INSTALL.md#sizing-modes) (`--set app.mode`), not this service's defaults.
 
-The Redis client signs in to Valkey as `REDIS_USERNAME` (chart: `discovery`, a user limited to this service's key prefixes) with
-`REDIS_PASSWORD` (the key `discovery` of the `telark-valkey-users` Secret), and over TLS when `REDIS_TLS_ENABLED=true`, with
-`REDIS_TLS_CA_FILE` as the only trust root ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
+**Valkey sign-in:** `REDIS_USERNAME` is `discovery` in the chart, `REDIS_PASSWORD` the key `discovery` of the Secret `telark-valkey-users`, and
+`REDIS_TLS_*` turn TLS on ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
 
 ## API
 

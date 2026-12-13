@@ -27,8 +27,10 @@ body:
         - chart
         - exporter
         - discovery
-        - analyzer
         - auth
         - notifier
+        - analyzer
+        - CLI
+        - ui
         - docs
         - other

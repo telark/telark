@@ -5,15 +5,24 @@ description: Use when changing anything under charts/ (values.yaml, templates, m
 
 # Helm chart change
 
-Goal: both charts lint and validate in every install mode, the rendered output contains exactly what you intended, and the docs describe the new behavior in the same change. The rules themselves (app.name identity, subchart wiring, shared sizing, lean values, CRD-first ordering, tunables) are in `AGENTS.md` under "Helm chart" and "Go services".
+Goal: both charts lint and validate in every install mode, the rendered output contains exactly what you intended, and the docs describe the new behavior in the same change. The chart rules are below. `AGENTS.md` keeps the ones every change must see: the chart safety rules under "Helm chart", and the env-var and CRD-first rules under "Go services".
+
+## Chart rules
+
+- The CRD API group is the constant `telark.io` (version `v1alpha1`), and labels, annotations and finalizers use the `telark.io/` domain, in both charts and in the Go code ([ADR 0003](../../../docs/adr/0003-constant-api-group-telark-io.md)). `.Values.app.name` (default `telark`) only prefixes object names: derive resource names with the `telark.name` and `telark.fullname` helpers instead of hardcoding `telark`, and don't source names from `.Chart.Name` (the CRD chart is named `telark-crds`).
+- Wire subchart values with the least mechanism that works: nothing when the subchart's own `values.yaml` default is right, a `<subchart>:` block in the parent only to override a default, and `global.*` only when many subcharts need the same value.
+- Sizing is shared: `includeResources: true` applies `app.shared.resources`, and the `app.mode` presets (`modes/minimal.yaml`, `modes/performance.yaml`; `standard` is `values.yaml` itself) resize it. Don't add per-service `resources:` blocks or template branches for them, because per-service overrides drift from the shared block and hide where values come from. If one service truly needs different sizing, change the shared value or ask.
+- Reuse the existing chart directories and subcharts (for example, install an existing subchart as its own release) instead of creating parallel chart folders.
+- Keep `values.yaml` lean, like a product release: a header of about a dozen lines, a one-line inline comment only for a non-obvious why, no dividers and no per-key narration. Per-key documentation goes in the chart's `README.md`.
+- Vendored subcharts (`charts/*/charts/`) are git-ignored and rebuilt by `make deps`; `Chart.lock` is committed.
 
 ## While editing
 
 - **Identity.** After a template edit, `grep -rn telark charts/*/templates` should turn up only helper identifier names (`telark.labels`, `telark.fullname`, …) and prose in comments or `NOTES.txt`, never the literal as rendered data.
-- **New env var or tunable.** `Env*` and `Default*` constants plus the `config/` loader in the service, then the value under `services.<svc>.env` in `charts/telark/values.yaml`, and in `charts/telark/modes/*.yaml` when it varies by mode. Subcharts don't follow `app.mode`.
-- **New value key.** Add it to `values.schema.json` when the surrounding block sets `additionalProperties: false`.
+- **New env var or tunable.** Follow `AGENTS.md` "Configuration". Subcharts don't follow `app.mode`.
+- **New value key.** `values.schema.json` rejects unknown keys in several blocks: add the key there when the surrounding block sets `additionalProperties: false`; `make helm-lint` catches a missing one.
 - **Subchart override.** Each key set under a `<subchart>:` block must change a rendered object: read the subchart template that reads it, since one gated on another value (a PodDisruptionBudget rendered only with replicas) is a dead value that tells readers the component has it. Render with and without the key and diff.
-- **CRD field.** Change the schema in `charts/telark-crds/templates/crds/` before the Go type. The app chart renders a vendored copy of `telark-crds`, so run `helm dependency build charts/telark` before linting or rendering it again. Applying CRDs to a cluster belongs to a deploy the user asked for, not to the code change.
+- **CRD field.** Schema first, per `AGENTS.md` "CRDs". The app chart renders a vendored copy of `telark-crds`, so run `helm dependency build charts/telark` before linting or rendering it again. Applying CRDs to a cluster belongs to a deploy the user asked for, not to the code change.
 - **Versions.** Leave the `Chart.yaml` versions and `services.<svc>.version` alone; release workflows bump them. A change under `charts/telark-crds` (its `Chart.yaml` included) reaches users only through a `release-charts` run with `chart=both`, which publishes a new telark-crds and re-pins `charts/telark`, since the source then differs from the published chart of the same version: say in your report that the release needs that run.
 - **Subchart bump.** `helm pull` the old and new versions and diff their `values.yaml` and `templates/`: removed keys, render-time `lookup` or `fail` gates, new hooks and the images they pull, CRDs that gain `helm.sh/resource-policy: keep`. Then grep the repo for the old version, comments and Known limitations included, and put what operators must do in the version's upgrade notes in `docs/INSTALL.md`. Also:
   - A gate on cluster state gets notes for every source version the upgrade allows, the oldest supported one included, not only the previous release.
@@ -50,10 +59,12 @@ The placeholder class makes the render cover a named class; more than one export
 
 ## Docs in the same change
 
+For a new or changed chart value or flag:
+
 1. `docs/INSTALL.md`: how to use the value (the `--set` example) and its non-obvious gotchas.
 2. `charts/<chart>/README.md`: a value-reference row that links to that INSTALL section. Check that the anchor resolves (GitHub lowercases the heading, turns spaces into hyphens and drops punctuation).
 3. `VALUES.md`: `make values-docs`, never by hand.
-4. Sweep `README.md`, `docs/PUBLISHING.md`, `CONTRIBUTING.md` and the service READMEs for references the change makes stale.
+4. Sweep `README.md`, `docs/concepts.md`, `docs/PUBLISHING.md`, `CONTRIBUTING.md`, the service READMEs and the website for references the change makes stale (a changed default above all: grep for the component's name, not only the key).
 
 User docs use the literal `telark` names, with no custom-app.name caveats, and procedures are inline command blocks rather than scripts.
 

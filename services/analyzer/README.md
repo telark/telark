@@ -6,15 +6,15 @@ model through Ollama in the cluster (no provider, no API key). This README is fo
 and operators tuning it; the user-level overview is in [Concepts](../../docs/concepts.md#insights),
 and [ARCHITECTURE.md](ARCHITECTURE.md) walks through the pipeline stage by stage.
 
-One asyncio worker task consumes analysis jobs from a Redis stream, reads the app with four typed,
-capped, read-only tools, and writes one document per app that the Insights page reads. In the
-default **fast** mode (seconds on 2 vCPU) deterministic rules decide every insight and the model
-only rewrites its title and summary; the opt-in **deep** mode (4+ vCPU or a GPU) lets the model
-investigate with the tools. After every run, and on a slow in-process sweep, a **setup review**
-evaluates 62 deterministic recommendation rules (never the model). Telark code (not the model) owns
-ids, timestamps, validation, the insight lifecycle and persistence. When the analyzer is disabled,
-absent or failing, core Telark is unaffected: discovery only appends to the stream (errors are
-logged) and keeps serving the last document.
+One asyncio worker task takes analysis jobs from the stream `insights:jobs`, reads the app with four
+read-only tools and writes one document per app. In the default **fast** mode (seconds on 2 vCPU)
+deterministic rules decide every insight and the model only rewrites its title and summary; the
+opt-in **deep** mode (4+ vCPU or a GPU) lets the model investigate with the tools. After every run,
+and on a slow in-process sweep, a **setup review** evaluates deterministic recommendation rules,
+never the model. Telark code owns ids, timestamps, validation, the insight lifecycle and persistence.
+
+When the analyzer is disabled, absent or failing, core Telark is unaffected: discovery only appends
+to the stream (errors are logged) and keeps serving the last document.
 
 ## Architecture
 
@@ -39,8 +39,8 @@ flowchart LR
     SWEEP -.events.-> API
   end
 
-  JOBS[("Redis stream<br/>insights:jobs")]
-  DOC[("Redis document<br/>analyzer:{ns}:{name}<br/>+ analyzer:index")]
+  JOBS[("Valkey stream<br/>insights:jobs")]
+  DOC[("Valkey document<br/>analyzer:{ns}:{name}<br/>+ analyzer:index")]
   EXP(exporter)
   K8S(Kubernetes API)
   OLLAMA{{"Ollama<br/>/api/chat"}}
@@ -67,7 +67,7 @@ flowchart LR
   class OLLAMA ext;
 ```
 
-Jobs, the fast and deep runs, the tools, incident messages, the setup review and the Redis keys are
+Jobs, the fast and deep runs, the tools, incident messages, the setup review and the Valkey keys are
 explained in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Runtime states
@@ -115,7 +115,7 @@ insights but not the settings). The state is re-checked every `ANALYZER_CONFIG_P
 | deep: loop or wall exhausted | forced truncated EMIT (low confidence, no resolves) |
 | App deleted mid-run | `app_not_found`, document deleted |
 | Stale, in-flight or dropped job | `job_expired` / `run_in_progress` / `job_dropped`, ACKed without a run; a sweep review holding the app is waited for up to 20 s first |
-| Redis down | `storage_unavailable`; the API answers 503, ready fails |
+| Valkey down | `storage_unavailable`; the API answers 503, ready fails |
 | Anything unexpected | `internal_error` |
 
 A `running` lastRun older than 540 s (crash mid-run) is shown as failed by the UI; the pending message is
@@ -140,13 +140,13 @@ your username in `app.security.exec.allowedUsers`.
 | `analysis/rules.py` | Fast mode's detector: candidate insights from the tool results (pure) |
 | `analysis/messages.py` | Incident sub-reasons and params, server title/summary templates, recommendation texts (pure) |
 | `analysis/review.py` | The setup review's read-only gather with a completeness flag per input family, discovery's image records, usage rollups and version verdicts |
-| `analysis/recommendations.py` | The 62 recommendation rules (pure) |
+| `analysis/recommendations.py` | The recommendation rules (pure) |
 | `analysis/insights.py` | Insight document store (document + `analyzer:index`), the incident and recommendation lifecycles, triage |
 | `core/config.py` | Environment parsing (the only module that reads env) |
 | `core/catalog.py`, `core/catalog.json` | The model catalog: each tag's license, digest, size and needs, and the runtime profiles. Its loader, the rows of `GET runtime/models` and the docs' model table (`make models-docs`) |
 | `core/constants.py` | Every literal, including the frozen contract mirrored from `internal/data` and `internal/rest` |
 | `core/models.py` | Pydantic mirrors of the Go contract (same JSON names) and the analyzer's own models |
-| `core/helpers.py` | Redis key builders (Go `DocumentKey` format), time helpers, quantities, label selectors, image references, probe signatures |
+| `core/helpers.py` | Valkey key builders (Go `DocumentKey` format), time helpers, quantities, label selectors, image references, probe signatures |
 | `core/exporter.py` | The only exporter client: TelarkConfig `ai` + `excludedNamespaces`, application reads, the app list, protection plans, plan environments |
 | `core/events.py` | In-process broadcaster: one bounded queue per SSE connection, `resync` on overflow |
 | `core/app_logger.py` | Log formatting |
@@ -166,7 +166,7 @@ your username in `app.security.exec.allowedUsers`.
   hash locks the image and CI install with `--require-hashes`. Regenerate both locks with the command in
   their headers, runtime first (`uvx --python 3.15 --with 'click<8.3' --from pip-tools pip-compile ...`:
   click 8.3+ writes a bogus `--no-index` into the header).
-- **Infrastructure:** Redis (job stream, insight documents, the `analyzer:index` ZSET, the `analyzer:review`
+- **Infrastructure:** Valkey (job stream, insight documents, the `analyzer:index` ZSET, the `analyzer:review`
   hash, in-flight and cooldown keys; discovery's `images:*` inventory, usage rollups and version verdicts, read-only), Ollama.
 - **Peers:** reads TelarkConfig, applications, protection plans and plan environments from **exporter**
   (HTTP + service token); checks sessions with **auth-service**; reads workloads, pods, events, Services,
@@ -183,13 +183,13 @@ and caps. Full reference:
 
 | Variable | Default | Description |
 |---|---|---|
-| `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | Redis address |
+| `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | Valkey address |
 | `REDIS_URL` | unset | Overrides host and port when set |
 | `REDIS_USERNAME` | unset | The Valkey ACL user (chart: `analyzer`, limited to `analyzer:*` and `insights:jobs`, read-only on `images:*`); unset uses the default user |
 | `REDIS_PASSWORD` | unset | That user's password (chart: the key `analyzer` of the `telark-valkey-users` Secret); unset connects without one |
 | `REDIS_TLS_ENABLED` | `false` | `true` connects over TLS (`rediss://`) and verifies the server's certificate and host name |
 | `REDIS_TLS_CA_FILE` | unset | The CA that signed the server's certificate (chart: `/etc/telark/redis-tls/ca.crt` when `valkey.tls.enabled`), the only one trusted. With TLS on, the analyzer stops at start when it is unset, unreadable or holds no certificate, as the Go services do |
-| `REDIS_POOL_SIZE` | `10` | Redis connection pool size |
+| `REDIS_POOL_SIZE` | `10` | Valkey connection pool size |
 | `OLLAMA_HOST` | `http://localhost:11434` | Model runtime endpoint (chart: the subchart, or `app.ollama.runtimeUrl`) |
 | `OLLAMA_AUTO_PULL` | `true` | Pull a missing model after start and when a job needs it (`false` for air-gapped installs) |
 | `OLLAMA_PRUNE_MODELS` | `false` | Delete the other catalog models except the default, before a pull and once the configured model is ready. The chart sets it for the bundled runtime only |
@@ -243,7 +243,7 @@ outage keeps it open); a user holds at most 8 streams, the next is 429 `too_many
 
 | Method | Path | Access |
 |---|---|---|
-| `GET` | `/api/v1/status/live`, `/api/v1/status/ready` | public (ready = Redis `PING`; the model runtime never affects it) |
+| `GET` | `/api/v1/status/live`, `/api/v1/status/ready` | public (ready = Valkey `PING`; the model runtime never affects it) |
 | `POST` | `/api/v1/insights/applications/{namespace}/{name}/analyze` | `insights` Contributor, denied by the `insights.analyzeinsights.deny` rule (deep mode: 503 `runtime_<state>` unless the runtime is `ready`) |
 | `POST` | `/api/v1/insights/applications/{namespace}/{name}/insights/{id}/triage` `{action}` | `insights` Contributor, denied by the `insights.triageinsights.deny` rule; 200 `{data: Insight}`, 400 `invalid_request`, 404 `app_not_found` / `insight_not_found`, 409 `invalid_triage` |
 | `GET` | `/api/v1/insights/events?apps=ns/name,…` (SSE) | `insights` ReadOnly or `settings` Owner |
@@ -262,14 +262,14 @@ triage works whether the analyzer is enabled or not.
 ```sh
 python -m venv ~/.venvs/analyzer && . ~/.venvs/analyzer/bin/activate   # outside the tree: compileall and --cov=. scan it
 pip install --require-hashes -r requirements-test.txt
-python main.py                       # API + worker on one event loop; needs Redis (fast mode runs without a model)
+python main.py                       # API + worker on one event loop; needs Valkey (fast mode runs without a model)
 python -m pytest --cov=. --cov-report= tests/test_*_cov.py -q
 python -m pytest --cov=. --cov-append --cov-report= tests/test_authz.py tests/test_insights.py tests/test_exporter.py -q
 python -m coverage report --fail-under=98
 docker build -t ghcr.io/telark/analyzer:<version> .
 ```
 
-Outside a pod the two Kubernetes tools answer `k8s_unavailable`. The tests need neither Redis nor Ollama:
+Outside a pod the two Kubernetes tools answer `k8s_unavailable`. The tests need neither Valkey nor Ollama:
 they run against the fakes in `tests/fakes.py`.
 
 ### Benchmark

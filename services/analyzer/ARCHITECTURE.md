@@ -187,7 +187,7 @@ restarted.
 
 ## Recommendations
 
-The 60 setup-review rules fall into 10 families (`reliability`, `resources`, `scaling`, `security`,
+The setup-review rules fall into 10 families (`reliability`, `resources`, `scaling`, `security`,
 `images`, `config`, `networking`, `change_risk`, `protection`, `consistency`). Their cards share the
 document as `category: recommendation` (`kind` = family, `reason` = `<family>.<rule>`), one per
 workload and rule (the four usage rules: per container and resource), capped at the 40 most severe

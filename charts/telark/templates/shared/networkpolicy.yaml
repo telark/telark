@@ -3,8 +3,9 @@ Ingress isolation for telark's own pods and NATS. Policies are additive: the
 default deny selects every telark pod, the allows below open only what each
 needs. The dashboard is the one entry point from outside the release (Ingress,
 Gateway or port-forward); the APIs take traffic from telark pods only. Egress
-stays open: the services reach the API server, the OIDC issuer and each other.
-Valkey and Ollama carry their own policies (valkey subchart, ollama-networkpolicy).
+stays open here: the services reach the API server, the OIDC issuer and each other.
+The registry reader and Ollama carry their own policies, which also limit egress
+(registry-networkpolicy, ollama-networkpolicy), and Valkey has its subchart's.
 */}}
 {{- if (include "telark.modeValues" . | fromYaml).app.security.networkPolicy.enabled }}
 {{- $selector := include "telark.selectorLabels" (dict "root" .) }}

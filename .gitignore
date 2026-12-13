@@ -14,10 +14,12 @@ charts/releases/
 # (helm dependency build). Chart.lock is committed; the .tgz are not.
 charts/*/charts
 
-# Agent skills ship; local agent notes (.claude/LOCAL-*) and the dev-cluster skill stay local
+# Agent skills ship; local agent notes (.claude/LOCAL-*) and the local skills below stay local
 .claude/*
 !.claude/skills/
 .claude/skills/deploy-dev-cluster/
+.claude/skills/live-check/
+.claude/skills/release-round/
 
 # The CLI binary that `make cli` builds
 /bin/

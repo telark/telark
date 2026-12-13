@@ -1,4 +1,4 @@
-"""The 62 deterministic v1 recommendation rules. Pure: reads review.ReviewInputs, calls nothing.
+"""The deterministic v1 recommendation rules. Pure: reads review.ReviewInputs, calls nothing.
 
 Each rule declares the input families it needs; it runs only when all of them are
 complete, and returns the keys it evaluated with a finding or None. A key that was

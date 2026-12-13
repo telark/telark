@@ -1,6 +1,6 @@
 ---
 name: graph-debug-issue
-description: Use to trace a bug to its root cause through call chains, execution flows and recent changes when the code-review-graph MCP server is connected and list_graph_stats shows this repository indexed. Without an indexed graph, trace with normal search instead.
+description: Use to trace a bug to its root cause through call chains, execution flows and recent changes, when the code-review-graph MCP server has this repository indexed.
 ---
 
 # Debug an issue with the graph

@@ -18,7 +18,7 @@ flowchart LR
   end
 
   subgraph infra["Infrastructure"]
-    REDIS[("Redis")]
+    REDIS[("Valkey")]
     NATS[("NATS JetStream")]
     KYV(kyverno admission)
   end
@@ -77,20 +77,20 @@ Each service's own README carries a focused diagram of its internals: [auth](../
 |---|---|---|
 | `exporter` | Go | Owns the CRDs and storage; seeds built-in resources; stores workload snapshots and plan reports on its volumes. The only stateful service. |
 | `discovery` | Go | Groups workloads into applications; runs the leader-elected reconcile loop; drives protection-plan lifecycle, approvals and reports. |
-| `analyzer` | Python / FastAPI | Insights: explains incidents and reviews each app's setup with deterministic rules over read-only cluster reads; a local model rewrites incident wording; writes findings to Redis and streams updates to the UI (SSE). |
+| `analyzer` | Python / FastAPI | Insights: explains incidents and reviews each app's setup with deterministic rules over read-only cluster reads; a local model rewrites incident wording; writes findings to Valkey and streams updates to the UI (SSE). |
 | `auth` | Go | Passkey (WebAuthn) + Google OIDC login; session and role reconciliation. |
 | `notifier` | Go | Consumes discovery's application events from NATS and upserts the `Application` CRs through `exporter`. Also delivers signed webhooks to the targets in `app.webhooks`. |
 | `ui` | React / TypeScript | Dashboard SPA in [`ui/`](../ui/); the chart references its image. |
 
 ## Shared infrastructure (subcharts)
 
-`redis` (coordination, queues, dedup), `nats` (messaging), `kyverno` (admission policy engine, on by default; `kyverno.enabled=false` uses one you already run), `metrics-server` (HPAs / `kubectl top`), `vpa` (optional, `vpa.enabled`), `ollama` (the analyzer's model runtime, on by default; `ollama.enabled=false` skips it).
+`valkey` (coordination, queues, dedup), `nats` (messaging), `kyverno` (admission policy engine, on by default; `kyverno.enabled=false` uses one you already run), `metrics-server` (HPAs / `kubectl top`), `vpa` (optional, `vpa.enabled`), `ollama` (the analyzer's model runtime, off by default; `ollama.enabled=true` installs it).
 
 ## Data flow (high level)
 
 1. `discovery` watches workloads, groups them into applications and publishes each change as `telark.applications.update` on NATS; `notifier` upserts the `Application` through `exporter`, which writes every Telark custom resource.
-2. When a change is an incident or a recovery, `discovery` appends an analysis job to the Redis stream `insights:jobs`.
-3. `analyzer` (when enabled) consumes the job, reads the app with read-only tools, applies its detection rules and has the local model reword the cards, writes the findings to Redis and streams updates to the UI; the UI reads the insights through `discovery`.
+2. When a change is an incident or a recovery, `discovery` appends an analysis job to the Valkey stream `insights:jobs`.
+3. `analyzer` (when enabled) consumes the job, reads the app with read-only tools, applies its detection rules and has the local model reword the cards, writes the findings to Valkey and streams updates to the UI; the UI reads the insights through `discovery`.
 4. `discovery` runs the protection-plan [lifecycle](concepts.md#lifecycle): while a plan is active, it deploys admission policies for the scope minus its exclusions and verifies their health against the live cluster. It renders plan reports and `exporter` stores them on the reports volume.
 5. `auth` authenticates operators (passkey/OIDC) and reconciles role custom resources. Each route is gated by the caller's role on its scope and deny rules ([security model](security/README.md#authorization)).
 
@@ -100,7 +100,7 @@ Every Telark CRD is in the constant API group `telark.io` (version `v1alpha1`), 
 
 ## Deeper references
 
-- [Components and flows](architecture/README.md): call graph, Redis and NATS usage, startup, flows
+- [Components and flows](architecture/README.md): call graph, Valkey and NATS usage, startup, flows
 - [Protection plans](architecture/protection-plans.md): lifecycle, policies, violations, reports
 - [Security model](security/README.md): authentication, authorization, RBAC, invariants
 - [Testing and validation](testing/README.md)

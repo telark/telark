@@ -25,6 +25,7 @@ Every row except the last runs without a cluster; the last row is manual work on
 | helm-docs | v1.14.2 | `Makefile` (`HELM_DOCS`, run with `go run`; nothing to install) |
 | Helm | not pinned; CI installs the latest release (`azure/setup-helm`) | any Helm ≥ 3 with OCI support; checked with v4.3.0 |
 | Python | 3.15 | the `analyzer` job in `ci.yaml` |
+| git-cliff | not pinned here | only `make changelog` needs it |
 
 Linux x86-64:
 
@@ -44,6 +45,28 @@ curl -fsSL https://get.helm.sh/helm-v4.3.0-linux-amd64.tar.gz | sudo tar -xz -C 
 ```
 
 Python 3.15: use the image's `python3.15` if there is one, otherwise `uv venv --python 3.15 --seed <dir>` downloads it.
+
+## Make targets
+
+The root `Makefile` is the entry point, and `make help` lists every target.
+
+| Target | What it does | When to use |
+|---|---|---|
+| `make build` | `go build ./...` across the module | after any Go change |
+| `make cli` | Builds the `telark` CLI into `bin/telark` with the release flags, stamped with `CLI_VERSION` (default: `git describe` without the `v`), the commit and the build date | to run the CLI against a cluster |
+| `make vet` | `go vet ./...` | quick static check |
+| `make fmt` | `gofmt -w services internal cmd` | before committing Go |
+| `make test` | `go test -ldflags=-linkmode=internal ./...` across the module: Go's own linker, since the host one is slow on the CLI's cgo dependencies | after any Go change |
+| `make lint` | `golangci-lint run` per service, shared package and the CLI (`SERVICE=<name>` for one, `SERVICE=telark` for the CLI), then `make helm-lint` | before every PR |
+| `make check` | `make lint`, then `make test` | full local gate before a PR |
+| `make deps` | `helm repo add` and `helm dependency build`: fetches the git-ignored subchart packages (`charts/*/charts/*.tgz`) | once, or after editing chart dependencies |
+| `make helm-lint` | `helm lint` on `telark-crds` (with the app values) and `telark` | after any chart change, once `make deps` ran |
+| `make helm-template` | Renders the app chart, `MODE=minimal\|standard\|performance` optional | to inspect the manifests, after `make deps` |
+| `make helm-validate` | `make deps`, then renders every mode and checks the schemas with `kubeconform` | after any chart change |
+| `make values-docs` | Regenerates each chart's `VALUES.md` with helm-docs | after editing any `values.yaml` (CI fails on drift) |
+| `make models-docs` | Regenerates the model table in the chart README and the "Analyzer models" row of `THIRD-PARTY-NOTICES.md` from `services/analyzer/core/catalog.json`, with the analyzer's venv passed as `PYTHON=<venv>/bin/python` | after editing the catalog (the analyzer's tests fail on drift) |
+| `make changelog` | Prints the next release's `CHANGELOG.md` section from Conventional Commits (`git-cliff`, format in `cliff.toml`) without writing the file, since the release workflow prepends it. PR links and contributors need `GITHUB_TOKEN`: without it the preview runs offline and leaves them out | to preview release notes |
+| `make publish-charts` | `make deps`, then packages, pushes and cosign-signs both charts in the OCI registry ([Publishing](../PUBLISHING.md)) | manual chart publish, after `helm registry login ghcr.io` and `cosign login ghcr.io` |
 
 ## Commands
 
@@ -69,6 +92,17 @@ go tool cover -func=coverage.out | tail -1
 - The test helpers (`internal/tests/testutil`) use miniredis and an embedded NATS server; no Redis, NATS or cluster is needed.
 - golangci-lint refuses to start while another golangci-lint holds its lock (`parallel golangci-lint is running`); lint services one after another.
 - The full procedure and what to report: the `go-service-change-gate` skill.
+
+#### Go test traps
+
+What makes a Go test flaky, hang or pass for the wrong reason:
+
+- Process-wide state outlives a test run: the cached Redis clients, the excluded-namespace list, the snapshot stats cache and auth's service config (`config.LoadConfig` keeps its first result, a failure included). A test package that binds the cached Redis client starts one embedded server in `TestMain`, and a test that needs such state unset gets its own package, so `go test -count=2 -shuffle=on ./...` stays green. A test that swaps a fake `TestMain` installed puts that fake back, never nil.
+- Code that waits real time (the auth request's polls) is tested inside `synctest.Test`, whose fake clock skips the waits: create what every bubble shares (auth's Redis client) in `TestMain`, outside any bubble, date a fixture that must be in the past before 2000 (where a bubble's clock starts), and reach the exporter through `testutil.StubBackend`, which answers in-process because a real server would keep the clock from advancing.
+- Every wait in a test has a deadline (a `select` with a timeout, a client `Timeout`), and an `httptest` handler never blocks on a channel the test may leave full or unread: `Server.Close` waits for every handler, so one stuck handler hangs the whole package until `go test`'s 10-minute timeout, and another lane's module-wide run with it.
+- Every `httptest.NewTLSServer` serves the same certificate, so a test that a client refuses an unknown CA builds a CA of its own (`otherCA` in `internal/kcore/tests/kubelet`): another test server's certificate verifies.
+- A test body that must pass a size cap is built from few long lines (32 KiB, under the line cap), never millions of short ones: a parser under `-race` on a CI runner then outlasts the client's timeout and the test fails on the timeout instead of the cap.
+- A test that measures from the moment it starts a goroutine takes that start mark (the clock, a counter) before the `go` statement: the goroutine can act before the next line runs, which a busy CI runner turns into a flake.
 
 ### Helm charts
 
@@ -146,7 +180,7 @@ A protection plan crosses every layer. After each step, check the layer below in
 2. **discovery → exporter → CRD.** `kubectl -n telark get protectionplans.telark.io -o yaml` shows the plan, its fields under `spec` and its phase under `.status`. A field accepted by the API but missing here was pruned by the CRD schema ([AGENTS.md](../../AGENTS.md#go-services), CRDs).
 3. **discovery → Kyverno.** While the plan is active, `kubectl get namespacedvalidatingpolicies -A -l telark.io/protection-plan=<plan-id>` lists its Kyverno `NamespacedValidatingPolicy` objects.
 4. **Admission.** Make a change one of the plan's templates blocks and expect the API server to reject it when the plan enforces (audit mode only records it). Violations are read from Kubernetes Events, which expire; see [Protection plans](../architecture/protection-plans.md).
-5. **Terminate or cancel.** The label query from step 3 returns nothing, and the finished plan reports zero violations, by design.
+5. **Terminate or cancel.** The label query from step 3 returns nothing, and the finished plan reports zero live violations, by design; its history is in the reports.
 
 Other flows follow the same pattern: applications land in `applications.telark.io`; users, groups and access roles in `users.telark.io`, `groups.telark.io` and `accessroles.telark.io` (`kubectl get telark -n telark` lists them all); analyzer insights in Redis ([architecture](../architecture/README.md)). Judge latency from inside the cluster, because `kubectl` exec-auth from a laptop adds seconds to every call.
 

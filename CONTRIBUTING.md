@@ -3,10 +3,10 @@
 Thanks for contributing to Telark. Start with these three documents:
 
 - [CONVENTIONS.md](CONVENTIONS.md): naming, errors, logging, tests, branches and commits.
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): every make target and when to use it.
+- [docs/testing](docs/testing/README.md#make-targets): every make target and when to use it, tool versions and CI parity.
 - [GOVERNANCE.md](GOVERNANCE.md): roles and the contributor ladder.
 
-## Repositories
+## One repository
 
 Everything lives in [`telark/telark`](https://github.com/telark/telark): the services, Helm charts, CRDs and docs, and the operator dashboard SPA in [`ui/`](ui/), whose own rules are in [`ui/AGENTS.md`](ui/AGENTS.md). Dashboard issues and pull requests go here too, and the branch, commit and pull request rules below apply to all of it.
 

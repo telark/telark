@@ -30,7 +30,7 @@ helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namesp
 
 Telark is tested with Kyverno v1.20.0, the version the chart bundles, and needs Kyverno 1.18 or later with the `policies.kyverno.io` CRDs ([Install](INSTALL.md#1-install)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
 
-By default the chart installs Telark's services together with Kyverno, Valkey, NATS, metrics-server and Ollama. Wait until every pod is running:
+By default the chart installs Telark's services together with Kyverno, Valkey, NATS and metrics-server. Wait until every pod is running:
 
 ```sh
 kubectl get pods -n telark -l app.kubernetes.io/instance=telark
@@ -106,7 +106,7 @@ When you are done, cancel the plan from its page. Telark removes its Kyverno pol
 
 ## 6. Optional: turn on automatic analysis
 
-[Insights](concepts.md#insights) is on by default. Its model (366 MB) downloads in the background after install; until it finishes, cards show the rule text without the model's rewording. To have incidents analyzed as they happen:
+[Insights](concepts.md#insights) is on by default, and its cards show the rule text. To have a small model reword them, install its runtime with [`telark insights enable`](CLI.md#telark-insights), then pick the model in **Settings** → **Insights**. To have incidents analyzed as they happen:
 
 1. Open **Settings**, then **Insights**, and turn on **Automatic analysis**.
 2. Break the demo application:

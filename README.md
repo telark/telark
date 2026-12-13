@@ -35,7 +35,7 @@
 
 ## Why Telark
 
-It is 23:40, the release is half out, and someone scales `checkout` to zero from a terminal they forgot was pointed at production. Kubernetes allowed it, because RBAC decides *who* may change a workload, never *when*. Then the pages start, and the first question is always the same: what changed?
+It is 23:40, the release is half out, and someone scales `checkout` to zero from a terminal they forgot was pointed at production: Kubernetes allows it, because RBAC decides *who* may change a workload, never *when*.
 
 Telark turns that night into a non-event:
 
@@ -68,13 +68,9 @@ Guide: [Let AI agents work on your cluster](https://docs.telark.io/guides/ai-age
 
 ## Insights: decision support, not autopilot
 
-When an application degrades, Telark reads its events, pod status and recent changes and writes one card per affected workload: crash loop, out of memory, image pull failure, scheduling, failing probes, stuck rollout, or a regression right after a config change. Each card cites the evidence and the change it followed, and resolves itself when the workload recovers. Telark also reviews every application's setup against 62 rules and lists what to fix, such as a single replica with no disruption budget in production.
+When an application degrades, Telark writes one card per affected workload with the likely cause, the evidence and the change it followed, and it reviews every application's setup for what to fix. Deterministic rules decide every finding by default, and an optional small open-weight model only rewrites the wording. It is read-only and runs in your cluster: no data leaves it, no API key is needed, and it works air-gapped.
 
-How it stays trustworthy:
-
-- By default, deterministic rules decide every finding. A small open-weight model only rewrites the wording, and Telark discards any rewrite that drops or invents a fact. Opt-in deep mode, for bigger nodes or a GPU, lets the model investigate with the same read-only tools.
-- It is read-only and runs in your cluster: no data leaves it, no API key is needed, and it works air-gapped. The model runs through Ollama, which the chart installs on request.
-- It is on by default, you can switch it off in Settings, and the rest of Telark works without it. Details: [Concepts](docs/concepts.md#insights).
+Details: [Concepts](docs/concepts.md#insights).
 
 ## Quick start
 
@@ -85,15 +81,7 @@ helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namesp
   --set app.auth.bootstrap.admin=test@example.com
 ```
 
-**Already running Kyverno?** Install with the bundled Kyverno disabled and Telark uses yours:
-
-```sh
-helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
-  --set app.auth.bootstrap.admin=test@example.com \
-  --set kyverno.enabled=false
-```
-
-Telark is tested with Kyverno v1.20.0, the version the chart bundles, and needs Kyverno 1.18 or later with the `policies.kyverno.io` CRDs ([Install](docs/INSTALL.md#1-install)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
+Already running Kyverno 1.18 or later? Add `--set kyverno.enabled=false` and Telark uses yours ([Install](docs/INSTALL.md#1-install)).
 
 When the pods are Running, enroll yourself as the first admin with the [telark CLI](docs/CLI.md) (`brew install telark/tap/telark`, or `curl -sSfL https://telark.io/install.sh | sh`; [other ways](docs/CLI.md#installing-the-cli)) and open the dashboard:
 
@@ -112,14 +100,15 @@ Your applications appear on their own. Create a protection plan in audit mode to
 | [Getting started](docs/getting-started.md) | Install, first login, first protection plan |
 | [Concepts](docs/concepts.md) | Applications, protection plans, insights, access control |
 | [Install and configure](docs/INSTALL.md) | Sizing, exposure, SSO, networking, upgrades, uninstall |
-| [Chart values](charts/telark/VALUES.md) | Every configurable value |
+| [telark CLI](docs/CLI.md) | Install, check, upgrade and uninstall, first admin and recovery, the model runtime |
+| [Chart values](charts/telark/VALUES.md) | Index of every key and default |
 | [Custom resources](docs/CRDS.md) | The `telark.io` API |
 | [Architecture](docs/architecture.md) | Services and data flow |
 | [Security model](docs/security/README.md) | Authentication, authorization, trust boundaries |
 
 ## Compatibility
 
-Kubernetes 1.34 or newer. Only GA Kubernetes APIs are used. Runs on EKS, GKE, AKS and OpenShift. Tested with Kyverno v1.20.0, the version the chart bundles, which supports Kubernetes 1.34 to 1.37.
+Kubernetes 1.34 or newer. Of the built-in Kubernetes APIs, only GA versions are used, apart from `metrics.k8s.io/v1beta1`, the version metrics-server serves. Runs on EKS, GKE, AKS, OpenShift and bare-metal clusters. Tested with Kyverno v1.20.0, the version the chart bundles, which supports Kubernetes 1.34 to 1.37.
 
 | Telark | Kubernetes | Bundled Kyverno |
 |---|---|---|
@@ -133,7 +122,8 @@ The lower bound is the chart's `kubeVersion`, which Helm enforces on install and
 
 - The API is `telark.io/v1alpha1` and may change before 1.0. Pin the chart version.
 - Single cluster per install.
-- By default the chart bundles Kyverno, Valkey, NATS and metrics-server, and Ollama on request (`ollama.enabled=true`). The bundled Kyverno can be turned off to use one you already run ([Quick start](#quick-start)), and the bundled metrics-server with `metrics-server.enabled=false`.
+
+The install guide has [the rest](docs/INSTALL.md#known-limitations).
 
 ## Community
 

@@ -118,11 +118,11 @@ Contributions follow the [Telark contribution guide](../CONTRIBUTING.md#branches
 
 CI runs the same gate on every pull request that changes `ui/`. Before opening one, check that:
 
-* [ ] `npm run check-all` passes (type-check and lint)
-* [ ] `npm run check-all-and-build` passes
+* [ ] `npm run check-all-and-build` passes (it runs `check-all` first)
+* [ ] A visible change comes with before and after screenshots
 * [ ] You exercised the change against the relevant backend services
 * [ ] No new `any` types, `console.*` statements, or inline literals that belong in `constants/`
 
-See also [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) and [`GOVERNANCE.md`](./GOVERNANCE.md). Report vulnerabilities privately as described in [`SECURITY.md`](./SECURITY.md).
+Open or pick an issue first for anything bigger than a small fix. Report vulnerabilities privately as described in the [security policy](../SECURITY.md).
 
-This repository is source-available under the [Elastic License 2.0](./LICENSE.md), like the rest of Telark. Third-party software in the dashboard and its image stays under its own license: see [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md).
+The dashboard is source-available under the [Elastic License 2.0](./LICENSE.md), like the rest of Telark. Third-party software in the dashboard and its image stays under its own license: see [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md).

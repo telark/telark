@@ -1,7 +1,8 @@
 # Conventions
 
-The authoritative rulebook for working in this repo. Where a rule is machine-enforced,
-the enforcing file is named, and that file wins if this doc drifts.
+The authoritative rulebook for coding standards in this repo. [AGENTS.md](AGENTS.md) holds
+the agent workflow and the agent-specific detail on top of these rules. Where a rule is
+machine-enforced, the enforcing file is named, and that file wins if this doc drifts.
 
 ## Repository layout
 
@@ -86,7 +87,7 @@ Beyond the linter:
 
 ## Commits, branches, PRs
 
-These rules apply to every Telark repository. The short version is in
+These rules apply to the whole repository. The short version is in
 [CONTRIBUTING.md](CONTRIBUTING.md#branches-commits-and-pull-requests).
 
 Branch and commit types:
@@ -97,6 +98,7 @@ Branch and commit types:
 | `fix` | bug fixes |
 | `refactor` | code restructuring without changing behavior |
 | `perf` | performance improvements |
+| `security` | security fixes and hardening |
 | `docs` | documentation-only changes |
 | `test` | adding or updating tests |
 | `build` | build system or dependency changes |

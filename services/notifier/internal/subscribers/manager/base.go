@@ -20,8 +20,6 @@ type Manager struct {
 	natsManager natscore.NatsManagerInterface
 	subscribers []natscore.ResourceSubscriber
 	mu          sync.Mutex
-	ctx         context.Context //nolint:containedctx
-	cancel      context.CancelFunc
 }
 
 type ctxSubscriber interface {
@@ -37,19 +35,16 @@ func NewManager() *Manager {
 
 // Injection seam: tests drive Start against an embedded NATS server.
 func NewManagerWith(nm natscore.NatsManagerInterface, subs []natscore.ResourceSubscriber) *Manager {
-	ctx, cancel := context.WithCancel(context.Background())
 	return &Manager{
 		natsManager: nm,
 		subscribers: subs,
-		ctx:         ctx,
-		cancel:      cancel,
 	}
 }
 
-func (m *Manager) Start() error {
+func (m *Manager) Start(ctx context.Context) error {
 	lg := logger.GetLogger(constants.PrefixManagerSubscriber)
 	nc := natsinit.NewClientWithRetry(
-		m.ctx,
+		ctx,
 		func() (*natscore.NATSClient, error) { return m.natsManager.GetClient() },
 		natsinit.RetryConfig{
 			RetryInterval: time.Duration(constants.NatsInitRetryIntervalSeconds) * time.Second,
@@ -69,7 +64,7 @@ func (m *Manager) Start() error {
 		return fmt.Errorf(string(errors.ErrNatsFailedCreateStreams), err)
 	}
 
-	return m.startSubscribers(m.ctx, nc)
+	return m.startSubscribers(ctx, nc)
 }
 
 func (m *Manager) startSubscribers(parentCtx context.Context, nc *natscore.NATSClient) error {
@@ -114,12 +109,8 @@ func (m *Manager) Shutdown() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if m.cancel != nil {
-		m.cancel()
-	}
-
-	// Cancel stops the fetch loops, Drain acks what was already fetched, and
-	// only then does the connection go away.
+	// The caller cancels Start's context first, which stops the fetch loops; Drain then
+	// acks what was already fetched, and only then does the connection go away.
 	for _, sub := range m.subscribers {
 		if cs, ok := any(sub).(ctxSubscriber); ok {
 			cs.Drain()

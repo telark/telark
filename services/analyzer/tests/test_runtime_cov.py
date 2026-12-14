@@ -112,7 +112,8 @@ def test_pull_progress_is_throttled():
     async def scenario(rt):
         await rt.check(MODEL)
         rt.start_pull(MODEL)
-        assert rt.pulling and rt.status.state == "pulling"
+        assert rt.pulling
+        assert rt.status.state == "pulling"
         # While the pull runs, check reports pulling without probing.
         assert await rt.check(MODEL) == "pulling"
         return None
@@ -125,8 +126,10 @@ def test_pull_progress_is_throttled():
     assert pulls[0]["model"] == MODEL
     changed = [data["state"] for name, data in events if name == "runtime.changed"]
     assert changed == ["model_missing", "pulling", "ready"]
-    assert fake.paths.count("/api/pull") == 1 and fake.paths.count("/api/show") == 2
-    assert rt.status.pull is None and not rt.pulling
+    assert fake.paths.count("/api/pull") == 1
+    assert fake.paths.count("/api/show") == 2
+    assert rt.status.pull is None
+    assert not rt.pulling
 
 
 def test_pull_error_sets_reason_until_the_next_pull():
@@ -262,7 +265,8 @@ def test_validate():
     assert (ok.ok, ok.reason, ok.license, ok.warning, ok.model) == (True, "", "Apache-2.0", "", MODEL)
     assert ok.capabilities == ["completion", "tools"]
     # validate reports; it never changes the runtime state.
-    assert events == [] and rt.status.state == "unreachable"
+    assert events == []
+    assert rt.status.state == "unreachable"
 
 
 # ---- modes ------------------------------------------------------------------------------

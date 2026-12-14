@@ -5,18 +5,20 @@ import (
 	"github.com/telark/telark/internal/data/messages"
 	"github.com/telark/telark/internal/data/metadata/base"
 	"github.com/telark/telark/internal/kcore/constants"
+	"github.com/telark/telark/internal/kcore/resilience/timeout"
 	"github.com/telark/telark/internal/kcore/shared"
 	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func GetCustomResourceByName(name string, metadata base.Metadata) shared.KubernetesAPIData {
-	prep := prepareNamed(name, metadata, constants.CrdGetTimeout)
+	prep := prepareNamed(name, metadata)
 	if !prep.ok {
 		return prep.errEnvelope
 	}
-	defer prep.cancel()
+	ctx, cancel := timeout.ContextWithTimeoutCause(constants.CrdGetTimeout)
+	defer cancel()
 
-	resource, err := prep.client.Get(prep.ctx, name, k8smetav1.GetOptions{})
+	resource, err := prep.client.Get(ctx, name, k8smetav1.GetOptions{})
 	if err != nil {
 		return errorEnvelope(errors.ErrGetRes, name, err)
 	}
@@ -24,13 +26,14 @@ func GetCustomResourceByName(name string, metadata base.Metadata) shared.Kuberne
 }
 
 func ListCustomResources(metadata base.Metadata) shared.KubernetesAPIData {
-	prep := prepare(metadata, constants.CrdListTimeout)
+	prep := prepare(metadata)
 	if !prep.ok {
 		return prep.errEnvelope
 	}
-	defer prep.cancel()
+	ctx, cancel := timeout.ContextWithTimeoutCause(constants.CrdListTimeout)
+	defer cancel()
 
-	resourceList, err := prep.client.List(prep.ctx, k8smetav1.ListOptions{})
+	resourceList, err := prep.client.List(ctx, k8smetav1.ListOptions{})
 	if err != nil {
 		return errorEnvelopeNoName(errors.ErrListRes, err)
 	}

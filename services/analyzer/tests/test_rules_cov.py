@@ -94,14 +94,18 @@ def test_oom():
     assert (c.reason, c.title) == ("oom.limit", "api is degraded: out of memory")
     assert c.summary == (f"1 of 2 replicas are ready. Container api in pod {POD} used more than its 64Mi memory "
                          "limit and was killed (OOMKilled), 4 restarts.")
-    assert "restarts: 4" in c.facts and "limit: 64Mi" in c.facts and c.facts[0] == "what: out of memory"
-    assert c.params["workload"] == "api" and c.params["namespace"] == "shop"
+    assert "restarts: 4" in c.facts
+    assert "limit: 64Mi" in c.facts
+    assert c.facts[0] == "what: out of memory"
+    assert c.params["workload"] == "api"
+    assert c.params["namespace"] == "shop"
 
     # A kernel OOM event alone is enough; nothing unread is ever stated.
     oom = _event("OOMKilling", "Memory cgroup out of memory")
     c = _one(events=[oom])
     assert _shape(c) == ("deployment/api", "oom", "critical", "high", [WORKLOAD, _ref(oom)])
-    assert c.summary == f"Pod {POD} reports: Memory cgroup out of memory." and "unknown" not in c.summary
+    assert c.summary == f"Pod {POD} reports: Memory cgroup out of memory."
+    assert "unknown" not in c.summary
 
 
 def test_image_pull():
@@ -111,7 +115,8 @@ def test_image_pull():
     assert (c.reason, c.title) == ("image_pull.not_found", "api is down: image not found")
     assert c.summary == (f"0 of 2 replicas are ready, so api is not serving. Pod {POD} cannot pull api:9.9: the "
                          "registry has no such tag or repository.")
-    assert "message: not found" in c.facts and "registry: docker.io" in c.facts
+    assert "message: not found" in c.facts
+    assert "registry: docker.io" in c.facts
 
     # Event only (status not fetched): a BackOff about pulling, not about restarting.
     backoff = _event("BackOff", 'Back-off pulling image "api:9.9"')
@@ -369,13 +374,15 @@ def test_change_correlation_adds_gen_ref_and_fact():
     # A non-incident rollout, config or resources change correlates too (an image tag change is 'deployment').
     for change_class in ("deployment", "config", "resources"):
         c = _one([_status(ready=1, pods=[pod])], changes=[_change(incident=False, change_class=change_class)])
-        assert "gen:42" in [e.ref for e in c.evidence] and "It began 10 min after change gen 42" in c.summary
+        assert "gen:42" in [e.ref for e in c.evidence]
+        assert "It began 10 min after change gen 42" in c.summary
 
     # Older than the window, not an incident nor a correlated class, or an undatable entry: no correlation.
     for change in (_change(minutes_ago=31), _change(incident=False, change_class="scaling"),
                    {**_change(), "detectedAt": "not a time"}, {**_change(), "detectedAt": ""}):
         c = _one([_status(ready=1, pods=[pod])], changes=[change])
-        assert "gen:42" not in [e.ref for e in c.evidence] and "began" not in c.summary
+        assert "gen:42" not in [e.ref for e in c.evidence]
+        assert "began" not in c.summary
 
     # An entry without field changes changed nothing: no correlation. Missing values read as none.
     c = _one([_status(ready=1, pods=[pod])], changes=[_change(changes=[])])
@@ -393,7 +400,8 @@ def test_correlation_cites_the_cause_not_the_health_field():
     command = {"field": "command[2]", "changeType": "updated", "oldValue": "sleep 36000", "newValue": "exit 1"}
     c = _one([_status(ready=1, pods=[pod])], changes=[_change(changes=[health, command])])
     assert "10 min after change gen 42: command[2] sleep 36000→exit 1" in c.facts
-    assert c.params["change"] == "command[2] sleep 36000→exit 1" and "health" not in c.summary
+    assert c.params["change"] == "command[2] sleep 36000→exit 1"
+    assert "health" not in c.summary
     # Only the health field (the app went down with no write): nothing to cite.
     c = _one([_status(ready=1, pods=[pod])], changes=[_change(changes=[health])])
     assert "gen:42" not in [e.ref for e in c.evidence]
@@ -536,7 +544,8 @@ def test_correlation_ignores_a_change_older_than_the_job():
     run = _run()
     run.min_generation = 43
     c = _one([_status(ready=1, pods=[pod])], changes=[_change()], run=run)
-    assert "gen:42" not in [e.ref for e in c.evidence] and "began" not in c.summary
+    assert "gen:42" not in [e.ref for e in c.evidence]
+    assert "began" not in c.summary
     run = _run()
     run.min_generation = 42
     assert "gen:42" in [e.ref for e in _one([_status(ready=1, pods=[pod])], changes=[_change()], run=run).evidence]
@@ -574,7 +583,8 @@ def test_templates_within_limits():
     change = _change(changes=[{"field": "f" * 200, "changeType": "updated", "oldValue": "o" * 80, "newValue": "n" * 80}])
     (c,) = _eval([_status(name=name, ready=1, pods=[pod])], [_event("BackOff", message, obj=f"Pod/{long_pod}")],
                  changes=[change], run=run)
-    assert len(c.title) <= MAX_INSIGHT_TITLE_LENGTH and len(c.summary) <= MAX_INSIGHT_SUMMARY_LENGTH
+    assert len(c.title) <= MAX_INSIGHT_TITLE_LENGTH
+    assert len(c.summary) <= MAX_INSIGHT_SUMMARY_LENGTH
     assert all(len(v) <= 120 for v in c.params.values())
 
 
@@ -596,7 +606,8 @@ def test_evidence_capped_and_backed_by_run_refs():
     run = _run()
     (c,) = _eval([_status(ready=1)], events, changes=[_change()], run=run)
     refs = [e.ref for e in c.evidence]
-    assert len(refs) == 4 and refs[:2] == [WORKLOAD, "gen:42"]
+    assert len(refs) == 4
+    assert refs[:2] == [WORKLOAD, "gen:42"]
 
     # A ref the tools never returned is never cited.
     run = _run()

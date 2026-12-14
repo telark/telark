@@ -68,10 +68,12 @@ func TestDiffApplicationsFlushAmendsRollbackEntry(t *testing.T) {
 	testutil.Equal(t, "no marker opens the next", diff.NextGeneration(&stored, nil), sealedGeneration+constants.DefaultAddValue)
 
 	created := constants.DefaultInitValue
-	history, snaps, outcome := diff.DiffApplications(
-		context.Background(), noopBaseline, recordingCreate(&created), emptyManifest,
-		newRedis(t), &stored, fresh, rollbackOpts(marker),
-	)
+	history, snaps, outcome := diff.DiffApplications(context.Background(), diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               newRedis(t),
+	}, &stored, fresh, rollbackOpts(marker))
 	testutil.Equal(t, outcomeField, outcome, diff.OutcomeAuthored)
 	testutil.Equal(t, "generation kept", history.Generation, sealedGeneration)
 	testutil.Equal(t, "single entry", len(history.ChangeLog), oneEntry)
@@ -101,9 +103,12 @@ func TestDiffApplicationsFlushRecordsRollbackWithoutControllerEntry(t *testing.T
 	opts.PrewrittenSnapshots[constants.DefaultInitValue].Generation = opts.PrewrittenGeneration
 
 	created := constants.DefaultInitValue
-	history, _, outcome := diff.DiffApplications(
-		context.Background(), noopBaseline, recordingCreate(&created), emptyManifest, newRedis(t), &stored, fresh, opts,
-	)
+	history, _, outcome := diff.DiffApplications(context.Background(), diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               newRedis(t),
+	}, &stored, fresh, opts)
 	testutil.Equal(t, outcomeField, outcome, diff.OutcomeAuthored)
 	testutil.Equal(t, "next generation", history.Generation, sealedGeneration+constants.DefaultAddValue)
 	entry := diff.LastChangeLogEntry(history)
@@ -167,10 +172,12 @@ func TestDiffApplicationsScaleWriteIsNotAttributedToStaleAnnotation(t *testing.T
 				FromCoalescingFlush: true,
 			}
 			created := constants.DefaultInitValue
-			history, _, outcome := diff.DiffApplications(
-				context.Background(), noopBaseline, recordingCreate(&created), emptyManifest,
-				newRedis(t), &stored, fresh, opts,
-			)
+			history, _, outcome := diff.DiffApplications(context.Background(), diff.DiffDeps{
+				ReadBaseline:        noopBaseline,
+				CreateSnapshot:      recordingCreate(&created),
+				GetSnapshotManifest: emptyManifest,
+				Redis:               newRedis(t),
+			}, &stored, fresh, opts)
 			testutil.Equal(t, outcomeField, outcome, diff.OutcomeAuthored)
 			entry := diff.LastChangeLogEntry(history)
 			testutil.Equal(t, "changedBy", entry.ChangedBy, tc.wantBy)

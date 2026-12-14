@@ -149,7 +149,8 @@ def test_legacy_ids_move_to_the_new_id_once():
     (card,) = doc.insights
     new_id = insights.insight_id("shop", "api", "deployment/api", "shop")
     assert (card.id, card.status, card.runs, card.firstSeenAt) == (new_id, "open", 2, EARLIER)
-    assert stats.reopened == [new_id] and stats.touched == {new_id}
+    assert stats.reopened == [new_id]
+    assert stats.touched == {new_id}
     # A legacy card that names another namespace belongs to that workload, not to this one.
     other = _insight(params={"namespace": "shop-prod"}).model_copy(update={"id": _legacy_id("deployment/api")})
     doc = AppInsights(insights=[other.model_copy()])
@@ -180,7 +181,8 @@ def test_merge_reopen():
     stats = insights.merge(doc, [_emitted()], NOW, False, "shop", "api")
     assert (resolved.status, resolved.resolvedAt, resolved.firstSeenAt, resolved.lastSeenAt, resolved.runs) == (
         "open", "", EARLIER, NOW, 2)
-    assert stats.reopened == [resolved.id] and stats.touched == {resolved.id}
+    assert stats.reopened == [resolved.id]
+    assert stats.touched == {resolved.id}
     assert "resolvedAt" not in models.to_json(doc)
 
 
@@ -355,7 +357,8 @@ def test_narrate_sets_only_title_and_summary():
     assert (got.title, got.summary) == ("api crashes", "The api pod restarts.")
     # Code-owned fields never move.
     assert got.model_dump(exclude={"title", "summary"}) == card.model_dump(exclude={"title", "summary"})
-    assert kept == other and doc.version == 4
+    assert kept == other
+    assert doc.version == 4
     # Longer than the document caps: cut, like validate() does.
     insights.narrate(doc, [card.id], [("t" * 200, "s" * 500)])
     assert (len(doc.insights[0].title), len(doc.insights[0].summary)) == (120, 400)
@@ -376,7 +379,9 @@ def test_merge_sets_incident_category_reason_params():
     insights.merge(doc, [_emitted()], NOW, False, "shop", "api")
     assert (card.category, card.reason, card.params) == ("incident", "", {})
     dumped = card.model_dump()
-    assert "reason" not in dumped and "params" not in dumped and dumped["category"] == "incident"
+    assert "reason" not in dumped
+    assert "params" not in dumped
+    assert dumped["category"] == "incident"
 
 
 # ---- recommendations lifecycle (D14), triage (D15), category scoping (S10) -------------------------------------
@@ -414,11 +419,13 @@ def test_resolve_all_and_observed_skip_recommendations():
                                                      reason="networking.no_network_policy")])
     doc.insights[0].triage = InsightTriage(state="acknowledged", by="u", at=EARLIER)
     assert insights.resolve_all(doc, NOW) == [doc.insights[0].id]
-    assert doc.insights[1].status == "open" and doc.insights[0].triage is None, "a resolve clears the triage"
+    assert doc.insights[1].status == "open", "a resolve clears the triage"
+    assert doc.insights[0].triage is None, "a resolve clears the triage"
     # resolve_observed would KeyError on a 'service/…' subject: recommendations are never its business.
     doc = AppInsights(insights=[_insight(subject="service/api", category="recommendation", reason="x")])
     run = _run()
-    assert insights.resolve_observed(doc, run, NOW, set()) == [] and doc.insights[0].status == "open"
+    assert insights.resolve_observed(doc, run, NOW, set()) == []
+    assert doc.insights[0].status == "open"
 
 
 def test_merge_recommendations_lifecycle():
@@ -431,7 +438,8 @@ def test_merge_recommendations_lifecycle():
     assert card.id != insights.insight_id("shop", "api", "deployment/api", "shop")
     assert (card.category, card.reason, card.status, card.runs, card.firstSeenAt) == (
         "recommendation", "reliability.no_pdb", "open", 1, REC_NOW)
-    assert card.title == "api has no disruption budget" and "runs 2 replicas" in card.summary
+    assert card.title == "api has no disruption budget"
+    assert "runs 2 replicas" in card.summary
 
     # Same facts: only lastSeenAt moves, no event. A volatile measurement does not count as a change.
     stats = _merge(doc, [_Finding(params={**f.params, "usage": "12Mi"})], now=LATER)
@@ -439,16 +447,22 @@ def test_merge_recommendations_lifecycle():
         [], "open", LATER, 1, "12Mi")
     # New facts: updated.
     stats = _merge(doc, [_Finding(params={**f.params, "replicas": "3"})])
-    assert stats.updated == [iid] and card.status == "updated" and card.runs == 2 and "3 replicas" in card.summary
+    assert stats.updated == [iid]
+    assert card.status == "updated"
+    assert card.runs == 2
+    assert "3 replicas" in card.summary
     # Not evaluated (a failed read): untouched.
     stats = _merge(doc, [], evaluated=set())
-    assert stats.resolved == [] and card.status == "updated"
+    assert stats.resolved == []
+    assert card.status == "updated"
     # Evaluated and not found: resolved.
     stats = _merge(doc, [], evaluated=_evaluated(f), now=LATER)
-    assert stats.resolved == [iid] and (card.status, card.resolvedAt) == ("resolved", LATER)
+    assert stats.resolved == [iid]
+    assert (card.status, card.resolvedAt) == ("resolved", LATER)
     # Found again: reopened.
     stats = _merge(doc, [f])
-    assert stats.reopened == [iid] and (card.status, card.resolvedAt, card.runs) == ("open", "", 3)
+    assert stats.reopened == [iid]
+    assert (card.status, card.resolvedAt, card.runs) == ("open", "", 3)
     # Incident cards are never touched by a review.
     doc.insights.append(_insight())
     _merge(doc, [], evaluated={("reliability.no_pdb", "shop", "deployment/api")})
@@ -464,7 +478,8 @@ def test_usage_rule_ids_include_container_and_resource():
                            "suggested": "32Mi"})
     doc = AppInsights()
     _merge(doc, [cpu, mem])
-    assert len({c.id for c in doc.insights}) == 2 and {c.subject for c in doc.insights} == {"deployment/api"}
+    assert len({c.id for c in doc.insights}) == 2
+    assert {c.subject for c in doc.insights} == {"deployment/api"}
     stats = _merge(doc, [cpu], evaluated=_evaluated(cpu, mem))
     assert [c.params["resource"] for c in doc.insights if c.id in stats.resolved] == ["memory"]
 
@@ -478,10 +493,12 @@ def test_dismiss_kept_until_fingerprint_changes():
     _merge(doc, [f], now=LATER)
     assert card.triage.state == "dismissed", "unchanged facts keep the dismissal"
     _merge(doc, [_Finding(severity="warning")])
-    assert card.triage is None and card.status == "updated", "new facts clear it"
+    assert card.triage is None, "new facts clear it"
+    assert card.status == "updated", "new facts clear it"
     insights.apply_triage(doc, card.id, "dismiss", "u1", REC_NOW)
     _merge(doc, [], evaluated=_evaluated(f))
-    assert card.triage is None and card.status == "resolved"
+    assert card.triage is None
+    assert card.status == "resolved"
 
 
 def test_cap_40_most_severe_first():
@@ -489,13 +506,16 @@ def test_cap_40_most_severe_first():
                          severity="warning" if i < 5 else "info") for i in range(45)]
     doc = AppInsights()
     stats = _merge(doc, findings)
-    assert len(stats.created) == 40 and len(doc.insights) == 40
+    assert len(stats.created) == 40
+    assert len(doc.insights) == 40
     assert sum(c.severity == "warning" for c in doc.insights) == 5
     # A card that resolves frees its slot in the same review: the next most severe finding fills it.
     stats = _merge(doc, findings[1:], evaluated=_evaluated(*findings))
-    assert len(stats.created) == 1 and sum(c.status != "resolved" for c in doc.insights) == 40
+    assert len(stats.created) == 1
+    assert sum(c.status != "resolved" for c in doc.insights) == 40
     stats = _merge(doc, findings[1:], evaluated=_evaluated(*findings))
-    assert stats.created == [] and sum(c.status != "resolved" for c in doc.insights) == 40
+    assert stats.created == []
+    assert sum(c.status != "resolved" for c in doc.insights) == 40
 
 
 def test_cap_admits_the_most_severe_not_the_first():
@@ -507,14 +527,18 @@ def test_cap_admits_the_most_severe_not_the_first():
     critical = _Finding(reason="security.privileged", kind="security", severity="critical", params=params)
     stats = _merge(doc, [critical] + infos, now=LATER)
     crit_id = insights.recommendation_id("shop", "api", "deployment/api", "security.privileged", "shop")
-    assert stats.created == [crit_id] and stats.resolved == []
+    assert stats.created == [crit_id]
+    assert stats.resolved == []
     recs = [c for c in doc.insights if c.category == "recommendation"]
-    assert len(recs) == 40 and crit_id in {c.id for c in recs}
+    assert len(recs) == 40
+    assert crit_id in {c.id for c in recs}
     # The info card pushed past the cap is removed, not resolved: it is still true.
-    assert "deployment/w39" not in {c.subject for c in recs} and all(c.status != "resolved" for c in recs)
+    assert "deployment/w39" not in {c.subject for c in recs}
+    assert all(c.status != "resolved" for c in recs)
     # It comes back once there is room.
     stats = _merge(doc, infos, evaluated=_evaluated(critical, *infos))
-    assert stats.resolved == [crit_id] and len(stats.created) == 1
+    assert stats.resolved == [crit_id]
+    assert len(stats.created) == 1
 
 
 def test_dismissed_cards_do_not_starve_new_ones():
@@ -525,7 +549,8 @@ def test_dismissed_cards_do_not_starve_new_ones():
         insights.apply_triage(doc, card.id, "dismiss", "u1", REC_NOW)
     new = _Finding(key="deployment/new", subject="deployment/new")
     stats = _merge(doc, infos + [new], now=LATER)
-    assert len(stats.created) == 1 and len(doc.insights) == 41
+    assert len(stats.created) == 1
+    assert len(doc.insights) == 41
     assert sum(c.triage is not None and c.triage.state == "dismissed" for c in doc.insights) == 40
 
 
@@ -537,17 +562,21 @@ def test_apply_triage_matrix():
     doc.insights.append(incident)
 
     card, changed = insights.apply_triage(doc, incident.id, "acknowledge", "u1", REC_NOW)
-    assert changed and card.triage == InsightTriage(state="acknowledged", by="u1", at=REC_NOW)
+    assert changed
+    assert card.triage == InsightTriage(state="acknowledged", by="u1", at=REC_NOW)
     assert insights.apply_triage(doc, incident.id, "acknowledge", "u2", LATER) == (card, False), "no-op"
     card, changed = insights.apply_triage(doc, rec.id, "acknowledge", "u1", REC_NOW)
-    assert changed and card.triage.state == "acknowledged"
+    assert changed
+    assert card.triage.state == "acknowledged"
     card, changed = insights.apply_triage(doc, rec.id, "dismiss", "u1", REC_NOW)
-    assert changed and card.triage.state == "dismissed"
+    assert changed
+    assert card.triage.state == "dismissed"
     with pytest.raises(insights.TriageError) as err:
         insights.apply_triage(doc, incident.id, "dismiss", "u1", REC_NOW)
     assert err.value.code == "invalid_triage"
     card, changed = insights.apply_triage(doc, rec.id, "reopen", "u1", REC_NOW)
-    assert changed and card.triage is None
+    assert changed
+    assert card.triage is None
     assert insights.apply_triage(doc, rec.id, "reopen", "u1", REC_NOW) == (card, False), "no-op"
     incident.status = "resolved"
     with pytest.raises(insights.TriageError) as err:

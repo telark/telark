@@ -59,7 +59,16 @@ func TestStatusReportsEveryDriftKind(t *testing.T) {
 		body, marshalErr := json.Marshal(map[string]any{"status": http.StatusOK, "data": plan})
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body))}, marshalErr
 	})
-	handlers.InitService(protection.NewService(nil, nil, clients.NewProtectionPlanClient(), dyn, nil, nil, nil, nil))
+	handlers.InitService(protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    nil,
+		Exporter:       clients.NewProtectionPlanClient(),
+		Dyn:            dyn,
+		ListNamespaces: nil,
+		Reports:        nil,
+		Logger:         nil,
+		Notifier:       nil,
+	}))
 	t.Cleanup(func() {
 		http.DefaultTransport = prev
 		handlers.InitService(nil)

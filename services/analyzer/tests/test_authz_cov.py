@@ -72,8 +72,9 @@ def test_resolve_500_raises(monkeypatch):
 # ---- require_any dependency -----------------------------------------------
 def test_scope_missing_token():
     dep = AZ.require_any(("settings", "Admin", None))
+    check = dep(session_token=None)
     with pytest.raises(HTTPException) as e:
-        asyncio.run(dep(session_token=None))
+        asyncio.run(check)
     assert e.value.status_code == 401
 
 
@@ -82,8 +83,9 @@ def test_scope_resolve_http_exc_reraised(monkeypatch):
         raise HTTPException(401, "x")
 
     monkeypatch.setattr(AZ, "_resolve", boom)
+    check = AZ.require_any(("s", "Admin", None))(session_token="tok")
     with pytest.raises(HTTPException) as e:
-        asyncio.run(AZ.require_any(("s", "Admin", None))(session_token="tok"))
+        asyncio.run(check)
     assert e.value.status_code == 401
 
 
@@ -92,8 +94,9 @@ def test_scope_resolve_generic_is_503(monkeypatch):
         raise RuntimeError("auth down")
 
     monkeypatch.setattr(AZ, "_resolve", boom)
+    check = AZ.require_any(("s", "Admin", None))(session_token="tok")
     with pytest.raises(HTTPException) as e:
-        asyncio.run(AZ.require_any(("s", "Admin", None))(session_token="tok"))
+        asyncio.run(check)
     assert e.value.status_code == 503
 
 
@@ -102,8 +105,9 @@ def test_scope_forbidden(monkeypatch):
         return "u", []
 
     monkeypatch.setattr(AZ, "_resolve", roles)
+    check = AZ.require_any(("s", "Admin", None))(session_token="tok")
     with pytest.raises(HTTPException) as e:
-        asyncio.run(AZ.require_any(("s", "Admin", None))(session_token="tok"))
+        asyncio.run(check)
     assert e.value.status_code == 403
 
 
@@ -122,8 +126,9 @@ def test_scope_action_rule_denies(monkeypatch):
 
     monkeypatch.setattr(AZ, "_resolve", roles)
     assert asyncio.run(AZ.require_any(("settings", "Owner", None))(session_token="tok")) == "u"
+    check = AZ.require_any(("settings", "Owner", "controlainsights"))(session_token="tok")
     with pytest.raises(HTTPException) as e:
-        asyncio.run(AZ.require_any(("settings", "Owner", "controlainsights"))(session_token="tok"))
+        asyncio.run(check)
     assert e.value.status_code == 403
 
 
@@ -143,6 +148,7 @@ def test_any_alternative_admits(monkeypatch):
     either = AZ.require_any(("insights", "ReadOnly", None), ("settings", "Owner", None))
     assert asyncio.run(either(session_token="tok")) == "u"
     neither = AZ.require_any(("insights", "ReadOnly", None), ("settings", "Admin", None))
+    check = neither(session_token="tok")
     with pytest.raises(HTTPException) as e:
-        asyncio.run(neither(session_token="tok"))
+        asyncio.run(check)
     assert e.value.status_code == 403

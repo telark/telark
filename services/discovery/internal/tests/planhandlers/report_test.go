@@ -23,7 +23,16 @@ import (
 )
 
 func TestGenerateReportRequiresUserHeader(t *testing.T) {
-	handlers.InitService(protection.NewService(nil, nil, nil, nil, nil, nil, nil, nil))
+	handlers.InitService(protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    nil,
+		Exporter:       nil,
+		Dyn:            nil,
+		ListNamespaces: nil,
+		Reports:        nil,
+		Logger:         nil,
+		Notifier:       nil,
+	}))
 	t.Cleanup(func() { handlers.InitService(nil) })
 
 	rec := httptest.NewRecorder()

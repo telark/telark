@@ -48,10 +48,12 @@ func main() {
 	}
 
 	m := manager.NewManager()
+	subscribersCtx, stopSubscribers := context.WithCancel(ctx)
+	defer stopSubscribers()
 	go func() {
 		err := manager.RetryStart(
 			ctx,
-			m.Start,
+			func() error { return m.Start(subscribersCtx) },
 			constants.NatsStartRetrySeconds*time.Second,
 			lg,
 		)
@@ -75,6 +77,7 @@ func main() {
 	}
 
 	shutdownStatusServer(statusSrv, lg)
+	stopSubscribers()
 	m.Shutdown()
 	lg.Info(string(messages.SuccessOperation))
 }

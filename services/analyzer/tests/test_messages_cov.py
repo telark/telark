@@ -341,7 +341,8 @@ def test_probe_failure_texts(message, expected, text):
     assert f": {text}. Pods that fail readiness" in c.summary
     if expected["failure"] == "command":
         # The exec output is the application's own text (it may hold anything): never stored or stated.
-        assert "message" not in c.params and "secret-token-abc" not in c.summary + " ".join(c.facts)
+        assert "message" not in c.params
+        assert "secret-token-abc" not in c.summary + " ".join(c.facts)
 
 
 def _render_values(c):
@@ -354,13 +355,15 @@ def test_every_template_placeholder_is_a_guaranteed_param():
         # The reason's own detail (or its declared variant), never the generic fallback.
         own = (INCIDENT_TEXT[reason][1], *INCIDENT_DETAIL_VARIANTS.get(reason, ()))
         assert messages.pick(own, _render_values(c)), reason
-        assert c.summary and not re.search(r"\{[A-Za-z]+\}|unknown|None", c.summary), reason
+        assert c.summary, reason
+        assert not re.search(r"\{[A-Za-z]+\}|unknown|None", c.summary), reason
         assert set(c.params) <= set(INCIDENT_PARAM_KEYS), reason
         # Without a status read (beyond FAST_STATUS_MAX): the events alone still render a clean text.
         for kind in {c.kind} if positive["events"] else ():
             reason_e, params = messages.classify(kind, None, [], positive["events"], None, None)
             title, summary = messages.render_incident(reason_e, {**params, "workload": "api"}, "api", None, "")
-            assert summary and title.startswith("api: "), reason
+            assert summary, reason
+            assert title.startswith("api: "), reason
             assert not re.search(r"\{[A-Za-z]+\}|unknown|None", title + summary), (reason, summary)
 
 
@@ -381,7 +384,8 @@ def test_render_limits():
         # Every param at its cap: the hard caps still hold.
         huge = {k: v if k == "failure" else "x" * 120 for k, v in c.params.items()}
         title, summary = messages.render_incident(reason, huge, "w" * 63, positive["status"], " It began " + "y" * 200)
-        assert len(title) <= MAX_INSIGHT_TITLE_LENGTH and len(summary) <= MAX_INSIGHT_SUMMARY_LENGTH
+        assert len(title) <= MAX_INSIGHT_TITLE_LENGTH
+        assert len(summary) <= MAX_INSIGHT_SUMMARY_LENGTH
 
 
 def test_state_and_impact():
@@ -393,7 +397,8 @@ def test_state_and_impact():
     assert messages.render_incident("other.volume_mount", params, "web", partial, "")[0] == (
         "web is degraded: a volume cannot be mounted")
     title, summary = messages.render_incident("other.volume_mount", params, "web", full, "")
-    assert title == "web: a volume cannot be mounted" and summary.startswith("2 of 2 replicas are ready.")
+    assert title == "web: a volume cannot be mounted"
+    assert summary.startswith("2 of 2 replicas are ready.")
     # Scaled to zero, or no status read: neither state nor impact.
     assert messages.render_incident("other.volume_mount", params, "web", status(ready=0, desired=0), "") == (
         "web: a volume cannot be mounted", "Pod p is waiting for a volume: m.")
@@ -404,7 +409,8 @@ def test_params_bounded():
     for reason, (positive, _n, _g) in INCIDENT_FIXTURES.items():
         fixture = dict(positive, changes=[change("image")], status=positive["status"])
         c = evaluate(fixture)
-        assert len(c.params) <= MAX_INSIGHT_PARAMS and all(len(v) <= 120 for v in c.params.values()), reason
+        assert len(c.params) <= MAX_INSIGHT_PARAMS, reason
+        assert all(len(v) <= 120 for v in c.params.values()), reason
         largest = max(largest, len(c.params))
     assert largest <= MAX_INSIGHT_PARAMS
     # probe_kill with a correlated change carries the largest set; nothing is dropped.

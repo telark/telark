@@ -56,7 +56,16 @@ func (s *countingStore) ledgerGets() []string {
 func newService(store *countingStore) (*protection.Service, *memLogger) {
 	logger := &memLogger{}
 	gen := reports.NewGenerator(store, fakeDyn(), resolveOnlyA, nil, logger, maxRows, time.Minute)
-	return protection.NewService(nil, resolveOnlyA, nil, fakeDyn(), nil, gen, logger, nil), logger
+	return protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    resolveOnlyA,
+		Exporter:       nil,
+		Dyn:            fakeDyn(),
+		ListNamespaces: nil,
+		Reports:        gen,
+		Logger:         logger,
+		Notifier:       nil,
+	}), logger
 }
 
 func planIn(id, phase string) plans.ProtectionPlan {

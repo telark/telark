@@ -55,10 +55,16 @@ func TestDuplicateKeepsKnownParticipantsAndTrimsTheName(t *testing.T) {
 			creates := stubExporter(t, source)
 			dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
 			notifier := &protection.ApprovalNotifier{ListUsers: func() ([]*userresource.User, error) { return c.users, c.listErr }}
-			svc := protection.NewService(
-				protpolicies.NewApplier(dyn, nil), resolveOnlyLiveApp, clients.NewProtectionPlanClient(), dyn, nil, nil,
-				nopLogger{}, notifier,
-			)
+			svc := protection.NewService(protection.ServiceDeps{
+				Applier:        protpolicies.NewApplier(dyn, nil),
+				ResolveApps:    resolveOnlyLiveApp,
+				Exporter:       clients.NewProtectionPlanClient(),
+				Dyn:            dyn,
+				ListNamespaces: nil,
+				Reports:        nil,
+				Logger:         nopLogger{},
+				Notifier:       notifier,
+			})
 
 			got, err := svc.Duplicate(context.Background(), requesterID, sourceID,
 				planseps.DuplicateProtectionPlanRequest{Name: strptr("  " + copyName + " ")})

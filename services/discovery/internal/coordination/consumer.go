@@ -23,6 +23,11 @@ type messageFields struct {
 	stateKey  string
 }
 
+type heldLock struct {
+	key   string
+	value string
+}
+
 func RunConsumerWorker(
 	ctx context.Context,
 	coord *CoordinationBundle,
@@ -185,7 +190,7 @@ func processMessage(
 
 	_ = coord.State.UpdateStep(ctx, mf.stateKey, constants.StepAcquiringLock, constants.StatusInProgress)
 
-	executeLockedWork(ctx, coord, replicaID, rdb, msg, mf, lockKey, lockValue)
+	executeLockedWork(ctx, coord, replicaID, rdb, msg, mf, heldLock{key: lockKey, value: lockValue})
 }
 
 func executeLockedWork(
@@ -195,7 +200,7 @@ func executeLockedWork(
 	rdb *redis.Client,
 	msg redis.XMessage,
 	mf messageFields,
-	lockKey, lockValue string,
+	lock heldLock,
 ) {
 	now := time.Now().UTC()
 	_ = coord.State.Set(ctx, xwareredis.OperationState{
@@ -211,20 +216,20 @@ func executeLockedWork(
 	})
 
 	hbCtx, cancelHB := context.WithCancel(ctx)
-	go runLockHeartbeat(hbCtx, cancelHB, coord, lockKey, lockValue, mf.appName)
+	go runLockHeartbeat(hbCtx, cancelHB, coord, lock.key, lock.value, mf.appName)
 
 	handlerErr := executeHandler(hbCtx, rdb, mf.namespace, mf.appName, mf.operation)
 	cancelHB()
 
 	if handlerErr == nil {
-		_ = coord.Lock.Release(ctx, lockKey, lockValue)
+		_ = coord.Lock.Release(ctx, lock.key, lock.value)
 		finalizeSuccess(ctx, coord, mf, msg.ID)
 		lg.Info(fmt.Sprintf(string(constants.LogConsumerSuccess), mf.appName))
 		return
 	}
 
 	lg.Error(fmt.Sprintf(string(constants.ErrConsumerFailed), mf.appName, handlerErr))
-	_ = coord.Lock.Release(ctx, lockKey, lockValue)
+	_ = coord.Lock.Release(ctx, lock.key, lock.value)
 
 	nextAttempt := mf.attempts + constants.DefaultAddValue
 	if nextAttempt < coord.Config.MaxRetryAttempts {

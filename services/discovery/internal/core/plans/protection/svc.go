@@ -53,26 +53,28 @@ type Service struct {
 	environments   validation.EnvironmentLister
 }
 
-func NewService(
-	applier *protpolicies.Applier,
-	resolveApps applications.Resolver,
-	exporter *clients.ProtectionPlanClient,
-	dyn dynamic.Interface,
-	listNamespaces validation.NamespaceLister,
-	reportsGen *reports.Generator,
-	logger Logger,
-	notifier *ApprovalNotifier,
-) *Service {
+type ServiceDeps struct {
+	Applier        *protpolicies.Applier
+	ResolveApps    applications.Resolver
+	Exporter       *clients.ProtectionPlanClient
+	Dyn            dynamic.Interface
+	ListNamespaces validation.NamespaceLister
+	Reports        *reports.Generator
+	Logger         Logger
+	Notifier       *ApprovalNotifier
+}
+
+func NewService(deps ServiceDeps) *Service {
 	return &Service{
-		applier:        applier,
-		resolveApps:    resolveApps,
-		exporter:       exporter,
-		dyn:            dyn,
-		listNamespaces: listNamespaces,
-		reports:        reportsGen,
+		applier:        deps.Applier,
+		resolveApps:    deps.ResolveApps,
+		exporter:       deps.Exporter,
+		dyn:            deps.Dyn,
+		listNamespaces: deps.ListNamespaces,
+		reports:        deps.Reports,
 		clock:          func() time.Time { return time.Now().UTC() },
-		logger:         logger,
-		notifier:       notifier,
+		logger:         deps.Logger,
+		notifier:       deps.Notifier,
 		names:          NewNameLocks(nil),
 	}
 }

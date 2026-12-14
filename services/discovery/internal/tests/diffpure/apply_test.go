@@ -52,10 +52,12 @@ func TestDiffApplicationsFirstSeen(t *testing.T) {
 		Resources: []appresource.Resource{{Namespace: diffNamespace, Kind: kindDeployment, Name: workloadAPI}},
 		Images:    []string{diffImage},
 	}
-	history, _, _ := diff.DiffApplications(
-		context.Background(), noopBaseline, recordingCreate(&created), emptyManifest,
-		newRedis(t), nil, fresh, nil,
-	)
+	history, _, _ := diff.DiffApplications(context.Background(), diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               newRedis(t),
+	}, nil, fresh, nil)
 	if history.Generation < constants.DefaultAddValue {
 		t.Fatalf("first-seen history generation = %d, want >= 1", history.Generation)
 	}
@@ -71,10 +73,12 @@ func TestDiffApplicationsNoChange(t *testing.T) {
 		History:   appresource.ApplicationHistory{Generation: constants.TwoValue},
 	}
 	stored := app
-	history, _, changed := diff.DiffApplications(
-		context.Background(), noopBaseline, recordingCreate(&created), emptyManifest,
-		newRedis(t), &stored, app, nil,
-	)
+	history, _, changed := diff.DiffApplications(context.Background(), diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               newRedis(t),
+	}, &stored, app, nil)
 	if changed != diff.OutcomeNoChange {
 		t.Fatal("identical applications reported a change")
 	}
@@ -99,10 +103,12 @@ func TestDiffApplicationsWithChange(t *testing.T) {
 		Resources: []appresource.Resource{{Namespace: diffNamespace, Kind: kindDeployment, Name: workloadAPI}},
 		Images:    []string{"nginx:2.0"},
 	}
-	history, _, outcome := diff.DiffApplications(
-		context.Background(), noopBaseline, recordingCreate(&created), emptyManifest,
-		newRedis(t), stored, fresh, nil,
-	)
+	history, _, outcome := diff.DiffApplications(context.Background(), diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               newRedis(t),
+	}, stored, fresh, nil)
 	if outcome != diff.OutcomeDeferred {
 		t.Fatalf("change without pre-image reported %v, want deferred", outcome)
 	}

@@ -54,7 +54,16 @@ func TestViolationsRunWindowServesTheLedger(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body))}, marshalErr
 	})
 	gen := reports.NewGenerator(ledgerStore{ledger: ledger}, dyn, nil, nil, nil, constants.DefaultReportMaxViolations, time.Minute)
-	handlers.InitService(protection.NewService(nil, nil, clients.NewProtectionPlanClient(), dyn, nil, gen, nil, nil))
+	handlers.InitService(protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    nil,
+		Exporter:       clients.NewProtectionPlanClient(),
+		Dyn:            dyn,
+		ListNamespaces: nil,
+		Reports:        gen,
+		Logger:         nil,
+		Notifier:       nil,
+	}))
 	t.Cleanup(func() {
 		http.DefaultTransport = prev
 		handlers.InitService(nil)

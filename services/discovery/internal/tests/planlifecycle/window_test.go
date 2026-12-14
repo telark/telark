@@ -181,7 +181,16 @@ func windowService(dyn *dynamicfake.FakeDynamicClient, store *ledgerStore) *prot
 	mapper.Add(protpolicies.KyvernoPolicyGVR.GroupVersion().WithKind(dpolicies.PolicyKind), meta.RESTScopeNamespace)
 	applier := protpolicies.NewApplier(dyn, mapper)
 	listNamespaces := func(context.Context) ([]string, error) { return []string{planNS}, nil }
-	return protection.NewService(applier, nil, clients.NewProtectionPlanClient(), dyn, listNamespaces, gen, nopLogger{}, nil)
+	return protection.NewService(protection.ServiceDeps{
+		Applier:        applier,
+		ResolveApps:    nil,
+		Exporter:       clients.NewProtectionPlanClient(),
+		Dyn:            dyn,
+		ListNamespaces: listNamespaces,
+		Reports:        gen,
+		Logger:         nopLogger{},
+		Notifier:       nil,
+	})
 }
 
 func windowOf(t *testing.T, patch map[string]any) map[string]any {

@@ -47,7 +47,16 @@ func BuildService(kubeClient *kubernetes.Clientset, rdb *redis.Client, logger Lo
 		Requirement: discoveryauthz.ApprovePlanRequirement(),
 		Logger:      logger,
 	}
-	svc := NewService(applier, resolver, exporter, dyn, ListClusterNamespaces, gen, logger, notifier)
+	svc := NewService(ServiceDeps{
+		Applier:        applier,
+		ResolveApps:    resolver,
+		Exporter:       exporter,
+		Dyn:            dyn,
+		ListNamespaces: ListClusterNamespaces,
+		Reports:        gen,
+		Logger:         logger,
+		Notifier:       notifier,
+	})
 	svc.environments = clients.NewCategoryClient().PlanEnvironmentRefs
 	if rdb != nil {
 		svc.names = NewNameLocks(xwareredis.NewLockClient(rdb))

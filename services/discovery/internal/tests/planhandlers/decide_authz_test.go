@@ -19,7 +19,16 @@ import (
 
 func decide(t *testing.T, decision string, identity *xauthz.Identity) *httptest.ResponseRecorder {
 	t.Helper()
-	handlers.InitService(protection.NewService(nil, nil, nil, nil, nil, nil, nil, nil))
+	handlers.InitService(protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    nil,
+		Exporter:       nil,
+		Dyn:            nil,
+		ListNamespaces: nil,
+		Reports:        nil,
+		Logger:         nil,
+		Notifier:       nil,
+	}))
 	t.Cleanup(func() { handlers.InitService(nil) })
 
 	body := fmt.Sprintf(`{"decision":%q,"comment":"c","requestedAt":"2026-09-23T00:00:00Z"}`, decision)

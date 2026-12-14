@@ -23,7 +23,16 @@ const (
 
 // The refusal comes before the plan lock and the exporter, so a typo never deletes the reports.
 func TestClearRefusesAnInvalidKeepReports(t *testing.T) {
-	handlers.InitService(protection.NewService(nil, nil, nil, nil, nil, nil, nil, nil))
+	handlers.InitService(protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    nil,
+		Exporter:       nil,
+		Dyn:            nil,
+		ListNamespaces: nil,
+		Reports:        nil,
+		Logger:         nil,
+		Notifier:       nil,
+	}))
 	t.Cleanup(func() { handlers.InitService(nil) })
 	req := planRequest(http.MethodDelete, "")
 	req.URL.RawQuery = url.Values{planseps.QueryKeepReports: {keepReportsTypo}}.Encode()
@@ -39,7 +48,16 @@ func TestClearAndUpdateAnswerNotFoundForAMissingPlan(t *testing.T) {
 	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(notFoundBody))}, nil
 	})
-	handlers.InitService(protection.NewService(nil, nil, clients.NewProtectionPlanClient(), nil, nil, nil, nil, nil))
+	handlers.InitService(protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    nil,
+		Exporter:       clients.NewProtectionPlanClient(),
+		Dyn:            nil,
+		ListNamespaces: nil,
+		Reports:        nil,
+		Logger:         nil,
+		Notifier:       nil,
+	}))
 	t.Cleanup(func() {
 		http.DefaultTransport = prev
 		handlers.InitService(nil)

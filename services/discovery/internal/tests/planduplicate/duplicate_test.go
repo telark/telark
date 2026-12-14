@@ -407,9 +407,16 @@ func TestDuplicateDropsVanishedApplications(t *testing.T) {
 			}
 			creates := stubExporter(t, source)
 			dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-			svc := protection.NewService(
-				protpolicies.NewApplier(dyn, nil), resolveOnlyLiveApp, clients.NewProtectionPlanClient(), dyn, nil, nil, nopLogger{}, nil,
-			)
+			svc := protection.NewService(protection.ServiceDeps{
+				Applier:        protpolicies.NewApplier(dyn, nil),
+				ResolveApps:    resolveOnlyLiveApp,
+				Exporter:       clients.NewProtectionPlanClient(),
+				Dyn:            dyn,
+				ListNamespaces: nil,
+				Reports:        nil,
+				Logger:         nopLogger{},
+				Notifier:       nil,
+			})
 
 			got, err := svc.Duplicate(context.Background(), requesterID, sourceID, planseps.DuplicateProtectionPlanRequest{})
 			testutil.Equal(t, "creates", *creates, len(c.wantRefs))
@@ -447,9 +454,16 @@ func TestDuplicateKeepsTheRepeatingSchedule(t *testing.T) {
 	}
 	creates := stubExporter(t, source)
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-	svc := protection.NewService(
-		protpolicies.NewApplier(dyn, nil), resolveOnlyLiveApp, clients.NewProtectionPlanClient(), dyn, nil, nil, nopLogger{}, nil,
-	)
+	svc := protection.NewService(protection.ServiceDeps{
+		Applier:        protpolicies.NewApplier(dyn, nil),
+		ResolveApps:    resolveOnlyLiveApp,
+		Exporter:       clients.NewProtectionPlanClient(),
+		Dyn:            dyn,
+		ListNamespaces: nil,
+		Reports:        nil,
+		Logger:         nopLogger{},
+		Notifier:       nil,
+	})
 
 	got, err := svc.Duplicate(context.Background(), requesterID, sourceID, planseps.DuplicateProtectionPlanRequest{})
 

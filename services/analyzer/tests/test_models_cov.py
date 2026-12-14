@@ -76,8 +76,10 @@ def test_job_parses_stream_fields():
 
 def test_unknown_fields_ignored_and_defaults():
     cfg = AnalyzerConfig.model_validate({"enabled": True, "provider": "old"})
-    assert cfg.enabled is True and cfg.model == DEFAULT_ANALYZER_MODEL
-    assert cfg.autoAnalyze is False and cfg.excludedNamespaces == []
+    assert cfg.enabled is True
+    assert cfg.model == DEFAULT_ANALYZER_MODEL
+    assert cfg.autoAnalyze is False
+    assert cfg.excludedNamespaces == []
     assert json.loads(to_json(AnalyzeResponse(runId="1-0", status="queued"))) == {"runId": "1-0", "status": "queued"}
     assert ValidateModelRequest(model="qwen3:4b").model == "qwen3:4b"
     assert list(json.loads(to_json(ValidateModelResponse()))) == [

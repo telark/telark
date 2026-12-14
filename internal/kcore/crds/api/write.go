@@ -7,6 +7,7 @@ import (
 	"github.com/telark/telark/internal/data/messages"
 	"github.com/telark/telark/internal/data/metadata/base"
 	"github.com/telark/telark/internal/kcore/constants"
+	"github.com/telark/telark/internal/kcore/resilience/timeout"
 	"github.com/telark/telark/internal/kcore/shared"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -28,16 +29,17 @@ func performWrite(
 	retriable func(error) bool,
 	op writeFn,
 ) shared.KubernetesAPIData {
-	prep := prepareNamed(name, metadata, constants.CrdPatchTimeout)
+	prep := prepareNamed(name, metadata)
 	if !prep.ok {
 		return prep.errEnvelope
 	}
-	defer prep.cancel()
+	ctx, cancel := timeout.ContextWithTimeoutCause(constants.CrdPatchTimeout)
+	defer cancel()
 
 	var resource *unstructured.Unstructured
 	rErr := retry.OnError(backoff, retriable, func() error {
 		var opErr error
-		resource, opErr = op(prep.ctx, prep.client)
+		resource, opErr = op(ctx, prep.client)
 		return opErr
 	})
 	if rErr != nil {

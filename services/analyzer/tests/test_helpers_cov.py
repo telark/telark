@@ -62,7 +62,9 @@ def test_format_roundtrip():
         assert H.format_mem(H.parse_mem_bytes(text)) == text
     for text in ("150m", "2"):
         assert H.format_cpu(H.parse_cpu_milli(text)) == text
-    assert H.round_up(101, 10) == 110 and H.round_up(100, 10) == 100 and H.round_up(0.2, 16) == 16
+    assert H.round_up(101, 10) == 110
+    assert H.round_up(100, 10) == 100
+    assert H.round_up(0.2, 16) == 16
 
 
 SELECTOR_TABLE = [
@@ -124,7 +126,8 @@ def test_probe_signature_equal_and_different():
     assert H.probe_signature(tcp) == ("tcpSocket", ("8080", "null"), 30)
     assert H.probe_signature(tcp) != H.probe_signature({"grpc": {"port": 8080}})
     assert H.probe_signature({"exec": {"command": ["true"]}}) != H.probe_signature({"exec": {"command": ["false"]}})
-    assert H.probe_signature(None) is None and H.probe_signature({"periodSeconds": 1}) is None
+    assert H.probe_signature(None) is None
+    assert H.probe_signature({"periodSeconds": 1}) is None
 
 
 def test_is_production():

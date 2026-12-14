@@ -84,16 +84,12 @@ func historyAndSnapshotsForApp(
 		}
 	}
 	dopts := buildDiffOpts(app, opts)
-	h, snaps, outcome = diff.DiffApplications(
-		ctx,
-		workload.ReadMetricsBaseline,
-		opts.CreateSnapshot,
-		opts.GetSnapshotManifest,
-		opts.RedisClient,
-		stored,
-		*app,
-		dopts,
-	)
+	h, snaps, outcome = diff.DiffApplications(ctx, diff.DiffDeps{
+		ReadBaseline:        workload.ReadMetricsBaseline,
+		CreateSnapshot:      opts.CreateSnapshot,
+		GetSnapshotManifest: opts.GetSnapshotManifest,
+		Redis:               opts.RedisClient,
+	}, stored, *app, dopts)
 	if stored == nil && opts.GetSnapshotManifest != nil && len(snaps) > constants.DefaultInitValue {
 		diff.HydrateApplicationFromV1Snapshots(ctx, app, snaps, opts.GetSnapshotManifest)
 	}

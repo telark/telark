@@ -471,12 +471,17 @@ def test_positive_exact(reason):
     found = [f for f in findings if f.reason == reason]
     assert found, reason
     f = found[0]
-    assert (reason, f.namespace, f.key) in evaluated and f.kind == reason.partition(".")[0]
+    assert (reason, f.namespace, f.key) in evaluated
+    assert f.kind == reason.partition(".")[0]
     # The rendered text is complete: every placeholder is a param (or derived from one).
     title, summary = messages.render_recommendation(reason, f.params)
-    assert title and summary and "{" not in title + summary, (reason, summary)
-    assert all(len(v) <= 120 for v in f.params.values()) and len(f.params) <= 16
-    assert 1 <= len(f.evidence) <= 4 and all(e.type and e.ref for e in f.evidence)
+    assert title, (reason, summary)
+    assert summary, (reason, summary)
+    assert "{" not in title + summary, (reason, summary)
+    assert all(len(v) <= 120 for v in f.params.values())
+    assert len(f.params) <= 16
+    assert 1 <= len(f.evidence) <= 4
+    assert all(e.type and e.ref for e in f.evidence)
 
 
 @pytest.mark.parametrize("reason", sorted(CASES))
@@ -613,8 +618,11 @@ def test_paused_deployment_is_info():
 
 def test_suggestions_rounded_and_floored():
     f = _one(used(10, 60 * MI), "resources.memory_near_limit")
-    assert f.params["limit"] == "64Mi" and f.params["usage"] == "60Mi" and f.params["samples"] == "13"
-    assert f.params["suggested"] == "80Mi" and f.key == "deployment/web#app/memory"
+    assert f.params["limit"] == "64Mi"
+    assert f.params["usage"] == "60Mi"
+    assert f.params["samples"] == "13"
+    assert f.params["suggested"] == "80Mi"
+    assert f.key == "deployment/web#app/memory"
     f = _one(used(10, 20 * MI, resources=BIG), "resources.overprovisioned")
     assert f.params["suggested"] in ("16Mi", "32Mi", "10m", "20m")
     over = {g.key: g.params["suggested"] for g in R.evaluate(used(10, 20 * MI, resources=BIG), NOW)[0]
@@ -623,7 +631,8 @@ def test_suggestions_rounded_and_floored():
     for p95, step in ((7, 10), (101, 10), (17 * MI, 16 * MI)):
         resource = "cpu" if step == 10 else "memory"
         value = R._suggest(p95, 1.2, resource)
-        assert value % step == 0 and value >= p95 * 1.1
+        assert value % step == 0
+        assert value >= p95 * 1.1
     under = {g.key: g.severity for g in R.evaluate(used(95, 60 * MI), NOW)[0] if g.reason == "resources.underprovisioned"}
     assert under == {"deployment/web#app/cpu": "info", "deployment/web#app/memory": "warning"}
 
@@ -699,12 +708,14 @@ def test_daemonset_severity_downgrades():
     inputs = ds(hostPID=True, volumes=[{"name": "host", "hostPath": {"path": "/proc"}}])
     severities = {f.reason: f.severity for f in R.evaluate(inputs, NOW)[0]}
     assert severities["security.privileged"] == "warning"
-    assert severities["security.host_namespaces"] == "info" and severities["security.host_path"] == "info"
+    assert severities["security.host_namespaces"] == "info"
+    assert severities["security.host_path"] == "info"
     assert severities["security.host_port"] == "info"
     # DaemonSets are skipped by the replica rules.
     assert not {"reliability.single_replica", "reliability.no_pdb"} & set(severities)
     host = _one(build([workload(hostNetwork=True, hostIPC=True)]), "security.host_namespaces")
-    assert host.params["namespaces"] == "network and IPC namespaces" and host.severity == "warning"
+    assert host.params["namespaces"] == "network and IPC namespaces"
+    assert host.severity == "warning"
 
 
 def test_protection_skipped_when_plans_unavailable():
@@ -826,14 +837,16 @@ def test_render_recommendation_modes_and_caps():
         "workload": "web", "containers": "app", "mode": "unverified"})
     assert summary == "Container app of web does not enforce a non-root user; it runs as root if the image does."
     title, summary = messages.render_recommendation("reliability.single_replica", {"workload": "w" * 200})
-    assert len(title) <= 120 and len(summary) <= 400
+    assert len(title) <= 120
+    assert len(summary) <= 400
 
 
 def test_findings_most_severe_first():
     inputs = sc_without("allowPrivilegeEscalation", "readOnlyRootFilesystem", privileged=True)
     severities = [f.severity for f in R.evaluate(inputs, NOW)[0]]
     ranks = {"critical": 2, "warning": 1, "info": 0}
-    assert severities == sorted(severities, key=lambda s: -ranks[s]) and severities[0] == "critical"
+    assert severities == sorted(severities, key=lambda s: -ranks[s])
+    assert severities[0] == "critical"
 
 
 def test_complete_set_constant():

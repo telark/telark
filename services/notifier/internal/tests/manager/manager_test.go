@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"context"
 	"testing"
 
 	natscore "github.com/telark/telark/internal/x-ware/nats/core"
@@ -35,14 +36,17 @@ func TestStartWiresSubscribers(t *testing.T) {
 		applications.NewApplicationSubscriber(),
 	})
 
-	if err := m.Start(); err != nil {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	if err := m.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	testutil.Equal(t, "connected after start", m.IsConnected(), true)
+	cancel()
 	m.Shutdown()
 }
 
-// Shutdown must be safe (cancel + close) even for a manager that never started.
+// Shutdown must be safe (drain + close) even for a manager that never started.
 func TestShutdownBeforeStartIsSafe(t *testing.T) {
 	m := manager.NewManager()
 	m.Shutdown()

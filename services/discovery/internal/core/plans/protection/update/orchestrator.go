@@ -121,7 +121,15 @@ func apply(
 	fullRender = fullRender || rerender
 
 	park := plan.Phase == plans.PhaseActive && targetPhase == plans.PhaseScheduled
-	deployed, kept, stale, err := applyCluster(ctx, deps, plan, req, newPolicies, targetDiff, resolved, fullRender, park)
+	deployed, kept, stale, err := applyCluster(ctx, deps, clusterChange{
+		plan:        plan,
+		req:         req,
+		newPolicies: newPolicies,
+		targetDiff:  targetDiff,
+		resolved:    resolved,
+		fullRender:  fullRender,
+		park:        park,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -254,20 +262,26 @@ func lockRename(
 	return deps.LockName(ctx, name)
 }
 
+type clusterChange struct {
+	plan        *plans.ProtectionPlan
+	req         *planseps.PrepareProtectionPlanRequest
+	newPolicies []plans.ProtectionPlanPolicy
+	targetDiff  TargetDiff
+	resolved    map[string]policies.ResolvedApp
+	fullRender  bool
+	park        bool
+}
+
 // An exclusions change is content under the same names, which the combos diff never re-renders,
 // so it deploys the whole new plan instead. Parking checkpoints the run, then withdraws everything:
 // the plan enforces nothing until its new window starts.
 func applyCluster(
 	ctx context.Context,
 	deps Deps,
-	plan *plans.ProtectionPlan,
-	req *planseps.PrepareProtectionPlanRequest,
-	newPolicies []plans.ProtectionPlanPolicy,
-	targetDiff TargetDiff,
-	resolved map[string]policies.ResolvedApp,
-	fullRender, park bool,
+	change clusterChange,
 ) (deployed, kept, stale []string, err error) {
-	if park {
+	plan := change.plan
+	if change.park {
 		checkpoint(ctx, deps, plan)
 		if err := deps.Applier.CleanupByPlanID(ctx, plan.ID); err != nil {
 			deps.Logger.Error(fmt.Sprintf(protection.LogCleanupFailed, stagePark, plan.ID, err))
@@ -278,27 +292,33 @@ func applyCluster(
 		GenericDeployFailure: deployFailureGeneric,
 		InternalErrorFormat:  string(ErrInternal),
 	}
-	if fullRender {
-		target := RenderTarget(plan, req, newPolicies)
+	if change.fullRender {
+		target := RenderTarget(plan, change.req, change.newPolicies)
 		// A vanished application renders nothing; its old policies go as stale.
 		target.Scope.ApplicationRefs = slices.DeleteFunc(slices.Clone(target.Scope.ApplicationRefs), func(id string) bool {
-			_, ok := resolved[id]
+			_, ok := change.resolved[id]
 			return !ok
 		})
-		return protpolicies.ApplyFullRender(ctx, deps.Applier, deps.Logger, plan, target, resolved, msgs)
+		return protpolicies.ApplyFullRender(ctx, deps.Applier, deps.Logger, plan, target, change.resolved, msgs)
 	}
-	policyDiff := diffPolicies(plan.Policies, newPolicies)
+	policyDiff := diffPolicies(plan.Policies, change.newPolicies)
 	deployCombos := append(
-		protpolicies.Combinations(newPolicies, targetDiff.Added),
-		protpolicies.Combinations(policyDiff.Added, targetDiff.Unchanged)...,
+		protpolicies.Combinations(change.newPolicies, change.targetDiff.Added),
+		protpolicies.Combinations(policyDiff.Added, change.targetDiff.Unchanged)...,
 	)
 	removeCombos := append(
-		protpolicies.Combinations(plan.Policies, targetDiff.Removed),
-		protpolicies.Combinations(policyDiff.Removed, targetDiff.Unchanged)...,
+		protpolicies.Combinations(plan.Policies, change.targetDiff.Removed),
+		protpolicies.Combinations(policyDiff.Removed, change.targetDiff.Unchanged)...,
 	)
 	return protpolicies.ApplyClusterDiff(
-		ctx, deps.Applier, deps.Logger, plan,
-		deployCombos, removeCombos, resolved, req.Mode, msgs,
+		ctx, deps.Applier, deps.Logger, protpolicies.ClusterDiff{
+			Plan:         plan,
+			DeployCombos: deployCombos,
+			RemoveCombos: removeCombos,
+			Resolved:     change.resolved,
+			NewMode:      change.req.Mode,
+			Messages:     msgs,
+		},
 	)
 }
 

@@ -118,7 +118,8 @@ def test_rebuilt_document_version_never_goes_back(monkeypatch):
         assert rebuilt.version == 1_790_000_000_001 > before
         # An unchanged read of a missing document writes nothing.
         await store.delete("shop", "api")
-        assert (await store.update("shop", "api", lambda d: False))[1] is False and KEY not in fake.store
+        assert (await store.update("shop", "api", lambda d: False))[1] is False
+        assert KEY not in fake.store
 
     asyncio.run(go())
 
@@ -209,7 +210,8 @@ def test_put_updates_index_and_delete_removes(monkeypatch):
     monkeypatch.setattr(fake, "delete", delete)
     monkeypatch.setattr(fake, "zrem", zrem)
     asyncio.run(store.delete("shop", "api"))
-    assert KEY not in fake.store and fake.zsets["analyzer:index"] == {}
+    assert KEY not in fake.store
+    assert fake.zsets["analyzer:index"] == {}
     # Removal: the document first, then the member (a reader never follows a member to a missing document it
     # would cache as current).
     assert calls == ["set", "zadd", "del", "zrem"]

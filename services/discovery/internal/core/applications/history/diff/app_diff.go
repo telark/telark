@@ -254,31 +254,35 @@ func LastChangeLogEntry(h application.ApplicationHistory) *application.ChangeLog
 	return &h.ChangeLog[n-constants.DefaultAddValue]
 }
 
-func DiffApplications(
-	ctx context.Context,
-	readBaseline metrics.WorkloadBaselineReader,
-	createSnapshot func(id string, scope string, namespace string, generation int, manifest any) (string, error),
-	getSnapshotManifest func(
+type DiffDeps struct {
+	ReadBaseline        metrics.WorkloadBaselineReader
+	CreateSnapshot      func(id string, scope string, namespace string, generation int, manifest any) (string, error)
+	GetSnapshotManifest func(
 		ctx context.Context,
 		snapshotID string,
 		scope string,
 		namespace string,
 		generation int,
-	) ([]unstructured.Unstructured, error),
-	rdb *redis.Client,
+	) ([]unstructured.Unstructured, error)
+	Redis *redis.Client
+}
+
+func DiffApplications(
+	ctx context.Context,
+	deps DiffDeps,
 	stored *application.Application,
 	fresh application.Application,
 	diffOpts *DiffOptions,
 ) (application.ApplicationHistory, []application.ApplicationSnapshot, Outcome) {
 	if stored == nil {
-		return newAppWithBaselineSnapshot(ctx, createSnapshot, rdb, fresh)
+		return newAppWithBaselineSnapshot(ctx, deps.CreateSnapshot, deps.Redis, fresh)
 	}
-	stored = seedBaselineFromPreImage(ctx, getSnapshotManifest, stored, diffOpts)
+	stored = seedBaselineFromPreImage(ctx, deps.GetSnapshotManifest, stored, diffOpts)
 	appChanges := changes.CollectChanges(stored, &fresh)
-	if readBaseline != nil {
-		appChanges = append(appChanges, metrics.BaselineResourceChanges(stored, &fresh, readBaseline)...)
+	if deps.ReadBaseline != nil {
+		appChanges = append(appChanges, metrics.BaselineResourceChanges(stored, &fresh, deps.ReadBaseline)...)
 	}
-	appChanges = filterCanceledScalarChanges(ctx, getSnapshotManifest, &fresh, appChanges, diffOpts)
+	appChanges = filterCanceledScalarChanges(ctx, deps.GetSnapshotManifest, &fresh, appChanges, diffOpts)
 	if diffOpts != nil {
 		appChanges = append(appChanges, manifestdiff.Changes(diffOpts.ManifestPairs)...)
 	}
@@ -296,7 +300,7 @@ func DiffApplications(
 
 	allChanges := mergePromotedAndImmediate(promoted, immediate)
 	if len(allChanges) == constants.DefaultInitValue {
-		h, snaps, ok := handleNoChange(ctx, createSnapshot, stored, &fresh, diffOpts)
+		h, snaps, ok := handleNoChange(ctx, deps.CreateSnapshot, stored, &fresh, diffOpts)
 		return h, snaps, authoredOutcome(ok)
 	}
 
@@ -306,8 +310,7 @@ func DiffApplications(
 	}
 	return handleChange(
 		ctx,
-		createSnapshot,
-		rdb,
+		deps,
 		stored,
 		&fresh,
 		allChanges,
@@ -340,8 +343,7 @@ func handleNoChange(
 
 func handleChange(
 	ctx context.Context,
-	createSnapshot func(id string, scope string, namespace string, generation int, manifest any) (string, error),
-	rdb *redis.Client,
+	deps DiffDeps,
 	stored *application.Application,
 	fresh *application.Application,
 	appChanges []application.ApplicationChange,
@@ -349,9 +351,9 @@ func handleChange(
 	diffOpts *DiffOptions,
 ) (application.ApplicationHistory, []application.ApplicationSnapshot, Outcome) {
 	normalizeApplicationChangeDescriptions(appChanges)
-	filtered := gate.ApplyFilters(ctx, rdb, fresh, appChanges)
+	filtered := gate.ApplyFilters(ctx, deps.Redis, fresh, appChanges)
 	if len(filtered) == constants.DefaultInitValue {
-		h, snaps, ok := handleNoChange(ctx, createSnapshot, stored, fresh, diffOpts)
+		h, snaps, ok := handleNoChange(ctx, deps.CreateSnapshot, stored, fresh, diffOpts)
 		return h, snaps, authoredOutcome(ok)
 	}
 	normalizeApplicationChangeDescriptions(filtered)
@@ -369,8 +371,8 @@ func handleChange(
 	entryClass, entrySeverity := entryClassAndSeverity(filtered, marker)
 	prev := snapshotsNoChange(stored)
 	prev, ok := ensureSnapshotForGeneration(ctx, snapshotEnsureArgs{
-		createSnapshot: createSnapshot,
-		rdb:            rdb,
+		createSnapshot: deps.CreateSnapshot,
+		rdb:            deps.Redis,
 		fresh:          fresh,
 		prev:           prev,
 		nextGen:        nextGen,
@@ -393,7 +395,7 @@ func handleChange(
 		nextGen: nextGen, class: entryClass, severity: entrySeverity, detectedAtOverride: detectedAtOverride, diffOpts: diffOpts,
 	})
 	// From this flush's changes alone: an amended rollback entry carries flags of its own.
-	gate.PersistRedisState(ctx, rdb, fresh.Name, &application.ChangeLogEntry{
+	gate.PersistRedisState(ctx, deps.Redis, fresh.Name, &application.ChangeLogEntry{
 		IsIncident: changes.DetectIncident(filtered, class),
 		IsRecovery: changes.DetectRecovery(filtered),
 	})

@@ -2,6 +2,7 @@ package install
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,6 +42,7 @@ Objects:
 	cosignArguments = "verify ghcr.io/telark/charts/telark@%s " +
 		"--certificate-identity https://github.com/telark/telark/.github/workflows/release-charts.yaml@refs/tags/v1.2.0 " +
 		"--certificate-oidc-issuer https://token.actions.githubusercontent.com\n"
+	cosignPasses     = "exit 0"
 	unbuiltDirectory = "testdata/unbuilt"
 	valuesFile       = "app:\n  mode: minimal\n  persistence:\n    storageClass: standard\n"
 	valuesName       = "values.yaml"
@@ -196,10 +198,58 @@ func TestInstallWithAnUnreadableRegistryConfig(t *testing.T) {
 	testutil.Equal(t, codeLabel, result.Code, failed)
 }
 
+func TestInstallWithASavedLogin(t *testing.T) {
+	denied := `failed to perform "FetchReference" on source: GET "https://ghcr.io/v2/telark/charts/telark/manifests/1.2.0": ` +
+		`GET "https://ghcr.io/token?scope=repository%3Atelark%2Fcharts%2Ftelark%3Apull&service=ghcr.io": ` +
+		"response status code 403: denied: denied"
+	cases := map[string]loginCase{
+		"a login that works is used":         {login: http.StatusOK, anonymous: http.StatusForbidden},
+		"a login refused as forbidden":       {login: http.StatusForbidden, anonymous: http.StatusOK},
+		"a login refused as unauthenticated": {login: http.StatusUnauthorized, anonymous: http.StatusOK},
+		"a pull refused with and without it": {
+			login: http.StatusUnauthorized, anonymous: http.StatusForbidden, code: failed,
+			stderr: "Error: pull the chart ghcr.io/telark/charts/telark:1.2.0: " + denied +
+				" (retried without a saved login, after ghcr.io answered 401): if a login for ghcr.io is saved, " +
+				"remove it (docker logout ghcr.io, helm registry logout ghcr.io) and try again\n",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			savedLogin(t)
+			registry.RequireToken(t, c.login, c.anonymous)
+			cluster, kubeconfig := start(t)
+			result := install(t, kubeconfig, previous)
+			testutil.Equal(t, stderrLabel, result.Stderr, c.stderr)
+			testutil.Equal(t, codeLabel, result.Code, c.code)
+			testutil.Equal(t, "installed", cluster.Find(secrets, firstRelease) != nil, c.code == passed)
+		})
+	}
+}
+
+// cosign reads the same saved login, and a stale one fails its check of a public chart.
+func TestInstallChecksTheSignatureWithoutASavedLogin(t *testing.T) {
+	savedLogin(t)
+	cosign(t, `[ -d "$DOCKER_CONFIG" ] && [ ! -e "$DOCKER_CONFIG/config.json" ]`)
+	_, kubeconfig := start(t)
+	result := install(t, kubeconfig, previous)
+	testutil.Contains(t, stdoutLabel, result.Stdout, "✔ The chart's signature is valid: ")
+	testutil.Equal(t, codeLabel, result.Code, passed)
+}
+
+func TestInstallWithoutATemporaryFolder(t *testing.T) {
+	cosign(t, cosignPasses)
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	cluster, kubeconfig := start(t)
+	result := install(t, kubeconfig, previous)
+	testutil.Contains(t, stdoutLabel, result.Stdout, "× The chart's signature doesn't verify: ")
+	testutil.Equal(t, codeLabel, result.Code, failed)
+	testutil.Equal(t, writesLabel, len(cluster.Writes()), none)
+}
+
 func TestInstallSignature(t *testing.T) {
 	cases := map[string]signatureCase{
 		"a valid signature": {
-			script: "exit 0", line: "✔ The chart's signature is valid: ghcr.io/telark/charts/telark@" + registry.Digest(previous) + "\n",
+			script: cosignPasses, line: "✔ The chart's signature is valid: ghcr.io/telark/charts/telark@" + registry.Digest(previous) + "\n",
 		},
 		"a signature that doesn't verify": {
 			script: "echo 'Error: no matching signatures' >&2\necho 'error during command execution: no signatures found' >&2\nexit 1",
@@ -239,7 +289,7 @@ func TestInstallPinnedCharts(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			if c.cosign {
-				cosign(t, "exit 0")
+				cosign(t, cosignPasses)
 			}
 			cluster, kubeconfig := start(t)
 			result := install(t, kubeconfig, c.version)
@@ -253,7 +303,7 @@ func TestInstallPinnedCharts(t *testing.T) {
 
 // A candidate of 0.3.0 is signed on its own tag, so cosign checks it with that identity like any later chart.
 func TestInstallFirstTagSignedCandidate(t *testing.T) {
-	arguments := cosign(t, "exit 0")
+	arguments := cosign(t, cosignPasses)
 	cluster, kubeconfig := start(t)
 	result := install(t, kubeconfig, firstCandidate)
 	testutil.Equal(t, codeLabel, result.Code, passed)

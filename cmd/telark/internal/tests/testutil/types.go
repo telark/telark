@@ -101,10 +101,11 @@ type GitHub struct {
 
 // Registry answers ghcr.io in-process, on the same http.DefaultTransport chain as GitHub.
 type Registry struct {
-	Next       http.RoundTripper
-	tagsStatus int
-	blobs      map[string]registryBlob
-	tags       map[string]string
+	Next        http.RoundTripper
+	tagsStatus  int
+	tokenStatus map[bool]int
+	blobs       map[string]registryBlob
+	tags        map[string]string
 }
 
 type registryBlob struct {

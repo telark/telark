@@ -153,6 +153,16 @@ func unreadableRegistryConfig(t *testing.T) {
 	t.Setenv("HELM_CONFIG_HOME", home)
 }
 
+func savedLogin(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	login := `{"auths":{"ghcr.io":{"auth":"dGVzdDp0ZXN0"}}}`
+	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(login), readable); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DOCKER_CONFIG", home)
+}
+
 func category(name string, spec map[string]any) runtime.Object {
 	return testutil.Resource("telark.io/v1alpha1", "Category", namespace, name, map[string]any{"spec": spec})
 }

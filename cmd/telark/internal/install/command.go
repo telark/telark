@@ -192,7 +192,9 @@ func (o *upgradeOptions) preflight(ctx context.Context, stdout io.Writer, cfg *a
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	published := func() ([]string, error) { return registry.Tags(constants.ChartRepository) }
+	published := func() ([]string, error) {
+		return fetch(registry, func() ([]string, error) { return registry.Tags(constants.ChartRepository) })
+	}
 	room := runtimeRoom(ctx, client, installed.Chart.Values, installed.Config, vals)
 	renamed := renamedValues(installed.Config, vals, chart.Values, o.resetValues)
 	nats := movedValues(natsMoves, constants.NATSConfig, constants.ChartNATS, installed.Config, vals, chart.Values, o.resetValues)

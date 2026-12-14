@@ -2,6 +2,8 @@ package install
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -165,6 +167,24 @@ func TestUpgradeStep(t *testing.T) {
 			testutil.Equal(t, codeLabel, result.Code, c.code)
 		})
 	}
+}
+
+// A chart directory pulls nothing, so listing the releases is the first call that meets the stale login.
+func TestUpgradeListsReleasesPastAStaleLogin(t *testing.T) {
+	_, kubeconfig := released(t, previous)
+	directory := t.TempDir()
+	if err := os.CopyFS(directory, os.DirFS(chartDirectory)); err != nil {
+		t.Fatal(err)
+	}
+	metadata := "apiVersion: v2\nname: telark\nversion: " + current + "\n"
+	if err := os.WriteFile(filepath.Join(directory, "Chart.yaml"), []byte(metadata), readable); err != nil {
+		t.Fatal(err)
+	}
+	savedLogin(t)
+	registry.RequireToken(t, http.StatusForbidden, http.StatusOK)
+	result := testutil.Run(t, upgradeCommand, kubeconfigFlag, kubeconfig, directoryFlag, directory, dryRunFlag)
+	testutil.Contains(t, stdoutLabel, result.Stdout, "✔ 1.2.0 → 1.2.1 is the next release\n")
+	testutil.Equal(t, codeLabel, result.Code, passed)
 }
 
 func TestUpgradeRefusals(t *testing.T) {

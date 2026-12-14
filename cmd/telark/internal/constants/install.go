@@ -116,6 +116,8 @@ const (
 	ReadStoredObjects    = "the stored objects"
 	ErrCopyJobPull       = "the pod %s can't pull the image of its container %s (%s: %s): fix the image or its registry access, " +
 		"then run telark upgrade again"
+	ErrRegistryRefused = "%w (retried without a saved login, after ghcr.io answered %d): if a login for ghcr.io is saved, " +
+		"remove it (docker logout ghcr.io, helm registry logout ghcr.io) and try again"
 	ErrCopyClaimsHeld = "these pods still mount a claim the copy uses: %s (%w): delete each one that doesn't end by itself " +
 		"(kubectl delete pod), then run telark upgrade again"
 )
@@ -143,6 +145,8 @@ const (
 	CosignIdentity             = "https://github.com/telark/telark/.github/workflows/release-charts.yaml@refs/tags/v%s"
 	CosignIssuerFlag           = "--certificate-oidc-issuer"
 	CosignIssuer               = "https://token.actions.githubusercontent.com"
+	CosignConfigPattern        = "telark-cosign-"
+	DockerConfigVariable       = "DOCKER_CONFIG="
 	TagSignedSince             = "0.3.0-0"
 	PinnedChart020             = "0.2.0"
 	PinnedDigest020            = "sha256:73cf5871a4370a85170b4aed425a2912eb8bdddbb1ac76009b43c89b4baffebc"

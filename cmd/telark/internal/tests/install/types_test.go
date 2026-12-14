@@ -14,6 +14,13 @@ type signatureCase struct {
 	code   int
 }
 
+type loginCase struct {
+	login     int
+	anonymous int
+	stderr    string
+	code      int
+}
+
 type pinCase struct {
 	version string
 	cosign  bool

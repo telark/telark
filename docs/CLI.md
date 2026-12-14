@@ -101,7 +101,7 @@ Installs Telark as the Helm release `telark` in the `-n` namespace, which it cre
 | `--dry-run` | off | Changes nothing, see below |
 
 1. It runs the checks of `telark check --pre` with the merged values: the mode, `app.persistence.storageClass`, and `kyverno.enabled=false`, which then requires the Kyverno you run. Any × stops it.
-2. It pulls `oci://ghcr.io/telark/charts/telark` and checks its [signature](#the-chart-signature).
+2. It pulls `oci://ghcr.io/telark/charts/telark` and checks its [signature](#the-chart-signature). The pull uses a ghcr.io login saved by `helm` or `docker`, and goes on without it when ghcr.io refuses it (401 or 403): the chart is public.
 3. It installs with server-side apply and a five-minute timeout.
 4. It prints the next steps: `telark check`, then `telark auth enroll --email <the bootstrap admin>`.
 
@@ -228,7 +228,7 @@ The rights are those of [the exporter's copy](#moving-the-exporters-data), plus 
 
 The release workflow signs the telark chart keyless with cosign, from the workflow run on the chart's own tag. `telark install` and `telark upgrade` check the chart by the digest they pulled, so what they install is what was signed. They run `cosign verify ghcr.io/telark/charts/telark@<digest>` with that run's identity, `https://github.com/telark/telark/.github/workflows/release-charts.yaml@refs/tags/v<version>`, and GitHub's OIDC issuer. A signature that doesn't verify is a ×.
 
-- **cosign:** install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 2.6 or later to have this check. Without it the line is a ‼ and the command goes on. The signature is a Sigstore bundle stored beside the chart, which cosign 2.5 and older can't find, so they report "no signatures found".
+- **cosign:** install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 2.6 or later to have this check. Without it the line is a ‼ and the command goes on. The signature is a Sigstore bundle stored beside the chart, which cosign 2.5 and older can't find, so they report "no signatures found". cosign runs with an empty Docker configuration, so a registry login you saved never reaches it.
 - **0.2.0 to 0.2.3:** these charts were signed from a branch, an identity the CLI never accepts. The CLI, signed itself, pins each one's digest instead: the chart passes only at that digest, cosign or not, and a different digest is a ×.
 - **Older charts**, such as 0.1.x, have no pin and are a ×: install them with `helm`, and check them as [Publishing](PUBLISHING.md#5-sign-with-cosign) shows.
 

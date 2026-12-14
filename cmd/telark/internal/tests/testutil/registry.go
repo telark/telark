@@ -28,6 +28,14 @@ const (
 	schemaVersion  = 2
 	chartDirPrefix = "telark-test-chart"
 	notAChart      = "not a chart archive"
+	tokenPath      = "/token"
+	tokenChallenge = `Bearer realm="https://ghcr.io/token",service="ghcr.io"`
+	tokenAnswer    = `{"token":"test","errors":[{"code":"DENIED","message":"denied"}]}`
+)
+
+const (
+	authorizationHeader = "Authorization"
+	challengeHeader     = "WWW-Authenticate"
 )
 
 // It swaps a process-wide transport, so only a TestMain may call it.
@@ -76,9 +84,24 @@ func (r *Registry) FailTags(t testing.TB) {
 	t.Cleanup(func() { r.tagsStatus = http.StatusOK })
 }
 
+// Like ghcr.io, every read then needs a token, and the token endpoint answers a saved login and none each with its status.
+func (r *Registry) RequireToken(t testing.TB, login, anonymous int) {
+	r.tokenStatus = map[bool]int{true: login, false: anonymous}
+	t.Cleanup(func() { r.tokenStatus = nil })
+}
+
 func (r *Registry) RoundTrip(request *http.Request) (*http.Response, error) {
 	if request.URL.Host != registryHost {
 		return r.Next.RoundTrip(request)
+	}
+	if r.tokenStatus != nil && request.URL.Path == tokenPath {
+		_, _, login := request.BasicAuth()
+		return respond(request, r.tokenStatus[login], jsonType, tokenAnswer), nil
+	}
+	if r.tokenStatus != nil && request.Header.Get(authorizationHeader) == "" {
+		response := respond(request, http.StatusUnauthorized, jsonType, "")
+		response.Header.Set(challengeHeader, tokenChallenge)
+		return response, nil
 	}
 	parts := strings.Split(request.URL.Path, pathSeparator)
 	kind, reference := parts[len(parts)-coreSkip], parts[len(parts)-second]

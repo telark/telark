@@ -125,17 +125,19 @@ const boxStyle = (running: boolean, newest: boolean): React.CSSProperties => ({
 // One square per version from the oldest running (left) to the newest (dark); a dashed one runs
 // nowhere. Without an order, one plain square per running version.
 export const VersionStrip: React.FC<{ row: RepositorySummary }> = ({ row }) => {
-  const boxes = row.lineup
-    ? [...row.lineup].reverse().slice(-IMAGES_CONFIG.MAX_STRIP_BOXES)
-    : Array.from({ length: Math.min(row.running, IMAGES_CONFIG.MAX_STRIP_BOXES) }, () => true);
+  const boxes = (
+    row.lineup
+      ? [...row.lineup].reverse().slice(-IMAGES_CONFIG.MAX_STRIP_BOXES)
+      : Array.from({ length: Math.min(row.running, IMAGES_CONFIG.MAX_STRIP_BOXES) }, () => true)
+  ).map((running, offset) => ({ offset, running }));
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: SPACING.S6 }}>
       <span aria-hidden style={{ display: 'inline-flex', gap: SPACING.XXS }}>
-        {boxes.map((running, index) => (
+        {boxes.map(({ offset, running }) => (
           <span
-            // A position from the oldest, never reordered.
-            key={index}
-            style={boxStyle(running, row.lineup !== undefined && index === boxes.length - 1)}
+            // The offset from the oldest, never reordered.
+            key={offset}
+            style={boxStyle(running, row.lineup !== undefined && offset === boxes.length - 1)}
           />
         ))}
       </span>

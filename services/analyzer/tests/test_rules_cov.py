@@ -379,7 +379,8 @@ def test_change_correlation_adds_gen_ref_and_fact():
 
     # An entry without field changes changed nothing: no correlation. Missing values read as none.
     c = _one([_status(ready=1, pods=[pod])], changes=[_change(changes=[])])
-    assert "gen:42" not in [e.ref for e in c.evidence] and "began" not in c.summary
+    assert "gen:42" not in [e.ref for e in c.evidence]
+    assert "began" not in c.summary
     c = _one([_status(ready=1, pods=[pod])], changes=[_change(changes=[
         {"field": "env.X", "changeType": "added", "oldValue": None, "newValue": "1"}])])
     assert "10 min after change gen 42: env.X none→1" in c.facts
@@ -395,7 +396,9 @@ def test_correlation_cites_the_cause_not_the_health_field():
     assert c.params["change"] == "command[2] sleep 36000→exit 1" and "health" not in c.summary
     # Only the health field (the app went down with no write): nothing to cite.
     c = _one([_status(ready=1, pods=[pod])], changes=[_change(changes=[health])])
-    assert "gen:42" not in [e.ref for e in c.evidence] and "began" not in c.summary and "generation" not in c.params
+    assert "gen:42" not in [e.ref for e in c.evidence]
+    assert "began" not in c.summary
+    assert "generation" not in c.params
 
 
 def test_correlation_cites_the_old_value_of_a_swapped_ref():
@@ -443,11 +446,16 @@ def test_correlation_skips_a_change_made_after_the_incident_began():
                     changes=[{"field": "spec.paused", "changeType": "updated", "newValue": "true"}])
     c = _one([_status(ready=0, pods=[pod])], [backoff], changes=[pause, _change(minutes_ago=10)])
     refs = [e.ref for e in c.evidence]
-    assert "gen:42" in refs and "gen:43" not in refs and c.params["generation"] == "42"
-    assert "It began 1 min after change gen 42" in c.summary and "paused" not in c.summary
+    assert "gen:42" in refs
+    assert "gen:43" not in refs
+    assert c.params["generation"] == "42"
+    assert "It began 1 min after change gen 42" in c.summary
+    assert "paused" not in c.summary
     # Nothing precedes the incident: no cause at all.
     c = _one([_status(ready=0, pods=[pod])], [backoff], changes=[pause])
-    assert "gen:43" not in [e.ref for e in c.evidence] and "began" not in c.summary and "generation" not in c.params
+    assert "gen:43" not in [e.ref for e in c.evidence]
+    assert "began" not in c.summary
+    assert "generation" not in c.params
 
 
 def test_correlation_cites_the_re_break_not_the_earlier_fix():
@@ -457,7 +465,8 @@ def test_correlation_cites_the_re_break_not_the_earlier_fix():
     rebreak = _change(minutes_ago=2.1, generation=5)
     backoff = _event("BackOff", f"Back-off restarting failed container api in pod {POD}")
     c = _one([_status(ready=1, pods=[pod])], [backoff], changes=[rebreak, fix])
-    assert c.params["generation"] == "5" and "It began 0 min after change gen 5" in c.summary
+    assert c.params["generation"] == "5"
+    assert "It began 0 min after change gen 5" in c.summary
 
 
 def test_correlation_ignores_the_backoff_of_a_replaced_pod():
@@ -491,7 +500,9 @@ def test_born_down_workload_cites_no_change():
     stuck = _pod(phase="Pending", waiting="CreateContainerConfigError")
     c = _one([_status(desired=1, ready=0, pods=[stuck])], changes=[born], run=run)
     assert (c.kind, c.reason, c.severity) == ("other", "other.container_config_error", "critical")
-    assert "gen:1" not in [e.ref for e in c.evidence] and "change" not in c.summary and "generation" not in c.params
+    assert "gen:1" not in [e.ref for e in c.evidence]
+    assert "change" not in c.summary
+    assert "generation" not in c.params
 
 
 def test_a_change_made_during_an_open_outage_is_not_its_cause():
@@ -502,7 +513,8 @@ def test_a_change_made_during_an_open_outage_is_not_its_cause():
     born = _change(minutes_ago=20, generation=1, change_class="incident", changes=[health])
     stuck = _pod(phase="Pending", waiting="CreateContainerConfigError")
     c = _one([_status(desired=1, ready=0, pods=[stuck])], changes=[edit, born])
-    assert (c.kind, c.reason) == ("other", "other.container_config_error") and "change" not in c.summary
+    assert (c.kind, c.reason) == ("other", "other.container_config_error")
+    assert "change" not in c.summary
     # Broken at gen 4, a failed fix at gen 5 replaced the pod: the new pod's BackOff postdates gen 5; gen 4 is cited.
     command = {"field": "command[2]", "changeType": "updated", "oldValue": "sleep 36000", "newValue": "exit 1"}
     broke = _change(minutes_ago=10, generation=4, change_class="incident", changes=[health, command])
@@ -510,7 +522,8 @@ def test_a_change_made_during_an_open_outage_is_not_its_cause():
     crashing = _pod(restarts=1, waiting="CrashLoopBackOff", last="Error", code=1)
     backoff = _event("BackOff", f"Back-off restarting failed container api in pod {POD}")
     c = _one([_status(desired=1, ready=0, pods=[crashing])], [backoff], changes=[attempt, broke])
-    assert c.params["generation"] == "4" and "gen:5" not in [e.ref for e in c.evidence]
+    assert c.params["generation"] == "4"
+    assert "gen:5" not in [e.ref for e in c.evidence]
     # A recovery closed the outage: a later change is a cause again.
     recovered = {**_change(minutes_ago=6, generation=3, incident=False, change_class="recovery"), "isRecovery": True}
     c = _one([_status(desired=2, ready=1)], overview=DEGRADED, changes=[edit, recovered, born])

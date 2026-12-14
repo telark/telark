@@ -7,6 +7,10 @@ export const IMAGES_PERMISSIONS: { VIEW: RequiredPermission } = {
   VIEW: { scope: 'images', level: 'ReadOnly' },
 };
 
+const ageInDays = (days: number) => (days < 1 ? 'less than a day' : pluralize(days, 'day'));
+
+const limitText = (limit?: string) => (limit ? `${limit} limit` : 'no limit');
+
 export const IMAGES_CONFIG = {
   // Discovery collects every 5 minutes by default; a minute keeps a new pass under a minute old.
   POLL_MS: 60_000,
@@ -150,13 +154,13 @@ export const IMAGES_TEXTS = {
   RUNNING: (running: number, oldestDays?: number) =>
     oldestDays === undefined
       ? `${running} running`
-      : `${running} running, oldest ${oldestDays < 1 ? 'less than a day' : pluralize(oldestDays, 'day')}`,
+      : `${running} running, oldest ${ageInDays(oldestDays)}`,
   NOT_RUNNING: 'Not running',
   PUBLIC: 'Public',
   PUBLIC_HINT: 'No pod names a pull secret for it.',
   OF_REQUEST: 'of request',
   MEMORY_TITLE: (used: string, request: string, limit?: string) =>
-    `${used} used, ${request} request, ${limit ? `${limit} limit` : 'no limit'}`,
+    `${used} used, ${request} request, ${limitText(limit)}`,
   HEALTH_LABEL: (score: number) => `Health score ${score} of 100`,
 } as const;
 
@@ -213,7 +217,7 @@ export const IMAGE_DETAIL_TEXTS = {
   OPEN_REGISTRY: 'Open in registry',
   NEWEST: 'Newest',
   BEHIND: (count: number) => `${count} behind`,
-  AGE: (days: number) => (days < 1 ? 'less than a day' : pluralize(days, 'day')),
+  AGE: ageInDays,
   BUILT_AGE: (age: string, size?: string) => [`${age} old`, size].filter(Boolean).join(', '),
   VERSION_COLUMNS: {
     TAG: 'Tag',

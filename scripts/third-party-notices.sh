@@ -9,14 +9,17 @@ trap 'rm -f "$deps" "$seen"' EXIT
 
 # emit <dir> <label> <root>: a text printed once is referenced by its first label, not repeated.
 emit() {
-	for f in $(find "$1" -maxdepth 1 -type f | grep -iE '/(licen[cs]e|copying|copyright|notice|patents)[^/]*$' | grep -vE '\.go$' | sort); do
+	dir=$1
+	label=$2
+	root=$3
+	for f in $(find "$dir" -maxdepth 1 -type f | grep -iE '/(licen[cs]e|copying|copyright|notice|patents)[^/]*$' | grep -vE '\.go$' | sort); do
 		sum=$(cksum < "$f" | cut -d ' ' -f 1,2)
 		first=$(awk -v s="$sum " 'index($0, s) == 1 { print substr($0, length(s) + 1); exit }' "$seen")
 		if [ -n "$first" ]; then
-			echo "${f#"$3"/}: same text as printed for $first"
+			echo "${f#"$root"/}: same text as printed for $first"
 		else
-			echo "$sum $2" >> "$seen"
-			echo "--- ${f#"$3"/}"
+			echo "$sum $label" >> "$seen"
+			echo "--- ${f#"$root"/}"
 			cat "$f"
 			echo
 		fi

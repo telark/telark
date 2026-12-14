@@ -261,41 +261,45 @@ func ListUserResourcesWithCacheInvalidation() func(http.ResponseWriter, *http.Re
 
 func PatchUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, existingUser, body, ok := userPatchRequest(w, r)
-		if !ok {
-			return
-		}
+		patchUserByID(w, r, optimizer)
+	}
+}
 
-		addedGroups, removedGroups, ok := guardUserPatch(w, r, existingUser, body)
-		if !ok {
-			return
-		}
+func patchUserByID(w http.ResponseWriter, r *http.Request, optimizer *performance.Optimizer) {
+	userID, existingUser, body, ok := userPatchRequest(w, r)
+	if !ok {
+		return
+	}
 
-		release, ok := fenceIdentities(w, r, userID, body)
-		if !ok {
-			return
-		}
-		defer release()
+	addedGroups, removedGroups, ok := guardUserPatch(w, r, existingUser, body)
+	if !ok {
+		return
+	}
 
-		_, rolesPatched := body[constants.FieldRoleRefs]
-		oldRoles := existingUser.RoleRefs
+	release, ok := fenceIdentities(w, r, userID, body)
+	if !ok {
+		return
+	}
+	defer release()
 
-		if !userutils.ExtractAndMergeUserForPatch(existingUser, body, w) {
-			return
-		}
+	_, rolesPatched := body[constants.FieldRoleRefs]
+	oldRoles := existingUser.RoleRefs
 
-		if !mirrorGroups(w, r, optimizer, userID, addedGroups, removedGroups) {
-			return
-		}
-		if !patchUserResource(w, r, userID, body, optimizer) {
-			return
-		}
-		if rolesPatched {
-			emitRoleChanged(userID, oldRoles, body)
-		}
-		if bootstrap.Marks(body) {
-			bootstrap.MarkerSet(optimizer, userID)
-		}
+	if !userutils.ExtractAndMergeUserForPatch(existingUser, body, w) {
+		return
+	}
+
+	if !mirrorGroups(w, r, optimizer, userID, addedGroups, removedGroups) {
+		return
+	}
+	if !patchUserResource(w, r, userID, body, optimizer) {
+		return
+	}
+	if rolesPatched {
+		emitRoleChanged(userID, oldRoles, body)
+	}
+	if bootstrap.Marks(body) {
+		bootstrap.MarkerSet(optimizer, userID)
 	}
 }
 

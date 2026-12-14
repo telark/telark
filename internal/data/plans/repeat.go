@@ -49,16 +49,8 @@ func windowAt(r *ProtectionPlanRepeat, now time.Time) (start, end time.Time, ok 
 	today, _ := time.Parse(time.DateOnly, now.In(loc).Format(time.DateOnly))
 	for offset := repeatScanFirstDay; offset <= repeatScanLastDay; offset++ {
 		day := today.AddDate(constants.DefaultInitValue, constants.DefaultInitValue, offset)
-		if !slices.Contains(r.Days, strings.ToLower(day.Weekday().String()[:repeatDayNameLen])) {
-			continue
-		}
-		endDay := day
-		if endMinutes < startMinutes {
-			endDay = day.AddDate(constants.DefaultInitValue, constants.DefaultInitValue, constants.SingleItem)
-		}
-		occurrenceStart, occurrenceEnd := wallClock(day, startMinutes, loc), wallClock(endDay, endMinutes, loc)
-		// A gap can leave an occurrence with no length (Paris 02:00 to 03:00 on the spring-forward day).
-		if !occurrenceEnd.After(occurrenceStart) {
+		occurrenceStart, occurrenceEnd, occurs := occurrenceOn(r.Days, day, startMinutes, endMinutes, loc)
+		if !occurs {
 			continue
 		}
 		// A daylight-saving gap can push an end past the next start: the two run as one window.
@@ -74,6 +66,21 @@ func windowAt(r *ProtectionPlanRepeat, now time.Time) (start, end time.Time, ok 
 		start, end, ok = occurrenceStart, occurrenceEnd, true
 	}
 	return start, end, ok && end.After(now)
+}
+
+func occurrenceOn(
+	days []string, day time.Time, startMinutes, endMinutes int, loc *time.Location,
+) (start, end time.Time, ok bool) {
+	if !slices.Contains(days, strings.ToLower(day.Weekday().String()[:repeatDayNameLen])) {
+		return start, end, false
+	}
+	endDay := day
+	if endMinutes < startMinutes {
+		endDay = day.AddDate(constants.DefaultInitValue, constants.DefaultInitValue, constants.SingleItem)
+	}
+	start, end = wallClock(day, startMinutes, loc), wallClock(endDay, endMinutes, loc)
+	// A gap can leave an occurrence with no length (Paris 02:00 to 03:00 on the spring-forward day).
+	return start, end, end.After(start)
 }
 
 // The window a repeating plan is in or waits for, in the form status.window stores, and whether

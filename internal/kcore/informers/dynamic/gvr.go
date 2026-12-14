@@ -28,10 +28,7 @@ func GVRsForKinds(
 		}
 		for i := range list.APIResources {
 			r := &list.APIResources[i]
-			if !apiResourceWatchable(r) {
-				continue
-			}
-			if _, want := kindSet[r.Kind]; !want {
+			if _, want := kindSet[r.Kind]; !want || !apiResourceWatchable(r) {
 				continue
 			}
 			gvr := gv.WithResource(r.Name)

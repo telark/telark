@@ -16,7 +16,7 @@ import asyncio
 import base64
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 import httpx
@@ -179,6 +179,15 @@ def _workload_entries(app: dict, doc: AppInsights, excluded: list[str]) -> list[
         subject == SUBJECT_TEMPLATE.format(kind=e[1], name=e[2]) and ns in (None, e[0]) for ns, subject in incident))
 
 
+async def _workload_pods(reader: _Reader, run: Run, namespace: str, subject: str, obj: dict) -> list[dict] | None:
+    pods = run.pods_cache.get((namespace, subject))
+    if pods is not None:
+        return pods
+    selector = selector_string((obj.get("spec") or {}).get("selector"))
+    return await reader.list(K8S_PODS_PATH.format(namespace=namespace),
+                             {K8S_PARAM_LABEL_SELECTOR: selector}) if selector else []
+
+
 async def _workloads(inputs: ReviewInputs, reader: _Reader, run: Run, entries: list[tuple[str, str, str]]) -> bool:
     ok = True
     for namespace, kind, name in entries:
@@ -191,16 +200,17 @@ async def _workloads(inputs: ReviewInputs, reader: _Reader, run: Run, entries: l
         if obj is _GONE:
             inputs.gone.add((namespace, kind, name))
             continue
-        pods = run.pods_cache.get((namespace, subject))
-        if obj is not None and pods is None:
-            selector = selector_string((obj.get("spec") or {}).get("selector"))
-            pods = await reader.list(K8S_PODS_PATH.format(namespace=namespace),
-                                     {K8S_PARAM_LABEL_SELECTOR: selector}) if selector else []
-        if obj is None or pods is None:
+        if obj is None or (pods := await _workload_pods(reader, run, namespace, subject, obj)) is None:
             ok = False
             continue
         inputs.workloads[(namespace, subject)] = WorkloadInput(kind, name, namespace, subject, obj, pods)
     return ok
+
+
+def _service_selector(inputs: ReviewInputs, namespace: str, name: str) -> dict:
+    service = next((s for s in inputs.items(FAMILY_SERVICES, namespace) or []
+                    if (s.get("metadata") or {}).get("name") == name), None)
+    return ((service or {}).get("spec") or {}).get("selector") or {}
 
 
 async def _selector_pods(inputs: ReviewInputs, reader: _Reader, excluded: list[str]) -> None:
@@ -208,9 +218,7 @@ async def _selector_pods(inputs: ReviewInputs, reader: _Reader, excluded: list[s
         namespace, name = res.get("namespace"), res.get("name")
         if (res.get("kind") or "").lower() != KIND_SERVICE or namespace in excluded:
             continue
-        service = next((s for s in inputs.items(FAMILY_SERVICES, namespace) or []
-                        if (s.get("metadata") or {}).get("name") == name), None)
-        selector = ((service or {}).get("spec") or {}).get("selector") or {}
+        selector = _service_selector(inputs, namespace, name)
         if not selector:
             continue
         body = await reader.get(K8S_PODS_PATH.format(namespace=namespace),
@@ -271,6 +279,32 @@ def _bucket(raw: str) -> list[int] | None:
     return fields if shift == 0 and len(fields) > IMAGES_BUCKET_MEM_P95_KIB else None
 
 
+def _hourly_buckets(fields: dict[str, str]) -> Iterator[tuple[int, list[int]]]:
+    for hour, raw in fields.items():
+        bucket = _bucket(raw)
+        if bucket is None or not hour.isdigit() or not bucket[IMAGES_BUCKET_SAMPLES]:
+            continue
+        yield int(hour), bucket
+
+
+async def _usage_samples(redis, wl: WorkloadInput, records: list[dict]) -> list[dict]:
+    hours: dict[int, dict] = {}
+    for record in records:
+        # The earlier digest first, so the current one wins the hours both ran in.
+        for digest in (record.get("prevDigest"), record.get("digest")):
+            if not digest or not record.get("repository") or not record.get("container"):
+                continue
+            fields = await redis.hgetall(IMAGES_USAGE_HOURLY_KEY.format(
+                repository=record["repository"], digest=digest, namespace=wl.namespace, kind=wl.kind,
+                name=wl.name, container=record["container"]))
+            for hour, bucket in _hourly_buckets(fields):
+                hours.setdefault(hour, {})[record["container"]] = {
+                    USAGE_CPU_MILLI: bucket[IMAGES_BUCKET_CPU_P95],
+                    USAGE_MEM_BYTES: bucket[IMAGES_BUCKET_MEM_P95_KIB] * IMAGES_BUCKET_KIB}
+    return [{USAGE_SAMPLE_TIME: hour * IMAGES_BUCKET_HOUR_S, USAGE_SAMPLE_CONTAINERS: containers}
+            for hour, containers in sorted(hours.items())][-USAGE_SAMPLES_MAX:]
+
+
 async def _usage(inputs: ReviewInputs, redis, now_s: float) -> bool:
     """Per reviewed workload, discovery's hourly rollups of the digest each container runs and of the one it ran
     before, as samples (the hour's p95 per replica); False when Valkey fails or the sampler is off or stale."""
@@ -278,24 +312,7 @@ async def _usage(inputs: ReviewInputs, redis, now_s: float) -> bool:
         if not await _fresh(redis, IMAGES_USAGE_META_KEY, IMAGES_USAGE_LAST_SAMPLE, now_s, IMAGES_USAGE_STALE_S):
             return False
         for key, wl in inputs.workloads.items():
-            hours: dict[int, dict] = {}
-            for record in inputs.images.get(key, []):
-                # The earlier digest first, so the current one wins the hours both ran in.
-                for digest in (record.get("prevDigest"), record.get("digest")):
-                    if not digest or not record.get("repository") or not record.get("container"):
-                        continue
-                    fields = await redis.hgetall(IMAGES_USAGE_HOURLY_KEY.format(
-                        repository=record["repository"], digest=digest, namespace=wl.namespace, kind=wl.kind,
-                        name=wl.name, container=record["container"]))
-                    for hour, raw in fields.items():
-                        bucket = _bucket(raw)
-                        if bucket is None or not hour.isdigit() or not bucket[IMAGES_BUCKET_SAMPLES]:
-                            continue
-                        hours.setdefault(int(hour), {})[record["container"]] = {
-                            USAGE_CPU_MILLI: bucket[IMAGES_BUCKET_CPU_P95],
-                            USAGE_MEM_BYTES: bucket[IMAGES_BUCKET_MEM_P95_KIB] * IMAGES_BUCKET_KIB}
-            inputs.usage[key] = [{USAGE_SAMPLE_TIME: hour * IMAGES_BUCKET_HOUR_S, USAGE_SAMPLE_CONTAINERS: containers}
-                                 for hour, containers in sorted(hours.items())][-USAGE_SAMPLES_MAX:]
+            inputs.usage[key] = await _usage_samples(redis, wl, inputs.images.get(key, []))
     except RedisError:
         return False
     return True
@@ -305,6 +322,22 @@ def sufficient(samples: list[dict]) -> bool:
     """Enough usage history to judge: ANALYZER_USAGE_MIN_SAMPLES samples over ANALYZER_USAGE_MIN_SPAN_SEC."""
     return (len(samples) >= ANALYZER_USAGE_MIN_SAMPLES
             and samples[-1][USAGE_SAMPLE_TIME] - samples[0][USAGE_SAMPLE_TIME] >= ANALYZER_USAGE_MIN_SPAN_SEC)
+
+
+async def _namespace_lists(inputs: ReviewInputs, reader: _Reader, cache: dict) -> None:
+    for family, path in NAMESPACE_LISTS.items():
+        lists = inputs.lists.setdefault(family, {})
+        for namespace in inputs.namespaces:
+            if (family, namespace) not in cache:
+                items = await reader.list(path.format(namespace=namespace))
+                # Only a complete list is shared: a failure is this app's, the next one reads again.
+                if items is None:
+                    lists[namespace] = None
+                    continue
+                cache[(family, namespace)] = items
+            lists[namespace] = cache[(family, namespace)]
+        if all(items is not None for items in lists.values()):
+            inputs.complete.add(family)
 
 
 async def gather(app: dict, doc: AppInsights, run: Run, k8s: K8s | None, exporter_client: httpx.AsyncClient,
@@ -328,20 +361,7 @@ async def gather(app: dict, doc: AppInsights, run: Run, k8s: K8s | None, exporte
         return inputs
 
     reader = _Reader(k8s, inputs, deadline, clock)
-    cache = {} if ns_cache is None else ns_cache
-    for family, path in NAMESPACE_LISTS.items():
-        lists = inputs.lists.setdefault(family, {})
-        for namespace in inputs.namespaces:
-            if (family, namespace) not in cache:
-                items = await reader.list(path.format(namespace=namespace))
-                # Only a complete list is shared: a failure is this app's, the next one reads again.
-                if items is None:
-                    lists[namespace] = None
-                    continue
-                cache[(family, namespace)] = items
-            lists[namespace] = cache[(family, namespace)]
-        if all(items is not None for items in lists.values()):
-            inputs.complete.add(family)
+    await _namespace_lists(inputs, reader, {} if ns_cache is None else ns_cache)
 
     entries = _workload_entries(app, doc, run.excluded)
     inputs.capped = len(entries) > ANALYZER_REVIEW_WORKLOADS_MAX

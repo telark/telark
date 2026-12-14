@@ -19,6 +19,7 @@ const (
 	minEndpoints    = 50
 	unquoteFailed   = "%s: cannot unquote %s: %v"
 	notLiteral      = "%s is not a string literal; the scan cannot check it"
+	notScanned      = "%s names %s, which is no endpoint constant declared above it; the scan cannot check it"
 	verbSegmentHint = "%s = %q ends in a verb segment; the HTTP method carries the action"
 	finderHint      = "%s = %q contains a findby segment; address the resource or use internal/*"
 	tooFewHint      = "found %d endpoint constants under %s, want at least %d: the scan is broken"
@@ -67,7 +68,17 @@ func collectSpec(t *testing.T, pkg string, value *ast.ValueSpec, found map[strin
 	if !ok || selector.Sel.Name != endpointType {
 		return
 	}
+	prefix := pkg + "."
 	for i, name := range value.Names {
+		// A path several endpoints share is one scanned constant the others name.
+		if shared, ok := value.Values[i].(*ast.Ident); ok {
+			path, scanned := found[prefix+shared.Name]
+			if !scanned {
+				t.Fatalf(notScanned, name.Name, shared.Name)
+			}
+			found[prefix+name.Name] = path
+			continue
+		}
 		literal, ok := value.Values[i].(*ast.BasicLit)
 		if !ok {
 			t.Fatalf(notLiteral, name.Name)
@@ -76,7 +87,7 @@ func collectSpec(t *testing.T, pkg string, value *ast.ValueSpec, found map[strin
 		if err != nil {
 			t.Fatalf(unquoteFailed, name.Name, literal.Value, err)
 		}
-		found[pkg+"."+name.Name] = path
+		found[prefix+name.Name] = path
 	}
 }
 

@@ -3,12 +3,14 @@ package plans
 import "github.com/telark/telark/internal/rest/base"
 
 const (
+	protectionPlanByID base.Endpoint = "protectionplans/{id}"
+
 	// Served by the exporter.
 	CreateProtectionPlan     base.Endpoint = "protectionplans"
 	ListProtectionPlans      base.Endpoint = "protectionplans"
-	GetProtectionPlanByID    base.Endpoint = "protectionplans/{id}"
-	PatchProtectionPlanByID  base.Endpoint = "protectionplans/{id}"
-	DeleteProtectionPlanByID base.Endpoint = "protectionplans/{id}"
+	GetProtectionPlanByID    base.Endpoint = protectionPlanByID
+	PatchProtectionPlanByID  base.Endpoint = protectionPlanByID
+	DeleteProtectionPlanByID base.Endpoint = protectionPlanByID
 
 	// Served by discovery.
 	PrepareProtectionPlan        base.Endpoint = "protectionplans/prepare"

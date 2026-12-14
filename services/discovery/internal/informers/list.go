@@ -50,10 +50,7 @@ func (m *Manager) listRefsInNamespaces(
 				continue
 			}
 			ns := u.GetNamespace()
-			if _, keep := nsSet[ns]; !keep {
-				continue
-			}
-			if slices.Contains(excluded, ns) {
+			if _, keep := nsSet[ns]; !keep || slices.Contains(excluded, ns) {
 				continue
 			}
 			out = append(out, refFromUnstructured(u))

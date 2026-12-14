@@ -688,16 +688,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     state.runtime = Runtime(state.ollama_client, state.broadcaster)
     tasks = [asyncio.create_task(config_poll(state)), asyncio.create_task(worker_loop(state)),
              asyncio.create_task(review_loop(state))]
-    yield
-    if state.runtime.pull_task:
-        tasks.append(state.runtime.pull_task)
-    for task in tasks:
-        task.cancel()
-    await asyncio.gather(*tasks, return_exceptions=True)
-    for client in (state.ollama_client, state.exporter_client, k8s_http):
-        if client:
-            await client.aclose()
-    await state.redis.aclose()
+    try:
+        yield
+    finally:
+        if state.runtime.pull_task:
+            tasks.append(state.runtime.pull_task)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        for client in (state.ollama_client, state.exporter_client, k8s_http):
+            if client:
+                await client.aclose()
+        await state.redis.aclose()
 
 
 def redis_options() -> dict:

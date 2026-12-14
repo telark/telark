@@ -1189,8 +1189,9 @@ def test_sweep_skips_tick_when_exporter_unavailable(monkeypatch):
     _, missing = _sweep(env, monkeypatch, [], fail=exporter.ExporterUnavailable(503))
     assert missing == {} and env.gathered == []
     # Any other failure ends the tick before the cleanup too (review_loop logs it).
+    boom = RuntimeError("boom")
     with pytest.raises(RuntimeError):
-        _sweep(env, monkeypatch, [], fail=RuntimeError("boom"))
+        _sweep(env, monkeypatch, [], fail=boom)
     assert env.redis.hashes["analyzer:review"] == {"shop/old": "3:1"}
 
 
@@ -1203,16 +1204,21 @@ def test_sweep_forgets_the_last_app_after_two_empty_listings(monkeypatch):
     env.redis.hashes["analyzer:review"] = {"shop/gone": "3:1800000000"}
     # One empty listing deletes nothing, and the app listed again resets the count.
     _, missing = _sweep(env, monkeypatch, [])
-    assert gone in env.redis.store and missing == {"shop/gone": 1} and env.gathered == []
+    assert gone in env.redis.store
+    assert missing == {"shop/gone": 1}
+    assert env.gathered == []
     _, missing = _sweep(env, monkeypatch, [_summary("gone")], missing=missing)
     _, missing = _sweep(env, monkeypatch, [], missing=missing)
-    assert gone in env.redis.store and missing == {"shop/gone": 1}
+    assert gone in env.redis.store
+    assert missing == {"shop/gone": 1}
     assert "shop/gone" in env.redis.hashes["analyzer:review"]
     # A failed listing does not count: only the second successful empty one cleans up.
     _sweep(env, monkeypatch, [], missing=missing, fail=exporter.ExporterUnavailable(503))
-    assert gone in env.redis.store and missing == {"shop/gone": 1}
+    assert gone in env.redis.store
+    assert missing == {"shop/gone": 1}
     _, missing = _sweep(env, monkeypatch, [], missing=missing)
-    assert gone not in env.redis.store and missing == {}
+    assert gone not in env.redis.store
+    assert missing == {}
     assert "shop/gone" not in env.redis.zsets["analyzer:index"]
     assert "shop/gone" not in env.redis.hashes["analyzer:review"]
 

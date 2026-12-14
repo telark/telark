@@ -46,6 +46,16 @@ const TREND_COLORS: Record<Trend, string> = {
   same: DEFAULT_COLORS.TEXT_MUTED,
 };
 
+// The table elements stay native for assistive technology, laid out by the grid rows below, with
+// the user agent's cell padding, bold header and centered header text undone.
+const blockStyle: React.CSSProperties = { display: 'block' };
+
+const cellReset: React.CSSProperties = {
+  padding: SPACING.NONE,
+  fontWeight: 'inherit',
+  textAlign: 'inherit',
+};
+
 const mutedText: React.CSSProperties = {
   fontSize: FONT_SIZE.SM,
   lineHeight: LINE_HEIGHT.BASE,
@@ -115,8 +125,7 @@ const Head: React.FC<{ head: MirrorHead; align: 'left' | 'right' }> = ({ head, a
 );
 
 const Row: React.FC<{ row: MirrorRow }> = ({ row }) => (
-  <div
-    role="row"
+  <tr
     style={{
       ...gridStyle,
       padding: `${SPACING.SM}px ${SPACING.NONE}px`,
@@ -128,15 +137,25 @@ const Row: React.FC<{ row: MirrorRow }> = ({ row }) => (
       fontVariantNumeric: 'tabular-nums',
     }}
   >
-    <span
-      role="cell"
-      style={{ textAlign: 'right', fontSize: FONT_SIZE.LG, color: DEFAULT_COLORS.TEXT_SECONDARY }}
+    <td
+      style={{
+        ...cellReset,
+        textAlign: 'right',
+        fontSize: FONT_SIZE.LG,
+        color: DEFAULT_COLORS.TEXT_SECONDARY,
+      }}
     >
       {row.a}
-    </span>
-    <span
-      role="rowheader"
-      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}
+    </td>
+    <th
+      scope="row"
+      style={{
+        ...cellReset,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        minWidth: 0,
+      }}
     >
       <span style={{ ...mutedText, ...TRUNCATE_STYLE, maxWidth: '100%' }} title={row.label}>
         {row.label}
@@ -150,11 +169,9 @@ const Row: React.FC<{ row: MirrorRow }> = ({ row }) => (
       >
         {row.delta}
       </span>
-    </span>
-    <span role="cell" style={valueStyle}>
-      {row.b}
-    </span>
-  </div>
+    </th>
+    <td style={{ ...cellReset, ...valueStyle }}>{row.b}</td>
+  </tr>
 );
 
 const groupTitle: React.CSSProperties = {
@@ -180,9 +197,9 @@ function GroupTables<R extends { key: string }>({
   return groups.map((group) => (
     <section key={group.key} aria-label={group.label}>
       <h3 style={{ ...groupTitle, textAlign: align }}>{group.label}</h3>
-      <div role="table" aria-label={group.label}>
-        {group.rows.map(renderRow)}
-      </div>
+      <table aria-label={group.label} style={blockStyle}>
+        <tbody style={blockStyle}>{group.rows.map(renderRow)}</tbody>
+      </table>
     </section>
   ));
 }
@@ -215,14 +232,12 @@ const versionRowStyle: React.CSSProperties = {
 };
 
 const renderVersionRow = (row: VersionRow) => (
-  <div key={row.key} role="row" style={versionRowStyle}>
-    <span role="rowheader" style={{ ...mutedText, ...TRUNCATE_STYLE }} title={row.label}>
+  <tr key={row.key} style={versionRowStyle}>
+    <th scope="row" style={{ ...cellReset, ...mutedText, ...TRUNCATE_STYLE }} title={row.label}>
       {row.label}
-    </span>
-    <span role="cell" style={valueStyle}>
-      {row.value}
-    </span>
-  </div>
+    </th>
+    <td style={{ ...cellReset, ...valueStyle }}>{row.value}</td>
+  </tr>
 );
 
 // One version alone: the mirror's rows as label and value, without a change.

@@ -203,28 +203,43 @@ func assertNoFieldErrors(t *testing.T, errs field.ErrorList) {
 // would accept it. Every rendered policy goes through Kyverno's compile functions here, in every
 // template, scope and mode, with and without exclusions. No cluster needed.
 func TestKyvernoAcceptsEveryRenderedPolicy(t *testing.T) {
+	for _, c := range acceptCases() {
+		t.Run(c.mode+"/"+c.templateID+"/"+c.scopeType, func(t *testing.T) {
+			plan, resolved := acceptPlan(c.templateID, c.scopeType, c.mode, c.excluded)
+			rendered, err := datapolicies.Render(plan, resolved, nil)
+			if err != nil {
+				t.Fatalf("render: %v", err)
+			}
+			if len(rendered) == constants.DefaultInitValue {
+				t.Fatal("template rendered no policy")
+			}
+			for i := range rendered {
+				compileVpol(t, &rendered[i])
+				assertCRDShape(t, &rendered[i])
+			}
+		})
+	}
+}
+
+type acceptCase struct {
+	mode       string
+	templateID string
+	scopeType  string
+	excluded   bool
+}
+
+func acceptCases() []acceptCase {
+	var out []acceptCase
 	for _, mode := range []string{plans.ModeEnforce, plans.ModeAudit} {
 		for _, tpl := range plans.Templates {
 			for _, scopeType := range supportedScopes(tpl) {
 				for _, excluded := range []bool{false, true} {
-					t.Run(mode+"/"+tpl.ID+"/"+scopeType, func(t *testing.T) {
-						plan, resolved := acceptPlan(tpl.ID, scopeType, mode, excluded)
-						rendered, err := datapolicies.Render(plan, resolved, nil)
-						if err != nil {
-							t.Fatalf("render: %v", err)
-						}
-						if len(rendered) == constants.DefaultInitValue {
-							t.Fatal("template rendered no policy")
-						}
-						for i := range rendered {
-							compileVpol(t, &rendered[i])
-							assertCRDShape(t, &rendered[i])
-						}
-					})
+					out = append(out, acceptCase{mode: mode, templateID: tpl.ID, scopeType: scopeType, excluded: excluded})
 				}
 			}
 		}
 	}
+	return out
 }
 
 // Only the scopes the API lets a plan pick: prepare refuses the rest.

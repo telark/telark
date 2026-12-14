@@ -67,7 +67,9 @@ func CreatePasskey(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// A self-registration is saved only now that its credential verified.
-	rollback := func() {}
+	rollback := func() {
+		// An existing user has nothing to undo.
+	}
 	if user.ID == constants.EmptyString {
 		if user, err = authhelper.CreatePendingUser(user); err != nil {
 			shared.SendErrorResponse(w, registrationStatus(err), err)

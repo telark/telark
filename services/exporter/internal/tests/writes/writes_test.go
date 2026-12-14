@@ -25,6 +25,7 @@ import (
 	"github.com/telark/telark/services/exporter/internal/startup"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"sigs.k8s.io/yaml"
 )
 
@@ -215,27 +216,38 @@ func TestTopLevelStatusKeysReachTheStatusSubresource(t *testing.T) {
 				t.Fatalf(patchFmt, tc.name, w.Code, w.Body.String())
 			}
 
-			var main, status int
-			for _, wr := range writes(t, client) {
-				if wr.subresource != subStatus {
-					main++
-					continue
-				}
-				status++
-				if _, found := section(wr, keyStatus)[tc.statusKey]; !found {
-					t.Errorf(missingKeyFmt, tc.name, tc.statusKey, subStatus, wr.body)
-				}
-			}
+			main, status := countWrites(t, client, tc.name, tc.statusKey)
 			if main != tc.mainWrites || status != tc.statusWrites {
 				t.Fatalf("main patches = %d, status patches = %d, want %d and %d", main, status, tc.mainWrites, tc.statusWrites)
 			}
-			if tc.statusKey != constants.EmptyString {
-				obj := stored(t, client, v1alpha1.ApplicationMetadata, appName)
-				if _, found, _ := unstructured.NestedFieldNoCopy(obj.Object, keyStatus, tc.statusKey); !found {
-					t.Errorf("stored status lacks %q", tc.statusKey)
-				}
-			}
+			expectStoredStatusKey(t, client, tc.statusKey)
 		})
+	}
+}
+
+func countWrites(t *testing.T, client *dynamicfake.FakeDynamicClient, name, statusKey string) (mainWrites, statusWrites int) {
+	t.Helper()
+	for _, wr := range writes(t, client) {
+		if wr.subresource != subStatus {
+			mainWrites++
+			continue
+		}
+		statusWrites++
+		if _, found := section(wr, keyStatus)[statusKey]; !found {
+			t.Errorf(missingKeyFmt, name, statusKey, subStatus, wr.body)
+		}
+	}
+	return mainWrites, statusWrites
+}
+
+func expectStoredStatusKey(t *testing.T, client *dynamicfake.FakeDynamicClient, statusKey string) {
+	t.Helper()
+	if statusKey == constants.EmptyString {
+		return
+	}
+	obj := stored(t, client, v1alpha1.ApplicationMetadata, appName)
+	if _, found, _ := unstructured.NestedFieldNoCopy(obj.Object, keyStatus, statusKey); !found {
+		t.Errorf("stored status lacks %q", statusKey)
 	}
 }
 

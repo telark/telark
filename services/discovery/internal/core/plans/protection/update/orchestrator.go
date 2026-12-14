@@ -247,7 +247,9 @@ func lockRename(
 	name string,
 ) (func(), error) {
 	if deps.LockName == nil || validation.NormalizeName(name) == validation.NormalizeName(plan.Name) {
-		return func() {}, nil
+		return func() {
+			// No name was locked.
+		}, nil
 	}
 	return deps.LockName(ctx, name)
 }

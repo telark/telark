@@ -132,18 +132,23 @@ func TestAQueuedCreateGivesUpWithA503(t *testing.T) {
 			waited := time.Since(began)
 			release()
 
-			if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), string(constants.ErrCreateSlotBusy)) {
-				t.Fatalf("queued create = %d %s, want 503", w.Code, w.Body.String())
-			}
-			if (waited >= constants.CreateSlotWait) == c.gone {
-				t.Errorf("waited %s with the caller gone = %v, want the full %s only while it waits", waited, c.gone, constants.CreateSlotWait)
-			}
+			expectQueuedCreateRefused(t, w, waited, c.gone)
 			_, err := client.Resource(gvrOf(md)).Namespace(md.Namespace).Get(t.Context(), queuedName, metav1.GetOptions{})
 			if !k8serrors.IsNotFound(err) {
 				t.Errorf("the queued create was stored (%v)", err)
 			}
 			holdCreateSlots(t, installFake(t))()
 		})
+	}
+}
+
+func expectQueuedCreateRefused(t *testing.T, w *httptest.ResponseRecorder, waited time.Duration, gone bool) {
+	t.Helper()
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), string(constants.ErrCreateSlotBusy)) {
+		t.Fatalf("queued create = %d %s, want 503", w.Code, w.Body.String())
+	}
+	if (waited >= constants.CreateSlotWait) == gone {
+		t.Errorf("waited %s with the caller gone = %v, want the full %s only while it waits", waited, gone, constants.CreateSlotWait)
 	}
 }
 

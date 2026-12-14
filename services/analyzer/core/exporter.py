@@ -60,9 +60,9 @@ def _service_token() -> str:
         return ""
 
 
-async def _get(client: httpx.AsyncClient, url: str, timeout: float = EXPORTER_TIMEOUT_S,
+async def _get(client: httpx.AsyncClient, url: str, timeout_s: float = EXPORTER_TIMEOUT_S,
                params: dict | None = None) -> httpx.Response:
-    return await client.get(url, headers={HEADER_SERVICE_TOKEN: _service_token()}, timeout=timeout, params=params)
+    return await client.get(url, headers={HEADER_SERVICE_TOKEN: _service_token()}, timeout=timeout_s, params=params)
 
 
 async def fetch_config(client: httpx.AsyncClient) -> AnalyzerConfig:
@@ -104,11 +104,11 @@ async def get_application(client: httpx.AsyncClient, name: str) -> dict:
     return (resp.json() or {}).get(ENVELOPE_DATA) or {}
 
 
-async def _items(client: httpx.AsyncClient, url: str, timeout: float = EXPORTER_TIMEOUT_S,
+async def _items(client: httpx.AsyncClient, url: str, timeout_s: float = EXPORTER_TIMEOUT_S,
                  params: dict | None = None) -> list[dict]:
     """data.items of a list route; any failure is ExporterUnavailable."""
     try:
-        resp = await _get(client, url, timeout, params)
+        resp = await _get(client, url, timeout_s, params)
         if not resp.is_success:
             raise ExporterUnavailable(resp.status_code)
         items = ((resp.json() or {}).get(ENVELOPE_DATA) or {}).get(FIELD_ITEMS)

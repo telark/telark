@@ -1,7 +1,11 @@
 /* The command block (COMMAND_BLOCK_CLASS): a recessed terminal well under the panel-style tool
    tabs. The tab bar's band, line and padding sit deeper than a token reaches, so they start
-   from #root; the copy button's hover and focus need CSS. */
+   from #root; the copy button's hover and focus need CSS. It is a fieldset, so the user-agent
+   margin, padding and min-content width are undone. */
 .tk-command {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
   overflow: hidden;
   border: 1px solid var(--color-border-default);
   border-radius: 12px;

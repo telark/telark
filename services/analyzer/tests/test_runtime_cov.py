@@ -456,7 +456,8 @@ def test_pull_deletes_nothing_on_a_users_own_runtime(monkeypatch):
         rt.start_pull(MODEL)
 
     _run(fake, scenario)
-    assert fake.count("/api/delete") == 0 and fake.models == {"qwen2.5:7b", MODEL}
+    assert fake.count("/api/delete") == 0
+    assert fake.models == {"qwen2.5:7b", MODEL}
 
 
 def test_prune_waits_until_no_run_uses_a_model(monkeypatch):
@@ -473,7 +474,8 @@ def test_prune_waits_until_no_run_uses_a_model(monkeypatch):
 
     deleted_while_in_use, rt, _ = _run(fake, scenario)
     assert deleted_while_in_use == 0
-    assert fake.models == {MODEL} and rt.status.state == "ready"
+    assert fake.models == {MODEL}
+    assert rt.status.state == "ready"
 
 
 def test_prune_404_counts_as_deleted_and_a_failure_ends_the_pull(monkeypatch):
@@ -491,7 +493,8 @@ def test_prune_404_counts_as_deleted_and_a_failure_ends_the_pull(monkeypatch):
         return ready
 
     ready, rt, _ = _run(fake, scenario)
-    assert ready == "ready" and fake.count("/api/pull") == 1, "the failed delete skips the pull; the poll retries it"
+    assert ready == "ready", "the failed delete skips the pull; the poll retries it"
+    assert fake.count("/api/pull") == 1, "the failed delete skips the pull; the poll retries it"
     assert (rt.status.state, rt.status.reason) == ("model_missing", "pull_failed")
 
 
@@ -542,7 +545,8 @@ def test_prune_idle_failure_logs_once_per_streak(monkeypatch):
         await rt.prune_idle("granite4:350m")
 
     _run(fake, scenario, mode="fast")
-    assert len(warnings) == 1 and fake.models == {"granite4:350m"}
+    assert len(warnings) == 1
+    assert fake.models == {"granite4:350m"}
 
 
 GIB = 1024 ** 3

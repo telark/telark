@@ -269,7 +269,9 @@ def test_pull_maps_http_and_transport_errors():
 
 def test_delete_tolerates_404_and_maps_errors():
     _call(_respond(404, '{"error": "model not found"}'), lambda c: ollama.delete(c, "m"))
+    failing = _respond(500, "disk error")
     with pytest.raises(ollama.OllamaError):
-        _call(_respond(500, "disk error"), lambda c: ollama.delete(c, "m"))
+        _call(failing, lambda c: ollama.delete(c, "m"))
+    refusing = _raise(_connect_error(ConnectionRefusedError(111, "refused")))
     with pytest.raises(ollama.OllamaUnreachable):
-        _call(_raise(_connect_error(ConnectionRefusedError(111, "refused"))), lambda c: ollama.delete(c, "m"))
+        _call(refusing, lambda c: ollama.delete(c, "m"))

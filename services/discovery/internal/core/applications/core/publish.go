@@ -41,26 +41,33 @@ func PublishApplications(natsClient *natscore.NATSClient, apps []application.App
 			Data:    payload,
 			ResType: resourceshared.Application,
 		}
-		var lastErr error
-		for attempt := constants.DefaultAddValue; attempt <= attemptMax; attempt++ {
-			lastErr = publisher.PublishUpdate(params, natsClient)
-			if lastErr == nil {
-				MarkPublished(app)
-				if authored {
-					insights.Enqueue(app)
-				}
-				break
-			}
-			if attempt < attemptMax {
-				time.Sleep(interval)
-			}
-		}
-		if lastErr != nil {
+		if err := publishWithRetry(params, natsClient, attemptMax, interval); err != nil {
 			MarkPublishFailed(app)
 			constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
-				fmt.Sprintf(string(constants.WarnApplicationPublishFailed), app.Name, attemptMax, lastErr))
+				fmt.Sprintf(string(constants.WarnApplicationPublishFailed), app.Name, attemptMax, err))
+			continue
+		}
+		MarkPublished(app)
+		if authored {
+			insights.Enqueue(app)
 		}
 	}
+}
+
+func publishWithRetry(
+	params publisher.PublishUpdateParams, natsClient *natscore.NATSClient, attemptMax int, interval time.Duration,
+) error {
+	var lastErr error
+	for attempt := constants.DefaultAddValue; attempt <= attemptMax; attempt++ {
+		lastErr = publisher.PublishUpdate(params, natsClient)
+		if lastErr == nil {
+			return nil
+		}
+		if attempt < attemptMax {
+			time.Sleep(interval)
+		}
+	}
+	return lastErr
 }
 
 // The payload lands only if this publish succeeds, so it carries Published=True up front;

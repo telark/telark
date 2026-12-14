@@ -52,15 +52,10 @@ func TestBuiltinRoleScopes(t *testing.T) {
 	}
 
 	for _, r := range role.BuiltinRoles {
-		granted := make(map[string]role.PermissionLevel, len(r.ScopesAndPermissions))
-		for _, sp := range r.ScopesAndPermissions {
-			granted[sp.Scope] = sp.Level
-		}
+		granted := grantedLevels(r)
 
 		if r.ID == constants.RoleIDAdmin {
-			if len(granted) != constants.SingleItem || granted[role.ScopeAll] != role.PermissionLevelAdmin {
-				t.Errorf("Admin grants %v, want only %s=%s", granted, role.ScopeAll, role.PermissionLevelAdmin)
-			}
+			checkAdminGrant(t, granted)
 			continue
 		}
 
@@ -69,13 +64,33 @@ func TestBuiltinRoleScopes(t *testing.T) {
 			t.Errorf("unexpected builtin role %s (%s)", r.Name, r.ID)
 			continue
 		}
-		if len(granted) != len(scopes) {
-			t.Errorf("role %s grants %d scopes, want %d", r.Name, len(granted), len(scopes))
-		}
-		for _, scope := range scopes {
-			if granted[scope] != want {
-				t.Errorf("role %s grants %s=%q, want %q", r.Name, scope, granted[scope], want)
-			}
+		checkUniformGrant(t, r, granted, scopes, want)
+	}
+}
+
+func grantedLevels(r role.AccessRole) map[string]role.PermissionLevel {
+	granted := make(map[string]role.PermissionLevel, len(r.ScopesAndPermissions))
+	for _, sp := range r.ScopesAndPermissions {
+		granted[sp.Scope] = sp.Level
+	}
+	return granted
+}
+
+func checkAdminGrant(t *testing.T, granted map[string]role.PermissionLevel) {
+	t.Helper()
+	if len(granted) != constants.SingleItem || granted[role.ScopeAll] != role.PermissionLevelAdmin {
+		t.Errorf("Admin grants %v, want only %s=%s", granted, role.ScopeAll, role.PermissionLevelAdmin)
+	}
+}
+
+func checkUniformGrant(t *testing.T, r role.AccessRole, granted map[string]role.PermissionLevel, scopes []string, want role.PermissionLevel) {
+	t.Helper()
+	if len(granted) != len(scopes) {
+		t.Errorf("role %s grants %d scopes, want %d", r.Name, len(granted), len(scopes))
+	}
+	for _, scope := range scopes {
+		if granted[scope] != want {
+			t.Errorf("role %s grants %s=%q, want %q", r.Name, scope, granted[scope], want)
 		}
 	}
 }

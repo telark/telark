@@ -259,16 +259,18 @@ func extractVolumesUnstructured(u *unstructured.Unstructured, configMapSet, secr
 		if !ok {
 			continue
 		}
-		if cm, ok := vm["configMap"].(map[string]any); ok {
-			if name, ok := cm[k8sFieldName].(string); ok && name != constants.EmptyString {
-				configMapSet[name] = true
-			}
-		}
-		if sec, ok := vm["secret"].(map[string]any); ok {
-			if name, ok := sec["secretName"].(string); ok && name != constants.EmptyString {
-				secretSet[name] = true
-			}
-		}
+		addVolumeSourceName(vm["configMap"], k8sFieldName, configMapSet)
+		addVolumeSourceName(vm["secret"], "secretName", secretSet)
+	}
+}
+
+func addVolumeSourceName(raw any, nameField string, names map[string]bool) {
+	source, ok := raw.(map[string]any)
+	if !ok {
+		return
+	}
+	if name, ok := source[nameField].(string); ok && name != constants.EmptyString {
+		names[name] = true
 	}
 }
 

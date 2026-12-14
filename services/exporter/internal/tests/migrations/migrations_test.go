@@ -219,16 +219,21 @@ func TestRunAppliesPendingStepsAndRecordsEach(t *testing.T) {
 			if tt.failAt != noFailure && !errors.Is(err, errStep) {
 				t.Errorf("Run error = %v, want it to wrap the step's error", err)
 			}
-			if !slices.Equal(ran, tt.wantRan) {
-				t.Errorf("steps run = %v, want %v", ran, tt.wantRan)
-			}
-			if got, want := recordedSteps(t, client), records(tt.want.rollback, tt.wantRecorded...); !slices.Equal(got, want) {
-				t.Errorf("records written = %v, want %v", got, want)
-			}
-			if got := storedRecord(t, client); got != tt.want {
-				t.Errorf("stored record = %v, want %v", got, tt.want)
-			}
+			expectRunState(t, client, ran, tt.wantRan, tt.wantRecorded, tt.want)
 		})
+	}
+}
+
+func expectRunState(t *testing.T, client *dynamicfake.FakeDynamicClient, ran, wantRan, wantRecorded []int64, want migrationRecord) {
+	t.Helper()
+	if !slices.Equal(ran, wantRan) {
+		t.Errorf("steps run = %v, want %v", ran, wantRan)
+	}
+	if got, wantWritten := recordedSteps(t, client), records(want.rollback, wantRecorded...); !slices.Equal(got, wantWritten) {
+		t.Errorf("records written = %v, want %v", got, wantWritten)
+	}
+	if got := storedRecord(t, client); got != want {
+		t.Errorf("stored record = %v, want %v", got, want)
 	}
 }
 

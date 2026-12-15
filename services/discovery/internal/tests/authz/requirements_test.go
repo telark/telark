@@ -345,6 +345,9 @@ var wantRouteTable = map[string]xauthz.Requirement{
 	"GET /api/v1/images/registry/work":      xauthz.Internal,
 	"POST /api/v1/images/registry/results":  xauthz.Internal,
 	"GET /api/v1/images/repository/compare": xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/images/scan/findings":      xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/images/scan/diff":          xauthz.Read(roledata.ScopeImages),
+	"POST /api/v1/images/scan":              xauthz.Write(roledata.ScopeImages),
 
 	"GET /api/v1/policytemplates": xauthz.Denyable(
 		xauthz.Read(roledata.ScopeProtectionPlans), roledata.ActionViewProtectionPlans),

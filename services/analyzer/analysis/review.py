@@ -3,8 +3,8 @@
 GET only, like the tools: the app's workloads and their pods (reused from this run's
 status reads when present), four lists per app namespace (Services, PodDisruptionBudgets,
 HorizontalPodAutoscalers, NetworkPolicies), one pod probe per selector Service, the
-protection plans from the exporter, the analyzer's own usage samples and discovery's image
-records of each reviewed workload (Valkey, read-only). A read that
+protection plans from the exporter, the analyzer's own usage samples, discovery's image
+records of each reviewed workload and the scanner's summaries (Valkey, read-only). A read that
 fails, times out, is truncated or comes after the review wall leaves its family
 incomplete: its rules then neither create nor resolve a card. A workload GET that
 answers 404 is no failure: the workload is gone, and its cards resolve.
@@ -31,6 +31,7 @@ from core.constants import (
     FAMILY_EVENTS,
     FAMILY_IMAGES,
     FAMILY_PLANS,
+    FAMILY_SCANS,
     FAMILY_SERVICES,
     FAMILY_USAGE,
     FAMILY_WORKLOADS,
@@ -44,6 +45,13 @@ from core.constants import (
     IMAGES_CMP_STALE_S,
     IMAGES_META_KEY,
     IMAGES_META_LAST_PASS,
+    IMAGES_REPOSITORY_KEY,
+    IMAGES_SCAN_LAST_CHECK,
+    IMAGES_SCAN_META_KEY,
+    IMAGES_SCAN_SCANNED,
+    IMAGES_SCAN_SETTINGS_KEY,
+    IMAGES_SCAN_STALE_S,
+    IMAGES_SCAN_SUMMARY_KEY,
     IMAGES_STALE_S,
     IMAGES_USAGE_HOURLY_KEY,
     IMAGES_USAGE_LAST_SAMPLE,
@@ -96,6 +104,16 @@ class WorkloadInput:
     pods: list[dict]
 
 
+@dataclass(frozen=True)
+class Scan:
+    critical: int
+    high: int
+    fixable_critical: int
+    database_at: int
+    # The distribution stopped its security updates, so the counts may be too low.
+    end_of_life: bool
+
+
 @dataclass
 class ReviewInputs:
     app: dict
@@ -118,6 +136,10 @@ class ReviewInputs:
     images: dict[tuple[str, str], list[dict]] = field(default_factory=dict)
     # (namespace, subject) -> discovery's fresh before-and-after verdicts, one per container whose version changed
     comparisons: dict[tuple[str, str], list[dict]] = field(default_factory=dict)
+    # digest -> its vulnerability counts; a pending, failed or unsupported version has no entry, never a zero one
+    scans: dict[str, Scan] = field(default_factory=dict)
+    # repository -> the inventory's versions running outside the excluded namespaces
+    versions: dict[str, list[dict]] = field(default_factory=dict)
     plans: list[dict] | None = None
     env_names: dict[str, str] | None = None
     events: list[dict] = field(default_factory=list)
@@ -263,6 +285,54 @@ async def _images(inputs: ReviewInputs, redis, now_s: float) -> bool:
     return True
 
 
+def _scan(raw: str | None) -> Scan | None:
+    """A summary's counts, without its repository: the scanner may have pulled the digest from an excluded one."""
+    summary = _image_record(raw or "")
+    if summary is None or summary.get("state") != IMAGES_SCAN_SCANNED:
+        return None
+    try:
+        counts, fixable = summary["findings"]["counts"], summary["findings"]["fixable"]
+        scan = Scan(counts["critical"], counts["high"], fixable["critical"], summary["dbUpdatedAt"],
+                    summary.get("osEndOfLife") is True)
+    except (KeyError, TypeError):
+        return None
+    numbers = (scan.critical, scan.high, scan.fixable_critical, scan.database_at)
+    return scan if all(isinstance(n, int) for n in numbers) else None
+
+
+async def _scanning(redis, now_s: float) -> bool:
+    # As the scanner reads its settings: a missing or unreadable copy means enabled.
+    conf = _image_record(await redis.get(IMAGES_SCAN_SETTINGS_KEY) or "") or {}
+    return (conf.get("enabled") is not False
+            and await _fresh(redis, IMAGES_SCAN_META_KEY, IMAGES_SCAN_LAST_CHECK, now_s, IMAGES_SCAN_STALE_S))
+
+
+def _runs_outside(version: dict, excluded: list[str]) -> bool:
+    refs = version.get("workloads")
+    return (isinstance(version.get("digest"), str) and isinstance(refs, list)
+            and any(isinstance(ref, dict) and ref.get("namespace") not in excluded for ref in refs))
+
+
+async def _scans(inputs: ReviewInputs, redis, now_s: float) -> bool:
+    """The vulnerability counts of the versions the image records name and of the other running versions of their
+    repositories; False when Valkey fails, scanning is off or the scanner stopped."""
+    records = [r for found in inputs.images.values() for r in found]
+    try:
+        if not await _scanning(redis, now_s):
+            return False
+        for repository in sorted({r["repository"] for r in records if isinstance(r.get("repository"), str)}):
+            stored = await redis.hgetall(IMAGES_REPOSITORY_KEY.format(repository=repository))
+            inputs.versions[repository] = [v for v in _image_records(stored) if _runs_outside(v, inputs.excluded)]
+        named = [r.get(key) for r in records for key in ("digest", "prevDigest")]
+        named += [v["digest"] for versions in inputs.versions.values() for v in versions]
+        digests = sorted({d for d in named if isinstance(d, str) and d})
+        summaries = await redis.hmget(IMAGES_SCAN_SUMMARY_KEY, digests) if digests else []
+    except RedisError:
+        return False
+    inputs.scans = {d: scan for d, raw in zip(digests, summaries, strict=True) if (scan := _scan(raw)) is not None}
+    return True
+
+
 def _bucket(raw: str) -> list[int] | None:
     """The fields of one of discovery's rollup buckets (base64 of unsigned varints); None when it is not one."""
     try:
@@ -372,5 +442,7 @@ async def gather(app: dict, doc: AppInsights, run: Run, k8s: K8s | None, exporte
         # The rollups are keyed by the digests the image records name.
         if await _usage(inputs, redis, time.time()):
             inputs.complete.add(FAMILY_USAGE)
+        if await _scans(inputs, redis, time.time()):
+            inputs.complete.add(FAMILY_SCANS)
     await _selector_pods(inputs, reader, run.excluded)
     return inputs

@@ -151,6 +151,9 @@ class FakeRedis:
         target = self.hashes.get(name, {})
         return sum(target.pop(k, None) is not None for k in keys)
 
+    async def hmget(self, name, keys):
+        return [self.hashes.get(name, {}).get(k) for k in keys]
+
     async def hgetall(self, name):
         return dict(self.hashes.get(name, {}))
 

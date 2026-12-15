@@ -1,4 +1,4 @@
-GO_SERVICES := auth discovery exporter notifier
+GO_SERVICES := auth discovery exporter notifier scanner
 GO_PACKAGES := data rest kcore x-ware
 GO_CMDS     := telark
 GO_DIRS      := $(addprefix services/,$(GO_SERVICES)) $(addprefix internal/,$(GO_PACKAGES)) $(addprefix cmd/,$(GO_CMDS))

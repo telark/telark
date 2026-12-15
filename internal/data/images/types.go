@@ -106,6 +106,8 @@ type (
 		PullSecrets []string      `json:"pullSecrets,omitempty"`
 		// Derived from the name on read, never stored.
 		RegistryURL string `json:"registryUrl,omitempty"`
+		// Added on read while the scanner is deployed, never stored.
+		Scan *ScanRollup `json:"scan,omitempty"`
 	}
 
 	DigestEvent struct {
@@ -192,5 +194,121 @@ type (
 	Spread struct {
 		Median float64 `json:"median"`
 		P95    float64 `json:"p95"`
+	}
+
+	ScanCounts struct {
+		Critical int `json:"critical"`
+		High     int `json:"high"`
+		Medium   int `json:"medium"`
+		Low      int `json:"low"`
+		Unknown  int `json:"unknown"`
+	}
+
+	ScanTotals struct {
+		Total   int        `json:"total"`
+		Counts  ScanCounts `json:"counts"`
+		Fixable ScanCounts `json:"fixable"`
+		// Disclosed after the version's first scan, and when the last of them appeared.
+		New   ScanCounts `json:"new"`
+		NewAt int64      `json:"newAt,omitempty"`
+	}
+
+	// Findings is set only when State is scanned: a failed or unsupported version has no totals, never zero ones.
+	ScanSummary struct {
+		Repository string `json:"repository"`
+		State      string `json:"state"`
+		Reason     string `json:"reason,omitempty"`
+		OS         string `json:"os,omitempty"`
+		// The distribution stopped its security updates, so the findings may be incomplete.
+		OSEndOfLife    bool        `json:"osEndOfLife,omitempty"`
+		FirstScannedAt int64       `json:"firstScannedAt,omitempty"`
+		ScannedAt      int64       `json:"scannedAt"`
+		DBUpdatedAt    int64       `json:"dbUpdatedAt,omitempty"`
+		Findings       *ScanTotals `json:"findings,omitempty"`
+	}
+
+	// A hash. DBState is ok, or the reason the last refresh failed; DBUpdatedAt is 0 until a database was downloaded.
+	ScanMeta struct {
+		Engine      string `json:"engine" redis:"engine"`
+		DBState     string `json:"dbState" redis:"dbState"`
+		DBUpdatedAt int64  `json:"dbUpdatedAt" redis:"dbUpdatedAt"`
+		DBCheckedAt int64  `json:"dbCheckedAt" redis:"dbCheckedAt"`
+		Versions    int    `json:"versions" redis:"versions"`
+	}
+
+	ScanFinding struct {
+		ID             string `json:"id"`
+		Package        string `json:"package"`
+		Version        string `json:"version"`
+		FixedVersion   string `json:"fixedVersion,omitempty"`
+		Severity       string `json:"severity"`
+		SeveritySource string `json:"severitySource,omitempty"`
+		// The CVSS base score, 0 to 10; absent when no source scored it.
+		Score       float64 `json:"score,omitempty"`
+		Status      string  `json:"status,omitempty"`
+		Title       string  `json:"title,omitempty"`
+		URL         string  `json:"url,omitempty"`
+		Type        string  `json:"type,omitempty"`
+		Target      string  `json:"target,omitempty"`
+		FirstSeenAt int64   `json:"firstSeenAt"`
+	}
+
+	// An empty Severity asks for every one.
+	ScanFindingsQuery struct {
+		Offset   int
+		Limit    int
+		Severity string
+	}
+
+	// One repository's versions by scan state; Worst is the scanned version with the most severe findings, and nil says
+	// none was scanned, never that there are no findings.
+	ScanRollup struct {
+		Scanned     int         `json:"scanned"`
+		Pending     int         `json:"pending"`
+		Failed      int         `json:"failed"`
+		Unsupported int         `json:"unsupported"`
+		Skipped     int         `json:"skipped"`
+		Worst       *ScanTotals `json:"worst,omitempty"`
+	}
+
+	ScanFindingsPage struct {
+		Digest  string        `json:"digest"`
+		Summary ScanSummary   `json:"summary"`
+		Total   int           `json:"total"`
+		Offset  int           `json:"offset"`
+		Items   []ScanFinding `json:"items"`
+	}
+
+	// Items holds at most MaxScanDiffItems, the most severe first; Total and the counts cover them all.
+	ScanDiffGroup struct {
+		Total   int           `json:"total"`
+		Counts  ScanCounts    `json:"counts"`
+		Fixable ScanCounts    `json:"fixable"`
+		Items   []ScanFinding `json:"items"`
+	}
+
+	ScanDiff struct {
+		A          string        `json:"a"`
+		B          string        `json:"b"`
+		Introduced ScanDiffGroup `json:"introduced"`
+		Resolved   ScanDiffGroup `json:"resolved"`
+		Unchanged  ScanDiffGroup `json:"unchanged"`
+	}
+
+	// The repositories the scanner waits for a pull token of, and the registry reader's answer for one (no token: none to give).
+	ScanPulls struct {
+		Repositories []string `json:"repositories"`
+	}
+
+	ScanPullToken struct {
+		Repository string `json:"repository"`
+		Token      string `json:"token"`
+	}
+
+	// What the scanner keeps of one version on its volume.
+	ScanReport struct {
+		Digest   string        `json:"digest"`
+		Summary  ScanSummary   `json:"summary"`
+		Findings []ScanFinding `json:"findings"`
 	}
 )

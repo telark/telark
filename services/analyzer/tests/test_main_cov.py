@@ -1292,7 +1292,7 @@ def test_sweep_review_failure_logged_and_next_app_reviewed(monkeypatch):
 def test_review_log_has_no_names(monkeypatch):
     def every_family(name):
         inputs = _single_replica_inputs(name)
-        inputs.complete.add("I")
+        inputs.complete |= {"I", "V"}
         return inputs
 
     env = _reviewing(Env(monkeypatch, apps={"secret-app": _app("secret-app", namespace="secret-ns")}), monkeypatch,

@@ -75,7 +75,7 @@ func TestGuardConfigPatchLevelPerField(t *testing.T) {
 	}
 }
 
-// The three settings rules an admin can untick on a role must actually bite.
+// The settings rules an admin can untick on a role must actually bite.
 func TestGuardConfigPatchHonorsDenyRules(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -86,6 +86,8 @@ func TestGuardConfigPatchHonorsDenyRules(t *testing.T) {
 		{"discovery config denied", telarkconfig.FieldExcludedNamespaces, roledata.ActionEditDiscoveryConfig, roledata.PermissionLevelOwner},
 		{"snapshot storage denied", telarkconfig.FieldSnapshots, roledata.ActionEditSnapshotStorage, roledata.PermissionLevelOwner},
 		{"ai insights denied", telarkconfig.FieldAI, roledata.ActionControlAIInsights, roledata.PermissionLevelOwner},
+		{"image settings denied", telarkconfig.FieldImages, roledata.ActionEditImageSettings, roledata.PermissionLevelOwner},
+		{"image settings denied to an admin", telarkconfig.FieldImages, roledata.ActionEditImageSettings, roledata.PermissionLevelAdmin},
 	}
 
 	for _, tt := range tests {

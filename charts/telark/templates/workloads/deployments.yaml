@@ -14,6 +14,9 @@
 {{- end -}}
 {{- $_ := set $values.services.exporter "volumes" $volumes -}}
 {{- end -}}
+{{- if $values.services.scanner.persistence.enabled -}}
+{{- $_ := set $values.services.scanner "volumes" (list (dict "name" "data" "persistentVolumeClaim" (dict "claimName" (include "telark.scannerClaimName" $)))) -}}
+{{- end -}}
 {{- range $name, $svc := $values.services }}
 {{- if $svc.enabled }}
 ---

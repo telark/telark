@@ -958,6 +958,7 @@ FAMILY_DOCUMENT = "D"
 FAMILY_PLANS = "X"
 FAMILY_EVENTS = "E"
 FAMILY_IMAGES = "I"
+FAMILY_SCANS = "V"
 # family -> the per-namespace list path
 NAMESPACE_LISTS = {
     FAMILY_SERVICES: K8S_SERVICES_PATH,
@@ -1010,6 +1011,16 @@ VARINT_SHIFT = 7
 BASE64_QUANTUM = 4
 IMAGES_VERDICT_HIGHER = "higher"
 IMAGES_VERDICT_LOWER = "lower"
+# The vulnerability scans (read-only here): mirror internal/data/images' scan keys.
+IMAGES_REPOSITORY_KEY = "images:repo:{repository}"
+IMAGES_SCAN_SUMMARY_KEY = "images:vuln"
+IMAGES_SCAN_META_KEY = "images:scanmeta"
+IMAGES_SCAN_SETTINGS_KEY = "images:scanconf"
+IMAGES_SCAN_LAST_CHECK = "dbCheckedAt"
+IMAGES_SCAN_SCANNED = "scanned"
+# The scanner checks its database at least every 168 hours: a day past that, it is gone and its summaries are old.
+IMAGES_SCAN_STALE_S = 8 * 86400
+IMAGES_VERSION_CHANGE_WINDOW_S = 7 * 86400
 
 # -----------------------------------------------------------------------------
 # Recommendations (recommendations.py): the 62 v1 rules and their server texts
@@ -1220,6 +1231,16 @@ RECOMMENDATION_TEXT = {
     "images.memory_improvement": ("{workload} uses less memory since its image changed",
         "Container {containers} of {workload} uses {after} per replica on image {to}, against {before} on {from} "
         "({change}% less). This is observed with the new version, at {level} confidence."),
+    "images.critical_vulnerabilities": ("{workload} runs an image with critical vulnerabilities that have a fix",
+        "Container {containers} of {workload} runs an image with critical vulnerabilities that a newer package version "
+        "fixes: {critical} in {image}."),
+    "images.version_adds_vulnerabilities": ("{workload}'s new image version added vulnerabilities",
+        "Container {containers} of {workload} changed image version. {to} has {critical} critical and {high} high "
+        "vulnerabilities, against {criticalBefore} critical and {highBefore} high in {from}."),
+    "images.safer_version_in_cluster": ("A safer version of {workload}'s image already runs in the cluster",
+        "Container {containers} of {workload} runs version {version} with {critical} critical and {high} high "
+        "vulnerabilities, while version {saferVersion} of the same image, already running in the cluster, has "
+        "{saferCritical} critical and {saferHigh} high."),
     "images.pull_policy_mismatch": ("{workload}'s nodes may run different builds",
         "Container {containers} of {workload} pulls {image} only when missing ({pullPolicy}), so each node keeps "
         "whichever build it pulled first."),
@@ -1333,7 +1354,8 @@ INFLIGHT_RETRY_S = 0.5
 REVIEW_RECORD_TEMPLATE = "{generation}:{epoch}"
 REVIEW_RECORD_SEPARATOR = ":"
 REVIEW_FAMILIES = frozenset({FAMILY_WORKLOADS, FAMILY_SERVICES, FAMILY_PDBS, FAMILY_HPAS, FAMILY_NETPOLS, FAMILY_USAGE,
-                             FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_EVENTS, FAMILY_IMAGES})
+                             FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_EVENTS, FAMILY_IMAGES,
+                             FAMILY_SCANS})
 FAMILIES_SEPARATOR = ","
 INDEX_SCORE_MAX = "+inf"
 SWEEP_MISSING_LISTINGS = 2

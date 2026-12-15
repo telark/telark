@@ -113,6 +113,7 @@ type (
 		created     time.Time
 		ready       time.Time
 		started     int64
+		only        string
 		containers  map[string]*containerInfo
 	}
 

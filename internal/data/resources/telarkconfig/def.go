@@ -87,7 +87,15 @@ type AuthAlertsConfig struct {
 }
 
 type ImagesConfig struct {
-	RegistrySecret *SecretRef `json:"registrySecret,omitempty"`
+	RegistrySecret *SecretRef      `json:"registrySecret,omitempty"`
+	Scanning       *ScanningConfig `json:"scanning,omitempty"`
+}
+
+// Read only while the chart's scanner runs (services.scanner.enabled). A missing section reads as enabled, every 24 hours.
+type ScanningConfig struct {
+	Enabled             bool     `json:"enabled"`
+	RescanIntervalHours int      `json:"rescanIntervalHours"`
+	SkipRegistries      []string `json:"skipRegistries,omitempty"`
 }
 
 // A reference only: the Secret stays in its namespace, and the registry reader reads it in place.

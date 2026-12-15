@@ -4,12 +4,13 @@ default deny selects every telark pod, the allows below open only what each
 needs. The dashboard is the one entry point from outside the release (Ingress,
 Gateway or port-forward); the APIs take traffic from telark pods only. Egress
 stays open here: the services reach the API server, the OIDC issuer and each other.
-The registry reader and Ollama carry their own policies, which also limit egress
-(registry-networkpolicy, ollama-networkpolicy), and Valkey has its subchart's.
+The registry reader, the scanner and Ollama carry their own policies, which also limit egress
+(registry-, scanner- and ollama-networkpolicy), and Valkey has its subchart's.
 */}}
 {{- if (include "telark.modeValues" . | fromYaml).app.security.networkPolicy.enabled }}
 {{- $selector := include "telark.selectorLabels" (dict "root" .) }}
 {{- $ui := .Values.services.ui.name }}
+{{- $scanner := .Values.services.scanner.name }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -38,7 +39,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: NotIn
-        values: [{{ $ui | quote }}]
+        values: [{{ $ui | quote }}, {{ $scanner | quote }}]
   policyTypes:
     - Ingress
   ingress:

@@ -27,7 +27,7 @@ render instead, with the value to set.
 {{- end -}}
 {{- end -}}
 {{- if $oldRedis -}}
-{{- fail (printf "%s: keys of the Bitnami Redis chart, which Valkey replaces, so they would be ignored. Move each value to its new key (valkey.persistence.size for redis.master.persistence.size, valkey.resources for redis.master.resources, valkey.auth.usersExistingSecret for redis.auth.existingSecret, the rest in the key map of the 0.3.0 upgrade notes in docs/INSTALL.md), then drop each old key the release stores, as in --set %s=null. telark upgrade moves the keys that have a direct new home." (join ", " $oldRedis) (first $oldRedis)) -}}
+{{- fail (printf "%s: keys of the Bitnami Redis chart, which Valkey replaces, so they would be ignored. Move each value to its new key (valkey.persistence.size for redis.master.persistence.size, valkey.resources for redis.master.resources, valkey.auth.usersExistingSecret for redis.auth.existingSecret, the rest in the key map of the 0.3.0 upgrade notes in docs/UPGRADE.md), then drop each old key the release stores, as in --set %s=null. telark upgrade moves the keys that have a direct new home." (join ", " $oldRedis) (first $oldRedis)) -}}
 {{- end -}}
 {{- $valkey := .Values.valkey -}}
 {{- if or (not $valkey.auth.enabled) (not $valkey.auth.usersExistingSecret) $valkey.auth.aclConfig -}}
@@ -55,7 +55,7 @@ render instead, with the value to set.
 {{- if and $redis (not .Values.app.upgrade.startValkeyEmpty) -}}
 {{- $claim := lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "%s-valkey" .Release.Name) -}}
 {{- if ne (dig "metadata" "annotations" "telark.io/redis-copied-from" "" $claim) $redis.metadata.uid -}}
-{{- fail (printf "This release still runs Bitnami Redis (StatefulSet %s-redis-master), and Valkey starts on a new, empty volume: the analyzer's insights, notifications, pending invites, enrollment links and queued webhooks would be lost. Run telark upgrade, which copies the keys first, or apply the copy Job of the 0.3.0 upgrade notes in docs/INSTALL.md and upgrade again. To start empty instead: --set app.upgrade.startValkeyEmpty=true" .Release.Name) -}}
+{{- fail (printf "This release still runs Bitnami Redis (StatefulSet %s-redis-master), and Valkey starts on a new, empty volume: the analyzer's insights, notifications, pending invites, enrollment links and queued webhooks would be lost. Run telark upgrade, which copies the keys first, or apply the copy Job of the 0.3.0 upgrade notes in docs/UPGRADE.md and upgrade again. To start empty instead: --set app.upgrade.startValkeyEmpty=true" .Release.Name) -}}
 {{- end -}}
 {{- end -}}
 {{- /* The keys the official NATS chart and telark read: any other key under nats (Bitnami's) would be ignored. */ -}}
@@ -77,7 +77,7 @@ render instead, with the value to set.
 {{- end -}}
 {{- end -}}
 {{- if $unread -}}
-{{- fail (printf "%s: keys of the Bitnami NATS chart, which the official NATS chart replaces, so they would be ignored. Move each value to its new key (nats.config.jetstream.fileStore.pvc.size for nats.persistence.size, nats.container.image for nats.image, the rest in the key map of the 0.3.0 upgrade notes in docs/INSTALL.md), then drop each old key the release stores, as in --set %s=null. telark upgrade moves the keys that have a direct new home." (join ", " $unread) (first $unread)) -}}
+{{- fail (printf "%s: keys of the Bitnami NATS chart, which the official NATS chart replaces, so they would be ignored. Move each value to its new key (nats.config.jetstream.fileStore.pvc.size for nats.persistence.size, nats.container.image for nats.image, the rest in the key map of the 0.3.0 upgrade notes in docs/UPGRADE.md), then drop each old key the release stores, as in --set %s=null. telark upgrade moves the keys that have a direct new home." (join ", " $unread) (first $unread)) -}}
 {{- end -}}
 {{- end -}}
 

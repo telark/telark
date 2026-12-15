@@ -143,7 +143,7 @@ spec:
             - name: SESSION_COOKIE_HOST_PREFIX
               value: {{ include "telark.sessionCookieHostPrefix" $root | quote }}
 {{- end }}
-{{- with $serviceConfig.signingKey }}
+{{- with ternary $serviceConfig.signingKey "" (or (ne ($serviceConfig.signingKey | default "") "scanner") $values.services.scanner.enabled) }}
             - name: TELARK_{{ upper . }}_SIGNING_KEY
               valueFrom:
                 secretKeyRef:
@@ -209,15 +209,16 @@ spec:
                   key: {{ $cm.key }}
 {{- end }}
 {{- if and $includeResources $values.app.shared.resources }}
+{{- $resources := mergeOverwrite (deepCopy $values.app.shared.resources) ($serviceConfig.resources | default dict) }}
           resources:
             requests:
-              memory: {{ $values.app.shared.resources.requests.memory }}
-              cpu: {{ $values.app.shared.resources.requests.cpu }}
-              ephemeral-storage: {{ index $values.app.shared.resources.requests "ephemeral-storage" }}
+              memory: {{ $resources.requests.memory }}
+              cpu: {{ $resources.requests.cpu }}
+              ephemeral-storage: {{ index $resources.requests "ephemeral-storage" }}
             limits:
-              memory: {{ $values.app.shared.resources.limits.memory }}
-              cpu: {{ $values.app.shared.resources.limits.cpu }}
-              ephemeral-storage: {{ index $values.app.shared.resources.limits "ephemeral-storage" }}
+              memory: {{ $resources.limits.memory }}
+              cpu: {{ $resources.limits.cpu }}
+              ephemeral-storage: {{ index $resources.limits "ephemeral-storage" }}
 {{- end }}
 {{- if and $includeHealthCheck $healthCheck }}
 {{- range $probe := list "startupProbe" "livenessProbe" "readinessProbe" }}

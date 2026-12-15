@@ -85,6 +85,7 @@ app:
     signingKeys:
       auth: ""                  # auth's ceremony entries
       events: ""                # the events the exporter queues for the notifier
+      scanner: ""               # the calls to the image scanner
     # Valkey's server certificate from cert-manager, into valkey.tls.existingSecret (needs valkey.tls.enabled).
     valkeyTLS:
       certManager:
@@ -248,6 +249,7 @@ services:
     category: "discovery"
     useNatsCreds: true
     natsUser: publisher
+    signingKey: scanner   # only while services.scanner runs: it signs the calls to the scanner
     env:
       CORS_ALLOWED_ORIGINS: ""
       # The notifier resets a deleted application here, and another replica forwards a reset to the leader.
@@ -272,6 +274,7 @@ services:
       DISCOVERY_AUTO_CLEANUP_GRACE_PERIOD_SEC: "0"
       DISCOVERY_IMAGES_INTERVAL_SEC: "300"
       DISCOVERY_IMAGES_RETENTION_HOURS: "168"
+      DISCOVERY_SCANNER_ENABLED: '{{ .Values.services.scanner.enabled }}'
       DISCOVERY_IMAGES_USAGE_SAMPLE_SEC: "60"
       DISCOVERY_IMAGES_USAGE_HOURLY_DAYS: "14"
       DISCOVERY_IMAGES_USAGE_DAILY_DAYS: "90"
@@ -415,6 +418,53 @@ services:
       REGISTRY_READER_DOCKER_HUB_GAP_SEC: "600"   # Docker Hub counts each read against the quota the nodes' pulls share
     pdb:
       enabled: false
+    signingKey: scanner   # only while services.scanner runs: it signs the pull tokens it hands over
+  # Scans the images that run for known vulnerabilities with Trivy (INSTALL, "Image vulnerability scanning"). Off by
+  # default: it downloads a database of about 2 GB from the internet or your mirror.
+  scanner:
+    enabled: false
+    name: "scanner-service"
+    repository: "scanner"
+    # @ignore
+    version: 0.1.0
+    category: "image-metadata"
+    serviceToken: false
+    automountServiceAccountToken: false
+    signingKey: scanner
+    replicas: 1   # one queue, one volume
+    strategy: Recreate
+    autoscaling:
+      enabled: false
+    pdb:
+      enabled: false
+    # Its own sizing, merged over app.shared.resources: a match takes hundreds of MB in every mode, and the disk holds
+    # the databases.
+    resources:
+      requests:
+        memory: "256Mi"
+        ephemeral-storage: "4Gi"
+      limits:
+        memory: "1Gi"
+        ephemeral-storage: "12Gi"
+    egressPorts: [443]   # the registries' and the databases' ports: add 5000 for such a registry or mirror
+    # A claim keeps the databases and the SBOMs across restarts; without one, a new pod downloads and pulls them again.
+    persistence:
+      enabled: false
+      storageClass: ""
+      size: 12Gi
+    env:
+      SCANNER_DATA_DIR: "/data"
+      SCANNER_DB_REPOSITORY: ""        # a mirror of ghcr.io/aquasecurity/trivy-db:2
+      SCANNER_JAVA_DB_REPOSITORY: ""   # a mirror of ghcr.io/aquasecurity/trivy-java-db:1
+      SCANNER_IMAGE_TIMEOUT_SEC: "900"
+      SCANNER_MAX_IMAGE_MB: "2048"     # compressed; a larger image is reported as too large
+    volumeMounts:
+      - name: data
+        path: /data
+    volumes:
+      - name: data
+        emptyDir:
+          sizeLimit: 10Gi
   auth:
     enabled: true
     name: "auth-service"
@@ -534,6 +584,8 @@ valkey:
         permissions: "resetchannels +@all -@admin -@dangerous ~webhook:* ~notif:events ~health_check ~connectivity:service:*"
       analyzer:
         permissions: "resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs %R~images:*"
+      scanner:
+        permissions: "resetchannels +@all -@admin -@dangerous ~images:scan ~images:vuln ~images:scanmeta %R~images:scanconf %R~images:repo:* %R~images:meta ~health_check ~connectivity:service:*"
   # Opt in with a Secret you fill (keys tls.crt, tls.key, ca.crt) or with app.security.valkeyTLS.certManager.
   tls:
     enabled: false

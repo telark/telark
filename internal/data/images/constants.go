@@ -84,3 +84,50 @@ const (
 	// One field per repository@digest and one per repository (its lowest version): the 0-100 health score.
 	UsageHealthKey = "images:ru:health"
 )
+
+// Vulnerability scans. Discovery adds jobs to ScanStream and writes ScanSettingsKey; the scanner consumes the stream and
+// owns ScanSummaryKey (a hash, one field per digest) and ScanMetaKey. A version without a field is still pending.
+const (
+	ScanStream          = "images:scan"
+	ScanGroup           = "scanner"
+	ScanSummaryKey      = "images:vuln"
+	ScanMetaKey         = "images:scanmeta"
+	ScanSettingsKey     = "images:scanconf"
+	ScanFieldRepository = "repository"
+	ScanFieldDigest     = "digest"
+	MaxScanQueue        = 5000
+
+	ScanPending     = "pending"
+	ScanScanned     = "scanned"
+	ScanFailed      = "failed"
+	ScanUnsupported = "unsupported"
+	// Discovery's own answer for a version it never queues, since skipRegistries names its registry.
+	ScanSkipped = "skipped"
+
+	// Why a scan failed, beside RegistryAuth, RegistryMissing, RegistryUnreachable and RegistryTooLarge.
+	ScanTimeout    = "timeout"
+	ScanPlatform   = "platform"
+	ScanNoDatabase = "database"
+	ScanError      = "error"
+
+	SeverityCritical = "CRITICAL"
+	SeverityHigh     = "HIGH"
+	SeverityMedium   = "MEDIUM"
+	SeverityLow      = "LOW"
+	SeverityUnknown  = "UNKNOWN"
+
+	rankUnknown  = 0
+	rankLow      = 1
+	rankMedium   = 2
+	rankHigh     = 3
+	rankCritical = 4
+
+	DefaultScanPage      = 100
+	MaxScanPage          = 500
+	MaxScanDiffItems     = 500
+	DefaultRescanHours   = 24
+	MaxRescanHours       = 168
+	MaxPullTokenBytes    = 16 << 10
+	ScanSignatureHeader  = "X-Scanner-Signature"
+	EnvScannerSigningKey = "TELARK_SCANNER_SIGNING_KEY"
+)

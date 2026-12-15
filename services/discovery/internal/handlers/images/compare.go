@@ -34,7 +34,8 @@ func CompareVersions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	svc := usage.Load()
-	if svc == nil {
+	inventory := service.Load()
+	if svc == nil || inventory == nil {
 		unavailable(w)
 		return
 	}
@@ -49,5 +50,10 @@ func CompareVersions(w http.ResponseWriter, r *http.Request) {
 		readFailed(w, r, err)
 		return
 	}
-	send(w, r, data, constants.InfoImagesCompared)
+	scans, err := inventory.CompareScans(ctx, query.Repository, query.A, query.B)
+	if err != nil {
+		readFailed(w, r, err)
+		return
+	}
+	send(w, r, compared{CompareData: data, CompareScans: scans}, constants.InfoImagesCompared)
 }

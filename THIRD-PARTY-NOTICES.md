@@ -6,15 +6,26 @@ Telark's own code is licensed under the [Elastic License 2.0](LICENSE.md). Telar
 
 | Artifact | Notices |
 |---|---|
-| `ghcr.io/telark/auth`, `discovery`, `exporter`, `notifier` | `/licenses/go-modules.txt` in the image: every Go module linked into the binary, with its license, NOTICE and patent files, generated at build time by [`scripts/third-party-notices.sh`](scripts/third-party-notices.sh). `/licenses/` also holds this file and `LICENSE.md`. |
+| `ghcr.io/telark/auth`, `discovery`, `exporter`, `notifier`, `scanner` | `/licenses/go-modules.txt` in the image: every Go module linked into the binary, with its license, NOTICE and patent files, generated at build time by [`scripts/third-party-notices.sh`](scripts/third-party-notices.sh). `/licenses/` also holds this file and `LICENSE.md`. |
 | `ghcr.io/telark/analyzer` | [`services/analyzer/THIRD-PARTY-NOTICES.md`](services/analyzer/THIRD-PARTY-NOTICES.md), at `/app/THIRD-PARTY-NOTICES.md` in the image |
 | `ghcr.io/telark/ui` | [`ui/THIRD-PARTY-NOTICES.md`](ui/THIRD-PARTY-NOTICES.md), at `/licenses/` in the image. The dashboard links the bundled packages' notices from Settings > About. |
 | Helm chart `telark` | [`charts/telark/THIRD-PARTY-NOTICES.md`](charts/telark/THIRD-PARTY-NOTICES.md), packaged with the chart |
 | `telark` CLI archives (GitHub Release, Homebrew) | `licenses/go-modules.txt` in each archive: every Go module linked into that target's binary, generated at release time by the same script. The archive also holds this file and `LICENSE.md`. |
 
-## CA certificates in the auth, discovery and notifier images
+## CA certificates in the auth, discovery, notifier and scanner images
 
 `/etc/ssl/certs/ca-certificates.crt` is Mozilla's list of CA certificates, taken from Alpine Linux's `ca-certificates` package (MPL-2.0 AND MIT). Its source is the [Alpine package](https://gitlab.alpinelinux.org/alpine/ca-certificates) and Mozilla's [`certdata.txt`](https://hg.mozilla.org/projects/nss/file/tip/lib/ckfw/builtins/certdata.txt). The MPL-2.0 text is at the end of this file.
+
+## Trivy in the scanner image
+
+`/app/trivy` is the unmodified binary of [Trivy](https://github.com/aquasecurity/trivy) 0.76.2 by Aqua Security, from its release image `ghcr.io/aquasecurity/trivy:0.76.2` (Apache-2.0). Its source, with the modules it links, is the [release tag](https://github.com/aquasecurity/trivy/tree/v0.76.2). The Apache License 2.0 is in `/licenses/trivy-LICENSE.txt`. Its notice:
+
+```text
+Trivy
+Copyright 2019-2020 Aqua Security Software Ltd.
+
+This product includes software developed by Aqua Security (https://aquasec.com).
+```
 
 ## Source code of MPL-2.0 Go modules
 

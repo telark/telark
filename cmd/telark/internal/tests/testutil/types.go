@@ -99,9 +99,8 @@ type GitHub struct {
 	Requests []*http.Request
 }
 
-// Registry answers ghcr.io in-process, on the same http.DefaultTransport chain as GitHub.
+// Registry answers ghcr.io from a local server that http.DefaultTransport dials instead.
 type Registry struct {
-	Next        http.RoundTripper
 	tagsStatus  int
 	tokenStatus map[bool]int
 	blobs       map[string]registryBlob

@@ -42,6 +42,8 @@ const (
 	RegistryDockerHubIndex      = "index.docker.io"
 	RegistryManifestURL         = "https://%s/v2/%s/manifests/%s"
 	RegistryBlobURL             = "https://%s/v2/%s/blobs/%s"
+	RegistryBaseURL             = "https://%s/v2/"
+	RegistryPullInterval        = 5 * time.Second
 	RegistryScope               = "repository:%s:pull"
 	RegistryAccept              = "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, " +
 		"application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json"
@@ -92,6 +94,7 @@ const (
 	WarnRegistryReport        messages.Message = "[registry] report not stored: %v"
 	WarnRegistryKubeClient    messages.Message = "[registry] kube client init failed: %v"
 	WarnRegistryHealthServer  messages.Message = "[registry] health listener stopped: %v"
+	WarnRegistryPulls         messages.Message = "[registry] scanner pull tokens: %v"
 	WarnRegistryApplications  messages.Message = "[images] applications unreadable, the list keeps its last ones: %v"
 	WarnImagesUsageUnread     messages.Message = "[images] metrics-server unreadable, the versions carry no live usage: %v"
 )

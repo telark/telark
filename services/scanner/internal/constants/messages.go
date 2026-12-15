@@ -1,0 +1,56 @@
+package constants
+
+import (
+	"github.com/telark/telark/internal/data/errors"
+	"github.com/telark/telark/internal/data/messages"
+)
+
+const (
+	InfoStart         messages.Message = "[scan] %s, images up to %d MB, %s per image"
+	InfoScanned       messages.Message = "[scan] %q %s: %s %s"
+	InfoDropped       messages.Message = "[scan] %q %q is not in the image inventory, dropped"
+	InfoRefreshed     messages.Message = "[scan] vulnerability database of %s, %d versions matched again in %s"
+	InfoReady         messages.Message = "scanner ready"
+	InfoNotReady      messages.Message = "scanner waits for Valkey"
+	InfoFindings      messages.Message = "findings read"
+	InfoDiff          messages.Message = "versions compared"
+	InfoQueued        messages.Message = "scan queued"
+	InfoPulls         messages.Message = "pull requests listed"
+	InfoPullAnswered  messages.Message = "pull token taken"
+	WarnScanFailed    messages.Message = "[scan] %q %s: %v"
+	WarnRefresh       messages.Message = "[scan] vulnerability database not refreshed: %v"
+	WarnValkey        messages.Message = "[scan] valkey: %v"
+	WarnStore         messages.Message = "[scan] volume: %v"
+	WarnSigningKey    messages.Message = "TELARK_SCANNER_SIGNING_KEY is not set: every internal route answers 401"
+	RefusedSignature  messages.Message = "the request carries no valid signature"
+	RefusedBody       messages.Message = "the body is not valid"
+	RefusedDigest     messages.Message = "digest must be a sha256 digest"
+	RefusedPage       messages.Message = "offset, limit and severity must be valid"
+	RefusedUnscanned  messages.Message = "no findings are stored for %s"
+	RefusedInventory  messages.Message = "the image inventory holds no such version"
+	RefusedPaused     messages.Message = "scanning is turned off in the settings"
+	RefusedPull       messages.Message = "no scan waits for that repository"
+	FailedRead        messages.Message = "the findings could not be read"
+	FailedQueue       messages.Message = "the scan could not be queued"
+	ReasonFindingsFmt messages.Message = "%d findings"
+)
+
+const (
+	ErrAuthentication errors.Error = "the registry refused the pull"
+	ErrRateLimited    errors.Error = "the registry limits pulls"
+	ErrMissing        errors.Error = "the registry does not hold the image"
+	ErrUnreachable    errors.Error = "the registry did not answer"
+	ErrTooLarge       errors.Error = "the image is too large to scan"
+	ErrTimeout        errors.Error = "the scan took too long"
+	ErrPlatform       errors.Error = "the image has no build for the scanner's platform"
+	ErrNoDatabase     errors.Error = "no vulnerability database was downloaded yet"
+	ErrNoJavaDatabase errors.Error = "no java index was downloaded yet"
+	ErrEngine         errors.Error = "trivy failed: %q"
+	ErrEngineStart    errors.Error = "run trivy: %w"
+	ErrEngineOutput   errors.Error = "read trivy's output: %w"
+	ErrReference      errors.Error = "not an image reference: %q"
+	ErrStore          errors.Error = "%s %s: %w"
+	ErrListener       errors.Error = "listener stopped: %v"
+	ErrStoreDigest    errors.Error = "not a sha256 digest: %q"
+	ErrAttempts       errors.Error = "%w: the scanner was stopped %d times during its scan"
+)

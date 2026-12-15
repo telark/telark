@@ -18,10 +18,12 @@ import (
 
 	goredis "github.com/redis/go-redis/v9"
 	dataerrors "github.com/telark/telark/internal/data/errors"
+	imagedata "github.com/telark/telark/internal/data/images"
 	"github.com/telark/telark/internal/data/messages"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/internal/kcore/kubelet"
 	metricsclient "github.com/telark/telark/internal/kcore/metrics/client"
+	"github.com/telark/telark/internal/rest/clients/scanner"
 	"github.com/telark/telark/internal/rest/connectivity"
 	"github.com/telark/telark/internal/rest/router"
 	restserver "github.com/telark/telark/internal/rest/server"
@@ -302,6 +304,10 @@ func startImageInventory(ctx context.Context, rdb *goredis.Client) {
 	}
 	if metrics, err := metricsclient.InitMetricsClient(); err == nil {
 		settings.Metrics = metrics.Client
+	}
+	if config.ScannerEnabled() {
+		settings.Scanning = tcfghelper.ImagesScanning
+		settings.Scanner = clients.NewScannerClient(scanner.URL(), os.Getenv(imagedata.EnvScannerSigningKey))
 	}
 	collector := images.New(settings)
 	imageshandler.InitService(collector)

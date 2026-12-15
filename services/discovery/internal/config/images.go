@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -20,4 +22,10 @@ func ImagesRetention() (time.Duration, bool) {
 	hours := envInt(constants.EnvImagesRetentionHours, constants.DefaultImagesRetentionHours)
 	clamped := min(max(hours, constants.ImagesRetentionMinHours), constants.ImagesRetentionMaxHours)
 	return time.Duration(clamped) * time.Hour, clamped != hours
+}
+
+// ScannerEnabled follows the chart's services.scanner.enabled.
+func ScannerEnabled() bool {
+	enabled, err := strconv.ParseBool(os.Getenv(constants.EnvScannerEnabled))
+	return err == nil && enabled
 }

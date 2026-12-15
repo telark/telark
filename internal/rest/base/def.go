@@ -51,6 +51,7 @@ const (
 	Discovery    Service     = "discovery"
 	Notifier     Service     = "notifier"
 	Analyzer     Service     = "analyzer"
+	Scanner      Service     = "scanner"
 	JSON         ContentType = "application/json"
 	Default      Port        = 8080
 	HTTPSPort    Port        = 443

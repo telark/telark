@@ -55,7 +55,13 @@ const (
 	firstCookie                   = 0
 	signatureSeparator            = "."
 	// Part of every Redis entry signature: changing it invalidates every signed entry.
-	signatureLabel = "telark:authz-cache:v1:"
+	signatureLabel   = "telark:authz-cache:v1:"
+	requestLabel     = "request "
+	requestSeparator = " "
+	decimal          = 10
+	int64Bits        = 64
+	// How far a signed request's time may lie from the receiver's clock.
+	RequestSignatureWindow = 2 * time.Minute
 	// A verified service on a route it doesn't call is a missing capability entry or a misused token.
 	logCallerRefused = "authz: refused service %q on route %q, which doesn't list it as a caller"
 )

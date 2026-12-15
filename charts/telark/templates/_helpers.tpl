@@ -190,6 +190,10 @@ nats.existingSecrets.<user> when set, otherwise the chart-generated one.
 {{- tpl .Values.valkey.auth.usersExistingSecret . -}}
 {{- end -}}
 
+{{- define "telark.scannerClaimName" -}}
+{{- printf "%s-scanner-data" (include "telark.fullname" .) -}}
+{{- end -}}
+
 {{/*
 Egress `to` outside the cluster for a list of pod and service CIDRs, excepted per family so a redirect reaches no
 in-cluster service: {{- include "telark.outsideClusterTo" .Values.services.registry.clusterCIDRs | nindent 8 }}

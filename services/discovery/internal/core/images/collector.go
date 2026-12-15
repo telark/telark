@@ -35,6 +35,7 @@ func (c *Collector) Pass(ctx context.Context) {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, constants.ImagesPassTimeout)
 	defer cancel()
+	scanning := c.syncScanning(ctx)
 	excluded, err := c.settings.Excluded(ctx)
 	if err != nil {
 		c.settings.Logger.Warn(fmt.Sprintf(string(constants.WarnImagesPassSkipped), err))
@@ -46,9 +47,12 @@ func (c *Collector) Pass(ctx context.Context) {
 		c.incomplete(ctx, fmt.Sprintf(string(constants.WarnImagesPassIncomplete), err))
 		return
 	}
-	if err := c.write(ctx, agg, start, excludedMark(excluded)); err != nil {
+	running, err := c.write(ctx, agg, start, excludedMark(excluded))
+	if err != nil {
 		c.incomplete(ctx, fmt.Sprintf(string(constants.ErrImagesWriteFailed), err))
+		return
 	}
+	c.queueScans(ctx, scanning, running)
 }
 
 // Best effort: with Valkey down the analyzer sees lastPassAt go stale instead.
@@ -57,22 +61,22 @@ func (c *Collector) incomplete(ctx context.Context, warning string) {
 	c.settings.Redis.HSet(ctx, imagedata.MetaKey, imagedata.MetaComplete, false)
 }
 
-func (c *Collector) write(ctx context.Context, agg *aggregate, start time.Time, mark string) error {
+func (c *Collector) write(ctx context.Context, agg *aggregate, start time.Time, mark string) ([]imagedata.RegistryImage, error) {
 	st := newPassState(start, c.settings.Retention)
 	stored, err := c.settings.Redis.HGet(ctx, imagedata.MetaKey, imagedata.MetaExcluded).Result()
 	if err != nil && !errors.Is(err, goredis.Nil) {
-		return fmt.Errorf(string(constants.ErrImagesStore), err)
+		return nil, fmt.Errorf(string(constants.ErrImagesStore), err)
 	}
 	// Stored versions and rows mix every namespace they were seen in, so another excluded list starts them over.
 	st.rebuild = stored != mark
 	st.owners = c.owners()
 	containers, err := c.mergeContainers(ctx, agg, st)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	w := &writer{pipe: c.settings.Redis.Pipeline()}
 	if err := c.syncRepositories(ctx, agg, st, w); err != nil {
-		return err
+		return nil, err
 	}
 	live := make(map[string]bool, len(containers))
 	for i := range containers {
@@ -81,19 +85,19 @@ func (c *Collector) write(ctx context.Context, agg *aggregate, start time.Time, 
 	st.syncMoved(ctx, w)
 	w.flush(ctx)
 	if w.err != nil {
-		return w.err
+		return nil, w.err
 	}
 	if err := c.pruneWorkloads(ctx, live); err != nil {
-		return err
+		return nil, err
 	}
 	meta := imagedata.Meta{
 		LastPassAt: st.now, Pods: agg.pods, Containers: agg.containers, Unresolved: agg.unresolved,
 		DurationMs: time.Since(start).Milliseconds(), Complete: true, Truncated: st.truncated || w.truncated, Excluded: mark,
 	}
 	if err := c.writeMeta(ctx, &meta); err != nil {
-		return err
+		return nil, err
 	}
 	c.settings.Logger.Info(fmt.Sprintf(string(constants.InfImagesPass), meta.Pods, meta.Containers, meta.Unresolved,
 		meta.Truncated, meta.DurationMs))
-	return nil
+	return st.running, nil
 }

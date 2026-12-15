@@ -66,6 +66,9 @@ func addImages(r map[string]authz.Requirement) {
 	r[router.Key(base.Get, imageseps.List)] = authz.Read(roledata.ScopeImages)
 	r[router.Key(base.Get, imageseps.Repository)] = authz.Read(roledata.ScopeImages)
 	r[router.Key(base.Get, imageseps.Compare)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Get, imageseps.ScanFindings)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Get, imageseps.ScanDiff)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Post, imageseps.Scan)] = authz.Write(roledata.ScopeImages)
 	r[router.Key(base.Get, imageseps.Application)] = authz.Read(roledata.ScopeImages)
 	// It names the Secret the reader signs in with, so it reads like the setting that holds the reference.
 	r[router.Key(base.Get, imageseps.RegistryAccess)] = authz.Read(roledata.ScopeSettings)

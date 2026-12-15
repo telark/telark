@@ -48,6 +48,7 @@ const (
 	ActionEditDiscoveryConfig = "editdiscoveryconfig"
 	ActionEditSnapshotStorage = "editsnapshotstorage"
 	ActionControlAIInsights   = "controlainsights"
+	ActionEditImageSettings   = "editimagesettings"
 	ActionEditOIDCConfig      = "editoidcconfig"
 )
 
@@ -94,7 +95,10 @@ var DenyableActions = map[string][]string{
 		ActionViewRolesCategories, ActionCreateRole, ActionEditRole, ActionAddRoleCategory,
 		ActionDeleteRole, ActionEditRoleCategory, ActionDeleteRoleCategory,
 	},
-	ScopeSettings: {ActionEditDiscoveryConfig, ActionEditSnapshotStorage, ActionControlAIInsights, ActionEditOIDCConfig},
+	ScopeSettings: {
+		ActionEditDiscoveryConfig, ActionEditSnapshotStorage, ActionControlAIInsights, ActionEditImageSettings,
+		ActionEditOIDCConfig,
+	},
 	ScopeInsights: {ActionAnalyzeInsights, ActionTriageInsights},
 	ScopeProtectionPlans: {
 		ActionViewProtectionPlanViolations, ActionCreateProtectionPlan, ActionEditProtectionPlan,

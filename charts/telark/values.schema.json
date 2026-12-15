@@ -165,7 +165,8 @@
               "additionalProperties": false,
               "properties": {
                 "auth": { "type": "string" },
-                "events": { "type": "string" }
+                "events": { "type": "string" },
+                "scanner": { "type": "string" }
               }
             },
             "valkeyTLS": {
@@ -292,7 +293,7 @@
           "useNatsCreds": { "type": "boolean" },
           "serviceToken": { "type": "boolean" },
           "kubeApiToken": { "type": "boolean" },
-          "signingKey": { "type": "string", "enum": ["auth", "events"] },
+          "signingKey": { "type": "string", "enum": ["auth", "events", "scanner"] },
           "natsUser": { "type": "string", "enum": ["publisher", "consumer"] },
           "automountServiceAccountToken": { "type": "boolean" },
           "podSecurityContext": { "type": "object" },

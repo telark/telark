@@ -62,6 +62,7 @@ Kubernetes: `>=1.34.0-0`
 | app.security.networkPolicy.enabled | bool | `true` |  |
 | app.security.signingKeys.auth | string | `""` |  |
 | app.security.signingKeys.events | string | `""` |  |
+| app.security.signingKeys.scanner | string | `""` |  |
 | app.security.valkeyTLS.certManager.duration | string | `"2160h"` |  |
 | app.security.valkeyTLS.certManager.enabled | bool | `false` |  |
 | app.security.valkeyTLS.certManager.issuerRef | object | `{}` |  |
@@ -394,6 +395,7 @@ Kubernetes: `>=1.34.0-0`
 | services.discovery.env.DISCOVERY_ROLLBACK_INFORMER_RESYNC_SEC | string | `"600"` |  |
 | services.discovery.env.DISCOVERY_ROLLBACK_K8S_CLIENT_BURST | string | `"200"` |  |
 | services.discovery.env.DISCOVERY_ROLLBACK_K8S_CLIENT_QPS | string | `"100"` |  |
+| services.discovery.env.DISCOVERY_SCANNER_ENABLED | string | `"{{ .Values.services.scanner.enabled }}"` |  |
 | services.discovery.env.DISCOVERY_SNAPSHOT_FETCH_TIMEOUT_MS | string | `"5000"` |  |
 | services.discovery.env.FORCE_SYNC_ACK_RETENTION_SEC | string | `"3600"` |  |
 | services.discovery.env.FORCE_SYNC_DEDUP_TTL_SEC | string | `"600"` |  |
@@ -422,6 +424,7 @@ Kubernetes: `>=1.34.0-0`
 | services.discovery.natsUser | string | `"publisher"` |  |
 | services.discovery.pdb.enabled | bool | `false` |  |
 | services.discovery.repository | string | `"discovery"` |  |
+| services.discovery.signingKey | string | `"scanner"` |  |
 | services.discovery.topologySpread.enabled | bool | `true` |  |
 | services.discovery.topologySpread.maxSkew | int | `1` |  |
 | services.discovery.topologySpread.topologyKey | string | `"kubernetes.io/hostname"` |  |
@@ -494,7 +497,36 @@ Kubernetes: `>=1.34.0-0`
 | services.registry.name | string | `"registry-reader"` |  |
 | services.registry.pdb.enabled | bool | `false` |  |
 | services.registry.replicas | int | `1` |  |
+| services.registry.signingKey | string | `"scanner"` |  |
 | services.registry.useRedis | bool | `false` |  |
+| services.scanner.automountServiceAccountToken | bool | `false` |  |
+| services.scanner.autoscaling.enabled | bool | `false` |  |
+| services.scanner.category | string | `"image-metadata"` |  |
+| services.scanner.egressPorts[0] | int | `443` |  |
+| services.scanner.enabled | bool | `false` |  |
+| services.scanner.env.SCANNER_DATA_DIR | string | `"/data"` |  |
+| services.scanner.env.SCANNER_DB_REPOSITORY | string | `""` |  |
+| services.scanner.env.SCANNER_IMAGE_TIMEOUT_SEC | string | `"900"` |  |
+| services.scanner.env.SCANNER_JAVA_DB_REPOSITORY | string | `""` |  |
+| services.scanner.env.SCANNER_MAX_IMAGE_MB | string | `"2048"` |  |
+| services.scanner.name | string | `"scanner-service"` |  |
+| services.scanner.pdb.enabled | bool | `false` |  |
+| services.scanner.persistence.enabled | bool | `false` |  |
+| services.scanner.persistence.size | string | `"12Gi"` |  |
+| services.scanner.persistence.storageClass | string | `""` |  |
+| services.scanner.replicas | int | `1` |  |
+| services.scanner.repository | string | `"scanner"` |  |
+| services.scanner.resources.limits.ephemeral-storage | string | `"12Gi"` |  |
+| services.scanner.resources.limits.memory | string | `"1Gi"` |  |
+| services.scanner.resources.requests.ephemeral-storage | string | `"4Gi"` |  |
+| services.scanner.resources.requests.memory | string | `"256Mi"` |  |
+| services.scanner.serviceToken | bool | `false` |  |
+| services.scanner.signingKey | string | `"scanner"` |  |
+| services.scanner.strategy | string | `"Recreate"` |  |
+| services.scanner.volumeMounts[0].name | string | `"data"` |  |
+| services.scanner.volumeMounts[0].path | string | `"/data"` |  |
+| services.scanner.volumes[0].emptyDir.sizeLimit | string | `"10Gi"` |  |
+| services.scanner.volumes[0].name | string | `"data"` |  |
 | services.ui.automountServiceAccountToken | bool | `false` |  |
 | services.ui.category | string | `"ui"` |  |
 | services.ui.containerSecurityContext.allowPrivilegeEscalation | bool | `false` |  |
@@ -528,6 +560,7 @@ Kubernetes: `>=1.34.0-0`
 | valkey.auth.aclUsers.discovery.permissions | string | `"resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~forcesync:* ~force_sync:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~rollback:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.exporter.permissions | string | `"resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.notifier.permissions | string | `"resetchannels +@all -@admin -@dangerous ~webhook:* ~notif:events ~health_check ~connectivity:service:*"` |  |
+| valkey.auth.aclUsers.scanner.permissions | string | `"resetchannels +@all -@admin -@dangerous ~images:scan ~images:vuln ~images:scanmeta %R~images:scanconf %R~images:repo:* %R~images:meta ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.enabled | bool | `true` |  |
 | valkey.auth.usersExistingSecret | string | `"{{ .Release.Name }}-valkey-users"` |  |
 | valkey.extraConfig | string | `"appendonly yes\nsave \"\"\ntls-auto-reload-interval 3600\n"` |  |

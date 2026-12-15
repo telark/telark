@@ -59,6 +59,7 @@ const (
 	ErrConnectivityServiceNotReady   errors.Error = "service not ready: %s"
 	ErrConfigReadFailed              errors.Error = "failed to read telark config before patch: %v"
 	ErrRegistryReportFailed          errors.Error = "registry report refused: %s"
+	ErrScannerStatus                 errors.Error = "the scanner answered %d"
 	ErrConfigResponseData            errors.Error = "invalid telark config response data"
 	ErrConfigMetadataMissing         errors.Error = "telark config metadata is missing"
 	ErrConfigVersionMissing          errors.Error = "telark config resourceVersion is missing"

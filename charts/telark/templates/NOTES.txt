@@ -44,7 +44,7 @@ Storage: the exporter now runs on new claims:
   {{ .from.name }} -> {{ .name }}
 {{- end }}
 telark upgrade copied the snapshots and reports before this upgrade. After a plain helm upgrade the new
-claims are empty: copy the data with the Job in docs/INSTALL.md ("Exporter storage").
+claims are empty: copy the data with the Job in docs/CONFIGURATION.md ("Exporter storage").
 The old claims are kept. Once the next upgrade has released them, delete them:
   kubectl delete pvc -n {{ $ns }}{{ range $moved }} {{ .from.name }}{{ end }}
 If the new claims stay Pending, go back to the old ones:
@@ -85,7 +85,7 @@ that the cluster serves it:
 {{- if $old }}
 
 DEPRECATED: a later release drops these pre-0.2.0 paths, so move them as the 0.2.0
-upgrade notes in docs/INSTALL.md show: {{ join ", " $old }}.
+upgrade notes in docs/UPGRADE.md show: {{ join ", " $old }}.
 {{- end }}
 
 Docs: https://docs.telark.io

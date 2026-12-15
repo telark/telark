@@ -773,6 +773,7 @@ var configFields = map[string]xauthz.Requirement{
 	telarkconfig.FieldImages: {
 		Scope:    roledata.ScopeSettings,
 		MinLevel: roledata.PermissionLevelOwner,
+		Rule:     xauthz.RuleKey(roledata.ScopeSettings, roledata.ActionEditImageSettings),
 	},
 	// Written by discovery through its own route; no session ever Allows an
 	// Internal requirement, since no level covers its empty MinLevel.

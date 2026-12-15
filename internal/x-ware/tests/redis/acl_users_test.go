@@ -29,6 +29,7 @@ const (
 	userExporter  = "exporter"
 	userNotifier  = "notifier"
 	userAnalyzer  = "analyzer"
+	userScanner   = "scanner"
 	insightApp    = "billing:invoices"
 	streamClients = 3
 )
@@ -52,7 +53,7 @@ type (
 // A key with a constant or builder outside a service's internal tree comes from it, so a renamed prefix fails here.
 func keyOwners(t *testing.T) map[string][]string {
 	t.Helper()
-	goServices := []string{userAuth, userDiscover, userExporter, userNotifier}
+	goServices := []string{userAuth, userDiscover, userExporter, userNotifier, userScanner}
 	insightUsers := []string{userAnalyzer, userDiscover}
 	owners := map[string][]string{
 		"health_check": goServices,
@@ -91,6 +92,9 @@ func keyOwners(t *testing.T) map[string][]string {
 	for _, key := range imageKeys() {
 		owners[key] = insightUsers
 	}
+	for _, key := range append(scanWrites(), scanReads()...) {
+		owners[key] = append([]string{userScanner}, insightUsers...)
+	}
 	return owners
 }
 
@@ -106,6 +110,15 @@ func imageKeys() []string {
 		images.UsageExtraKey(usageSeries), images.UsageHealthKey,
 		images.RegistryKey, images.RegistryAccessKey, images.RegistryIssuedKey,
 	}
+}
+
+func scanWrites() []string {
+	return []string{images.ScanStream, images.ScanSummaryKey, images.ScanMetaKey}
+}
+
+// What the scanner reads of discovery's: the inventory decides what it may pull.
+func scanReads() []string {
+	return []string{images.ScanSettingsKey, images.MetaKey, images.RepositoryKey("docker.io/library/nginx")}
 }
 
 // The keys of x-ware's operation state, dedup and scale grace clients, which only discovery uses, as their commands name them.
@@ -167,7 +180,7 @@ func writeRules(rules []string) []string {
 func TestChartACLUsers_EachServiceReachesOnlyItsKeys(t *testing.T) {
 	rules := loadACL(t)
 	users := slices.Sorted(maps.Keys(rules))
-	want := []string{userAnalyzer, userAuth, probeUser, userDiscover, userExporter, userNotifier}
+	want := []string{userAnalyzer, userAuth, probeUser, userDiscover, userExporter, userNotifier, userScanner}
 	if !slices.Equal(users, want) {
 		t.Fatalf("users = %v, want %v", users, want)
 	}
@@ -225,8 +238,20 @@ func checkServiceUserRules(t *testing.T, user string, userRules []string) {
 	}
 }
 
-// Only discovery writes the image inventory: the analyzer's rule is the read-only form, and no other read-only rule exists.
+func TestChartACLUsers_ScannerOnlyReadsTheInventory(t *testing.T) {
+	rules := loadACL(t)[userScanner]
+	for _, key := range scanReads() {
+		if !allows(rules, key) || allows(writeRules(rules), key) {
+			t.Errorf("scanner on key %q: want a read-only rule and no write rule", key)
+		}
+	}
+}
+
+// Only discovery writes the image inventory: the analyzer's rule is the read-only form.
 func TestChartACLUsers_AnalyzerOnlyReadsImages(t *testing.T) {
+	readOnlyRules := map[string][]string{
+		userAnalyzer: {"%R~images:*"}, userScanner: {"%R~images:scanconf", "%R~images:repo:*", "%R~images:meta"},
+	}
 	rules := loadACL(t)
 	for _, key := range imageKeys() {
 		if !allows(rules[userAnalyzer], key) || allows(writeRules(rules[userAnalyzer]), key) {
@@ -238,8 +263,8 @@ func TestChartACLUsers_AnalyzerOnlyReadsImages(t *testing.T) {
 	}
 	for user, userRules := range rules {
 		for _, rule := range userRules {
-			if strings.HasPrefix(rule, selectorRule) && (user != userAnalyzer || !allows([]string{rule}, images.MetaKey)) {
-				t.Errorf("user %s holds the read-only rule %s, want only the analyzer's on the image inventory", user, rule)
+			if strings.HasPrefix(rule, selectorRule) && !slices.Contains(readOnlyRules[user], rule) {
+				t.Errorf("user %s holds the read-only rule %s, want %v", user, rule, readOnlyRules[user])
 			}
 		}
 	}

@@ -19,6 +19,12 @@ type (
 		Warn(msg string)
 	}
 
+	Scanner interface {
+		Findings(ctx context.Context, digest string, query imagedata.ScanFindingsQuery) (*imagedata.ScanFindingsPage, error)
+		Diff(ctx context.Context, a, b string) (*imagedata.ScanDiff, error)
+		Scan(ctx context.Context, image imagedata.RegistryImage) error
+	}
+
 	Settings struct {
 		Kube      kubernetes.Interface
 		Redis     *goredis.Client
@@ -34,6 +40,10 @@ type (
 		Application    func(name string) (*appresource.Application, error)
 		// nil without metrics-server: the versions then carry no live usage.
 		Metrics metricsclient.Interface
+		// nil without the scanner: no version is queued for a scan.
+		Scanning func(context.Context) (*telarkconfig.ScanningConfig, error)
+		// Set with Scanning.
+		Scanner Scanner
 	}
 
 	// Collector is a leadergate.Runnable: one pass when it takes leadership, then one per interval.
@@ -131,6 +141,7 @@ type (
 		movedTo    map[repoDigest]bool
 		lastChange map[string]int64
 		owners     map[workloadKey]imagedata.AppRef
+		running    []imagedata.RegistryImage
 	}
 
 	containerEntry struct {
@@ -156,6 +167,24 @@ type (
 		truncated bool
 	}
 
+	// Available says the scanner is deployed, Enabled that the settings let it scan. Database is absent until it reported one.
+	ScanningData struct {
+		Available bool                `json:"available"`
+		Enabled   bool                `json:"enabled"`
+		Database  *imagedata.ScanMeta `json:"database,omitempty"`
+	}
+
+	// A side without a scan is pending.
+	ScanSides struct {
+		A *imagedata.ScanSummary `json:"a,omitempty"`
+		B *imagedata.ScanSummary `json:"b,omitempty"`
+	}
+
+	CompareScans struct {
+		Scanning ScanningData `json:"scanning"`
+		Scans    ScanSides    `json:"scans"`
+	}
+
 	ListData struct {
 		Enabled      bool                          `json:"enabled"`
 		CollectedAt  int64                         `json:"collectedAt"`
@@ -163,12 +192,15 @@ type (
 		Truncated    bool                          `json:"truncated"`
 		Unresolved   int                           `json:"unresolved"`
 		Repositories []imagedata.RepositorySummary `json:"repositories"`
+		Scanning     ScanningData                  `json:"scanning"`
 	}
 
 	RepositoryVersion struct {
 		imagedata.Version
 		Running  bool                    `json:"running"`
 		Registry *imagedata.RegistryMeta `json:"registry,omitempty"`
+		// Absent while the version is pending, or without the scanner.
+		Scan *imagedata.ScanSummary `json:"scan,omitempty"`
 		// Only when the order is known: how many newer versions it trails, from the newest one running.
 		Behind *int `json:"behind,omitempty"`
 		// The usage sampler's score over the version's last day; absent until it has enough samples.
@@ -191,12 +223,14 @@ type (
 		Kind      string `json:"kind"`
 		Name      string `json:"name"`
 		imagedata.ContainerImage
+		Scan *imagedata.ScanSummary `json:"scan,omitempty"`
 	}
 
 	ApplicationData struct {
 		Application string              `json:"application"`
 		CollectedAt int64               `json:"collectedAt"`
 		Containers  []WorkloadContainer `json:"containers"`
+		Scanning    ScanningData        `json:"scanning"`
 	}
 
 	RegistryAccessData struct {
@@ -222,5 +256,6 @@ type (
 		ApplicationsTotal int                `json:"applicationsTotal,omitempty"`
 		OldestSince       int64              `json:"oldestSince,omitempty"`
 		Lineup            []bool             `json:"lineup,omitempty"`
+		Scanning          ScanningData       `json:"scanning"`
 	}
 )

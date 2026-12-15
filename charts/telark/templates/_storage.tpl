@@ -2,7 +2,7 @@
 The exporter's snapshots and reports claims. Kubernetes never changes a claim's class or
 access mode, so a live claim stays while it fits (storageClass "" accepts any class, more
 than one replica needs ReadWriteMany); otherwise the data moves to a claim named after the
-requested storage (telark upgrade copies it first, see docs/INSTALL.md) and the old claim is kept. New claims
+requested storage (telark upgrade copies it first, see docs/CONFIGURATION.md) and the old claim is kept. New claims
 take the base name, as cluster-less renders always do. A claim that exists keeps its spec;
 its size only grows, and only where the class allows it. A new claim names its class (the
 cluster default when none is set): a rollback to a revision without it would remove the field.

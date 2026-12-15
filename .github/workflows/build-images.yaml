@@ -43,6 +43,10 @@ on:
         type: boolean
         description: notifier
         default: false
+      scanner:
+        type: boolean
+        description: scanner
+        default: false
       analyzer:
         type: boolean
         description: analyzer
@@ -110,8 +114,20 @@ jobs:
       image_scan: ${{ inputs.image_scan }}
     secrets: inherit
 
-  analyzer:
+  scanner:
     needs: notifier
+    if: ${{ !cancelled() && inputs.scanner }}
+    permissions: *bump
+    uses: ./.github/workflows/build-service.yaml
+    with:
+      service: scanner
+      branch: ${{ inputs.branch }}
+      build_type: ${{ inputs.build_type }}
+      image_scan: ${{ inputs.image_scan }}
+    secrets: inherit
+
+  analyzer:
+    needs: scanner
     if: ${{ !cancelled() && inputs.analyzer }}
     permissions: *bump
     uses: ./.github/workflows/build-service.yaml

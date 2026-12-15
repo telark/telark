@@ -49,13 +49,10 @@ func SetModelRuntime(ctx context.Context, kubeFlags *kube.Flags, directory, prof
 		opts.values.Values = append(opts.values.Values, sized)
 		message = fmt.Sprintf(constants.MsgRuntimeProfile, profile, version)
 	}
-	if _, err := io.WriteString(stdout, message); err != nil {
-		return err
-	}
-	return opts.run(ctx, stdout, stderr)
+	return opts.announce(ctx, message, stdout, stderr)
 }
 
-// A checkout of another version would upgrade the release, not only switch the runtime.
+// A checkout of another version would upgrade the release, not only set the switch.
 func checkoutOf(directory, version string) error {
 	if directory == constants.EmptyString {
 		return nil

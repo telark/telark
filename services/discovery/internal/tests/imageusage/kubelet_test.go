@@ -24,6 +24,7 @@ const (
 	presentAll    = 31
 	presentLocal  = 28
 	presentStored = 24
+	presentIO     = 2
 	hostNetwork   = 4
 	tenPercent    = 1000
 	kubeletDown   = "kubelet readings of 1 of 2 nodes"
@@ -91,6 +92,9 @@ const (
 	throttledPerSecond = 1.0
 	readsPerSecond     = 2.0
 	writesPerSecond    = 1.0
+	podReadsPerSecond  = 5.0
+	podWritesPerSecond = 3.0
+	sideName           = "side"
 	rxPerSecond        = 100.0
 	txPerSecond        = 50.0
 	packetsPerSecond   = 10.0
@@ -169,6 +173,88 @@ func TestHostNetworkAndMissingIOAreLeftOut(t *testing.T) {
 	}
 	if b := e.baseHour(t, webSeries(one)); b.Flags&hostNetwork == none {
 		t.Errorf("flags = %d, want the hostNetwork mark", b.Flags)
+	}
+}
+
+// setPodIO gives a pod's own IO row next to what set gave its containers; bare drops those, as Docker does.
+func (f *fakeKubelet) setPodIO(pod *corev1.Pod, seconds float64, bare bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.counters[nodeA][kubelet.PodRef{Namespace: pod.Namespace, Name: pod.Name}]
+	c.IO = &kubelet.ContainerCounters{Reads: podReadsPerSecond * seconds, Writes: podWritesPerSecond * seconds, IO: true}
+	if bare {
+		c.Containers = map[string]*kubelet.ContainerCounters{}
+	}
+}
+
+// podIOHour samples a pod twice, its counters at from and then at to seconds, and reads the hour stored.
+func podIOHour(t *testing.T, pod *corev1.Pod, containerIO, bare bool, from, to float64) (imageusage.Extra, bool) {
+	t.Helper()
+	e := newEnv(t, pod)
+	fake := newFake()
+	e.kubelet = fake
+	s := e.sampler()
+	fake.set(pod, from, containerIO)
+	fake.setPodIO(pod, from, bare)
+	s.Sample(t.Context(), at(base, none))
+	fake.set(pod, to, containerIO)
+	fake.setPodIO(pod, to, bare)
+	s.Sample(t.Context(), at(base, sixMin))
+	return e.extraHour(t, webSeries(one))
+}
+
+func TestPodIOCountsOnlyForASingleContainer(t *testing.T) {
+	always := corev1.ContainerRestartPolicyAlways
+	podReads, podWrites := uint64(podReadsPerSecond*hourSec), uint64(podWritesPerSecond*hourSec)
+	cases := map[string]struct {
+		change        func(*corev1.PodSpec)
+		containerIO   bool
+		bare          bool
+		from, to      float64
+		reads, writes uint64
+		throttle      uint64
+	}{
+		"no container rows": {bare: true, to: sixMinSec, reads: podReads, writes: podWrites},
+		"container rows without IO keep their throttling": {
+			to: sixMinSec, reads: podReads, writes: podWrites, throttle: tenPercent,
+		},
+		"container IO wins": {
+			containerIO: true, to: sixMinSec, reads: readsPerSecond * hourSec, writes: writesPerSecond * hourSec, throttle: tenPercent,
+		},
+		"a finished init container": {
+			change: func(s *corev1.PodSpec) { s.InitContainers = []corev1.Container{{Name: sideName}} },
+			bare:   true, to: sixMinSec, reads: podReads, writes: podWrites,
+		},
+		"a second container": {
+			change: func(s *corev1.PodSpec) { s.Containers = append(s.Containers, corev1.Container{Name: sideName}) },
+			bare:   true, to: sixMinSec,
+		},
+		"a native sidecar": {
+			change: func(s *corev1.PodSpec) {
+				s.InitContainers = []corev1.Container{{Name: sideName, RestartPolicy: &always}}
+			},
+			bare: true, to: sixMinSec,
+		},
+		"a debug container": {
+			change: func(s *corev1.PodSpec) { s.EphemeralContainers = make([]corev1.EphemeralContainer, one) },
+			bare:   true, to: sixMinSec,
+		},
+		"a counter that went down": {bare: true, from: sixMinSec, to: minuteSec},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			pod := onNode(webPod(one, nginx127, one), nodeA, uidOne)
+			if tc.change != nil {
+				tc.change(&pod.Spec)
+			}
+			got, ok := podIOHour(t, pod, tc.containerIO, tc.bare, tc.from, tc.to)
+			if !ok || (got.Present&presentIO != none) != (tc.reads != none) {
+				t.Fatalf("extra = %+v, stored %v, want IO present only with reads %d", got, ok, tc.reads)
+			}
+			if got.ReadOps != tc.reads || got.WriteOps != tc.writes || got.Throttle != tc.throttle {
+				t.Errorf("extra = %+v, want reads %d, writes %d, throttle %d", got, tc.reads, tc.writes, tc.throttle)
+			}
+		})
 	}
 }
 

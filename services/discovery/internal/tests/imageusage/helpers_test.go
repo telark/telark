@@ -195,10 +195,12 @@ func newEnv(t *testing.T, objects ...runtime.Object) *env {
 func (e *env) sampler() *imageusage.Sampler {
 	return imageusage.New(imageusage.Settings{
 		Kube: e.kube, Metrics: e.metrics, Redis: e.rdb, Logger: e.log, Interval: e.interval, Hourly: hourly, Daily: daily,
-		MaxSeries: e.maxSeries, Excluded: func(context.Context) ([]string, error) { return e.excluded, e.excludedErr },
+		MaxSeries: e.maxSeries, Excluded: e.sees,
 		Kubelet: e.kubelet,
 	})
 }
+
+func (e *env) sees(context.Context) ([]string, error) { return e.excluded, e.excludedErr }
 
 func (e *env) failList(resourceName string) {
 	e.kube.PrependReactor(list, resourceName, func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errInjected })

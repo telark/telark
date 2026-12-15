@@ -419,6 +419,93 @@ def test_gather_leaves_images_incomplete_on_a_bad_meta_or_a_redis_error():
     assert "W" in inputs.complete
 
 
+NGINX = "docker.io/library/nginx"
+
+
+def _summary(critical=1, high=2, fixable=1, **over):
+    findings = {"total": critical + high, "counts": {"critical": critical, "high": high},
+                "fixable": {"critical": fixable, "high": 0}}
+    # The scanner's own repository for the digest, in a namespace nobody may see.
+    return json.dumps({"repository": "hidden.example.com/secret", "state": "scanned", "dbUpdatedAt": 500,
+                       "findings": findings, **over})
+
+
+def _version(digest, *namespaces):
+    return json.dumps({"digest": digest, "tags": ["1.29"], "workloads": [{"namespace": n} for n in namespaces]})
+
+
+def _scans_redis(checked_ago=10, conf=None, summaries=None, versions=None):
+    redis = _usage_redis()
+    if checked_ago is not None:
+        redis.hashes["images:scanmeta"] = {"dbCheckedAt": str(int(time.time()) - checked_ago)}
+    if conf is not None:
+        redis.store["images:scanconf"] = conf
+    redis.hashes["images:vuln"] = summaries or {}
+    redis.hashes[f"images:repo:{NGINX}"] = versions or {}
+    return redis
+
+
+def test_scans_are_read_for_each_version_and_never_carry_the_scanners_repository():
+    redis = _scans_redis(conf='{"enabled": true}', summaries={
+        "sha256:new": _summary(), "sha256:old": _summary(osEndOfLife=True), "sha256:other": _summary(0, 0, 0),
+        "sha256:hidden": _summary(0, 0, 0), "sha256:unrelated": _summary()},
+        versions={"a": _version("sha256:other", "kube-x", "shop"), "b": _version("sha256:hidden", "infra"),
+                  "c": _version("sha256:gone"), "d": _version(7, "shop"), "e": '{"digest": "sha256:x"}', "f": "{"})
+    inputs, _ = _gather(redis=redis)
+    assert "V" in inputs.complete
+    assert inputs.scans == {"sha256:new": review.Scan(1, 2, 1, 500, False), "sha256:old": review.Scan(1, 2, 1, 500, True),
+                            "sha256:other": review.Scan(0, 0, 0, 500, False)}
+    assert [v["digest"] for v in inputs.versions[NGINX]] == ["sha256:other"]
+    assert "hidden.example.com" not in repr(inputs)
+
+
+@pytest.mark.parametrize("raw", [
+    None,
+    "{",
+    _summary(state="failed", reason="timeout"),
+    _summary(state="unsupported"),
+    _summary(state="failed", findings=None),
+    _summary(findings=None),
+    _summary(findings={"counts": {}}),
+    _summary(critical=0, high=0, dbUpdatedAt="500"),
+])
+def test_a_version_without_a_usable_scan_has_no_counts(raw):
+    inputs, _ = _gather(redis=_scans_redis(summaries={} if raw is None else {"sha256:new": raw}))
+    assert "V" in inputs.complete
+    assert inputs.scans == {}
+
+
+class _FailingSummaries(FakeRedis):
+    async def hmget(self, name, keys):
+        raise RedisError("NOPERM")
+
+
+def _failing_summaries():
+    redis, healthy = _FailingSummaries(), _scans_redis()
+    redis.hashes = healthy.hashes
+    return redis
+
+
+@pytest.mark.parametrize("redis", [
+    _scans_redis(checked_ago=None),  # the scanner never ran
+    _scans_redis(checked_ago=8 * 86400 + 60),  # it was removed
+    _scans_redis(conf='{"enabled": false}'),
+    _failing_summaries(),
+], ids=["missing", "stale", "off", "redis error"])
+def test_scans_stay_incomplete_without_a_live_scanner(redis):
+    inputs, _ = _gather(redis=redis)
+    assert "V" not in inputs.complete
+    assert "I" in inputs.complete
+    assert inputs.scans == {}
+
+
+def test_scans_of_workloads_without_records_read_no_summary():
+    redis = _failing_summaries()
+    redis.hashes["images:wc:shop/deployment/api"] = {}
+    inputs, _ = _gather(redis=redis)
+    assert "V" in inputs.complete
+
+
 def test_invalid_production_pattern_fails_import():
     env = {**os.environ, "ANALYZER_PRODUCTION_PATTERN": "(unclosed"}
     code = "import core.config"

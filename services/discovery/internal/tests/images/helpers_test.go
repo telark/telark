@@ -103,6 +103,10 @@ type (
 		// nil readings and no error: the collector runs without metrics-server.
 		readings   []metricsv1beta1.PodMetrics
 		metricsErr error
+		// nil: no scanner is installed.
+		scanning    *telarkconfig.ScanningConfig
+		scanningErr error
+		scanner     images.Scanner
 	}
 
 	ctr struct {
@@ -211,6 +215,10 @@ func (e *env) collector(pods ...*corev1.Pod) *images.Collector {
 			return true, &metricsv1beta1.PodMetricsList{Items: e.readings}, e.metricsErr
 		})
 		settings.Metrics = metrics
+	}
+	if e.scanning != nil {
+		settings.Scanning = func(context.Context) (*telarkconfig.ScanningConfig, error) { return e.scanning, e.scanningErr }
+		settings.Scanner = e.scanner
 	}
 	return images.New(settings)
 }

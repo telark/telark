@@ -108,7 +108,7 @@ func (c *Collector) Application(ctx context.Context, name string) (*ApplicationD
 	}
 	data := &ApplicationData{Application: app.Name, Containers: []WorkloadContainer{}}
 	if meta.Excluded != mark {
-		return data, nil
+		return data, c.applicationScans(ctx, data)
 	}
 	data.CollectedAt = meta.LastPassAt
 	workloads, keys := tracked(app.Resources, excluded)
@@ -122,7 +122,10 @@ func (c *Collector) Application(ctx context.Context, name string) (*ApplicationD
 			}
 		}
 	})
-	return data, err
+	if err != nil {
+		return nil, err
+	}
+	return data, c.applicationScans(ctx, data)
 }
 
 func tracked(resources []appresource.Resource, excluded map[string]bool) (workloads []workloadKey, keys []string) {

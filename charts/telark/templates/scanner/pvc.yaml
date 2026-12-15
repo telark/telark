@@ -1,0 +1,21 @@
+{{- /* No keep policy: the claim only caches what the scanner can download and pull again. */ -}}
+{{- $scanner := .Values.services.scanner -}}
+{{- if and $scanner.enabled $scanner.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "telark.scannerClaimName" . }}
+  namespace: {{ .Values.app.namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $scanner.name }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with $scanner.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $scanner.persistence.size }}
+{{- end }}

@@ -2,12 +2,12 @@
   <img src="docs/assets/telark-banner.svg" alt="Telark" width="320">
 </p>
 
-<h3 align="center">A protection gate for your Kubernetes applications</h3>
+<h3 align="center">Change freezes your cluster actually enforces</h3>
 
 <p align="center">
-  Decide what can change an application, and when. People, pipelines and AI agents all pass the same gate.<br>
-  Telark holds the line during releases and maintenance windows, shows every change that got through,<br>
-  and tells you why an app broke. Self-hosted, in your cluster.
+  Kubernetes knows who can change production. It doesn't know when nobody should.<br>
+  Telark blocks the changes you name, for the window you set, at admission:<br>
+  kubectl, Helm, CI, GitOps and AI agents all get the same answer. Self-hosted, in your cluster.
 </p>
 
 <p align="center">
@@ -31,6 +31,8 @@
 </p>
 
 > [!NOTE]
+> **Safe to try.** Run a plan in audit mode first: nothing is blocked, and you see what would have been. Telark fails open by default: while the policy engine is down, requests go through.
+>
 > Early access. The API is `v1alpha1` and may change before 1.0. Pin a chart version.
 
 ## Why Telark
@@ -46,6 +48,17 @@ Telark turns that night into a non-event:
 | "What changed?" costs an hour of `kubectl` | Every change is recorded field by field, deletions included, with a snapshot you can roll back to in one click |
 | You piece the incident together from six workloads | **Insights** names the affected workload and the likely cause |
 | Access is all or nothing per namespace | Roles per area with per-action rules, such as "may edit plans, may not approve them" |
+
+### Why not what you already have
+
+| You have | It stops | It does not stop |
+|---|---|---|
+| Argo CD sync windows | Argo CD's own syncs | kubectl, Helm, CI jobs, anything that is not Argo CD |
+| Flux suspend | One reconciliation, by hand | Everything else, and it has no schedule |
+| A deploy freeze in CI | That pipeline | A terminal, or a second pipeline |
+| A Kyverno policy you wrote | Everything, once written and tested | Nothing, but you arm it, disarm it, check nobody removed it, and report on it yourself |
+
+Every write passes through the API server, so that is where a freeze holds. Telark runs on Kyverno and adds the schedule, the approval, the tamper check and a report per window.
 
 ## How it works
 

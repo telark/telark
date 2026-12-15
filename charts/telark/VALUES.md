@@ -2,7 +2,7 @@
 
 ![Version: 0.3.0](https://img.shields.io/badge/Version-0.3.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.3.0](https://img.shields.io/badge/AppVersion-0.3.0-informational?style=flat-square)
 
-A protection gate for your Kubernetes applications. Decide what can change an app, and when; see every change that got through and why an app broke.
+Change freezes your Kubernetes cluster actually enforces. Block the changes you name, for the window you set, at admission. Audit mode first.
 
 **Homepage:** <https://telark.io>
 

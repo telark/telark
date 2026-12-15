@@ -21,6 +21,8 @@ const (
 	contextFlag    = "--context"
 	kubeconfigFlag = "--kubeconfig"
 	twoWarnings    = 2
+	stderrLabel    = "stderr"
+	codeLabel      = "code"
 )
 
 // Two clusters that report different Telark versions, so each test can tell which one the CLI reached.
@@ -55,7 +57,7 @@ func TestClusterSelection(t *testing.T) {
 				args = append(args, kubeconfigFlag, kubeconfig)
 			}
 			result := testutil.Run(t, append(args, c.args...)...)
-			testutil.Equal(t, "code", result.Code, constants.ExitCodeSuccess)
+			testutil.Equal(t, codeLabel, result.Code, constants.ExitCodeSuccess)
 			testutil.Contains(t, "stdout", result.Stdout, c.wantVersion)
 		})
 	}
@@ -76,8 +78,8 @@ func TestNoClusterSelected(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("KUBECONFIG", kubeconfig)
 			result := testutil.Run(t, "version")
-			testutil.Equal(t, "code", result.Code, constants.ExitCodeFailure)
-			testutil.Contains(t, "stderr", result.Stderr, "Error: no cluster selected: pass --kubeconfig or --context, or set KUBECONFIG\n")
+			testutil.Equal(t, codeLabel, result.Code, constants.ExitCodeFailure)
+			testutil.Contains(t, stderrLabel, result.Stderr, "Error: no cluster selected: pass --kubeconfig or --context, or set KUBECONFIG\n")
 		})
 	}
 }
@@ -96,9 +98,33 @@ func TestWarningsPrintOnceLikeKubectl(t *testing.T) {
 	cluster.Warn("deprecated API")
 	kubeconfig := testutil.Kubeconfig(t, current, map[string]string{current: cluster.URL})
 	result := testutil.Run(t, "version", kubeconfigFlag, kubeconfig)
-	testutil.Equal(t, "code", result.Code, constants.ExitCodeSuccess)
-	testutil.Contains(t, "stderr", result.Stderr, "Warning: unknown field \"spec.reset\"\nWarning: deprecated API\n")
+	testutil.Equal(t, codeLabel, result.Code, constants.ExitCodeSuccess)
+	testutil.Contains(t, stderrLabel, result.Stderr, "Warning: unknown field \"spec.reset\"\nWarning: deprecated API\n")
 	testutil.Equal(t, "warnings", strings.Count(result.Stderr, "Warning: "), twoWarnings)
+}
+
+// The chart's own lookups of Kyverno's legacy kinds stay silent, at every version served; any other warning still prints.
+func TestKyvernoLegacyKindWarningsAreDropped(t *testing.T) {
+	cluster := testutil.StartCluster(t, testutil.Cluster{Objects: []runtime.Object{
+		testutil.Deployment(namespace, "exporter-service", partOf, "0.2.3", "ghcr.io/telark/exporter:0.2.3"),
+	}})
+	legacy := []string{
+		"v1 ClusterPolicy", "v1 Policy", "v2 CleanupPolicy", "v2 ClusterCleanupPolicy", "v2 PolicyException", "v2beta1 ClusterPolicy",
+	}
+	for _, kind := range legacy {
+		cluster.Warn("kyverno.io/" + kind + " is deprecated and will be removed in a future release; migrate to policies.kyverno.io")
+	}
+	printed := []string{
+		"kyverno.io/v2alpha1 GlobalContextEntry is deprecated; use kyverno.io/v2",
+		"policies.kyverno.io/v1alpha1 PolicyException is deprecated and will be removed",
+	}
+	for _, text := range printed {
+		cluster.Warn(text)
+	}
+	result := testutil.Run(t, "version", kubeconfigFlag, testutil.Kubeconfig(t, current, map[string]string{current: cluster.URL}))
+	testutil.Equal(t, codeLabel, result.Code, constants.ExitCodeSuccess)
+	testutil.Contains(t, stderrLabel, result.Stderr, "Warning: "+strings.Join(printed, "\nWarning: ")+"\n")
+	testutil.Equal(t, "warnings", strings.Count(result.Stderr, "Warning: "), len(printed))
 }
 
 // Helm's action config reads the cluster through RESTClientGetter, so its clients print warnings the same way.
@@ -125,5 +151,5 @@ func TestHelmClientsPrintWarningsLikeKubectl(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	testutil.Equal(t, "stderr", stderr.String(), "Warning: Kyverno ClusterPolicy is deprecated\n")
+	testutil.Equal(t, stderrLabel, stderr.String(), "Warning: Kyverno ClusterPolicy is deprecated\n")
 }

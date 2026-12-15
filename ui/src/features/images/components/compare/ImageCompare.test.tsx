@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Endpoints } from '../../../../constants';
 import { DATA_VIEW_ERROR_CONSTANTS } from '../../../../components/shared/dataViewError.constants';
 import {
@@ -16,8 +16,10 @@ import {
   buildVerdict,
 } from '../../../../test/factories/compare';
 import { buildImageVersion, digestOf } from '../../../../test/factories/images';
-import { COMPARE_TEXTS as CT } from '../../constants/compare';
+import { COMPARE_CONFIG as CC, COMPARE_TEXTS as CT } from '../../constants/compare';
 import { IMAGE_DETAIL_TEXTS as T } from '../../constants/images';
+import { SCAN_TEXTS } from '../../constants/scan';
+import { pickSectionsView } from '../../../../test/helpers/sectionsView';
 import type { ImageComparison } from '../../models/compare';
 import { versionOptions } from '../../utils/compare';
 import { shortDigest } from '../../utils/images';
@@ -40,6 +42,11 @@ const renderCompare = (versions = [NEWEST, PREVIOUS, OLDEST], orderKnown = true)
 const sent = (call: { url: URL }) => Object.fromEntries(call.url.searchParams);
 
 describe('ImageCompare', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
   it('says there is nothing to compare with one version', () => {
     renderCompare([NEWEST]);
 
@@ -156,5 +163,54 @@ describe('ImageCompare', () => {
     expect(await screen.findByText(CT.PILLS.CROSS)).toBeInTheDocument();
     const network = screen.getByRole('table', { name: CT.GROUPS.NETWORK });
     expect(within(network).getAllByRole('row')).toHaveLength(6);
+  });
+
+  it('shows one section per tab from one read, and reopens the way it was left', async () => {
+    const read = answer(buildImageComparison());
+    const { user, unmount } = renderCompare();
+    expect(await screen.findByRole('table', { name: CT.GROUPS.NETWORK })).toBeInTheDocument();
+
+    await pickSectionsView(user, 'tabs');
+
+    expect(screen.getByRole('table', { name: CT.GROUPS.COMPUTE })).toBeInTheDocument();
+    expect(screen.getByText(CT.CHARTS.MEMORY)).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: CT.GROUPS.NETWORK })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: CT.GROUPS.NETWORK }));
+    expect(screen.getByRole('table', { name: CT.GROUPS.NETWORK })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: CT.GROUPS.COMPUTE })).not.toBeInTheDocument();
+    expect(read.calls).toHaveLength(1);
+
+    unmount();
+    const { user: returning } = renderCompare();
+    expect(await screen.findAllByRole('tab')).toHaveLength(5);
+    await pickSectionsView(returning, 'flat');
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  });
+
+  it('puts security in the first tab when scanning is on', async () => {
+    localStorage.setItem(CC.COMPARE_VIEW_STORAGE_KEY, 'tabs');
+    answer(buildImageComparison());
+    renderApp(
+      <ImageCompare repository={REPOSITORY} versions={[NEWEST, PREVIOUS]} orderKnown scanning />,
+    );
+
+    const tabs = await screen.findAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual([CT.SECURITY, ...Object.values(CT.GROUPS)]);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(SCAN_TEXTS.COMPARE.NO_SCAN)).toBeInTheDocument();
+  });
+
+  it('still switches when the browser blocks storage', async () => {
+    const blocked = () => {
+      throw new Error('blocked');
+    };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+    answer(buildImageComparison());
+    const { user } = renderCompare();
+
+    await pickSectionsView(user, 'tabs');
+
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
   });
 });

@@ -61,7 +61,7 @@ export const SETTINGS_CONSTANTS = {
     IMAGES: {
       key: 'images' as const,
       label: 'Inventory',
-      description: 'Private registry access for the image inventory.',
+      description: 'Vulnerability scanning and private registry access for the image inventory.',
     },
     IDENTITY_PROVIDER: {
       key: 'identityProvider' as const,

@@ -196,7 +196,8 @@ function GroupTables<R extends { key: string }>({
 }: Readonly<GroupTablesProps<R>>) {
   return groups.map((group) => (
     <section key={group.key} aria-label={group.label}>
-      <h3 style={{ ...groupTitle, textAlign: align }}>{group.label}</h3>
+      {/* One group alone is named by its tab. */}
+      {groups.length > 1 && <h3 style={{ ...groupTitle, textAlign: align }}>{group.label}</h3>}
       <table aria-label={group.label} style={blockStyle}>
         <tbody style={blockStyle}>{group.rows.map(renderRow)}</tbody>
       </table>
@@ -218,6 +219,13 @@ const CompareMirror: React.FC<{ heads: { a: MirrorHead; b: MirrorHead }; groups:
       <GroupTables groups={groups} align="center" renderRow={renderMirrorRow} />
     </div>
   ));
+
+// One group of mirror rows without the two heads.
+export const MirrorRows: React.FC<{ group: MirrorGroup }> = ({ group }) => (
+  <table aria-label={group.label} style={blockStyle}>
+    <tbody style={blockStyle}>{group.rows.map(renderMirrorRow)}</tbody>
+  </table>
+);
 
 CompareMirror.displayName = 'CompareMirror';
 

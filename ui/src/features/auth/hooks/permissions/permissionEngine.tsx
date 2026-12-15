@@ -225,7 +225,11 @@ export const ACTION_PERMISSIONS = {
       level: 'Admin' as PermissionLevel,
       deny: 'settings.editoidcconfig.deny',
     },
-    editRegistrySecret: { scope: 'settings' as const, level: 'Owner' as PermissionLevel },
+    editImageSettings: {
+      scope: 'settings' as const,
+      level: 'Owner' as PermissionLevel,
+      deny: 'settings.editimagesettings.deny',
+    },
   },
   // The exporter serves the bootstrap pin and its auth requests to Admins on ALL.
   bootstrap: {

@@ -94,6 +94,18 @@ export const Endpoints = {
       path: `${API_PATHS.IMAGES}/repository/compare`,
       method: 'GET',
     },
+    SCAN: {
+      path: `${API_PATHS.IMAGES}/scan`,
+      method: 'POST',
+    },
+    SCAN_FINDINGS: {
+      path: `${API_PATHS.IMAGES}/scan/findings`,
+      method: 'GET',
+    },
+    SCAN_DIFF: {
+      path: `${API_PATHS.IMAGES}/scan/diff`,
+      method: 'GET',
+    },
     APPLICATION: {
       path: `${API_PATHS.IMAGES}/application`,
       method: 'GET',

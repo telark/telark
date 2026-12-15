@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { Endpoints } from '../../../../constants';
 import { mockEndpoint, mockServerError, pickSelectOption, renderApp } from '../../../../test';
 import { buildCompareSide, buildImageComparison } from '../../../../test/factories/compare';
 import { buildImageVersion, digestOf } from '../../../../test/factories/images';
-import { COMPARE_TEXTS as CT } from '../../constants/compare';
+import { pickSectionsView } from '../../../../test/helpers/sectionsView';
+import { COMPARE_CONFIG as CC, COMPARE_TEXTS as CT } from '../../constants/compare';
 import type { ImageComparison } from '../../models/compare';
 import { shortDigest } from '../../utils/images';
 import ImageInspect from './ImageInspect';
@@ -26,6 +27,8 @@ const renderVersion = () =>
 const sent = (call: { url: URL }) => Object.fromEntries(call.url.searchParams);
 
 describe('ImageInspect', () => {
+  afterEach(() => localStorage.clear());
+
   it('reads the newest running version alone and shows every row without a change', async () => {
     const read = answer(
       buildImageComparison({
@@ -108,5 +111,24 @@ describe('ImageInspect', () => {
     renderVersion();
 
     expect(await screen.findByText(CT.SINGLE.LOAD_FAILED)).toBeInTheDocument();
+  });
+
+  it('shows one group per tab, kept apart from the Compare choice', async () => {
+    const read = answer(buildImageComparison());
+    const { user } = renderVersion();
+    expect(await screen.findByRole('table', { name: CT.GROUPS.NETWORK })).toBeInTheDocument();
+
+    await pickSectionsView(user, 'tabs');
+
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(
+      Object.values(CT.GROUPS),
+    );
+    expect(screen.getByText(CT.CHARTS.MEMORY)).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: CT.GROUPS.STORAGE }));
+    expect(screen.getByRole('table', { name: CT.GROUPS.STORAGE })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: CT.GROUPS.COMPUTE })).not.toBeInTheDocument();
+    expect(read.calls).toHaveLength(1);
+    expect(localStorage.getItem(CC.INSPECT_VIEW_STORAGE_KEY)).toBe('tabs');
+    expect(localStorage.getItem(CC.COMPARE_VIEW_STORAGE_KEY)).toBeNull();
   });
 });

@@ -41,6 +41,25 @@ html[data-theme='light'] body {
   color-scheme: light;
 }
 
+/* A theme switch fades the whole page at once (pageSwitch.ts), so no element runs its own color
+   transition under it. !important beats the inline ones. */
+html[data-theme-switching] *,
+html[data-theme-switching] *::before,
+html[data-theme-switching] *::after {
+  transition: none !important;
+}
+
+/* MOTION.BASE_MS. Clicks reach the page under the fade, except in Chrome (pageSwitch.ts). */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
 /* Pages scroll in the content pane. A tooltip at the screen edge pokes out a few pixels, and a
    window scrollbar for it would shrink and reflow the whole app for a moment. */
 html {

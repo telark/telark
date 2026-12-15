@@ -177,9 +177,19 @@ describe('home dashboard', () => {
     expect(box.getByText(INV.BEHIND)).toHaveTextContent(`1${INV.BEHIND}`);
     expect(box.getByText(INV.TAG_MOVED)).toHaveTextContent(`1${INV.TAG_MOVED}`);
     expect(box.getByText('2')).toBeInTheDocument();
+    expect(box.getByText('repos')).toBeInTheDocument();
 
     await user.click(box.getByText(T.VIEW_ALL));
     expect(currentLocation()).toBe(APP_ROUTES.IMAGES);
+  });
+
+  it('counts a single inventory repository in the singular', async () => {
+    openDashboard([APP], [buildPlan()], {
+      inventory: buildImageInventory([buildRepositorySummary()]),
+    });
+
+    const box = within(await findBox(INV.TITLE));
+    expect(await box.findByText('repo')).toBeInTheDocument();
   });
 
   it.each([

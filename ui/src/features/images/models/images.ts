@@ -1,3 +1,5 @@
+import type { ScanningStatus, ScanRollup, ScanSummary } from './scan';
+
 // Mirrors discovery's image records (internal/data/images). Timestamps are unix seconds.
 
 export interface WorkloadRef {
@@ -59,6 +61,7 @@ export interface RepositorySummary {
   // Names only, never contents.
   pullSecrets?: string[];
   registryUrl?: string;
+  scan?: ScanRollup;
 }
 
 export interface ImageInventory {
@@ -69,6 +72,7 @@ export interface ImageInventory {
   truncated: boolean;
   unresolved: number;
   repositories: RepositorySummary[];
+  scanning?: ScanningStatus;
 }
 
 export type RegistryState =
@@ -121,6 +125,8 @@ export interface ImageVersion {
   behind?: number;
   // Absent: no metrics.
   usage?: VersionUsage;
+  // Absent: pending, or no scanner.
+  scan?: ScanSummary;
   // Absent until the version has six hours of usage samples.
   health?: ImageHealth;
   // Capped at 20; applicationsTotal counts them all.
@@ -158,6 +164,7 @@ export interface ImageRepository {
   versions: ImageVersion[];
   history: DigestEvent[];
   pulls: WorkloadPull[];
+  scanning?: ScanningStatus;
   health?: ImageHealth;
   // As on the list row.
   applications?: ImageAppRef[];
@@ -180,12 +187,14 @@ export interface ApplicationContainer {
   restarts: number;
   oomKills: number;
   pullSecrets?: string[];
+  scan?: ScanSummary;
 }
 
 export interface ApplicationImages {
   application: string;
   collectedAt: number;
   containers: ApplicationContainer[];
+  scanning?: ScanningStatus;
 }
 
 export type RegistryAccessState =
@@ -203,6 +212,17 @@ export interface RegistryAccess {
   // Telark's namespace and its registry reader's ServiceAccount.
   namespace: string;
   serviceAccount: string;
+}
+
+// What a link to an image's page carries in the history entry.
+export interface ImageDetailsState {
+  repository: string;
+}
+
+// The repository a name stands for: null when no image, or more than one, has it.
+export interface NamedRepository {
+  repository: ImageRepository | null;
+  matches: number;
 }
 
 export type ImagesView = 'packages' | 'ledger';

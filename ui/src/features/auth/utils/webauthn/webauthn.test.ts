@@ -83,6 +83,8 @@ describe('webauthn', () => {
     const { publicKey } = webauthn.create.mock.calls[0][0] as PublicKeyOptions;
     expect(publicKey?.authenticatorSelection?.residentKey).toBe('required');
     expect(credential.response).toMatchObject({ attestationObject: 'YXR0ZXN0YXRpb24tb2JqZWN0' });
+    // The server requests no extension, so the browser's results stay out of the body.
+    expect(Object.keys(credential)).toEqual(['id', 'rawId', 'type', 'response']);
   });
 
   it.each([

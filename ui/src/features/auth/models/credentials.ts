@@ -68,7 +68,6 @@ export interface PublicKeyCredential {
   rawId: string;
   response: AuthenticatorAttestationResponse | AuthenticatorAssertionResponse;
   type: PublicKeyCredentialType;
-  getClientExtensionResults?: Record<string, unknown>;
 }
 
 export interface LoginStartRequest {

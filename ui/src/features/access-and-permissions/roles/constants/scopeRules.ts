@@ -188,6 +188,11 @@ export const SCOPE_RULES: ScopeRulesConfig[] = [
           label: 'Control AI Insights',
           denied: "Can't manage Insights settings",
         },
+        {
+          key: 'editimagesettings',
+          label: 'Edit Image Settings',
+          denied: "Can't edit image settings",
+        },
       ],
       Admin: [
         { key: 'editoidcconfig', label: 'Edit OIDC Config', denied: "Can't edit sign-in settings" },

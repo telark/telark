@@ -1,12 +1,13 @@
 import React, { memo, useMemo, useState } from 'react';
 import { Select } from 'antd';
-import { SPACING } from '../../../../constants';
 import { fetchImageComparison } from '../../clients/images';
-import { COMPARE_TEXTS as CT } from '../../constants/compare';
+import { COMPARE_CONFIG as CC, COMPARE_TEXTS as CT } from '../../constants/compare';
 import { useKeyedRead } from '../../hooks/useKeyedRead';
+import { useSectionsView } from '../../hooks/useSectionsView';
 import type { ImageComparison } from '../../models/compare';
 import type { ImageVersion } from '../../models/images';
 import {
+  CHARTS_GROUP,
   compareQuery,
   defaultVersion,
   spanCaption,
@@ -16,7 +17,16 @@ import {
 } from '../../utils/compare';
 import CompareCharts from './CompareCharts';
 import { VersionMirror } from './CompareMirror';
-import { controlsStyle, Field, Notes, UsageResult, WorkloadField } from './CompareParts';
+import {
+  controlsStyle,
+  DisplaySwitch,
+  Field,
+  Notes,
+  SectionTabs,
+  stackStyle,
+  UsageResult,
+  WorkloadField,
+} from './CompareParts';
 
 export interface ImageInspectProps {
   repository: string;
@@ -32,21 +42,29 @@ const TEXTS = {
 
 const hasHours = (data: ImageComparison): boolean => data.sides.a.hours > 0;
 
-const VersionBody: React.FC<{ data: ImageComparison; label: string }> = memo(({ data, label }) => {
-  const groups = useMemo(() => versionGroups(data.sides.a), [data]);
-  const head = useMemo(
-    () => ({ label, caption: spanCaption(data.sides.a), health: data.sides.a.health }),
-    [data, label],
-  );
-  const labels = useMemo(() => ({ a: label }), [label]);
-  return (
-    <>
-      <Notes data={data} />
-      <VersionMirror head={head} groups={groups} />
-      <CompareCharts data={data} labels={labels} />
-    </>
-  );
-});
+// Every group with the charts, or the one group a tab shows.
+const VersionBody: React.FC<{ data: ImageComparison; label: string; group?: string }> = memo(
+  ({ data, label, group }) => {
+    const groups = useMemo(
+      () => versionGroups(data.sides.a).filter(({ key }) => group === undefined || key === group),
+      [data, group],
+    );
+    const head = useMemo(
+      () => ({ label, caption: spanCaption(data.sides.a), health: data.sides.a.health }),
+      [data, label],
+    );
+    const labels = useMemo(() => ({ a: label }), [label]);
+    return (
+      <>
+        <Notes data={data} />
+        <VersionMirror head={head} groups={groups} />
+        {group === undefined || group === CHARTS_GROUP ? (
+          <CompareCharts data={data} labels={labels} />
+        ) : null}
+      </>
+    );
+  },
+);
 
 VersionBody.displayName = 'VersionBody';
 
@@ -55,6 +73,7 @@ export const ImageInspect: React.FC<ImageInspectProps> = memo(
   ({ repository, versions, orderKnown }) => {
     const [index, setIndex] = useState(() => defaultVersion(versions, orderKnown));
     const [workload, setWorkload] = useState('');
+    const [view, setView] = useSectionsView(CC.INSPECT_VIEW_STORAGE_KEY);
     const version = versions[index];
     const query = compareQuery(repository, version.digest, '', workload);
     const { data, notFound, error, refresh } = useKeyedRead(
@@ -68,10 +87,20 @@ export const ImageInspect: React.FC<ImageInspectProps> = memo(
       setIndex(next);
       setWorkload('');
     };
-    const renderBody = (read: ImageComparison) => <VersionBody data={read} label={label} />;
+    const usage = (group?: string) => (
+      <UsageResult
+        data={data}
+        notFound={notFound}
+        error={error}
+        refresh={refresh}
+        texts={TEXTS}
+        hasData={hasHours}
+        renderBody={(read) => <VersionBody data={read} label={label} group={group} />}
+      />
+    );
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: SPACING.XL }}>
+      <div style={stackStyle}>
         <div style={controlsStyle}>
           <Field label={CT.SINGLE.VERSION}>
             <Select
@@ -82,16 +111,9 @@ export const ImageInspect: React.FC<ImageInspectProps> = memo(
             />
           </Field>
           <WorkloadField data={data} chosen={workload} onChange={setWorkload} />
+          <DisplaySwitch view={view} onChange={setView} />
         </div>
-        <UsageResult
-          data={data}
-          notFound={notFound}
-          error={error}
-          refresh={refresh}
-          texts={TEXTS}
-          hasData={hasHours}
-          renderBody={renderBody}
-        />
+        {view === 'tabs' ? <SectionTabs renderUsage={usage} /> : usage()}
       </div>
     );
   },

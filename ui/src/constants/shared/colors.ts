@@ -1,4 +1,4 @@
-// Hand-mirrored copies that cannot import this file: index.html theme-color and its inline --color-page-bg (both themes), public/manifest.json (dark PAGE_BG), public/telark-*.svg (dark PAGE_BG, SUCCESS, dark TEXT_PRIMARY, TEXT_ON_SURFACE).
+// Hand-mirrored copies that cannot import this file: index.html theme-color and its inline --color-page-bg (both themes), public/telark-*.svg (dark PAGE_BG, SUCCESS, dark TEXT_PRIMARY, TEXT_ON_SURFACE).
 export type PageTheme = 'dark' | 'light';
 
 // The page's colors, the only ones that change with the theme. Panels, modals and other
@@ -61,6 +61,8 @@ export const DEFAULT_COLORS = {
   // Status accents; SUCCESS is also the brand primary.
   SUCCESS: '#20C997',
   DANGER: '#DA3633',
+  // One step past DANGER, for critical vulnerabilities only: white text on it is 7.9:1.
+  DANGER_STRONG: '#A40E26',
   // Atlassian's bold warning yellow (`background.warning.bold`), user decision, 2026-12-08.
   WARNING: '#FBC828',
   INFO: '#bfdbfe',
@@ -201,6 +203,7 @@ const PILL_DARK_TEXT_FILLS: ReadonlySet<string> = new Set([MUTED_FILL, DEFAULT_C
 const PILL_CASES: Record<string, string> = {
   [DEFAULT_COLORS.SUCCESS]: DEFAULT_COLORS.SUCCESS,
   [DEFAULT_COLORS.DANGER]: DEFAULT_COLORS.DANGER,
+  [DEFAULT_COLORS.DANGER_STRONG]: DEFAULT_COLORS.DANGER_STRONG,
   [DEFAULT_COLORS.WARNING]: DEFAULT_COLORS.WARNING,
   [DEFAULT_COLORS.INFO]: DEFAULT_COLORS.INFO_STRONG,
   [DEFAULT_COLORS.NEUTRAL]: DEFAULT_COLORS.NEUTRAL,

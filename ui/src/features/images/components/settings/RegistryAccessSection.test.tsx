@@ -66,6 +66,13 @@ describeSettingsSave({
 });
 
 describe('registry access settings', () => {
+  it('is read-only for an Owner whose role denies image settings', async () => {
+    renderSection(GRANTED, permissionsSeed('Owner', ['settings.editimagesettings.deny']));
+
+    expect(await nameInput()).toBeDisabled();
+    expect(screen.getByRole('combobox')).toBeDisabled();
+  });
+
   it.each([
     ['off', R.STATES.off],
     ['pending', R.STATES.pending],

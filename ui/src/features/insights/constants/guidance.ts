@@ -723,6 +723,30 @@ export const INSIGHT_GUIDANCE: Record<InsightReason, InsightGuidance> = {
       'Lower the memory request of {containers} toward {after} once it does.',
     ],
   },
+  'images.critical_vulnerabilities': {
+    cause:
+      '{containers} runs {image} with {critical} critical vulnerabilities that a newer package version fixes.',
+    steps: [
+      'Open the image in Images and read its scan to see which packages are affected.',
+      'Rebuild {image} with the fixed packages, or move {containers} to a version that already has them.',
+    ],
+  },
+  'images.version_adds_vulnerabilities': {
+    cause:
+      '{containers} changed version. {to} has {critical} critical and {high} high vulnerabilities, against {criticalBefore} critical and {highBefore} high in {from}.',
+    steps: [
+      'Open the image in Images and compare {from} with {to} to see which vulnerabilities the new version added.',
+      'Fix them in {to}, or move {containers} back to {from} until you do.',
+    ],
+  },
+  'images.safer_version_in_cluster': {
+    cause:
+      '{containers} runs {version} with {critical} critical and {high} high vulnerabilities, while {saferVersion} of the same image, already running in the cluster, has {saferCritical} critical and {saferHigh} high.',
+    steps: [
+      'Open the image in Images and compare {version} with {saferVersion} before moving.',
+      'Move {containers} to {saferVersion}, or record why it stays on {version}.',
+    ],
+  },
   'config.duplicate_env': {
     cause:
       'Kubernetes keeps the last duplicate silently, so an edit to the first one has no effect.',

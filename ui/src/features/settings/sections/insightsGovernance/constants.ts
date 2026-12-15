@@ -1,7 +1,7 @@
 import { DROPDOWN_EMPTY } from '../../../../constants';
 
 // One flag a line, as a shell reads it: the block stays narrow and the copy runs as is.
-const HELM_UPGRADE =
+export const HELM_UPGRADE =
   'helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark \\\n  --reset-then-reuse-values \\\n  --set ';
 
 // The command block's root class; its parts are styled from it in commandHint.css.

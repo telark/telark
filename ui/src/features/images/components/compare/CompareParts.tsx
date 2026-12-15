@@ -1,17 +1,19 @@
 import React from 'react';
-import { Empty, Select, Typography } from 'antd';
+import { BarsOutlined, LayoutOutlined } from '@ant-design/icons';
+import { Empty, Segmented, Select, Tabs, Tooltip, Typography } from 'antd';
 import {
   DEFAULT_COLORS,
   EMPTY_CLASS,
   FONT_SIZE,
   LINE_HEIGHT,
   SPACING,
+  VIEW_SWITCH_CLASS,
 } from '../../../../constants';
 import ListLoader from '../../../../components/display/views/ListLoader';
 import { DataViewError } from '../../../../components/shared';
 import { COMPARE_CONFIG as CC, COMPARE_TEXTS as CT } from '../../constants/compare';
-import type { ImageComparison } from '../../models/compare';
-import { chosenWorkload, workloadOptions } from '../../utils/compare';
+import type { ImageComparison, SectionsView } from '../../models/compare';
+import { chosenWorkload, COMPARE_GROUPS, workloadOptions } from '../../utils/compare';
 
 const noteStyle: React.CSSProperties = {
   margin: SPACING.NONE,
@@ -25,6 +27,12 @@ export const controlsStyle: React.CSSProperties = {
   gap: SPACING.LG,
   flexWrap: 'wrap',
   alignItems: 'flex-end',
+};
+
+export const stackStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: SPACING.XL,
 };
 
 export const SectionEmpty: React.FC<{ title: string; description: string }> = ({
@@ -79,6 +87,50 @@ export const WorkloadField: React.FC<{
     </Field>
   );
 };
+
+const VIEW_OPTIONS = [
+  { value: 'flat' as const, Icon: BarsOutlined },
+  { value: 'tabs' as const, Icon: LayoutOutlined },
+].map(({ value, Icon }) => ({
+  value,
+  icon: (
+    <Tooltip title={CT.VIEWS[value]}>
+      <Icon aria-label={CT.VIEWS[value]} />
+    </Tooltip>
+  ),
+}));
+
+export const DisplaySwitch: React.FC<{
+  view: SectionsView;
+  onChange: (view: SectionsView) => void;
+}> = ({ view, onChange }) => (
+  <Segmented<SectionsView>
+    className={VIEW_SWITCH_CLASS}
+    aria-label={CT.DISPLAY}
+    value={view}
+    onChange={onChange}
+    options={VIEW_OPTIONS}
+    style={{ marginLeft: 'auto' }}
+  />
+);
+
+// One tab per usage group, after the security tab when there is one.
+export const SectionTabs: React.FC<{
+  security?: React.ReactNode;
+  renderUsage: (group: string) => React.ReactNode;
+}> = ({ security, renderUsage }) => (
+  <Tabs
+    size="small"
+    items={[
+      ...(security ? [{ key: CC.SECURITY_TAB, label: CT.SECURITY, children: security }] : []),
+      ...COMPARE_GROUPS.map(({ key, label }) => ({
+        key,
+        label,
+        children: <div style={stackStyle}>{renderUsage(key)}</div>,
+      })),
+    ]}
+  />
+);
 
 // What the last sample missed, said once above the result.
 export const Notes: React.FC<{ data: ImageComparison }> = ({ data }) => {

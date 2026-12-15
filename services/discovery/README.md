@@ -276,10 +276,10 @@ The full env reference is in the
 [chart README](../../charts/telark/README.md#servicesdiscoveryenv): K8s client rate limits,
 informer resync/coalescing, coordination TTLs, snapshot writer, protection-plan tick,
 force-sync, auto-cleanup, the image inventory (`DISCOVERY_IMAGES_INTERVAL_SEC`, default `300`, `0` = off; `DISCOVERY_IMAGES_RETENTION_HOURS`, default `168`), the image usage sampler (`DISCOVERY_IMAGES_USAGE_SAMPLE_SEC`, default `60`, `0` = off; `DISCOVERY_IMAGES_USAGE_HOURLY_DAYS`, `_DAILY_DAYS` and `_MAX_SERIES`, defaults `14`, `90` and `2000`), the insights row index (`INSIGHTS_INDEX_REFRESH_SEC`, default `15`; `INSIGHTS_INDEX_RESYNC_SEC`, default `300`; `INSIGHTS_STALE_AFTER_SEC`, default `86400`), and protection plan reports (`PROTECTION_PLAN_REPORT_MAX_VIOLATIONS`, default `5000`, bounds the per-plan ledger; `PROTECTION_PLAN_REPORT_CHECKPOINT_SEC`, default `900`, clamped to 60–1800). Per-cluster sizing comes from the
-[install mode](../../docs/INSTALL.md#sizing-modes) (`--set app.mode`), not this service's defaults.
+[install mode](../../docs/CONFIGURATION.md#sizing-modes) (`--set app.mode`), not this service's defaults.
 
 **Valkey sign-in:** `REDIS_USERNAME` is `discovery` in the chart, `REDIS_PASSWORD` the key `discovery` of the Secret `telark-valkey-users`, and
-`REDIS_TLS_*` turn TLS on ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
+`REDIS_TLS_*` turn TLS on ([Valkey users and TLS](../../docs/CONFIGURATION.md#valkey-users-and-tls)).
 
 ## API
 
@@ -353,6 +353,7 @@ owner reference (`workload.PodController`). The pass writes, under `images:`:
 | `images:reg` (hash) | per `<repository>@<digest>`, what the registry reader read: state, check time, build date, size, OS, architecture, source and revision labels | versions the inventory holds |
 | `images:regaccess` (string) | whether the reader could read the referenced Secret: state, namespace, name, check time | 5 minutes |
 | `images:regissued` (string) | the `<repository>@<digest>` of the last work list, the only versions a report may answer | 1 hour |
+| `images:scan` (stream), `images:scanconf` (string) | with the scanner deployed (`DISCOVERY_SCANNER_ENABLED`): one job per running version to scan, and `spec.images.scanning` ([scanner contract](../scanner/README.md#contract)) | 5,000 jobs |
 | `images:ru:h:<series>`, `images:ru:d:<series>` (hashes) | the usage sampler's hourly and daily rollups of one series (`<repository>\|<digest>\|<ns>\|<kind>\|<name>\|<container>`), one field per hour or day | `DISCOVERY_IMAGES_USAGE_MAX_SERIES` series, `DISCOVERY_IMAGES_USAGE_HOURLY_DAYS` and `_DAILY_DAYS` |
 | `images:ru:idx` (sorted set), `images:ru:repo:<repository>` (set) | every series by its last write, and the series of one repository | pruned after the hourly retention without a write |
 | `images:ru:x:<series>` (hash) | beside each hourly bucket, what the kubelets and pod events added: network and IO per replica and hour, storage, page cache, throttling, start, Ready and pull timings, probe failures | as `images:ru:h:` |
@@ -380,6 +381,12 @@ owner reference (`workload.PodController`). The pass writes, under `images:`:
   (`usage`, absent without metrics-server); each row names the applications whose workloads run it
   (20 at most, from the exporter, kept from the last pass when it can't be read); and each workload
   record the names of the pull secrets its pods carry.
+- With the scanner deployed, a pass starts by writing `spec.images.scanning` to `images:scanconf` when
+  the stored copy differs or is gone. After a complete pass, each running sha256 version with neither a
+  summary in `images:vuln` nor a waiting job is queued once on `images:scan`, the repositories with the
+  most pods first; a full stream leaves the rest to a later pass. `enabled: false` queues nothing, and
+  `skipRegistries` is compared with the host a repository starts with (`docker.io` for
+  `docker.io/library/nginx`), port included. Settings that can't be read queue nothing.
 
 **Registry metadata.** The registry reader (`cmd/registry-reader`, `internal/registry`) is a second
 binary of this image, run as its own Deployment (`services.registry`) with its own ServiceAccount,

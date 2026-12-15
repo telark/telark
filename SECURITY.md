@@ -21,7 +21,7 @@ Telark is pre-1.0. Only the latest released chart/app version receives security 
   - **Users.** Each Telark service signs in to Valkey as its own user, limited to its own keys and barred from administrative commands, with a password generated into `telark-valkey-users` (or a Secret you name in `valkey.auth.usersExistingSecret`). The chart refuses to render with `valkey.auth.enabled=false`.
   - **Network.** A NetworkPolicy (`valkey.networkPolicy.allowExternal: false`) admits only pods labeled `<release>-valkey-client` in Valkey's namespace, if your CNI enforces NetworkPolicy (Calico and Cilium do; some setups ignore it without warning).
   - **Still untrusted.** Every entry that drives an authorization decision is HMAC-signed with its signer's own key (which never enters Valkey) and bound to its key, so a planted, edited or moved entry is rejected ([security model](docs/security/README.md#valkey)).
-  - **Encryption.** Traffic to Valkey is encrypted only when you turn on `valkey.tls.enabled` ([Valkey users and TLS](docs/INSTALL.md#valkey-users-and-tls)).
+  - **Encryption.** Traffic to Valkey is encrypted only when you turn on `valkey.tls.enabled` ([Valkey users and TLS](docs/CONFIGURATION.md#valkey-users-and-tls)).
 
 ## Scope notes
 

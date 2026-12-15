@@ -155,7 +155,7 @@ You need the rights of `helm upgrade`, which include reading Helm's release Secr
 0.3.0 renamed these keys. The upgrade moves the stored ones to their new names and drops the old ones from the release's values:
 
 - `app.security.breakGlass`: its `waitHours` moves to `app.auth.request.waitHours`, and the old block is dropped.
-- Bitnami's NATS keys with a direct home in the official chart: the volume's size, class and switch, the image, the pod's scheduling keys, labels and annotations, and a few StatefulSet, budget, ServiceAccount and Service keys. The [key map](INSTALL.md#upgrade-notes) lists them.
+- Bitnami's NATS keys with a direct home in the official chart: the volume's size, class and switch, the image, the pod's scheduling keys, labels and annotations, and a few StatefulSet, budget, ServiceAccount and Service keys. The [key map](UPGRADE.md#upgrade-notes) lists them.
 - Bitnami's Redis keys with a home in the Valkey chart: the claim's size and class, the resources, the pod's scheduling keys, labels and annotations.
 
 A value you pass for the new key with `-f` or `--set`, or one the release already stores, wins. These keys don't move:
@@ -183,7 +183,7 @@ For a release that still runs Redis, this dry run alone sets `app.upgrade.startV
 
 ### Moving the exporter's data
 
-Kubernetes never changes a claim's class or access mode, so a new `app.persistence.storageClass`, or a replica count that needs ReadWriteMany, makes the chart name new claims ([Exporter storage](INSTALL.md#exporter-storage)). The chart only mounts them. `telark upgrade` compares the claims the target's exporter mounts with the ones the running exporter mounts, and copies the data before it upgrades:
+Kubernetes never changes a claim's class or access mode, so a new `app.persistence.storageClass`, or a replica count that needs ReadWriteMany, makes the chart name new claims ([Exporter storage](CONFIGURATION.md#exporter-storage)). The chart only mounts them. `telark upgrade` compares the claims the target's exporter mounts with the ones the running exporter mounts, and copies the data before it upgrades:
 
 1. It creates the new claims as the chart renders them, under Helm's field manager with Helm's ownership labels, so the upgrade adopts them.
 2. It stops the exporter: the release's own Deployment, applied again with `replicas: 0` (after a failed upgrade, the deployed revision's, which still mounts the old claims). Telark's API is unavailable from here until the upgrade is through.
@@ -194,11 +194,11 @@ Kubernetes never changes a claim's class or access mode, so a new `app.persisten
 
 When the copy fails or times out, nothing is upgraded: the exporter starts again on its old claims, which still hold everything, and the next `telark upgrade` copies again. A failed Job stays for a day (`kubectl logs -n telark job/<name>`), and one that was still running is deleted before the exporter starts. When Helm fails after the copy and before it reached the exporter, the exporter also starts again on the old claims.
 
-On top of `helm upgrade`'s rights you need create, get and delete on Jobs and list on pods in the namespace. A plain `helm upgrade` copies nothing: [Exporter storage](INSTALL.md#exporter-storage) has the Job to apply by hand.
+On top of `helm upgrade`'s rights you need create, get and delete on Jobs and list on pods in the namespace. A plain `helm upgrade` copies nothing: [Exporter storage](CONFIGURATION.md#exporter-storage) has the Job to apply by hand.
 
 ### Moving the keys to Valkey
 
-0.3.0 replaces Bitnami Redis with Valkey, which cannot read Redis' files and so starts on a new claim, `telark-valkey` ([0.3.0 notes](INSTALL.md#upgrade-notes)). The chart refuses the upgrade while the release still runs the StatefulSet `telark-redis-master`, until that claim names the Redis it was filled from. `telark upgrade` copies the keys before it upgrades:
+0.3.0 replaces Bitnami Redis with Valkey, which cannot read Redis' files and so starts on a new claim, `telark-valkey` ([0.3.0 notes](UPGRADE.md#upgrade-notes)). The chart refuses the upgrade while the release still runs the StatefulSet `telark-redis-master`, until that claim names the Redis it was filled from. `telark upgrade` copies the keys before it upgrades:
 
 1. It creates the claim `telark-valkey` as the chart renders it, under Helm's field manager with Helm's ownership labels, so the upgrade adopts it.
 2. It stops every service that uses Redis: each Deployment of the release whose pods carry the label `telark-redis-client`, applied again with `replicas: 0`. Telark's API is unavailable from here until the upgrade is through.
@@ -222,7 +222,7 @@ The old claim `redis-data-telark-redis-master-0` and the Secret `telark-redis-se
 
 `--set app.upgrade.startValkeyEmpty=true` skips the copy: Valkey starts empty and the analyzer's insights, notifications, pending invites, enrollment links and queued webhooks are lost.
 
-The rights are those of [the exporter's copy](#moving-the-exporters-data), plus get on StatefulSets and patch on claims. A plain `helm upgrade` copies nothing: the [0.3.0 notes](INSTALL.md#upgrade-notes) have the Job to apply by hand.
+The rights are those of [the exporter's copy](#moving-the-exporters-data), plus get on StatefulSets and patch on claims. A plain `helm upgrade` copies nothing: the [0.3.0 notes](UPGRADE.md#upgrade-notes) have the Job to apply by hand.
 
 ### The chart signature
 
@@ -256,12 +256,12 @@ You need the rights of `helm uninstall`, plus list and patch on `users`, `groups
 telark auth enroll --email <the bootstrap admin>
 ```
 
-Enrolls the bootstrap admin, or recovers it once it is pinned, through an [`AuthRequest` object](INSTALL.md#authrequest-objects), and replaces the in-pod command of releases before 0.3.0. It needs no Telark login, only the `telark-auth` role in the release namespace (`app.auth.request.subjects`, or a cluster admin).
+Enrolls the bootstrap admin, or recovers it once it is pinned, through an [`AuthRequest` object](CONFIGURATION.md#authrequest-objects), and replaces the in-pod command of releases before 0.3.0. It needs no Telark login, only the `telark-auth` role in the release namespace (`app.auth.request.subjects`, or a cluster admin).
 
 1. It reads your Kubernetes username from the API server (a SelfSubjectReview, as `kubectl auth whoami` does), since the admission policy refuses any other name in `spec.requestedBy`.
 2. It makes a one-time X25519 key pair, kept in memory only, and creates the object with `generateName: auth-request-`, the email, your username and the public key.
 3. It watches the object and prints each phase auth reports, with its reason:
-   - `WaitingForApproval`: a [recovery request](INSTALL.md#recovery-requests) is open and its wait runs. The command prints `approvalUrl`, the request's page, and `completesAt`, then exits 0. The object rests there: run the command again after that time, or after a replacement's approval, and it continues the same request.
+   - `WaitingForApproval`: a [recovery request](CONFIGURATION.md#recovery-requests) is open and its wait runs. The command prints `approvalUrl`, the request's page, and `completesAt`, then exits 0. The object rests there: run the command again after that time, or after a replacement's approval, and it continues the same request.
    - `LinkReady`: the command opens `status.sealedLink` with its private key and prints the enrollment link and `linkExpiresAt`. Open the link in a browser that isn't signed in to Telark and register a passkey: the command waits for it. Only this run of the command can open the link, so keep it running until the link is printed.
    - `Completed`: the passkey is registered (✔, exit 0).
    - `Denied`, `Canceled`, `Expired` or `Failed`, or the object is deleted: the reason goes to stderr and the command exits 1. Run it again for a new request or link.
@@ -274,7 +274,7 @@ When `app.auth.passkey.origin` is empty, the links start with `<dashboard-url>`:
 telark auth reset --email <the bootstrap admin> [-y]
 ```
 
-The cluster owner's last resort, for a bootstrap account that lost every passkey or may be in someone else's hands and can't wait out a [recovery request](INSTALL.md#recovery-requests). It creates the same `AuthRequest` as `enroll` with `spec.reset: true`, and follows it the same way.
+The cluster owner's last resort, for a bootstrap account that lost every passkey or may be in someone else's hands and can't wait out a [recovery request](CONFIGURATION.md#recovery-requests). It creates the same `AuthRequest` as `enroll` with `spec.reset: true`, and follows it the same way.
 
 - **Who may run it:** the admission policy admits the object only from a caller who may `create` the subresource `authrequests/reset` in the release namespace, next to the `telark-auth` role. A cluster admin may. The chart ships the ClusterRole `telark-auth-reset` for it and binds it to nobody, so anyone else needs the owner to bind it by hand.
 - **What it does, at once:** the pinned bootstrap account loses every passkey, passkey sign-in and session, and whatever it began before (a sign-in, a registration, an earlier link) is refused. The command then prints an enrollment link valid 10 minutes and waits for the passkey, which becomes the account's only one. There is no wait and no approval, and an open recovery request stays open.
@@ -299,7 +299,7 @@ telark insights disable [--chart-directory <dir>]
 telark insights status [-o table|json|yaml]
 ```
 
-`enable` and `disable` turn the bundled model runtime of Insights, Ollama (`ollama.enabled`), on and off ([Analyzer runtime](INSTALL.md#analyzer-runtime)). `disable` keeps the runtime's volume, and with it the models already pulled.
+`enable` and `disable` turn the bundled model runtime of Insights, Ollama (`ollama.enabled`), on and off ([Analyzer runtime](CONFIGURATION.md#analyzer-runtime)). `disable` keeps the runtime's volume, and with it the models already pulled.
 
 | Flag | Default | Effect |
 |---|---|---|
@@ -325,6 +325,20 @@ Then pick the model and turn Insights on in Settings → Insights, which shows t
 `status` prints how many of the bundled runtime's pods are ready, or that it isn't installed, and whether Insights is on and with which model (`TelarkConfig` `spec.ai`). It changes nothing. Whether the model is downloaded only the analyzer knows, and it tells a Telark login: Settings → Insights shows it.
 
 `enable` and `disable` need the rights of `telark upgrade`, `status` list on Deployments and get on `telarkconfigs` in the namespace.
+
+## telark scan
+
+```sh
+telark scan enable [--chart-directory <dir>]
+telark scan disable [--chart-directory <dir>]
+```
+
+`enable` and `disable` turn the [image vulnerability scanner](CONFIGURATION.md#image-vulnerability-scanning) (`services.scanner.enabled`) on and off. It is off by default. `--chart-directory` uses a checkout of the installed chart version instead of the registry, without the signature check.
+
+1. Each upgrades the release `telark` in the `-n` namespace as [`telark upgrade`](#telark-upgrade) does, checks included, but to the chart version the release already runs and with every value it stores: only `services.scanner.enabled` changes.
+2. A release whose chart ships no scanner (before 0.3.1) stops the command: run `telark upgrade` first.
+3. Afterward it runs `telark check` until every check passes or five minutes go by, so `enable` waits for the scanner's pod to be ready.
+4. `disable` also removes the scanner's volume claim, if it has one. The claim only caches databases and SBOMs, which a later `enable` downloads again.
 
 ## telark completion
 

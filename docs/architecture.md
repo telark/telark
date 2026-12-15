@@ -15,6 +15,7 @@ flowchart LR
     EXP(exporter)
     ANL(analyzer)
     NTF(notifier)
+    SCAN("scanner (optional)")
   end
 
   subgraph infra["Infrastructure"]
@@ -53,6 +54,9 @@ flowchart LR
   ANL --> LLM
   ANL -->|GET workloads · events| K8S
 
+  SCAN -->|images:scan · findings| REDIS
+  DISC -->|pull tokens| SCAN
+
   EXP -->|CRDs| K8S
   EXP -->|snapshots| PVC
   EXP -->|reports| RPVC
@@ -62,14 +66,14 @@ flowchart LR
   classDef store fill:#fff7ed,stroke:#f59e0b,stroke-width:1.5px,color:#92400e;
   classDef peer fill:#f1f5f9,stroke:#94a3b8,stroke-width:1.5px,color:#334155;
   classDef ext fill:#faf5ff,stroke:#a855f7,stroke-width:1.5px,color:#6b21a8;
-  class AUTH,DISC,EXP,ANL,NTF svc;
+  class AUTH,DISC,EXP,ANL,NTF,SCAN svc;
   class NATS,KYV infra;
   class REDIS,K8S,PVC,RPVC store;
   class UI peer;
   class LLM ext;
 ```
 
-Each service's own README carries a focused diagram of its internals: [auth](../services/auth/README.md) · [discovery](../services/discovery/README.md) · [exporter](../services/exporter/README.md) · [analyzer](../services/analyzer/README.md) · [notifier](../services/notifier/README.md).
+Each service's own README carries a focused diagram of its internals: [auth](../services/auth/README.md) · [discovery](../services/discovery/README.md) · [exporter](../services/exporter/README.md) · [analyzer](../services/analyzer/README.md) · [notifier](../services/notifier/README.md) · [scanner](../services/scanner/README.md).
 
 ## Services
 
@@ -80,6 +84,7 @@ Each service's own README carries a focused diagram of its internals: [auth](../
 | `analyzer` | Python / FastAPI | Insights: explains incidents and reviews each app's setup with deterministic rules over read-only cluster reads; a local model rewrites incident wording; writes findings to Valkey and streams updates to the UI (SSE). |
 | `auth` | Go | Passkey (WebAuthn) + Google OIDC login; session and role reconciliation. |
 | `notifier` | Go | Consumes discovery's application events from NATS and upserts the `Application` CRs through `exporter`. Also delivers signed webhooks to the targets in `app.webhooks`. |
+| `scanner` | Go | Optional, off by default: scans the images that run for known vulnerabilities with Trivy, keeps their SBOMs and matches them again when the database changes. |
 | `ui` | React / TypeScript | Dashboard SPA in [`ui/`](../ui/); the chart references its image. |
 
 ## Shared infrastructure (subcharts)
@@ -96,7 +101,7 @@ Each service's own README carries a focused diagram of its internals: [auth](../
 
 ## Identity
 
-Every Telark CRD is in the constant API group `telark.io` (version `v1alpha1`), and labels, annotations and finalizers use the `telark.io/` domain; `app.name` only prefixes object names. See the [CRD reference](CRDS.md) and [ADR 0003](adr/0003-constant-api-group-telark-io.md).
+Every Telark CRD is in the constant API group `telark.io` (version `v1alpha1`), and labels, annotations and finalizers use the `telark.io/` domain; `app.name` only prefixes object names. See the [CRD reference](CRDS.md).
 
 ## Deeper references
 

@@ -223,6 +223,12 @@ text is exact.
   `images.memory_improvement`) read discovery's before-and-after verdicts (`images:cmp:<workload>`,
   one record per container whose version changed, judged again every hour). The analyzer never
   compares versions itself; a record older than three hours is ignored.
+- **Vulnerability rules** (`images.critical_vulnerabilities`, `images.version_adds_vulnerabilities`,
+  `images.safer_version_in_cluster`) read the scanner's summaries (`images:vuln`, by digest) and the
+  inventory's versions of the same repository (`images:repo:<repository>`). With scanning off, or no
+  database check in eight days (`images:scanmeta`'s `dbCheckedAt`), the scans family is incomplete. A
+  version without a finished scan neither creates nor resolves a card, and two versions are compared
+  only when both were matched against the same vulnerability database.
 - **Production**: an app is production when a namespace, or the environment of a protection plan that
   covers it, matches `ANALYZER_PRODUCTION_PATTERN`; that enables the protection rules. A workload is
   judged by its own namespace and the environments of the covering plans whose scope reaches it: that

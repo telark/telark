@@ -68,7 +68,7 @@ helm template t oci://ghcr.io/telark/charts/telark --version <version> \
 
 The chart ships the services, subcharts and CRDs (telark-crds is a subchart). Size it with
 `--set app.mode=<mode>`; the exporter's volumes come from the default StorageClass
-([Exporter storage](INSTALL.md#exporter-storage)).
+([Exporter storage](CONFIGURATION.md#exporter-storage)).
 
 ```sh
 helm upgrade --install telark oci://ghcr.io/telark/charts/telark --version <version> \
@@ -122,7 +122,7 @@ ArtifactHub auto-detects the cosign signatures and shows the charts as **Signed*
 
 ## Upgrade test
 
-It proves that what the previous release stored still reads and saves after the upgrade, again after rolling back one release, and again after upgrading once more. Run it from the release branch, after the release's images are built and before the charts are published, on a test cluster where you are cluster-admin (kind works). The release's [upgrade notes](INSTALL.md#upgrade-notes) say which schema changes and migration steps to expect.
+It proves that what the previous release stored still reads and saves after the upgrade, again after rolling back one release, and again after upgrading once more. Run it from the release branch, after the release's images are built and before the charts are published, on a test cluster where you are cluster-admin (kind works). The release's [upgrade notes](UPGRADE.md#upgrade-notes) say which schema changes and migration steps to expect.
 
 1. Install the previous release with sample data:
 
@@ -162,14 +162,14 @@ It proves that what the previous release stored still reads and saves after the 
    - The dry run writes every stored object back as the exporter would, against the new schema and the CRD write guard. A `Conflict` only means a service changed that object in between: run it again.
    - In the dashboard, every page lists its objects, and editing and saving one of each kind works.
 
-4. Roll back one release, run any rollback step the [upgrade notes](INSTALL.md#upgrade-notes) give, then repeat step 3:
+4. Roll back one release, run any rollback step the [upgrade notes](UPGRADE.md#upgrade-notes) give, then repeat step 3:
 
    ```sh
    helm rollback telark -n telark
    kubectl rollout status deploy/telark-exporter-service -n telark --timeout=5m
    ```
 
-   With a previous release of 0.2.3 or older, a rollback to its install revision fails on the two exporter claims ([why](INSTALL.md#upgrade)), so land on a revision an upgrade made: at the end of step 1, upgrade the previous release to itself. After a rollback that already failed this way, the same command ends `deployed` on the previous release.
+   With a previous release of 0.2.3 or older, a rollback to its install revision fails on the two exporter claims ([why](UPGRADE.md#upgrade)), so land on a revision an upgrade made: at the end of step 1, upgrade the previous release to itself. After a rollback that already failed this way, the same command ends `deployed` on the previous release.
 
    ```sh
    helm upgrade telark oci://ghcr.io/telark/charts/telark --version <previous version> -n telark \

@@ -70,7 +70,7 @@ The root `Makefile` is the entry point, and `make help` lists every target.
 
 ## Commands
 
-### Go services (`auth`, `discovery`, `exporter`, `notifier`) and shared packages
+### Go services (`auth`, `discovery`, `exporter`, `notifier`, `scanner`) and shared packages
 
 All Go code is one module (the root `go.mod`, no `go.work`, no `replace`), so Go commands run from the repository root, as in CI:
 
@@ -81,7 +81,7 @@ go test -race ./...
 golangci-lint run ./services/<svc>/...   # or ./internal/<pkg>/... or ./cmd/telark/...; uses the root .golangci.yml, never --no-config
 ```
 
-CI's test leg for a service (`./internal/<pkg>/...` for a shared package, `./cmd/telark/...` for the CLI), with the floor from the `go` job matrix (auth 83, discovery 66, exporter 80, notifier 84, data 97, rest 63, kcore 31, x-ware 63, cli 97); every test leg uploads its profile to Codecov:
+CI's test leg for a service (`./internal/<pkg>/...` for a shared package, `./cmd/telark/...` for the CLI), with the floor from the `go` job matrix (auth 83, discovery 66, exporter 80, notifier 84, scanner 92, data 97, rest 63, kcore 31, x-ware 63, cli 97); every test leg uploads its profile to Codecov:
 
 ```sh
 go test -race -gcflags=all=-dwarf=false -ldflags='-w -linkmode=internal' -coverpkg=./services/<svc>/... -coverprofile=coverage.out ./services/<svc>/...

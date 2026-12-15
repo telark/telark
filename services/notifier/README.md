@@ -8,7 +8,7 @@ snapshot files through exporter. Discovery only publishes and exporter does the 
 consistent under load.
 
 It also delivers webhooks: the events the exporter queues on the Valkey stream `notif:events` go, signed, to the
-targets in `app.webhooks` ([Webhooks](../../docs/INSTALL.md#webhooks)). The notifier sends them because it mounts no
+targets in `app.webhooks` ([Webhooks](../../docs/CONFIGURATION.md#webhooks)). The notifier sends them because it mounts no
 Kubernetes token, so a bug in that egress path can't reach the API.
 
 ## Architecture
@@ -89,7 +89,7 @@ mounted `app.webhooks` Secret is read. It inherits `app.shared.redis` and, when
 `useNatsCreds: true`, the NATS consumer credentials from `<app.name>-nats-consumer-secret` (`NATS_USER` / `NATS_PASSWORD`).
 
 **Valkey sign-in:** `REDIS_USERNAME` is `notifier` in the chart, `REDIS_PASSWORD` the key `notifier` of the Secret `telark-valkey-users`, and
-`REDIS_TLS_*` turn TLS on ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
+`REDIS_TLS_*` turn TLS on ([Valkey users and TLS](../../docs/CONFIGURATION.md#valkey-users-and-tls)).
 
 ## API
 

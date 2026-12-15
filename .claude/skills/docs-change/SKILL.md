@@ -16,7 +16,9 @@ Write the fact in its home. Everywhere else gets one sentence and a link, never 
 | What Telark is, benefits, quick start, compatibility | `README.md` |
 | First run, for GitHub readers | `docs/getting-started.md` |
 | Product concepts, one screen | `docs/concepts.md` |
-| Install and configuration reference, first admin, upgrade notes | `docs/INSTALL.md` |
+| Installing with the CLI and Helm, first admin, exposing the dashboard, uninstall | `docs/INSTALL.md` |
+| Configuration by topic: bootstrap account, storage, analyzer, images, webhooks, network and security | `docs/CONFIGURATION.md` |
+| Upgrade procedure, backups, notes per version | `docs/UPGRADE.md` |
 | Chart values, key by key | `charts/telark/README.md` (`VALUES.md` is the generated index) |
 | CLI commands, flags, exit codes | `docs/CLI.md` |
 | CRD schemas, change rules, migrations | `docs/CRDS.md` |
@@ -39,13 +41,15 @@ If no row fits, extend the closest existing file. A new doc file needs the user'
 ## 3. Write it
 
 - State a count or a default in one place, its home. Elsewhere write it without the number ("the setup rules", "off by default" with a link), so a change needs one edit.
+- A command that installs, upgrades or removes Telark shows the `telark` CLI first and Helm second. A setting is shown once, as YAML for `values.yaml`, not as a full command again, since both tools take it.
+- The notes of every version in `docs/UPGRADE.md` use the same headings in the same order, and a long by-hand procedure sits at the end of its version, so an operator finds the steps that apply.
 - Keep paragraphs to about three sentences. Use numbered steps for a procedure, a table for flags and keys, and one fact per bullet.
 - Say what is true now. History belongs in the upgrade notes, and incident stories belong nowhere.
 - When you cut text, check that its home holds every command, value, limit and caveat before you remove it.
 - Renaming or removing a heading breaks inbound anchors. Grep for `#<old-anchor>` first. The website links to anchors here too, so name each changed heading in your report.
 - The "Docs" section of `AGENTS.md` has the rules on names, placeholders, generated files and security docs.
 
-The website mirrors `docs/CLI.md` and follows the upgrade notes in `docs/INSTALL.md` at each release. Write both so they can be copied as they are: no links that only make sense inside the repository where a plain name would do.
+The website mirrors `docs/CLI.md` and follows the upgrade notes in `docs/UPGRADE.md` at each release. Write both so they can be copied as they are: no links that only make sense inside the repository where a plain name would do.
 
 ## 4. Agent instructions
 

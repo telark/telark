@@ -63,16 +63,16 @@ flowchart LR
   - **Reset.** `POST bootstrap/reset` (auth only, for an `AuthRequest` with `spec.reset` that the exporter reads back and marks with `status.resetAt`, once per object) deletes the account's sessions, passkey sign-ins and passkeys and empties the anchor ([the reset](../../docs/security/README.md#the-reset)).
   - **Device-bound only.** With `BOOTSTRAP_DEVICE_BOUND_ONLY`, no passkey that can be synced is anchored, stored for the pinned account or accepted.
   - Only the exporter's ServiceAccount changes `status.bootstrap` or deletes the `TelarkConfig` (the policy `telark-bootstrap-anchor`).
-- Serve the **`AuthRequest` objects** to auth, which holds no Kubernetes permission ([AuthRequest objects](../../docs/INSTALL.md#authrequest-objects)). People create them with `telark auth enroll` or `telark auth reset`, and an informer watches them.
+- Serve the **`AuthRequest` objects** to auth, which holds no Kubernetes permission ([AuthRequest objects](../../docs/CONFIGURATION.md#authrequest-objects)). People create them with `telark auth enroll` or `telark auth reset`, and an informer watches them.
   - `GET internal/auth/requests/pending` (Internal) lists the ones no run has finished (no phase, `Pending`, or left at `Recovering` or `LinkReady`), oldest first.
   - `PATCH internal/auth/requests/{id}/status` (Internal) merges the step auth reports into `status`, which nothing else writes: 404 for an unknown name, and a phase the stored CRD dropped is an error, not a 200. Each write is one INFO log line (name, email, `requestedBy`, phase).
   - Every hour a sweep deletes the objects older than `AUTH_REQUEST_RETENTION_DAYS`.
 - Store and serve **snapshots** of workload manifests (audit, comparison, rollback targets) on a PersistentVolume.
 - Store and serve **protection plan reports** (rendered by discovery) and each plan's report ledger on a second PersistentVolume. A reports GC goroutine (own Valkey lock key, one replica per tick, shares `SNAPSHOT_GC_INTERVAL_SEC`) sweeps report directories whose plan CR is gone; reports a plan delete kept are outside its reach until a user deletes them.
 - Expose the REST surface every other service uses for CRD operations. At most 10 CRD creates run at once: a create that waits 20 seconds for its turn, or whose caller gives up first, answers 503 and creates nothing.
-- Store per-user in-app notifications in Valkey. Every write that changes a user's list also adds that user's id to the capped stream `notif:changed`; each replica's hub reads it (one `XREAD` loop) and wakes that user's open streams (`GET notifications/events`, 8 per user, then 429). The first copy of a webhook event type, written or merged into an unread one, is queued once per 10 minutes on `notif:events` for the notifier, signed with the events key it shares with the notifier ([Webhooks](../../docs/INSTALL.md#webhooks)).
+- Store per-user in-app notifications in Valkey. Every write that changes a user's list also adds that user's id to the capped stream `notif:changed`; each replica's hub reads it (one `XREAD` loop) and wakes that user's open streams (`GET notifications/events`, 8 per user, then 429). The first copy of a webhook event type, written or merged into an unread one, is queued once per 10 minutes on `notif:events` for the notifier, signed with the events key it shares with the notifier ([Webhooks](../../docs/CONFIGURATION.md#webhooks)).
 - **No subcommands.** `./main` only serves: what an operator starts is a `telark` command ([CLI](../../docs/CLI.md)). The image also ships two binaries `telark upgrade` runs in one-off Jobs:
-  - `/app/copy-tree <from> <to> [<from> <to>...]` (`cmd/copy-tree`) copies each directory tree into the other (the newer copy of a file wins; temp files and `lost+found` are skipped), when the snapshot and report volumes move to another storage class ([Exporter storage](../../docs/INSTALL.md#exporter-storage)).
+  - `/app/copy-tree <from> <to> [<from> <to>...]` (`cmd/copy-tree`) copies each directory tree into the other (the newer copy of a file wins; temp files and `lost+found` are skipped), when the snapshot and report volumes move to another storage class ([Exporter storage](../../docs/CONFIGURATION.md#exporter-storage)).
   - `/app/copy-keys <source> <target>` (`cmd/copy-keys`) copies every key of one Redis-protocol server to another by commands, with its TTL, stream entry IDs and consumer groups, when a release moves from Bitnami Redis to Valkey ([Moving the keys to Valkey](../../docs/CLI.md#moving-the-keys-to-valkey)).
 
 ## Layout
@@ -123,7 +123,7 @@ Full reference: [chart README](../../charts/telark/README.md#servicesexporterenv
 | `OIDC_TRUST_SECRET_NAME` | `telark-oidc-trust-secret` | Secret whose `googleJwkJson` key holds the Google JWK set (chart: `app.auth.oidc.existingSecret` or the chart-managed one) |
 
 **Valkey sign-in:** `REDIS_USERNAME` is `exporter` in the chart, `REDIS_PASSWORD` the key `exporter` of the Secret `telark-valkey-users`, and
-`REDIS_TLS_*` turn TLS on ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
+`REDIS_TLS_*` turn TLS on ([Valkey users and TLS](../../docs/CONFIGURATION.md#valkey-users-and-tls)).
 
 ## API
 
@@ -217,7 +217,7 @@ keep full access.
 
 Config (`PATCH config`, the `TelarkConfig` named `default`) is checked per field: `excludedNamespaces`
 needs settings Contributor (deny `editdiscoveryconfig`), `snapshots` Contributor
-(deny `editsnapshotstorage`), `ai` Owner (deny `controlainsights`); `oidc`, `selfRegistration` and `authAlerts` are Internal
+(deny `editsnapshotstorage`), `ai` Owner (deny `controlainsights`), `images` Owner (deny `editimagesettings`); `oidc`, `selfRegistration` and `authAlerts` are Internal
 (auth is their single writer and lets only the bootstrap account change them, so every session gets 403),
 and a service's token writes nothing else on this route. `cluster` (stored in `.status`) is refused here to every caller: discovery, its
 single writer, sends it to `PATCH config/cluster`, an Internal route that lists discovery alone and takes no other key. `GET config` shows all of them to settings

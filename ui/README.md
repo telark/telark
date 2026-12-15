@@ -56,7 +56,7 @@ A cluster build (`vite build --mode cluster`) calls `/api/<service>/api/v1/...` 
 
 ## Develop
 
-You need Node.js 26 and a Telark install whose API services allow the `http://localhost:3000` origin ([CORS](https://github.com/telark/telark/blob/main/docs/INSTALL.md#cors)). Forward the services to the ports above:
+You need Node.js 26 and a Telark install whose API services allow the `http://localhost:3000` origin ([CORS](https://github.com/telark/telark/blob/main/docs/CONFIGURATION.md#cors)). Forward the services to the ports above:
 
 ```sh
 kubectl port-forward -n telark svc/telark-exporter-service 8002:8080 &

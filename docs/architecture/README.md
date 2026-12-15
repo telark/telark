@@ -68,6 +68,7 @@ discovery reaches the exporter through the wrappers in `services/discovery/inter
 | discovery | `cleanup:empty_streak:<app>` (TTL: cycle interval × (required empty cycles + 5) + grace period) | auto-cleanup's count of consecutive cycles that found the app empty, and when the first one did |
 | discovery | `cleanup:auto:inflight:<app>` (60 s TTL) | auto-cleanup is resetting the app, so another cycle doesn't start a second reset |
 | discovery → analyzer | `insights:jobs` | analysis jobs (consumer group `analyzer`) |
+| discovery → scanner | `images:scan` (group `scanner`), `images:vuln`, `images:scanmeta`, `images:scanconf` | scan jobs, one summary per version, the database's state and the settings ([scanner README](../../services/scanner/README.md#contract)) |
 | analyzer → discovery | `analyzer:<ns>:<name>` (7-day TTL), `analyzer:index` (ZSET) | insight documents and the index discovery reads for its insight lists |
 | discovery | `insights:notified:<id>` (8-day TTL, renewed on each read), `insights:notified-seeded` | one Critical incident notification per episode ([discovery](../../services/discovery/README.md)); the flag records that the first index load ever latched what was already open |
 | analyzer | `analyzer:inflight:<ns>:<name>` (540 s TTL) | one analysis or review run per app at a time; discovery's auto-cleanup does not reset the app while it exists |
@@ -99,7 +100,7 @@ Constants: `services/<svc>/internal/constants/` (discovery `coordination.go`, `f
 
 **Insights.** The analyzer consumes `insights:jobs`, reads the app with read-only tools, applies its detection rules and has the local model reword the cards, writes `analyzer:<ns>:<name>` and indexes it, and streams updates over SSE (`GET /api/v1/insights/events`, in-process broadcaster). The UI reads insight lists through discovery (`insights/applications`, `insights`) and asks the analyzer for analyze, triage, runtime and events. discovery's index also sends each new Critical incident to the bell of every Insights reader, through the exporter. Details: [analyzer ARCHITECTURE.md](../../services/analyzer/ARCHITECTURE.md).
 
-**Notifications.** Producers emit through the exporter's `POST internal/notifications`, one per recipient. The write adds the user to `notif:changed`, and each exporter replica's hub wakes that user's open `GET notifications/events` streams; the bell then refetches its list, and polls every 30 s only while its stream is down. The first copy of a webhook event type, written or merged, is also queued on `notif:events`, signed with the events key (`TELARK_EVENTS_SIGNING_KEY`), and the notifier delivers it to each target that lists the type ([INSTALL](../INSTALL.md#webhooks)).
+**Notifications.** Producers emit through the exporter's `POST internal/notifications`, one per recipient. The write adds the user to `notif:changed`, and each exporter replica's hub wakes that user's open `GET notifications/events` streams; the bell then refetches its list, and polls every 30 s only while its stream is down. The first copy of a webhook event type, written or merged, is also queued on `notif:events`, signed with the events key (`TELARK_EVENTS_SIGNING_KEY`), and the notifier delivers it to each target that lists the type ([CONFIGURATION.md](../CONFIGURATION.md#webhooks)).
 
 **Protection plans.** [protection-plans.md](protection-plans.md).
 

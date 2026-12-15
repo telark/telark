@@ -53,7 +53,7 @@ While a plan is active, Telark renders each template into a namespaced Kyverno p
 
 Telark checks the live cluster every 31 seconds by default and shows the result as the plan's health. A missing or not-ready policy marks the plan **Degraded**; a policy whose content differs from what the plan expects marks it **Drifted** and is redeployed.
 
-By default the bundled Kyverno fails open: if its admission webhook is down, requests are admitted even for enforcing plans. To make enforcement fail closed, see [Policy engine fail-open](INSTALL.md#policy-engine-fail-open).
+By default the bundled Kyverno fails open: if its admission webhook is down, requests are admitted even for enforcing plans. To make enforcement fail closed, see [Policy engine fail-open](CONFIGURATION.md#policy-engine-fail-open).
 
 ### Lifecycle
 
@@ -83,7 +83,7 @@ When an application changes, discovery records the change field by field (an ima
 
 A rollback applies a chosen snapshot back to the cluster: missing objects are created and changed ones replaced. A rollback is recorded as a change of its own, so it can be rolled back too, and an in-progress rollback can be aborted.
 
-History names who made a change for most kinds, from annotations a chart-installed Kyverno policy adds. Secrets are not annotated, so a Secret change shows no author ([Last-modified annotations](INSTALL.md#last-modified-annotations)).
+History names who made a change for most kinds, from annotations a chart-installed Kyverno policy adds. Secrets are not annotated, so a Secret change shows no author ([Last-modified annotations](CONFIGURATION.md#last-modified-annotations)).
 
 Depth: [discovery rollback](../services/discovery/README.md#rollback).
 

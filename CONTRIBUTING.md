@@ -14,7 +14,7 @@ Everything lives in [`telark/telark`](https://github.com/telark/telark): the ser
 
 ```
 services/
-  auth  discovery  exporter  notifier   Go services
+  auth  discovery  exporter  notifier  scanner   Go services
   analyzer                              Python / FastAPI service
 internal/
   data  rest  kcore  x-ware             shared Go packages
@@ -25,7 +25,7 @@ charts/
   telark-crds   custom resource definitions (bundled as a subchart of telark)
 ui/             the dashboard SPA (React, TypeScript, Vite)
 .github/        CI and release workflows
-docs/           user guides, reference, architecture, security, testing, ADRs
+docs/           user guides, reference, architecture, security, testing
 ```
 
 All Go code is one module, `github.com/telark/telark` (the root `go.mod`): the services import the shared packages in `internal/` directly, so a change to one lands together with its callers.

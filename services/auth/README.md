@@ -42,7 +42,7 @@ flowchart LR
 ## Responsibilities
 
 - **Passkey auth:** WebAuthn registration and assertion (login start/finish), passkey CRUD.
-- **Sign-in rate limits:** the four public starts (passkey sign-in and registration, auth request approval, Google nonce) take `RATE_LIMIT_PER_CLIENT` starts per client and `RATE_LIMIT_GLOBAL` per route a minute, counted in Valkey, then 429 with `Retry-After: 60`; the client comes from `X-Forwarded-For` past `RATE_LIMIT_TRUSTED_HOPS` proxies, and a Valkey outage lets the starts through ([Sign-in rate limits](../../docs/INSTALL.md#sign-in-rate-limits)).
+- **Sign-in rate limits:** the four public starts (passkey sign-in and registration, auth request approval, Google nonce) take `RATE_LIMIT_PER_CLIENT` starts per client and `RATE_LIMIT_GLOBAL` per route a minute, counted in Valkey, then 429 with `Retry-After: 60`; the client comes from `X-Forwarded-For` past `RATE_LIMIT_TRUSTED_HOPS` proxies, and a Valkey outage lets the starts through ([Sign-in rate limits](../../docs/CONFIGURATION.md#sign-in-rate-limits)).
 - **Google OIDC:** token verification against Google's JWKS, fetched live (`egressAllowed` in the TelarkConfig `oidc` block) or from a pasted key set for air-gapped clusters (`OIDC_TRUST_FILE`). The token's subject picks the user; a first login with no stored subject attaches the identity by email only when exactly one user carries that email and that account has no identity yet (409 otherwise). A login that resolves to the bootstrap admin, by subject or by email, is refused (403, `the bootstrap administrator signs in with a passkey`). Full admin-config + login flow: **[OIDC.md](OIDC.md)**.
 - **Sessions:** issue and validate `Session` CRs, written through exporter ([security model](../../docs/security/README.md#sessions)).
   - A sign-in answers the session only as the HttpOnly session cookie, `__Host-telark_session` when every passkey origin is https and `telark_session` otherwise (`SESSION_COOKIE_HOST_PREFIX`, set by the chart), which x-ware turns into `X-Session-Token` (the header API clients send). Logout clears it.
@@ -62,7 +62,7 @@ flowchart LR
   - Valkey keeps only the token's SHA-256 digest: `auth:passkey:invite:<digest>`, whose account is signed with `TELARK_AUTH_SIGNING_KEY`, and `auth:passkey:invite-of:<user>`, both with `ENROLL_INVITE_TTL_SEC`. One link per user is live.
   - Opening the link only reads it, so a canceled or failed ceremony leaves it usable. The finish that saves a passkey spends it atomically and stamps `status.inviteAcceptedAt` (Members shows "Enrolled").
   - The user's `status.invite` records issuer and expiry for display, and is cleared on revoke and once a passkey is stored.
-- **Auth requests** (`internal/authrequest`): auth runs the `AuthRequest` objects `telark auth enroll` and `telark auth reset` create, and holds no Kubernetes permission. The protocol is in the [security model](../../docs/security/README.md#the-request-object), what an operator sees in [INSTALL](../../docs/INSTALL.md#authrequest-objects).
+- **Auth requests** (`internal/authrequest`): auth runs the `AuthRequest` objects `telark auth enroll` and `telark auth reset` create, and holds no Kubernetes permission. The protocol is in the [security model](../../docs/security/README.md#the-request-object), what an operator sees in [CONFIGURATION.md](../../docs/CONFIGURATION.md#authrequest-objects).
   - **The loop.** Every 5 seconds it asks the exporter's `GET internal/auth/requests/pending` for the objects no run has finished, takes the run lock (`auth:request:run`, one run at a time across replicas), runs them oldest first, and reports each step with `PATCH internal/auth/requests/{id}/status`: `WaitingForApproval`, `Recovering`, `LinkReady`, then `Completed`, `Denied`, `Canceled`, `Expired` or `Failed`.
   - **Denied and failed.** Any email but `BOOTSTRAP_ADMIN` is `Denied` before anything is read or written. An object a stopped auth left at `Recovering` or `LinkReady` ends `Failed`.
   - **Before the pin**, a request acts at once: it creates or promotes the account, issues the 10-minute link and waits for its passkey until the link expires.
@@ -111,7 +111,7 @@ Full reference: [chart README](../../charts/telark/README.md#servicesauthenv). K
 | `REDIS_DB` | `0` (chart: `1`) | Valkey DB index |
 
 **Valkey sign-in:** `REDIS_USERNAME` is `auth` in the chart, `REDIS_PASSWORD` the key `auth` of the Secret `telark-valkey-users`, and
-`REDIS_TLS_*` turn TLS on ([Valkey users and TLS](../../docs/INSTALL.md#valkey-users-and-tls)).
+`REDIS_TLS_*` turn TLS on ([Valkey users and TLS](../../docs/CONFIGURATION.md#valkey-users-and-tls)).
 
 The Google client id, the egress mode, self-registration and auth alerts are not env vars: they live in the TelarkConfig (`oidc`, `selfRegistration`, `authAlerts`), set through `PATCH auth/oidc/config` ([OIDC.md](OIDC.md)), `PATCH auth/self-registration` (`{"enabled": true}`) and `PATCH auth/alerts` (`{"notifyAdmins": false}`). The cleanup tunables (`RECONCILE_*`, `CLEANUP_*`) take positive integers; a malformed, zero or negative value falls back to its default with a warning.
 

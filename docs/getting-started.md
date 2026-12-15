@@ -7,28 +7,19 @@ In this tutorial you install Telark, sign in as the first admin, watch a demo ap
 You need:
 
 - A Kubernetes cluster, version 1.34 or newer, and `kubectl` pointed at it.
-- Helm 3.
 - A default StorageClass. Managed clusters, kind, minikube, k3d and Docker Desktop have one.
 - A browser that supports passkeys, and a way to create one: Touch ID, Windows Hello, a phone or a security key.
 
 ## 1. Install Telark
 
-Replace `test@example.com` with your email:
+Install the [telark CLI](CLI.md#installing-the-cli), then Telark. Replace `test@example.com` with your email:
 
 ```sh
-helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
-  --set app.auth.bootstrap.admin=test@example.com
+brew install telark/tap/telark   # or: curl -sSfL https://telark.io/install.sh | sh
+telark install --bootstrap-admin test@example.com
 ```
 
-**Already running Kyverno?** Install with the bundled Kyverno disabled and Telark uses yours:
-
-```sh
-helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
-  --set app.auth.bootstrap.admin=test@example.com \
-  --set kyverno.enabled=false
-```
-
-Telark is tested with Kyverno v1.20.0, the version the chart bundles, and needs Kyverno 1.18 or later with the `policies.kyverno.io` CRDs ([Install](INSTALL.md#1-install)). With your own Kyverno, change history names no author, because the chart installs the policy that records authors only with the bundled Kyverno.
+It checks your cluster first and says what to fix. If the cluster already runs Kyverno, add `--set kyverno.enabled=false` and Telark uses yours ([what it needs](INSTALL.md#a-cluster-that-already-runs-kyverno)). To install with Helm instead, see [With Helm](INSTALL.md#with-helm).
 
 By default the chart installs Telark's services together with Kyverno, Valkey, NATS and metrics-server. Wait until every pod is running:
 
@@ -124,5 +115,6 @@ Delete the demo application with `kubectl delete namespace demo`. To remove Tela
 ## Next steps
 
 - [Concepts](concepts.md): how applications, protection plans, change history, Insights and access control fit together.
-- [Install and configure](INSTALL.md): sizing modes, exposing the dashboard over HTTPS, Google SSO, GitOps and upgrades.
+- [Install](INSTALL.md#access-the-dashboard): exposing the dashboard over HTTPS.
+- [Configure](CONFIGURATION.md): sizing modes, Google SSO, GitOps and the other settings.
 - [Protection plans in depth](architecture/protection-plans.md): lifecycle, approvals, health checks, violations and reports.

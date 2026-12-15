@@ -74,7 +74,14 @@ Details: [Concepts](docs/concepts.md#insights).
 
 ## Quick start
 
-You need Kubernetes 1.34+, Helm 3, and a default StorageClass (managed clusters and kind, minikube or k3d have one). Replace `test@example.com` with your email.
+You need Kubernetes 1.34+ and a default StorageClass (managed clusters and kind, minikube or k3d have one). Replace `test@example.com` with your email.
+
+```sh
+brew install telark/tap/telark   # or: curl -sSfL https://telark.io/install.sh | sh
+telark install --bootstrap-admin test@example.com
+```
+
+Prefer Helm? It installs the same release:
 
 ```sh
 helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
@@ -83,7 +90,7 @@ helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namesp
 
 Already running Kyverno 1.18 or later? Add `--set kyverno.enabled=false` and Telark uses yours ([Install](docs/INSTALL.md#1-install)).
 
-When the pods are Running, enroll yourself as the first admin with the [telark CLI](docs/CLI.md) (`brew install telark/tap/telark`, or `curl -sSfL https://telark.io/install.sh | sh`; [other ways](docs/CLI.md#installing-the-cli)) and open the dashboard:
+When the pods are Running, enroll yourself as the first admin with the [telark CLI](docs/CLI.md) and open the dashboard:
 
 ```sh
 telark auth enroll -n telark --email test@example.com
@@ -99,7 +106,9 @@ Your applications appear on their own. Create a protection plan in audit mode to
 |---|---|
 | [Getting started](docs/getting-started.md) | Install, first login, first protection plan |
 | [Concepts](docs/concepts.md) | Applications, protection plans, insights, access control |
-| [Install and configure](docs/INSTALL.md) | Sizing, exposure, SSO, networking, upgrades, uninstall |
+| [Install](docs/INSTALL.md) | Install with the CLI or Helm, first admin, exposing the dashboard, uninstall |
+| [Configure](docs/CONFIGURATION.md) | Sizing, storage, analyzer, image scanning, webhooks, network and security settings |
+| [Upgrade](docs/UPGRADE.md) | The procedure and the notes of each version |
 | [telark CLI](docs/CLI.md) | Install, check, upgrade and uninstall, first admin and recovery, the model runtime |
 | [Chart values](charts/telark/VALUES.md) | Index of every key and default |
 | [Custom resources](docs/CRDS.md) | The `telark.io` API |

@@ -53,10 +53,10 @@ func copyDatabase(ctx context.Context, from, to *redis.Client) (int, error) {
 	}
 	copied := constants.DefaultInitValue
 	keys := from.Scan(ctx, constants.DefaultInitValue, constants.EmptyString, constants.CopyKeysScanCount).Iterator()
-	for keys.Next(ctx) {
-		found, err := copyKey(ctx, from, to, keys.Val())
+	for key := range keys.Vals(ctx) {
+		found, err := copyKey(ctx, from, to, key)
 		if err != nil {
-			return copied, fmt.Errorf(string(constants.ErrCopyKeysKey), keys.Val(), err)
+			return copied, fmt.Errorf(string(constants.ErrCopyKeysKey), key, err)
 		}
 		if found {
 			copied++

@@ -458,8 +458,8 @@ func (s *Storage) Clear(ctx context.Context, userID string) error {
 
 func (s *Storage) deleteByPattern(ctx context.Context, pattern string) {
 	iter := s.rdb.Scan(ctx, constants.DefaultInitValue, pattern, scanBatch).Iterator()
-	for iter.Next(ctx) {
-		s.rdb.Del(ctx, iter.Val())
+	for key := range iter.Vals(ctx) {
+		s.rdb.Del(ctx, key)
 	}
 }
 

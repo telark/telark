@@ -172,10 +172,6 @@ func (cb *CircuitBreaker) GetState() State {
 	return cb.state
 }
 
-func (cb *CircuitBreaker) GetName() string {
-	return cb.name
-}
-
 func (cb *CircuitBreaker) GetStats() Stats {
 	cb.mutex.RLock()
 	defer cb.mutex.RUnlock()

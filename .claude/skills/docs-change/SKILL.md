@@ -36,7 +36,7 @@ If no row fits, extend the closest existing file. A new doc file needs the user'
 ## 2. Check the claim against the code
 
 - Open the code, template or `values.yaml` key behind every claim you write or reword. Another doc is not evidence.
-- For a flag, read the command's definition in `cmd/telark`. For a default, read `values.yaml` and any override in `modes/`. For a route or limit, read the handler.
+- For a flag, read the command's definition in `cmd/telark`. For a default, read `values.yaml`. For a route or limit, read the handler.
 - If the code and the doc disagree, fix the doc. If the code looks wrong, report it and leave it alone.
 
 ## 3. Write it

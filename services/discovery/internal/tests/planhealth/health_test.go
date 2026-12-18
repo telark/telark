@@ -330,12 +330,14 @@ func TestComputeWithoutPolicyKind(t *testing.T) {
 
 	res, err := health.ComputeAndRepair(context.Background(), deps, plan)
 	testutil.Equal(t, labelErr, err, nil)
-	testutil.Equal(t, labelHealth, res.Health, plans.HealthDegraded)
+	testutil.Equal(t, labelHealth, res.Health, plans.HealthRecordingOnly)
+	testutil.Equal(t, "policy rows", len(res.Policies), constants.DefaultInitValue)
 	testutil.Equal(t, "repair attempted", len(logger.infos)+len(logger.errors), constants.DefaultInitValue)
 
 	store := &fakePlanStore{phase: plans.PhaseActive}
 	deps.Exporter = store
 	health.ReconcileForActive(context.Background(), deps, []plans.ProtectionPlan{*plan})
-	testutil.Equal(t, "patched health", store.health(plan.ID), plans.HealthDegraded)
-	testutil.Equal(t, "reason logged", len(logger.errors), constants.DefaultAddValue)
+	testutil.Equal(t, "patched health", store.health(plan.ID), plans.HealthRecordingOnly)
+	testutil.Equal(t, "errors logged", len(logger.errors), constants.DefaultInitValue)
+	testutil.Equal(t, "reason logged", len(logger.infos), constants.DefaultAddValue)
 }

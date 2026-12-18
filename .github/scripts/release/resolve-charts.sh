@@ -8,6 +8,11 @@ case "$CHART" in
   telark-crds) dirs="$CRDS_DIR" ;;
   *)           dirs="$CRDS_DIR $CHART_DIR" ;;
 esac
+# The run on the tag publishes telark.
+if [ "$BUMP_RUN" = "true" ]; then
+  dirs=${dirs%"$CHART_DIR"}
+  dirs=${dirs% }
+fi
 {
   echo "registry=oci://ghcr.io/${owner}/charts"
   echo "dirs=$dirs"

@@ -3,7 +3,7 @@ kind: ConfigMap
 metadata:
   name: telark-settings
 data:
-  mode: {{ .Values.app.mode | quote }}
+  tier: {{ .Values.app.tier | quote }}
   admin: {{ .Values.app.auth.bootstrap.admin | quote }}
   chart: {{ .Chart.Version | quote }}
 {{- if .Values.extra.enabled }}

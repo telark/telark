@@ -23,7 +23,6 @@ const (
 	fieldStatus           = "status"
 	fieldConditionStatus  = "conditionStatus"
 	fieldReady            = "ready"
-	fieldValidationAction = "validationActions"
 	labelSelectorFmt      = "%s=%s"
 	stageRepair           = "repair"
 	stagePhaseRecheck     = "phase-recheck"
@@ -35,7 +34,7 @@ const (
 	logOrphansSweptFmt    = "protection-plan orphan sweep removed policies=%v"
 	logOrphanSweepFailFmt = "protection-plan orphan sweep failed err=%v"
 	logPolicyKindMissing  = "protection-plan health: the cluster does not serve namespacedvalidatingpolicies.policies.kyverno.io" +
-		" (Kyverno 1.18+ CRDs); active plans read degraded and only legacy policies enforce"
+		" (Kyverno 1.18+ CRDs); active plans record only and enforce nothing until it does"
 	// Outlives a deploy budget: Prepare and approve deploy before the plan is created or active,
 	// so a younger policy may belong to a write still in flight.
 	OrphanGracePeriod = 4 * constants.ProtectionPlanDeployTimeout

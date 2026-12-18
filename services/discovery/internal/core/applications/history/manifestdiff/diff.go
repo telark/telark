@@ -24,12 +24,7 @@ func Fingerprint(u *unstructured.Unstructured) string {
 	if u == nil {
 		return constants.EmptyString
 	}
-	roots := diffRoots(ManifestPair{Old: u, New: u})
-	compared := make([]any, len(roots))
-	for i := range roots {
-		compared[i] = roots[i].newValue
-	}
-	raw, err := json.Marshal(compared)
+	raw, err := json.Marshal(RootValues(u))
 	if err != nil {
 		return constants.EmptyString
 	}
@@ -71,20 +66,23 @@ type diffRoot struct {
 	newValue any
 }
 
+// The paths of RootValues, in its order.
+var rootPaths = [...]string{rootSpec, rootData, pathLabels, pathAnnotation}
+
 func diffRoots(p ManifestPair) []diffRoot {
-	oldObj, newObj := applyClean(p.Old), applyClean(p.New)
-	oldMeta := objectMap(oldObj[rootMetadata])
-	newMeta := objectMap(newObj[rootMetadata])
-	return []diffRoot{
-		{rootSpec, oldObj[rootSpec], newObj[rootSpec]},
-		{rootData, oldObj[rootData], newObj[rootData]},
-		{pathLabels, metaMap(oldMeta, labelsKey), metaMap(newMeta, labelsKey)},
-		{
-			pathAnnotation,
-			withoutNoisyAnnotations(metaMap(oldMeta, annotationsKey)),
-			withoutNoisyAnnotations(metaMap(newMeta, annotationsKey)),
-		},
+	oldValues, newValues := RootValues(p.Old), RootValues(p.New)
+	roots := make([]diffRoot, len(rootPaths))
+	for i, path := range rootPaths {
+		roots[i] = diffRoot{path, oldValues[i], newValues[i]}
 	}
+	return roots
+}
+
+// RootValues returns the apply-clean spec, data, labels and non-noisy annotations Fingerprint hashes, in that order.
+func RootValues(u *unstructured.Unstructured) [len(rootPaths)]any {
+	obj := applyClean(u)
+	meta := objectMap(obj[rootMetadata])
+	return [len(rootPaths)]any{obj[rootSpec], obj[rootData], metaMap(meta, labelsKey), withoutNoisyAnnotations(metaMap(meta, annotationsKey))}
 }
 
 // A snapshot is the apply-clean copy kcore writes while a live informer object is raw; cleaning
@@ -105,11 +103,11 @@ func applyClean(u *unstructured.Unstructured) map[string]any {
 // Roots returns the values Fingerprint hashes, keyed by path, for a stored
 // copy that WithRoots lays back over a live object.
 func Roots(u *unstructured.Unstructured) map[string]any {
-	roots := diffRoots(ManifestPair{Old: u, New: u})
-	out := make(map[string]any, len(roots))
-	for i := range roots {
-		if roots[i].newValue != nil {
-			out[roots[i].path] = roots[i].newValue
+	values := RootValues(u)
+	out := make(map[string]any, len(values))
+	for i, path := range rootPaths {
+		if values[i] != nil {
+			out[path] = values[i]
 		}
 	}
 	return out

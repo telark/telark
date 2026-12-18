@@ -61,8 +61,8 @@ The root `Makefile` is the entry point, and `make help` lists every target.
 | `make check` | `make lint`, then `make test` | full local gate before a PR |
 | `make deps` | `helm repo add` and `helm dependency build`: fetches the git-ignored subchart packages (`charts/*/charts/*.tgz`) | once, or after editing chart dependencies |
 | `make helm-lint` | `helm lint` on `telark-crds` (with the app values) and `telark` | after any chart change, once `make deps` ran |
-| `make helm-template` | Renders the app chart, `MODE=minimal\|standard\|performance` optional | to inspect the manifests, after `make deps` |
-| `make helm-validate` | `make deps`, then renders every mode and checks the schemas with `kubeconform` | after any chart change |
+| `make helm-template` | Renders the app chart with its defaults | to inspect the manifests, after `make deps` |
+| `make helm-validate` | `make deps`, then renders the default and the full install (every optional component on) and checks the schemas with `kubeconform` | after any chart change |
 | `make values-docs` | Regenerates each chart's `VALUES.md` with helm-docs | after editing any `values.yaml` (CI fails on drift) |
 | `make models-docs` | Regenerates the model table in the chart README and the "Analyzer models" row of `THIRD-PARTY-NOTICES.md` from `services/analyzer/core/catalog.json`, with the analyzer's venv passed as `PYTHON=<venv>/bin/python` | after editing the catalog (the analyzer's tests fail on drift) |
 | `make changelog` | Prints the next release's `CHANGELOG.md` section from Conventional Commits (`git-cliff`, format in `cliff.toml`) without writing the file, since the release workflow prepends it. PR links and contributors need `GITHUB_TOKEN`: without it the preview runs offline and leaves them out | to preview release notes |
@@ -115,7 +115,7 @@ make helm-validate     # renders minimal, standard and performance; kubeconform 
 make values-docs       # regenerates both VALUES.md; CI fails on drift, so check git diff afterwards
 ```
 
-- `make helm-validate` downloads Kubernetes and CRD schemas (cached in `/tmp/kubeconform-cache`). A pass prints `Invalid: 0, Errors: 0` for every mode and version; the skipped resources are kinds without a published schema.
+- `make helm-validate` downloads Kubernetes and CRD schemas (cached in `/tmp/kubeconform-cache`). A pass prints `Invalid: 0, Errors: 0` for every render and version; the skipped resources are kinds without a published schema.
 - The make target passes the placeholder class `validate`, so the renders also cover a named class. More than one exporter replica without a class fails by design (`templates/_storage_guard.tpl`).
 - The full procedure and the docs that change with a value: the `helm-chart-change` skill.
 

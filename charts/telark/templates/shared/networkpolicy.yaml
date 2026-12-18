@@ -7,7 +7,7 @@ stays open here: the services reach the API server, the OIDC issuer and each oth
 The registry reader and Ollama carry their own policies, which also limit egress
 (registry- and ollama-networkpolicy), and Valkey has its subchart's.
 */}}
-{{- if (include "telark.modeValues" . | fromYaml).app.security.networkPolicy.enabled }}
+{{- if (include "telark.values" . | fromYaml).app.security.networkPolicy.enabled }}
 {{- $selector := include "telark.selectorLabels" (dict "root" .) }}
 {{- $ui := .Values.services.ui.name }}
 apiVersion: networking.k8s.io/v1

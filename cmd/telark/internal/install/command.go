@@ -1,7 +1,6 @@
 package install
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -39,8 +38,6 @@ func NewInstallCommand(kubeFlags *kube.Flags) *cobra.Command {
 	}
 	flags := cmd.Flags()
 	flags.StringVar(&opts.bootstrapAdmin, constants.FlagBootstrapAdmin, constants.EmptyString, constants.FlagBootstrapAdminUsage)
-	flags.StringVar(&opts.mode, constants.FlagMode, constants.EmptyString, constants.FlagInstallModeUsage)
-	_ = cmd.RegisterFlagCompletionFunc(constants.FlagMode, cobra.FixedCompletions(check.Modes(), cobra.ShellCompDirectiveNoFileComp))
 	addChartFlags(cmd, &opts.values, &opts.version, &opts.chartDirectory, &opts.wait, &opts.dryRun)
 	return cmd
 }
@@ -100,9 +97,6 @@ func (o *installOptions) settings() (map[string]any, check.Options, error) {
 	if o.bootstrapAdmin != constants.EmptyString {
 		o.values.LiteralValues = append(o.values.LiteralValues, fmt.Sprintf(constants.ValueAdmin, o.bootstrapAdmin))
 	}
-	if o.mode != constants.EmptyString {
-		o.values.LiteralValues = append(o.values.LiteralValues, fmt.Sprintf(constants.ValueMode, o.mode))
-	}
 	vals, err := merge(&o.values)
 	if err != nil {
 		return nil, check.Options{}, err
@@ -110,13 +104,8 @@ func (o *installOptions) settings() (map[string]any, check.Options, error) {
 	if stringAt(vals, constants.KeyApp, constants.KeyAuth, constants.KeyBootstrap, constants.KeyAdmin) == constants.EmptyString {
 		return nil, check.Options{}, errBootstrapAdmin
 	}
-	mode := cmp.Or(stringAt(vals, constants.KeyApp, constants.KeyMode), constants.ModeStandard)
-	if !slices.Contains(check.Modes(), mode) {
-		return nil, check.Options{}, fmt.Errorf(constants.ErrInstallMode, mode)
-	}
-	kyverno, set := valueAt(vals, constants.KeyKyverno, constants.KeyEnabled).(bool)
-	return vals, check.Options{Pre: true, Mode: mode, ExternalKyverno: set && !kyverno,
-		Ollama:       holds(vals, true, constants.KeyOllama, constants.KeyEnabled),
+	return vals, check.Options{Pre: true, Kyverno: isTrue(vals, constants.KeyKyverno, constants.KeyEnabled),
+		Ollama:       isTrue(vals, constants.KeyOllama, constants.KeyEnabled),
 		StorageClass: stringAt(vals, constants.KeyApp, constants.KeyPersistence, constants.KeyStorageClass)}, nil
 }
 
@@ -209,11 +198,11 @@ func runtimeRoom(ctx context.Context, client kubernetes.Interface, installedDefa
 	if valueAt(stored, enabled...) == nil {
 		installed = installedDefaults
 	}
-	if !holds(vals, true, enabled...) {
+	if !isTrue(vals, enabled...) {
 		return nil
 	}
 	cpuMillis, memoryMiB := runtimeRequests(vals, stored, installedDefaults)
-	if holds(installed, true, enabled...) {
+	if isTrue(installed, enabled...) {
 		// A runtime that runs has its requests counted as taken: only what a bigger size adds needs room.
 		hadCPU, hadMemory := runtimeRequests(stored, installedDefaults)
 		cpuMillis, memoryMiB = max(cpuMillis-hadCPU, constants.DefaultInitValue), max(memoryMiB-hadMemory, constants.DefaultInitValue)

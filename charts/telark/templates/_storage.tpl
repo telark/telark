@@ -9,7 +9,7 @@ only where the class allows it.
 Callers: {{- $claim := include "telark.exporterStorage" $ | fromYaml -}}
 */}}
 {{- define "telark.exporterStorage" -}}
-{{- $values := include "telark.modeValues" . | fromYaml -}}
+{{- $values := include "telark.values" . | fromYaml -}}
 {{- $persistence := $values.app.persistence -}}
 {{- $exporter := $values.services.exporter -}}
 {{- $ns := $values.app.namespace -}}

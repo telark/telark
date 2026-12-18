@@ -45,7 +45,6 @@ const (
 
 	// optimization constants.
 	StringBuilderSize = 64
-	BufferSize        = 512
 	SimpleConcatLimit = 2
 
 	// Parsing / numeric constants for linters.
@@ -205,3 +204,8 @@ var AcronymMap = map[string]string{
 	"oauth": "OAuth", "saml": "SAML", "ldap": "LDAP", "dns": "DNS",
 	"cpu": "CPU", "gpu": "GPU",
 }
+
+const (
+	// How long a Kyverno presence answer holds before discovery asks the API server again.
+	KyvernoPresenceRecheck = time.Minute
+)

@@ -4,7 +4,7 @@ hooks (kyverno.webhooksCleanup) can't remove them: delete-webhooks deletes a Val
 instead of each validating webhook (kyverno cmd/readiness-checker/main.go, v1.20.0).
 Stop the controllers first, or they re-create the webhooks as soon as they are gone.
 */}}
-{{- $values := include "telark.modeValues" . | fromYaml }}
+{{- $values := include "telark.values" . | fromYaml }}
 {{- if $values.kyverno.enabled }}
 {{- $ns := .Values.app.namespace }}
 {{- $name := printf "%s-kyverno-webhook-cleanup" (include "telark.fullname" .) }}

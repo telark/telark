@@ -3,6 +3,7 @@ package informers
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -209,52 +210,38 @@ func (m *Manager) watchLeaderResume(ctx context.Context) {
 }
 
 func (m *Manager) onAdd(obj any) {
-	ctx := m.ctxOrBackground()
-	if !m.isLeader(ctx) {
-		return
-	}
 	u, ok := obj.(*unstructured.Unstructured)
 	if !ok || u == nil {
 		return
 	}
-	if informerExcludedKind(u.GetKind()) {
+	ctx := m.ctxOrBackground()
+	// A fresh ADD has no pre-image; the flush diffs it against the stored resource list.
+	// A replayed one (startup, resync) is already there. Local filters run before the Valkey leader check.
+	if informerExcludedKind(u.GetKind()) || eventLag(u) > constants.InformerAddFreshWindow || namespaceExcluded(ctx, u.GetNamespace()) {
 		return
 	}
-	if namespaceExcluded(ctx, u.GetNamespace()) {
-		return
-	}
-	ns := u.GetNamespace()
-	if ns == constants.EmptyString {
+	if !m.isLeader(ctx) {
 		return
 	}
 	app := m.appGroupFromCache(ctx, u)
 	if !m.isKnownAppName(app) {
 		return
 	}
-	// A fresh ADD has no pre-image; the flush diffs it against the stored
-	// resource list. A replayed one (startup, resync) is already there.
-	if eventLag(u) <= constants.InformerAddFreshWindow {
-		m.coalesce.schedule(app, resourceKey(u), nil)
-	}
+	m.coalesce.schedule(app, resourceKey(u), nil)
 }
 
 func (m *Manager) onUpdate(oldObj, newObj any) {
-	ctx := m.ctxOrBackground()
-	if !m.isLeader(ctx) {
-		return
-	}
 	oldU, ok := oldObj.(*unstructured.Unstructured)
 	newU, ok2 := newObj.(*unstructured.Unstructured)
 	if !ok || !ok2 || oldU == nil || newU == nil {
 		return
 	}
-	if isResyncArtifact(oldU, newU) {
+	ctx := m.ctxOrBackground()
+	// Local filters first: most updates are status writes, and the leader check is a Valkey round trip.
+	if informerExcludedKind(newU.GetKind()) || isResyncArtifact(oldU, newU) || namespaceExcluded(ctx, newU.GetNamespace()) {
 		return
 	}
-	if informerExcludedKind(newU.GetKind()) {
-		return
-	}
-	if namespaceExcluded(ctx, newU.GetNamespace()) {
+	if !m.isLeader(ctx) {
 		return
 	}
 	app := m.appGroupFromCache(ctx, newU)
@@ -275,7 +262,7 @@ func (m *Manager) onUpdate(oldObj, newObj any) {
 		string(constants.InfoInformerOldObjectCaptured),
 		app, oldU.GetKind(), oldU.GetNamespace(), oldU.GetName(), repv, eventLag(newU),
 	))
-	m.coalesce.schedule(app, key, oldU.DeepCopy())
+	m.coalesce.schedule(app, key, oldU)
 }
 
 func knownAppNames(apps []applicationmodel.Application) map[string]struct{} {
@@ -311,7 +298,7 @@ func isResyncArtifact(oldU, newU *unstructured.Unstructured) bool {
 	if oldU == nil || newU == nil {
 		return false
 	}
-	if manifestdiff.Fingerprint(oldU) != manifestdiff.Fingerprint(newU) {
+	if !reflect.DeepEqual(manifestdiff.RootValues(oldU), manifestdiff.RootValues(newU)) {
 		return false
 	}
 	return cmp.Equal(observedState(oldU), observedState(newU))
@@ -327,10 +314,6 @@ func observedState(u *unstructured.Unstructured) []any {
 }
 
 func (m *Manager) onDelete(obj any) {
-	ctx := m.ctxOrBackground()
-	if !m.isLeader(ctx) {
-		return
-	}
 	if tomb, isTomb := obj.(cache.DeletedFinalStateUnknown); isTomb {
 		obj = tomb.Obj
 	}
@@ -338,14 +321,12 @@ func (m *Manager) onDelete(obj any) {
 	if !ok || u == nil {
 		return
 	}
-	if informerExcludedKind(u.GetKind()) {
-		return
-	}
-	if namespaceExcluded(ctx, u.GetNamespace()) {
-		return
-	}
+	ctx := m.ctxOrBackground()
 	ns := u.GetNamespace()
-	if ns == constants.EmptyString {
+	if informerExcludedKind(u.GetKind()) || namespaceExcluded(ctx, ns) {
+		return
+	}
+	if !m.isLeader(ctx) {
 		return
 	}
 	app := m.appGroupFromCache(ctx, u)
@@ -355,7 +336,7 @@ func (m *Manager) onDelete(obj any) {
 	}
 	// The deleted object is the pre-image: the flush records the removal and
 	// the snapshot keeps a copy a rollback can restore.
-	m.coalesce.schedule(app, resourceKey(u), u.DeepCopy())
+	m.coalesce.schedule(app, resourceKey(u), u)
 }
 
 func (m *Manager) runPrewarmNS(ns string) {

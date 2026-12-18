@@ -19,7 +19,11 @@ import { buildInsightRow, buildRuntime } from '../../../test/factories/insights'
 import { buildReportStorage, buildSnapshotStorage } from '../../../test/factories/settings';
 import { buildPlan } from '../../../test/factories/plans';
 import { boxTitlesByRow, findBox } from '../../../test/helpers/dashboard';
-import { mockHomeLists, seedGlobalConfig } from '../../../test/helpers/featureApi';
+import {
+  mockAnalyzerNotInstalled,
+  mockHomeLists,
+  seedGlobalConfig,
+} from '../../../test/helpers/featureApi';
 import { mockInsightsApi } from '../../../test/helpers/insightsApi';
 import type { Application } from '../../applications/models';
 import { ACTION_PERMISSIONS } from '../../auth/hooks/permissions/permissionEngine';
@@ -319,6 +323,16 @@ describe('home dashboard', () => {
 
     const box = within(await findBox(A.TITLE));
     expect(await box.findByText(text, { exact: false })).toBeInTheDocument();
+  });
+
+  it('says Insights are not installed in Needs attention when the analyzer is absent', async () => {
+    mockHomeLists([APP], [buildPlan()]);
+    mockInsightsApi();
+    mockAnalyzerNotInstalled();
+    renderDashboard();
+
+    const box = within(await findBox(A.TITLE));
+    expect(await box.findByText(INSIGHTS_UI.PAGE.ANALYZER_NOT_INSTALLED_TITLE)).toBeInTheDocument();
   });
 
   it.each([

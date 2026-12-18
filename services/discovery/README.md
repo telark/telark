@@ -72,7 +72,7 @@ A client adds a pending rollback to the `Application`, and the controller replac
 
 ## Configuration
 
-Every variable: [chart README](../../charts/telark/README.md#servicesdiscoveryenv). Size a cluster with the [install mode](../../docs/CONFIGURATION.md#sizing-modes) first.
+Every variable: [chart README](../../charts/telark/README.md#servicesdiscoveryenv). Size it with [Sizing](../../docs/CONFIGURATION.md#sizing).
 
 | Variable | Default | Description |
 |---|---|---|
@@ -146,7 +146,7 @@ The leader reads the digests of Running pods into Valkey. What each read shows, 
 | `images:hist:<repository>`, `images:moved` | digest changes, and tags that moved in the last 24 hours |
 | `images:meta` | the last pass, and whether it was complete |
 | `images:reg`, `images:regaccess`, `images:regissued` | registry metadata, Secret access, versions handed to the reader |
-| `images:scanconf` | settings for the scanner ([contract](../scanner/README.md#contract)) |
+| `images:scanconf` | settings for the scanner ([contract](cmd/scanner/README.md#contract)) |
 | `images:ru:*` | usage rollups, health scores and the last sample |
 | `images:cmp:<ns>/<kind>/<name>` | before-and-after verdicts the analyzer reads |
 

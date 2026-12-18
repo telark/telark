@@ -53,8 +53,8 @@ Subchart packages (`charts/*/charts/*.tgz`) are git-ignored build artifacts; `Ch
 ```sh
 make deps            # once, or after editing dependencies
 make helm-lint
-make helm-validate   # renders every mode and schema-validates with kubeconform
-helm template t ./charts/telark --set app.auth.bootstrap.admin=test@example.com   # optionally: --set app.mode=<mode>
+make helm-validate   # renders the default and the full install and schema-validates with kubeconform
+helm template t ./charts/telark --set app.auth.bootstrap.admin=test@example.com
 ```
 
 - After changing `values.yaml`, run `make values-docs` to refresh each chart's `VALUES.md`; CI fails if it drifts.

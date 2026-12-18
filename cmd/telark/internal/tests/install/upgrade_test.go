@@ -101,14 +101,14 @@ func TestUpgradeForcesTheProbeOfAClientSideRelease(t *testing.T) {
 }
 
 func TestUpgradeKeepsTheValuesUnlessReset(t *testing.T) {
-	cluster, kubeconfig := released(t, previous, modeFlag, "minimal")
+	cluster, kubeconfig := released(t, previous, setFlag, "app.tier=team")
 	testutil.Equal(t, codeLabel, upgrade(t, kubeconfig, current).Code, passed)
-	testutil.Equal(t, "kept mode", data(cluster, keyMode), "minimal")
+	testutil.Equal(t, "kept tier", data(cluster, keyTier), "team")
 	testutil.Equal(t, "kept admin", data(cluster, "admin"), adminEmail)
 	result := upgrade(t, kubeconfig, current, resetFlag, setFlag, "app.auth.bootstrap.admin="+adminEmail)
 	testutil.Contains(t, stdoutLabel, result.Stdout, "✔ 1.2.1 is the release already installed\n")
 	testutil.Equal(t, codeLabel, result.Code, passed)
-	testutil.Equal(t, "reset mode", data(cluster, keyMode), "standard")
+	testutil.Equal(t, "reset tier", data(cluster, keyTier), "free")
 }
 
 func TestUpgradeRemovesWhatTheChartDrops(t *testing.T) {

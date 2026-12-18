@@ -4,8 +4,8 @@ const (
 	InsightsUse   = "insights"
 	InsightsShort = "Turn the bundled model runtime (Ollama) of Insights on or off, or show it"
 	InsightsLong  = "telark insights enable and disable upgrade the release in place, as telark upgrade does: the installed " +
-		"chart version and every value the release stores, with only ollama.enabled changed, and the runtime's size with " +
-		"enable --profile. telark insights status " +
+		"chart version and every value the release stores, with only ollama.enabled and services.analyzer.enabled changed, " +
+		"and the runtime's size with enable --profile. telark insights status " +
 		"shows the runtime's pods and the Insights settings. Whether the model is downloaded shows in Settings > Insights."
 	InsightsEnableUse              = "enable"
 	InsightsEnableShort            = "Install the model runtime, then wait for telark check to pass"
@@ -35,15 +35,16 @@ const (
 )
 
 const (
-	KeyOllama          = "ollama"
-	KeyResources       = "resources"
-	KeyRequests        = "requests"
-	KeyCPU             = "cpu"
-	KeyMemory          = "memory"
-	ValueRuntime       = "ollama.enabled=%t"
-	OllamaSelector     = LabelName + SelectorEquals + KeyOllama + "," + LabelInstance + SelectorEquals + ReleaseName
-	MsgRuntimeSwitch   = "Setting ollama.enabled=%t on the installed %s, every other value kept.\n"
-	MsgRuntimeProfile  = "Setting ollama.enabled=true and the %s runtime profile on the installed %s, every other value kept.\n"
+	KeyOllama         = "ollama"
+	KeyResources      = "resources"
+	KeyRequests       = "requests"
+	KeyCPU            = "cpu"
+	KeyMemory         = "memory"
+	ValueRuntime      = "ollama.enabled=%[1]t,services.analyzer.enabled=%[1]t"
+	OllamaSelector    = LabelName + SelectorEquals + KeyOllama + "," + LabelInstance + SelectorEquals + ReleaseName
+	MsgRuntimeSwitch  = "Setting ollama.enabled=%[1]t and services.analyzer.enabled=%[1]t on the installed %[2]s, every other value kept.\n"
+	MsgRuntimeProfile = "Setting ollama.enabled=true, services.analyzer.enabled=true and the %s runtime profile on the installed %s, " +
+		"every other value kept.\n"
 	MsgRuntimeOff      = "The bundled model runtime (Ollama) isn't installed.\n"
 	MsgRuntimePods     = "The bundled model runtime (Ollama) has %d of %d pods ready.\n"
 	MsgInsightsOn      = "Insights is on, with the model %s.\n"

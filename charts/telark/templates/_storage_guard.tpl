@@ -27,7 +27,7 @@ objects changed; stop before that.
 {{- define "validateSubchartVolumes" -}}
 {{- $models := .Values.ollama.persistentVolume -}}
 {{- $claims := dict -}}
-{{- if and (include "telark.modeValues" . | fromYaml).ollama.enabled $models.enabled (not $models.existingClaim) -}}
+{{- if and (include "telark.values" . | fromYaml).ollama.enabled $models.enabled (not $models.existingClaim) -}}
 {{- $_ := set $claims (printf "%s-ollama" .Release.Name) (dict "size" $models.size "key" "ollama.persistentVolume.size") -}}
 {{- end -}}
 {{- $keys := .Values.valkey.persistence -}}

@@ -2,10 +2,10 @@
 {{- $fullname := include "telark.fullname" . }}
 {{- $ui := .Values.services.ui }}
 {{- $admin := .Values.app.auth.bootstrap.admin }}
-{{- $security := (include "telark.modeValues" . | fromYaml).app.security }}
+{{- $security := (include "telark.values" . | fromYaml).app.security }}
 {{- /* an auth request builds its link from the first origin */}}
 {{- $origin := splitList "," .Values.app.auth.passkey.origin | first | trim -}}
-Telark {{ .Chart.AppVersion }} is {{ ternary "installed" "upgraded" .Release.IsInstall }}: release "{{ .Release.Name }}" in namespace "{{ $ns }}", {{ .Values.app.mode | default "standard" }} mode.
+Telark {{ .Chart.AppVersion }} is {{ ternary "installed" "upgraded" .Release.IsInstall }}: release "{{ .Release.Name }}" in namespace "{{ $ns }}".
 {{- if ne $ns .Release.Namespace }}
 
 WARNING: the release is in namespace "{{ .Release.Namespace }}" but app.namespace is "{{ $ns }}".
@@ -68,7 +68,13 @@ set app.security.crdGuard.enforce=true.
 WARNING: app.security.networkPolicy.enabled is false, so any pod in the cluster can reach
 the Telark APIs.
 {{- end }}
-{{- if not (index .Values "metrics-server" "enabled") }}
+{{- $values := include "telark.values" . | fromYaml }}
+{{- $hpa := false }}
+{{- range $name, $svc := $values.services }}
+{{- $autoscaling := mergeOverwrite (deepCopy ($values.app.serviceDefaults.autoscaling | default dict)) ($svc.autoscaling | default dict) }}
+{{- if and $svc.enabled $autoscaling.enabled (not (has $name (list "exporter" "analyzer"))) }}{{ $hpa = true }}{{ end }}
+{{- end }}
+{{- if and $hpa (not (index .Values "metrics-server" "enabled")) }}
 
 metrics-server is disabled. HPAs and kubectl top need the metrics API, so check
 that the cluster serves it:

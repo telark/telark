@@ -3,6 +3,7 @@ import axios from 'axios';
 import { App as AntdApp, Progress, Select, Tag } from 'antd';
 import { useDispatch, useSelector } from 'react-redux';
 import SettingsCard from '../../components/SettingsCard';
+import { FancySpinner } from '../../../../components/animation';
 import {
   SettingsDetails,
   SettingsStack,
@@ -37,6 +38,7 @@ import {
   pullAnalyzerModel,
   useAnalyzerModels,
   useAnalyzerRuntime,
+  useAnalyzerStatus,
   validateAnalyzerModel,
   type AnalyzerModel,
   type AnalyzerRuntime,
@@ -185,7 +187,21 @@ const RuntimeNotes: React.FC<RuntimeNotesProps> = ({
   </>
 );
 
-const AIInsightsSection: React.FC = memo(() => {
+// Copies a command hint's command and says whether the browser allowed it.
+const useCopyCommand = () => {
+  const { message } = AntdApp.useApp();
+  return useCallback(
+    (command: string) => {
+      globalThis.navigator.clipboard.writeText(command).then(
+        () => message.success(C.MESSAGES.COPIED),
+        () => message.error(C.MESSAGES.COPY_FAILED),
+      );
+    },
+    [message],
+  );
+};
+
+const AIInsightsSettings: React.FC = memo(() => {
   const dispatch = useDispatch<AppDispatch>();
   const globalConfig = useSelector(selectGlobalConfigState);
   const canControlAiInsights = usePermission(
@@ -248,15 +264,7 @@ const AIInsightsSection: React.FC = memo(() => {
     setForm((prev) => ({ ...prev, model }));
   }, []);
 
-  const copyCommand = useCallback(
-    (command: string) => {
-      globalThis.navigator.clipboard.writeText(command).then(
-        () => message.success(C.MESSAGES.COPIED),
-        () => message.error(C.MESSAGES.COPY_FAILED),
-      );
-    },
-    [message],
-  );
+  const copyCommand = useCopyCommand();
 
   const checkModel = useCallback(async () => {
     const { model } = form;
@@ -527,6 +535,45 @@ const AIInsightsSection: React.FC = memo(() => {
       />
     </SettingsCard>
   );
+});
+
+AIInsightsSettings.displayName = 'AIInsightsSettings';
+
+// Without the analyzer nothing here can be turned on, so the card says how to install it.
+const NotInstalledCard: React.FC = () => {
+  const copyCommand = useCopyCommand();
+  return (
+    <SettingsCard title={C.LABELS.AI_INSIGHTS_TITLE} description={C.LABELS.AI_INSIGHTS_DESCRIPTION}>
+      <SettingsStack>
+        <SettingsSubsectionHeader
+          title={C.LABELS.NOT_INSTALLED_TITLE}
+          description={C.LABELS.NOT_INSTALLED_HINT}
+        />
+        <CommandHint
+          text={C.LABELS.NOT_INSTALLED_COMMAND_TEXT}
+          cli={C.LABELS.CLI_HINT_COMMAND}
+          helm={C.LABELS.NOT_INSTALLED_HELM_COMMAND}
+          onCopy={copyCommand}
+        />
+      </SettingsStack>
+    </SettingsCard>
+  );
+};
+
+const AIInsightsSection: React.FC = memo(() => {
+  const { installed } = useAnalyzerStatus();
+  // Waits for the answer: mounting the settings first would open their stream only to drop it.
+  if (installed === undefined) {
+    return (
+      <SettingsCard
+        title={C.LABELS.AI_INSIGHTS_TITLE}
+        description={C.LABELS.AI_INSIGHTS_DESCRIPTION}
+      >
+        <FancySpinner showLabel={false} size={24} />
+      </SettingsCard>
+    );
+  }
+  return installed ? <AIInsightsSettings /> : <NotInstalledCard />;
 });
 
 AIInsightsSection.displayName = 'AIInsightsSection';

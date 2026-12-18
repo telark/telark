@@ -44,11 +44,11 @@ const (
 		"mark a class as the default, or set app.persistence.storageClass"
 	MsgKyvernoAbsent       = "No other Kyverno runs in the cluster"
 	MsgKyvernoToUse        = "Kyverno runs in the cluster, and Telark will use it (kyverno.enabled=false)"
-	MsgKyvernoNeeded       = "kyverno.enabled=false needs a Kyverno that already runs, and none has its webhooks registered"
+	MsgKyvernoRecordOnly   = "No Kyverno runs in the cluster, so protection plans record but do not enforce"
 	MsgStorageClassFound   = "%s exists, for the volume claims"
 	MsgStorageClassMissing = "app.persistence.storageClass=%q doesn't exist in this cluster (kubectl get storageclass lists them)"
 	MsgStorageClassNoClass = "app.persistence.storageClass=- binds the volume claims to volumes you create"
-	MsgKyvernoPresent      = "Kyverno already runs in this cluster (%s): to use it, install with kyverno.enabled=false"
+	MsgKyvernoPresent      = "Kyverno already runs in this cluster (%s): to use it, leave kyverno.enabled false"
 	MsgInstallRunning      = "Telark %s already runs in namespace %q: upgrade it instead of installing"
 	MsgInstallLeftovers    = "An earlier install left %s: a reinstall keeps this data"
 	MsgLeftoverCRDs        = "Telark's CRDs (%d)"
@@ -69,7 +69,7 @@ const (
 	MsgRestartsSeen       = "Pods restarted in the last hour: %s"
 	MsgPodRestarts        = "%s (%d, %s)"
 	MsgKyvernoOK          = "Kyverno's admission controller is available and its webhooks are registered"
-	MsgKyvernoNoWebhooks  = "Kyverno has no webhooks registered, so no protection plan is enforced"
+	MsgKyvernoNoWebhooks  = "Kyverno has no webhooks registered, so protection plans record but do not enforce"
 	MsgKyvernoNoControl   = "Kyverno's admission controller isn't available"
 	MsgGuardEnforced      = "The CRD guard is enforced"
 	MsgGuardAudits        = "The CRD guard only audits: set app.security.crdGuard.enforce=true to enforce it"
@@ -87,8 +87,6 @@ const (
 	MsgUpdateSkipped      = "The update check was skipped: %v"
 	MsgWaiting            = "Waiting up to %s for every check to pass\n"
 	ErrChecksFailed       = "%d of %d checks failed"
-	ErrUnknownMode        = "--mode %q: must be minimal, standard or performance"
-	ErrModeNeedsPre       = "--mode works only with --pre"
 	ErrReleasesStatus     = "GitHub answered %s"
 	ReadServerVersion     = "the server version"
 	ReadPermissions       = "your permissions"
@@ -114,33 +112,26 @@ const (
 	GroupSeparator       = "."
 	// Every kind `helm template` renders from the chart's defaults, as resource.group, the core group without one.
 	ChartNamespacedResources = "configmaps persistentvolumeclaims secrets services serviceaccounts deployments.apps " +
-		"statefulsets.apps jobs.batch horizontalpodautoscalers.autoscaling networkpolicies.networking.k8s.io " +
-		"poddisruptionbudgets.policy roles.rbac.authorization.k8s.io rolebindings.rbac.authorization.k8s.io"
+		"statefulsets.apps networkpolicies.networking.k8s.io " +
+		"roles.rbac.authorization.k8s.io rolebindings.rbac.authorization.k8s.io"
 	ChartClusterResources = "customresourcedefinitions.apiextensions.k8s.io clusterroles.rbac.authorization.k8s.io " +
 		"clusterrolebindings.rbac.authorization.k8s.io validatingadmissionpolicies.admissionregistration.k8s.io " +
-		"validatingadmissionpolicybindings.admissionregistration.k8s.io apiservices.apiregistration.k8s.io"
+		"validatingadmissionpolicybindings.admissionregistration.k8s.io"
 )
 
 const (
-	ModeMinimal     = "minimal"
-	ModeStandard    = "standard"
-	ModePerformance = "performance"
-	// The requests of every pod `helm template` renders from the chart's defaults in each mode, so without Ollama,
-	// then the ones ollama.enabled=true adds, the same in every mode.
-	MinimalCPUMillis     = 1000
-	MinimalMemoryMiB     = 1352
-	StandardCPUMillis    = 1300
-	StandardMemoryMiB    = 1736
-	PerformanceCPUMillis = 2200
-	PerformanceMemoryMiB = 4040
-	OllamaCPUMillis      = 250
-	OllamaMemoryMiB      = 1536
-	CapacityMode         = "the %s mode"
-	CapacityModeRuntime  = "the %s mode with Ollama"
-	CapacityRuntime      = "Ollama"
-	MillisPerCPU         = 1000.0
-	MiBPerGiB            = 1024.0
-	BytesPerMiB          = 1 << 20
+	// The requests of every pod `helm template` renders from the chart's defaults, so without Ollama, then the ones
+	// ollama.enabled=true adds.
+	TelarkCPUMillis       = 135
+	TelarkMemoryMiB       = 320
+	OllamaCPUMillis       = 250
+	OllamaMemoryMiB       = 1536
+	CapacityTelark        = "Telark"
+	CapacityTelarkRuntime = "Telark with Ollama"
+	CapacityRuntime       = "Ollama"
+	MillisPerCPU          = 1000.0
+	MiBPerGiB             = 1024.0
+	BytesPerMiB           = 1 << 20
 )
 
 const (

@@ -42,40 +42,27 @@ env:
   BUMP_RUN: ${{ github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' }}
 
 jobs:
-  publish:
+  prepare:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      packages: write
-      pull-requests: read
-      id-token: write
-      actions: write
+      contents: read
     outputs:
-      telark_version: ${{ steps.publish.outputs.telark_version }}
+      registry: ${{ steps.meta.outputs.registry }}
+      dirs: ${{ steps.meta.outputs.dirs }}
+      telark_next: ${{ steps.telark_semver.outputs.next_version }}
+      crds_next: ${{ steps.crds_semver.outputs.next_version }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - name: Check the release tag ruleset
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/release/check-tag-ruleset.sh
 
-      - name: Set up Helm
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27"
-          cache-dependency-path: .github/actions/helm-docs-regenerate/action.yaml
-
-      - name: Install cosign
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-
-      - name: Resolve registry + selected charts
+      - name: Resolve registry + charts to publish
         id: meta
         env:
           CHART: ${{ github.event.inputs.chart || 'both' }}
@@ -97,103 +84,148 @@ jobs:
           version: ${{ steps.meta.outputs.crds_current }}
           bump: ${{ github.event.inputs.bump }}
 
-      # Only chart=both moves the telark-crds appVersion and its pin in telark.
-      - name: Write chart versions
-        if: ${{ env.BUMP_RUN == 'true' }}
-        env:
-          TELARK_NEXT: ${{ steps.telark_semver.outputs.next_version }}
-          CRDS_NEXT: ${{ steps.crds_semver.outputs.next_version }}
-        run: bash .github/scripts/release/write-chart-versions.sh
+  # Built and attested in a reusable workflow: SLSA Build L3.
+  charts:
+    needs: prepare
+    if: ${{ needs.prepare.outputs.dirs != '' }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/build-charts.yaml
+    with:
+      registry: ${{ needs.prepare.outputs.registry }}
+      chart_dirs: ${{ needs.prepare.outputs.dirs }}
+      telark_next: ${{ needs.prepare.outputs.telark_next }}
+      crds_next: ${{ needs.prepare.outputs.crds_next }}
 
-      - name: Add Helm dependency repos
-        uses: ./.github/actions/helm-add-dependency-repos
+  # Signed here, so the signature names release-charts.yaml and its ref, which `telark install` checks.
+  sign:
+    needs: charts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Package, publish + sign
-        id: publish
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign the charts
         env:
           COSIGN_YES: "true"
-          REGISTRY: ${{ steps.meta.outputs.registry }}
-          CHART_DIRS: ${{ steps.meta.outputs.dirs }}
+          CHART_REFS: ${{ needs.charts.outputs.refs }}
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CRDS_REPINNED: ${{ env.BUMP_RUN == 'true' && github.event.inputs.chart == 'both' }}
-        run: bash .github/scripts/release/publish-charts.sh
+        run: bash .github/scripts/release/sign-charts.sh
 
-      - name: Generate changelog
-        if: ${{ env.BUMP_RUN == 'true' && steps.telark_semver.outputs.next_version != '' }}
-        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
-        with:
-          config: cliff.toml
-          args: --unreleased --tag v${{ steps.telark_semver.outputs.next_version }} --prepend CHANGELOG.md
-        env:
-          OUTPUT: ${{ runner.temp }}/changelog-section.md
-
-      - name: Generate release notes
-        if: ${{ env.BUMP_RUN == 'true' && steps.telark_semver.outputs.next_version != '' }}
-        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
-        with:
-          config: cliff.toml
-          args: --unreleased --tag v${{ steps.telark_semver.outputs.next_version }} --strip header
-        env:
-          OUTPUT: ${{ runner.temp }}/release-notes.md
-
-      - name: Regenerate VALUES.md
-        if: ${{ env.BUMP_RUN == 'true' }}
-        uses: ./.github/actions/helm-docs-regenerate
-
-      - name: Commit version bumps
-        if: ${{ env.BUMP_RUN == 'true' }}
-        run: bash .github/scripts/release/commit-version-bumps.sh
-
-      - name: Tag telark, draft its release and start the run on the tag
-        if: ${{ env.BUMP_RUN == 'true' && steps.telark_semver.outputs.next_version != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TELARK_VERSION: ${{ steps.telark_semver.outputs.next_version }}
-          RELEASE_TYPE: ${{ github.event.inputs.release_type || 'auto' }}
-          NOTES_FILE: ${{ runner.temp }}/release-notes.md
-        run: bash .github/scripts/release/draft-release.sh
-
-  cli:
-    needs: publish
-    if: ${{ github.ref_type == 'tag' && needs.publish.outputs.telark_version != '' }}
+  # The bump run commits the versions the charts job published, then tags telark.
+  release:
+    needs: [prepare, charts, sign]
+    if: ${{ !cancelled() && !failure() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write
-      attestations: write
+      pull-requests: read
+      actions: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: "1.27"
+          cache-dependency-path: .github/actions/helm-docs-regenerate/action.yaml
+
+      # Only chart=both moves the telark-crds appVersion and its pin in telark.
+      - name: Write chart versions
+        env:
+          TELARK_NEXT: ${{ needs.prepare.outputs.telark_next }}
+          CRDS_NEXT: ${{ needs.prepare.outputs.crds_next }}
+        run: bash .github/scripts/release/write-chart-versions.sh
+
+      - name: Add Helm dependency repos
+        uses: ./.github/actions/helm-add-dependency-repos
+
+      - name: Lock telark to the re-pinned telark-crds
+        if: ${{ github.event.inputs.chart == 'both' }}
+        run: helm dependency update "$CHART_DIR"
+
+      - name: Generate changelog
+        if: ${{ needs.prepare.outputs.telark_next != '' }}
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        with:
+          config: cliff.toml
+          args: --unreleased --tag v${{ needs.prepare.outputs.telark_next }} --prepend CHANGELOG.md
+        env:
+          OUTPUT: ${{ runner.temp }}/changelog-section.md
+
+      - name: Generate release notes
+        if: ${{ needs.prepare.outputs.telark_next != '' }}
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        with:
+          config: cliff.toml
+          args: --unreleased --tag v${{ needs.prepare.outputs.telark_next }} --strip header
+        env:
+          OUTPUT: ${{ runner.temp }}/release-notes.md
+
+      - name: Regenerate VALUES.md
+        uses: ./.github/actions/helm-docs-regenerate
+
+      - name: Commit version bumps
+        run: bash .github/scripts/release/commit-version-bumps.sh
+
+      - name: Tag telark, draft its release and start the run on the tag
+        if: ${{ needs.prepare.outputs.telark_next != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELARK_VERSION: ${{ needs.prepare.outputs.telark_next }}
+          RELEASE_TYPE: ${{ github.event.inputs.release_type || 'auto' }}
+          NOTES_FILE: ${{ runner.temp }}/release-notes.md
+        run: bash .github/scripts/release/draft-release.sh
+
+  cli:
+    needs: [charts, sign]
+    if: ${{ github.ref_type == 'tag' && needs.charts.outputs.telark_version != '' }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/release-cli.yaml
+    secrets:
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+  publish-cli:
+    needs: cli
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-      - name: Install syft
-        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-
-      # HOMEBREW_TAP_TOKEN: contents write on telark/homebrew-tap only.
-      - name: Build, sign and attach the CLI
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          version: v2.20.3
-          args: release --clean
+      - name: Sign checksums.txt
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          COSIGN_YES: "true"
-
-      - name: Attest the build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-checksums: dist/checksums.txt
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/release/sign-cli-checksums.sh
 
       - name: Publish the drafted release
         env:

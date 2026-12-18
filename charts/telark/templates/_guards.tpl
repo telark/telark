@@ -11,7 +11,7 @@ render instead, with the value to set.
 {{- fail "The dashboard is exposed (ingress or gateway) but app.auth.passkey.id or app.auth.passkey.origin is empty, so passkey ceremonies would trust client-supplied Host and Origin headers. Pin both: --set app.auth.passkey.id=telark.example.com --set app.auth.passkey.origin=https://telark.example.com" -}}
 {{- end -}}
 {{- range $key := list "nameOverride" "fullnameOverride" "namespaceOverride" -}}
-{{- if and (get $.Values.kyverno $key) (include "telark.modeValues" $ | fromYaml).kyverno.enabled -}}
+{{- if and (get $.Values.kyverno $key) (include "telark.values" $ | fromYaml).kyverno.enabled -}}
 {{- fail (printf "kyverno.%s is set, but the uninstall hook finds the bundled Kyverno by its default names in the release namespace, so it would leave Kyverno running and its webhooks would come back. Remove it, as in --set kyverno.%s=null." $key $key) -}}
 {{- end -}}
 {{- end -}}

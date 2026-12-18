@@ -43,16 +43,16 @@ func computeFrom(
 	if result, done := shortCircuit(plan); done {
 		return result
 	}
+	if snaps.kindMissing {
+		// Without Kyverno no policy can be live: the plan records only, with nothing to compare.
+		return Result{Health: plans.HealthRecordingOnly, kindMissing: true}
+	}
 	snapshot := snaps.current[plan.ID]
 	current, renderErr := renderCurrent(plan, resolved, resolveErr)
 	result := classify(plan, snapshot, current)
 	result.current = current
 	result.renderErr = renderErr
 	result.live = snapshot
-	if snaps.kindMissing {
-		result.kindMissing = true
-		result.Health = plans.HealthDegraded
-	}
 	return result
 }
 

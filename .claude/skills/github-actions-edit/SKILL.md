@@ -39,3 +39,4 @@ Bump the linter deliberately: run the new version locally over every Go service 
 
 - Coverage floors in `ci.yaml` only go up. Don't relax lint, tests or checks to get a run green.
 - Files matching `.github/workflows/local-*` are git-ignored and local-only.
+- A released artifact is built and attested only inside its reusable workflow (`build-image.yaml`, `build-charts.yaml`, `release-cli.yaml`): an attestation made in the caller drops it from SLSA Build L3. Chart and `checksums.txt` signing stays in `release-charts.yaml` jobs, whose identity `telark install` checks.

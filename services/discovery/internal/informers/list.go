@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 
 	kcoregroup "github.com/telark/telark/internal/kcore/resources/group"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -42,21 +43,49 @@ func (m *Manager) listRefsInNamespaces(
 		return nil, false
 	}
 	var out []kcoregroup.ResourceRef
-	for _, inf := range m.informers {
-		objs := inf.GetIndexer().List()
-		for _, it := range objs {
-			u, ok := it.(*unstructured.Unstructured)
-			if !ok || u == nil {
+	for key, inf := range m.informers {
+		// A namespaced informer outside the set holds none of its objects.
+		if ns, _, _ := strings.Cut(key, constants.InformerNsGVRDelim); ns != constants.EmptyString {
+			if _, want := nsSet[ns]; !want {
 				continue
 			}
-			ns := u.GetNamespace()
-			if _, keep := nsSet[ns]; !keep || slices.Contains(excluded, ns) {
-				continue
-			}
-			out = append(out, refFromUnstructured(u))
 		}
+		out = appendNamespaceRefs(out, inf.GetIndexer(), nsSet, excluded)
 	}
 	return out, true
+}
+
+// Factory informers index by namespace, so an event reads its namespaces instead of every cached object.
+func appendNamespaceRefs(
+	out []kcoregroup.ResourceRef,
+	idx cache.Indexer,
+	nsSet map[string]struct{},
+	excluded []string,
+) []kcoregroup.ResourceRef {
+	if _, indexed := idx.GetIndexers()[cache.NamespaceIndex]; !indexed {
+		return appendRefs(out, idx.List(), nsSet, excluded)
+	}
+	for ns := range nsSet {
+		// ByIndex fails only for an index the informer lacks, checked above.
+		objs, _ := idx.ByIndex(cache.NamespaceIndex, ns)
+		out = appendRefs(out, objs, nsSet, excluded)
+	}
+	return out
+}
+
+func appendRefs(out []kcoregroup.ResourceRef, objs []any, nsSet map[string]struct{}, excluded []string) []kcoregroup.ResourceRef {
+	for _, it := range objs {
+		u, ok := it.(*unstructured.Unstructured)
+		if !ok || u == nil {
+			continue
+		}
+		ns := u.GetNamespace()
+		if _, keep := nsSet[ns]; !keep || slices.Contains(excluded, ns) {
+			continue
+		}
+		out = append(out, refFromUnstructured(u))
+	}
+	return out
 }
 
 func AppNamespaces(ctx context.Context, appName string) []string {

@@ -28,6 +28,8 @@ RUN apk upgrade --no-cache zlib \
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
+COPY nginx/analyzer/ /etc/nginx/analyzer/
+COPY --chmod=755 nginx/entrypoint.sh /usr/local/bin/telark-entrypoint.sh
 
 COPY LICENSE.md THIRD-PARTY-NOTICES.md /licenses/
 
@@ -38,4 +40,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 
 USER nginx
 
-CMD ["nginx", "-g", "daemon off;"]
+CMD ["/usr/local/bin/telark-entrypoint.sh"]

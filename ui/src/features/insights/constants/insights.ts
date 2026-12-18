@@ -295,6 +295,8 @@ export const RUNTIME_BANNER_TEXT: Record<Exclude<AnalyzerRuntime['state'], 'read
 export const INSIGHT_ERROR_CODES = {
   JOB_EXPIRED: 'job_expired',
   MODEL_NOT_INSTALLED: 'model_not_installed',
+  // The 503 body the gateway sends for /api/analyzer/* when the chart has no analyzer.
+  ANALYZER_NOT_INSTALLED: 'analyzer_not_installed',
 } as const;
 
 export const INSIGHT_ERROR_MESSAGES: Record<string, string> = {

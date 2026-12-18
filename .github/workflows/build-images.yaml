@@ -145,30 +145,14 @@ jobs:
       max-parallel: 1
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.images) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
     permissions:
       contents: write
       packages: write
       id-token: write
-    steps:
-      - name: Checkout telark (charts + composite actions)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: release
-          ref: ${{ inputs.branch || 'main' }}
-
-      - name: Release image
-        uses: ./release/.github/actions/release-service-image
-        with:
-          service: ${{ matrix.service }}
-          build_type: ${{ inputs.build_type }}
-          values_file: release/charts/telark/values.yaml
-          version_file: ${{ matrix.service == 'ui' && 'release/ui/package.json' || '' }}
-          context: ${{ matrix.service == 'ui' && 'release/ui' || matrix.service == 'analyzer' && 'release/services/analyzer/' || 'release/' }}
-          dockerfile: ${{ matrix.service == 'ui' && './release/ui/Dockerfile' || format('./release/services/{0}/Dockerfile', matrix.service) }}
-          platforms: ${{ matrix.service == 'ui' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
-          registry_username: ${{ github.actor }}
-          registry_password: ${{ secrets.GITHUB_TOKEN }}
-          image_scan: ${{ matrix.scan }}
-          setup_qemu: ${{ matrix.service == 'analyzer' }}
+      attestations: write
+    uses: ./.github/workflows/build-image.yaml
+    with:
+      service: ${{ matrix.service }}
+      scan: ${{ matrix.scan }}
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch || 'main' }}

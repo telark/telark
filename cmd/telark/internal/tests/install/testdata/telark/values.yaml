@@ -1,5 +1,5 @@
 app:
-  mode: standard
+  tier: free
   auth:
     bootstrap:
       admin: ""

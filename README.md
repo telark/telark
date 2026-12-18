@@ -2,11 +2,11 @@
   <img src="docs/assets/telark-banner.svg" alt="Telark" width="320">
 </p>
 
-<h3 align="center">Change freezes your cluster actually enforces</h3>
+<h3 align="center">Change freezes for Kubernetes</h3>
 
 <p align="center">
   Kubernetes knows who can change production. It doesn't know when nobody should.<br>
-  Telark blocks the changes you name, for the window you set, at admission:<br>
+  Telark records the changes you name, for the window you set, and with Kyverno blocks them at admission:<br>
   kubectl, Helm, CI, GitOps and AI agents all get the same answer. Self-hosted, in your cluster.
 </p>
 
@@ -20,138 +20,93 @@
 <p align="center">
   <a href="https://github.com/telark/telark/actions/workflows/ci.yaml"><img src="https://github.com/telark/telark/actions/workflows/ci.yaml/badge.svg" alt="CI"></a>
   <a href="https://codecov.io/gh/telark/telark"><img src="https://codecov.io/gh/telark/telark/graph/badge.svg" alt="Coverage"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/telark/telark"><img src="https://api.scorecard.dev/projects/github.com/telark/telark/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://slsa.dev"><img src="https://slsa.dev/images/gh-badge-level3.svg" alt="SLSA 3"></a>
   <a href="https://github.com/telark/telark/releases"><img src="https://img.shields.io/github/v/release/telark/telark?sort=semver&color=2f6feb" alt="Release"></a>
   <a href="https://artifacthub.io/packages/search?repo=telark"><img src="https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/telark" alt="Artifact Hub"></a>
-  <img src="https://img.shields.io/badge/Kubernetes-%E2%89%A51.34-326ce5?logo=kubernetes&logoColor=white" alt="Kubernetes 1.34+">
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-Apache--2.0-2f6feb.svg" alt="License: Apache-2.0"></a>
-</p>
+  <img src="https://img.shields.io/badge/Kubernetes-%E2%89%A51.34-326ce5?logo=kubernetes&logoColor=white" alt="Kubernetes 1.34+"></p>
 
 <p align="center">
   <a href="https://telark.io"><img src="https://www.telark.io/readme/hero.gif" alt="Telark gate: an approved change lands with its snapshot and insights, a blocked one is pushed back" width="840"></a>
 </p>
 
 > [!NOTE]
-> **Safe to try.** Run a plan in audit mode first: nothing is blocked, and you see what would have been. Telark fails open by default: while the policy engine is down, requests go through.
->
-> Early access. The API is `v1alpha1` and may change before 1.0. Pin a chart version.
+> **Safe to try.** The default install records changes and blocks nothing. With Kyverno, audit mode shows what a plan would block, and Telark fails open: while the policy engine is down, requests go through.
 
 ## Why Telark
 
-It is 23:40, the release is half out, and someone scales `checkout` to zero from a terminal they forgot was pointed at production: Kubernetes allows it, because RBAC decides *who* may change a workload, never *when*.
-
-Telark turns that night into a non-event:
-
 | Today | With Telark |
 |---|---|
-| A change freeze is a message in a chat channel | A **protection plan** blocks the changes you name (deletion, scaling, image, config and Secret edits, storage) for exactly the window you set. It arms and disarms itself. |
-| You hope nobody edited or removed the safeguards | Telark flags drift in the live cluster and keeps a report when the window closes |
-| "What changed?" costs an hour of `kubectl` | Every change is recorded field by field, deletions included, with a snapshot you can roll back to in one click |
-| You piece the incident together from six workloads | **Insights** names the affected workload and the likely cause |
-| Access is all or nothing per namespace | Roles per area with per-action rules, such as "may edit plans, may not approve them" |
+| A freeze is a chat message | A **protection plan** covers the changes you name (deletion, scaling, image, config, Secrets, storage) for your window, arming and disarming itself |
+| "What changed?" costs an hour | Every change recorded field by field, deletions included, with a one-click snapshot rollback |
+| Safeguards may be removed | Tampered policies flagged, a report per window |
+| Incidents pieced together by hand | **Insights** names the affected workload and likely cause |
+| All-or-nothing namespace access | Roles per area with per-action rules ("may edit plans, not approve them") |
 
-### Why not what you already have
-
-| You have | It stops | It does not stop |
+| Freezes with | Stop | Miss |
 |---|---|---|
-| Argo CD sync windows | Argo CD's own syncs | kubectl, Helm, CI jobs, anything that is not Argo CD |
-| Flux suspend | One reconciliation, by hand | Everything else, and it has no schedule |
-| A deploy freeze in CI | That pipeline | A terminal, or a second pipeline |
-| A Kyverno policy you wrote | Everything, once written and tested | Nothing, but you arm it, disarm it, check nobody removed it, and report on it yourself |
+| Argo CD sync windows | Argo CD syncs | kubectl, Helm, CI |
+| Flux suspend | One reconciliation, by hand | Everything else; no schedule |
+| CI deploy freeze | That pipeline | Terminals, other pipelines |
+| Your own Kyverno policy | Everything | Nothing, but you arm, disarm, guard and report on it yourself |
 
-Every write passes through the API server, so that is where a freeze holds. Telark runs on Kyverno and adds the schedule, the approval, the tamper check and a report per window.
+Telark adds schedule, approval, tamper check and report on top of Kyverno.
 
 ## How it works
 
-1. **Discover.** Telark groups your workloads into applications on its own. You protect `checkout`, not seventeen Deployments.
-2. **Plan.** Pick the changes to block from ready-made templates, choose the app or namespace and the window, and run it in audit mode first. Add an approval step when it matters; Production plans always require one.
-3. **Enforce.** While the window is open, Kyverno (bundled with the chart by default, or one you already run) refuses those changes at admission.
-4. **Verify.** Telark checks the live cluster for the policies it expects and reports what was blocked, audited or tampered with.
+1. **Discover.** Workloads are grouped into applications: protect `checkout`, not seventeen Deployments.
+2. **Plan.** Pick changes from templates, the app or namespace, and the window. Add approval when it matters; Production plans always require it.
+3. **Record or enforce.** Without Kyverno, plans run *recording only*: changes are recorded, not blocked. With Kyverno 1.18+ (bundled by `kyverno.enabled=true`, or yours), plans refuse them at admission, in audit mode first if you choose.
+4. **Verify.** Telark checks the live cluster for its policies and reports what was blocked, audited or tampered with.
 
-You work in a dashboard, not in policy YAML.
+All from a dashboard, not policy YAML.
 
 ## AI agents
 
-**Give AI agents cluster access, not the final say.** Telark checks every change at the Kubernetes API, so a plan holds even when an agent ignores its instructions.
-
-- Block changes during releases and freezes.
-- Start in audit mode to see what an agent would have broken.
-- Record what gets through, with the agent's service account, and roll it back.
-
-Guide: [Let AI agents work on your cluster](https://docs.telark.io/guides/ai-agents).
+Give agents cluster access, not the final say: plans hold at the Kubernetes API even when an agent ignores its instructions. Record and roll back what an agent changes, by service account; with Kyverno, block it. [Guide](https://docs.telark.io/guides/ai-agents).
 
 ## Insights: decision support, not autopilot
 
-When an application degrades, Telark writes one card per affected workload with the likely cause, the evidence and the change it followed, and it reviews every application's setup for what to fix. Deterministic rules decide every finding by default, and an optional small open-weight model only rewrites the wording. It is read-only and runs in your cluster: no data leaves it, no API key is needed, and it works air-gapped.
-
-Details: [Concepts](docs/concepts.md#insights).
+When an application degrades, Insights writes one card per affected workload with the likely cause, evidence and triggering change, and reviews each application's setup. Deterministic rules decide findings; a small open-weight model only words them. Read-only, in your cluster, no API key, air-gap ready. Off by default: `telark insights enable` turns on the analyzer and its model runtime. [Concepts](docs/concepts.md#insights).
 
 ## Quick start
 
-You need Kubernetes 1.34+ and a default StorageClass (managed clusters and kind, minikube or k3d have one). Replace `test@example.com` with your email.
+Needs Kubernetes 1.34+ and a default StorageClass.
 
 ```sh
 brew install telark/tap/telark   # or: curl -sSfL https://telark.io/install.sh | sh
 telark install --bootstrap-admin test@example.com
+# or: helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
+#       --set app.auth.bootstrap.admin=test@example.com
 ```
 
-Prefer Helm? It installs the same release:
-
-```sh
-helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
-  --set app.auth.bootstrap.admin=test@example.com
-```
-
-Already running Kyverno 1.18 or later? Add `--set kyverno.enabled=false` and Telark uses yours ([Install](docs/INSTALL.md#1-install)).
-
-When the pods are Running, enroll yourself as the first admin with the [telark CLI](docs/CLI.md) and open the dashboard:
+The default install runs auth, discovery, exporter, the dashboard and Valkey; Kyverno, metrics-server, Insights and the registry reader are opt-in ([Install](docs/INSTALL.md#1-install)). When pods run, enroll as first admin and open the dashboard:
 
 ```sh
 telark auth enroll -n telark --email test@example.com
 kubectl port-forward -n telark svc/telark-ui-service 3000:8080
-# open the link printed above, with http://localhost:3000 in place of <dashboard-url>
+# open the printed link with http://localhost:3000 as <dashboard-url>
 ```
 
-Your applications appear on their own. Create a protection plan in audit mode to see what it would block; the [getting started guide](docs/getting-started.md) walks through it in about ten minutes.
+[Getting started](docs/getting-started.md) covers a first plan.
 
 ## Documentation
 
-| | |
-|---|---|
-| [Getting started](docs/getting-started.md) | Install, first login, first protection plan |
-| [Concepts](docs/concepts.md) | Applications, protection plans, insights, access control |
-| [Install](docs/INSTALL.md) | Install with the CLI or Helm, first admin, exposing the dashboard, uninstall |
-| [Configure](docs/CONFIGURATION.md) | Sizing, storage, analyzer, webhooks, network and security settings |
-| [Images](docs/IMAGES.md) | Image inventory, registry metadata, vulnerability scanning and version comparison |
-| [Upgrade](docs/UPGRADE.md) | The procedure and the notes of each version |
-| [telark CLI](docs/CLI.md) | Install, check, upgrade and uninstall, first admin and recovery, the model runtime |
-| [Chart values](charts/telark/VALUES.md) | Index of every key and default |
-| [Custom resources](docs/CRDS.md) | The `telark.io` API |
-| [Architecture](docs/architecture.md) | Services and data flow |
-| [Security model](docs/security/README.md) | Authentication, authorization, trust boundaries |
+[Getting started](docs/getting-started.md) · [Concepts](docs/concepts.md) · [Install](docs/INSTALL.md) · [Configure](docs/CONFIGURATION.md) · [Images](docs/IMAGES.md) · [Upgrade](docs/UPGRADE.md) · [telark CLI](docs/CLI.md) · [Chart values](charts/telark/VALUES.md) · [Custom resources](docs/CRDS.md) · [Architecture](docs/architecture.md) · [Security model](docs/security/README.md)
 
 ## Compatibility
 
-Kubernetes 1.34 or newer. Of the built-in Kubernetes APIs, only GA versions are used, apart from `metrics.k8s.io/v1beta1`, the version metrics-server serves. Runs on EKS, GKE, AKS, OpenShift and bare-metal clusters. Tested with Kyverno v1.20.0, the version the chart bundles, which supports Kubernetes 1.34 to 1.37.
-
-| Telark | Kubernetes | Bundled Kyverno |
-|---|---|---|
-| 0.3.0 | 1.34 to 1.37 | v1.20.0 (chart 3.10.0) |
-| 0.2.x | 1.30 to 1.34 | v1.19.1 (chart 3.9.1), v1.19.2 (chart 3.9.2) from 0.2.3 |
-| 0.1.x | 1.30 to 1.34 | v1.19.1 (chart 3.9.1) |
-
-The lower bound is the chart's `kubeVersion`, which Helm enforces on install and upgrade. CI validates the rendered chart against the API schemas of every release in the range. A newer release installs but is untested.
+Kubernetes 1.34 to 1.37 on EKS, GKE, AKS, OpenShift or bare metal. Helm enforces the chart's `kubeVersion` floor; CI validates the chart against every release in the range; newer releases install untested. Built-in APIs are GA only, except `metrics.k8s.io/v1beta1` (metrics-server). The optional bundled Kyverno is v1.20.0 (chart 3.10.0).
 
 ## Known limitations
 
-- The API is `telark.io/v1alpha1` and may change before 1.0. Pin the chart version.
-- Single cluster per install.
-
-The install guide has [the rest](docs/INSTALL.md#known-limitations).
+- Early access: the API is `telark.io/v1alpha1` and may change before 1.0. Pin the chart version.
+- Single cluster per install. [More](docs/INSTALL.md#known-limitations).
 
 ## Community
 
-Questions and ideas go to [Discussions](https://github.com/telark/telark/discussions), bugs to [Issues](https://github.com/telark/telark/issues). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md); the dashboard lives in [`ui/`](ui/). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+[Discussions](https://github.com/telark/telark/discussions) for questions, [Issues](https://github.com/telark/telark/issues) for bugs, [CONTRIBUTING.md](CONTRIBUTING.md) to contribute (dashboard in [`ui/`](ui/)), [SECURITY.md](SECURITY.md) for private vulnerability reports.
 
 ## License
 
-Open source under the [Apache License 2.0](LICENSE.md). Third-party software in Telark's images and chart stays under its own license: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[Apache 2.0](LICENSE.md). Third-party software in the images and chart keeps its license: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

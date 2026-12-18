@@ -21,13 +21,13 @@ func TestScanSwitchKeepsTheVersionAndEveryValue(t *testing.T) {
 		enabled bool
 	}{enableCommand: {first: scannerOn, enabled: true}, disableCommand: {first: scannerOff}} {
 		t.Run(command, func(t *testing.T) {
-			cluster, kubeconfig := released(t, previous, modeFlag, "minimal", setFlag, extraEnabled)
+			cluster, kubeconfig := released(t, previous, setFlag, "app.tier=team", setFlag, extraEnabled)
 			result := testutil.Run(t, scanCommand, command, kubeconfigFlag, kubeconfig)
 			testutil.Equal(t, codeLabel, result.Code, passed)
 			testutil.Equal(t, "first line", strings.HasPrefix(result.Stdout, want.first), true)
 			testutil.Contains(t, stdoutLabel, result.Stdout, upgradedInPlace)
 			testutil.Equal(t, keyChart, data(cluster, keyChart), previous)
-			testutil.Equal(t, "kept mode", data(cluster, keyMode), "minimal")
+			testutil.Equal(t, "kept tier", data(cluster, keyTier), "team")
 			testutil.Equal(t, "kept extra", cluster.Find(configMaps, extraName) != nil, true)
 			value, _ := runtimeSwitch(t, cluster, secondRelease, keyServices, keyScanner, keyEnabled)
 			testutil.Equal(t, "services.scanner.enabled", value, any(want.enabled))

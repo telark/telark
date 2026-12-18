@@ -13,7 +13,7 @@ brew install telark/tap/telark   # or: curl -sSfL https://telark.io/install.sh |
 telark install --bootstrap-admin test@example.com
 ```
 
-It checks your cluster first and says what to fix. If the cluster already runs Kyverno, add `--set kyverno.enabled=false` ([what it needs](INSTALL.md#a-cluster-that-already-runs-kyverno)). You can also install [with Helm](INSTALL.md#with-helm).
+It checks your cluster first and says what to fix. If the cluster already runs Kyverno, Telark uses it ([what it needs](INSTALL.md#a-cluster-that-already-runs-kyverno)). You can also install [with Helm](INSTALL.md#with-helm).
 
 Wait until every pod is `Running` and ready:
 

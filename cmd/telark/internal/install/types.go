@@ -18,7 +18,6 @@ type installOptions struct {
 	kube           *kube.Flags
 	values         values.Options
 	bootstrapAdmin string
-	mode           string
 	version        string
 	chartDirectory string
 	wait           bool

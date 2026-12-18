@@ -133,9 +133,8 @@ example `feat/add-auth-layer-using-webauthn` or `fix/apps-and-plans-sync`.
 
 ## Helm charts
 
-- **One flag sizes everything:** `app.mode` (`minimal|standard|performance`) deep-merges a
-  preset over `values.yaml` via `_mode.tpl`, for telark's own services only (subcharts
-  can't be reached from a parent template, so they ship fixed production-grade defaults).
+- **Shared sizing:** every service takes `app.shared.resources`, and a `services.<svc>.resources`
+  block overrides only the keys it names. Subcharts size themselves under their own keys.
 - **Generic over per-service boilerplate:** workload templates are thin wrappers over shared
   helpers (`_deployment.tpl` etc.).
 - **Subcharts:** declared in `Chart.yaml`, locked in `Chart.lock` (committed); the vendored

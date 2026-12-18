@@ -10,7 +10,7 @@ Rules for coding agents in this repository. `CLAUDE.md` only imports this file, 
 | `internal/data`, `internal/rest`, `internal/kcore`, `internal/x-ware` | Shared Go packages, tests under `tests/<area>/`: `data` CRD types, constants and Kyverno policy rendering; `rest` HTTP clients, endpoints and router; `kcore` Kubernetes client helpers; `x-ware` authorization middleware, CORS, Redis helpers |
 | `cmd/telark` | The `telark` CLI operators install: it works through the Kubernetes API server with the caller's kubeconfig. Laid out like a service, and the Go service rules below apply |
 | `services/analyzer` | The analyzer (Python/FastAPI, local open-weight models through Ollama) |
-| `charts/telark` | Application chart and its subcharts, sizing presets in `modes/`, and `values.dev.yaml` (local port-forward settings that Helm never loads) |
+| `charts/telark` | Application chart and its subcharts, and `values.dev.yaml` (local port-forward settings that Helm never loads) |
 | `charts/telark-crds` | CRDs, a standalone chart published to OCI; `charts/telark` depends on it by exact version (re-pinned by `release-charts` on `chart=both`) |
 | `ui/` | The dashboard SPA, with its own `package.json` (its version too) and rules in [`ui/AGENTS.md`](ui/AGENTS.md) |
 | `docs/` | `INSTALL.md`, `CONFIGURATION.md`, `IMAGES.md`, `UPGRADE.md`, `CLI.md`, `PUBLISHING.md`, `CRDS.md`; `architecture/`, `security/` and `testing/` for agents and contributors |
@@ -152,7 +152,7 @@ More Go rules, by area, are in the "Go: …" sections below: read the one your c
 
 **Configuration**
 
-- An internal tuning value (timeout, interval, retry count, batch or buffer size, lock time, informer window, token budget, a path only the service uses) is a plain constant in the service's `constants/` (the analyzer's `core/constants.py`): no env var, no loader, no `Default*` fallback, no chart row. Only what an operator is expected to set (an origin, a retention, a limit, a mirror, a switch, a value a mode preset changes, a value the docs tell them to set) is an env var read at runtime: an `Env*` name and a `Default*` fallback in `constants/`, a loader in `config/`, a row under `services.<svc>.env` in `charts/telark/values.yaml` (plus `charts/telark/modes/*.yaml` when it varies by mode), and the docs that name it.
+- An internal tuning value (timeout, interval, retry count, batch or buffer size, lock time, informer window, token budget, a path only the service uses) is a plain constant in the service's `constants/` (the analyzer's `core/constants.py`): no env var, no loader, no `Default*` fallback, no chart row. Only what an operator is expected to set (an origin, a retention, a limit, a mirror, a switch, a value the docs tell them to set) is an env var read at runtime: an `Env*` name and a `Default*` fallback in `constants/`, a loader in `config/`, a row under `services.<svc>.env` in `charts/telark/values.yaml`, and the docs that name it.
 - Read an optional string env var with `os.Getenv`: `shared.GetEnvString` fails only for a `Required` key, so its `if err != nil` on an optional one is a branch no test can reach.
 - A file path that comes from an env var is returned by its own loader function and read by the caller: `os.ReadFile(os.Getenv(...))` in one expression fails `gosec` (G703).
 - A shipped constant changes in code, with its test. An operator-set variable is tuned, staged or switched in an emergency by overriding its `services.<svc>.env` row in a values file or `--set`, without a new image. Name the env var and the recommended value in your report.
@@ -215,7 +215,7 @@ More Go rules, by area, are in the "Go: …" sections below: read the one your c
 - An egress rule for destinations outside the cluster (registries, model pulls) has a `to` of `ipBlock`s that excepts the pod and service CIDRs (`services.registry.clusterCIDRs`), IPv4 and IPv6 in their own blocks: a rule with ports and no `to` lets a redirect reach every in-cluster service on those ports. The API server's endpoint address must stay outside the excepted CIDRs. Render that `to` with `telark.outsideClusterTo` over `services.registry.clusterCIDRs`, never hand-written ipBlocks, so every such rule (the registry reader, Ollama) stays one shape.
 - An admission policy that refuses a DELETE lets it through in a terminating namespace (`has(namespaceObject.metadata.deletionTimestamp)`), or `kubectl delete namespace` hangs on the objects it guards; its live check deletes a namespace that still holds one.
 - A ServiceAccount the chart binds to no role sets `automountServiceAccountToken: false` (SonarCloud kubernetes:S6865 rates it a vulnerability); a pod that still calls the API under it, once a cluster admin grants it access, mounts its token through `kubeApiToken`.
-- Follow the `helm-chart-change` skill for the other chart rules (names from the `telark.name` and `telark.fullname` helpers, shared sizing with no per-service `resources:`, subcharts, lean values, schema keys), the gate, and the docs that change with a value.
+- Follow the `helm-chart-change` skill for the other chart rules (names from the `telark.name` and `telark.fullname` helpers, shared sizing in `app.shared.resources` with a per-service `resources:` block only for the keys that differ, subcharts, lean values, schema keys), the gate, and the docs that change with a value.
 
 ## Analyzer (Python)
 

@@ -23,6 +23,12 @@ func InitService(svc *protection.Service) {
 	globalService.Store(svc)
 }
 
+// False until the protection service starts: without it no plan can enforce.
+func EnforcementAvailable() bool {
+	svc := globalService.Load()
+	return svc != nil && svc.EnforcementAvailable()
+}
+
 func SetCoordinationBundle(bundle *coordination.CoordinationBundle) {
 	coordBundle.Store(bundle)
 }

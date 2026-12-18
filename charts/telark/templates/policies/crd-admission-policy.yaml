@@ -12,7 +12,7 @@ A cluster admin can always delete this policy. The point is not to make the
 resources unwritable, it is to make writing them a deliberate, audited act
 rather than a side effect of holding namespace edit.
 */}}
-{{- $guard := (include "telark.modeValues" $ | fromYaml).app.security.crdGuard }}
+{{- $guard := (include "telark.values" $ | fromYaml).app.security.crdGuard }}
 {{- if $guard.enabled }}
 {{- $ns := $.Values.app.namespace }}
 {{- $extra := $guard.extraAllowedUsers }}

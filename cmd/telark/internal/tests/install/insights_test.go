@@ -18,8 +18,9 @@ const (
 	thirdRelease    = "sh.helm.release.v1.telark.v3"
 	keyOllama       = "ollama"
 	keyEnabled      = "enabled"
-	switchedOff     = "Setting ollama.enabled=false on the installed 1.2.0, every other value kept.\n"
-	switchedOn      = "Setting ollama.enabled=true on the installed 1.2.0, every other value kept.\n"
+	keyAnalyzer     = "analyzer"
+	switchedOff     = "Setting ollama.enabled=false and services.analyzer.enabled=false on the installed 1.2.0, every other value kept.\n"
+	switchedOn      = "Setting ollama.enabled=true and services.analyzer.enabled=true on the installed 1.2.0, every other value kept.\n"
 	sameRelease     = "✔ 1.2.0 is the release already installed\n"
 	upgradedInPlace = "Upgraded Telark to 1.2.0 in namespace \"telark\".\n"
 	runtimeRoom     = "enough for Ollama's 0.25 CPU and 1.5 GiB\n"
@@ -27,9 +28,10 @@ const (
 	runtimeOn       = "ollama.enabled=true"
 	profileCPU4     = "cpu4"
 	catalogFile     = "../../../../../services/analyzer/core/catalog.json"
-	profileSwitched = "Setting ollama.enabled=true and the %s runtime profile on the installed 1.2.0, every other value kept.\n"
-	roomLine        = "Ollama's %s\n"
-	ollamaRoom      = "for Ollama's"
+	profileSwitched = "Setting ollama.enabled=true, services.analyzer.enabled=true and the %s runtime profile on the installed 1.2.0, " +
+		"every other value kept.\n"
+	roomLine   = "Ollama's %s\n"
+	ollamaRoom = "for Ollama's"
 )
 
 // What each profile requests, as the node capacity line prints it.
@@ -74,7 +76,7 @@ func runtimeSwitch(t *testing.T, cluster *testutil.FakeCluster, release string, 
 
 // The CLI's own version is never published, so a switch that pulled it instead of the installed one would fail.
 func TestInsightsSwitchKeepsTheVersionAndEveryValue(t *testing.T) {
-	cluster, kubeconfig := released(t, previous, modeFlag, "minimal", setFlag, extraEnabled)
+	cluster, kubeconfig := released(t, previous, setFlag, "app.tier=team", setFlag, extraEnabled)
 	for _, step := range []struct {
 		command, release, first string
 		want                    bool
@@ -90,10 +92,12 @@ func TestInsightsSwitchKeepsTheVersionAndEveryValue(t *testing.T) {
 		// Telark's pods already count as taken, so only turning the runtime on asks the nodes for room, and for Ollama's alone.
 		testutil.Equal(t, "node capacity line", strings.Contains(result.Stdout, runtimeRoom), step.want)
 		testutil.Equal(t, keyChart, data(cluster, keyChart), previous)
-		testutil.Equal(t, "kept mode", data(cluster, keyMode), "minimal")
+		testutil.Equal(t, "kept tier", data(cluster, keyTier), "team")
 		testutil.Equal(t, "kept extra", cluster.Find(configMaps, extraName) != nil, true)
 		value, _ := runtimeSwitch(t, cluster, step.release, keyOllama, keyEnabled)
 		testutil.Equal(t, "ollama.enabled", value, any(step.want))
+		analyzer, _ := runtimeSwitch(t, cluster, step.release, keyServices, keyAnalyzer, keyEnabled)
+		testutil.Equal(t, "services.analyzer.enabled", analyzer, any(step.want))
 	}
 }
 

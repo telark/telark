@@ -433,6 +433,10 @@ Never bypass, weaken or work around these. A change that needs to is a design ch
 14. **One bootstrap account, pinned in `TelarkConfig`.** Only a completed replacement moves it ([Recovery requests](../CONFIGURATION.md#recovery-requests)). A reset keeps the pin.
 15. **The bootstrap account answers to its anchor**, verified by the exporter itself, never on auth's word.
 
+## Release provenance
+
+Every released image, chart and CLI archive carries a SLSA v1.0 Build Level 3 provenance attestation, made inside the reusable workflow that builds it. Check one with `gh attestation verify <artifact> --owner telark --signer-workflow telark/telark/.github/workflows/<reusable>.yaml`; the artifacts and their workflows are listed in [Build provenance](../PUBLISHING.md#build-provenance).
+
 ## Not provided by the code
 
 - **No login lockout**, and no rate limit beyond the four sign-in starts. A flood from many addresses can hold a start at its route limit, so sign-in answers 429 to everyone meanwhile. A wrong `RATE_LIMIT_TRUSTED_HOPS` weakens the per-client limit.

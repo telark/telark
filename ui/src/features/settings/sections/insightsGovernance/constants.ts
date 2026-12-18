@@ -97,6 +97,12 @@ export const INSIGHTS_GOVERNANCE_CONSTANTS = {
       ready: 'Ready',
     },
     CLI_HINT_TEXT: 'Enable the runtime',
+    NOT_INSTALLED_TITLE: 'The analyzer is not installed',
+    NOT_INSTALLED_COMMAND_TEXT: 'Install the analyzer',
+    NOT_INSTALLED_HELM_COMMAND: `${HELM_UPGRADE}services.analyzer.enabled=true \\
+  --set ollama.enabled=true`,
+    NOT_INSTALLED_HINT:
+      'Insights need the analyzer. Install it with the telark CLI, then turn Insights on here.',
     CLI_HINT_COMMAND: 'telark insights enable',
     COMMAND_TABS: { CLI: 'telark CLI', HELM: 'Helm' },
     HELM_HINT_COMMAND: `${HELM_UPGRADE}ollama.enabled=true`,

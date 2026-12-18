@@ -1,4 +1,4 @@
-{{- $values := include "telark.modeValues" $ | fromYaml -}}
+{{- $values := include "telark.values" $ | fromYaml -}}
 {{- $serviceDefaults := $values.app.serviceDefaults | default dict -}}
 {{- range $name, $serviceConfig := $values.services }}
 {{- $pdb := $serviceConfig.pdb | default dict -}}

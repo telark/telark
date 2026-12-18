@@ -19,7 +19,7 @@ func TestLoadersUseDefaults(t *testing.T) {
 		EmptyCyclesRequired: constants.AutoCleanupEmptyCyclesRequired,
 		GracePeriod:         constants.AutoCleanupGracePeriod,
 	})
-	if len(config.SnapshotScopes()) == constants.DefaultInitValue || config.DefaultSnapshotScope() == "" {
+	if config.DefaultSnapshotScope() == "" {
 		t.Error("snapshot scopes must be defined")
 	}
 	config.ApplyKubernetesRESTRateLimit()

@@ -16,7 +16,6 @@ const (
 const (
 	FlagBootstrapAdmin      = "bootstrap-admin"
 	FlagBootstrapAdminUsage = "The email of the bootstrap admin, the account that signs in first (app.auth.bootstrap.admin)"
-	FlagInstallModeUsage    = "The app.mode that sizes Telark: minimal, standard or performance"
 	FlagValues              = "values"
 	FlagValuesShort         = "f"
 	FlagValuesUsage         = "A values file (repeatable)"
@@ -85,7 +84,6 @@ const (
 	ErrLoadChart         = "load the chart from %s: %w"
 	ErrChartVersion      = "%s holds the chart %s: the registry served another version"
 	ErrChartDependencies = "the chart in %s lacks its subcharts, so build them first (make deps, or helm dependency build): %w"
-	ErrInstallMode       = "app.mode %q: must be minimal, standard or performance"
 	ErrInstall           = "install: %w"
 	ErrUpgrade           = "upgrade: %w"
 	ErrStorageClaims     = "create the exporter's new claims: %w"
@@ -159,11 +157,9 @@ const (
 	KeyAuth                    = "auth"
 	KeyBootstrap               = "bootstrap"
 	KeyAdmin                   = "admin"
-	KeyMode                    = "mode"
 	KeyPersistence             = "persistence"
 	KeyStorageClass            = "storageClass"
 	KeyKyverno                 = "kyverno"
 	KeyEnabled                 = "enabled"
 	ValueAdmin                 = "app.auth.bootstrap.admin=%s"
-	ValueMode                  = "app.mode=%s"
 )

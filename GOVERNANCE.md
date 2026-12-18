@@ -1,75 +1,23 @@
 # Governance
 
-How Telark is run and how you move up the contributor ladder. Modeled on the
-[CNCF contributor ladder](https://github.com/cncf/project-template/blob/main/CONTRIBUTOR_LADDER.md).
-All participation is bound by the [Code of Conduct](CODE_OF_CONDUCT.md). The thresholds
-below change only through an amendment (see *Changing this document*).
+Roles and decisions, modeled on the [CNCF contributor ladder](https://github.com/cncf/project-template/blob/main/CONTRIBUTOR_LADDER.md). Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Roles
 
-### Contributor
-Anyone who opens an issue, comments, reviews or sends a pull request. No approval
-is needed; follow [CONTRIBUTING.md](CONTRIBUTING.md).
-
-- **Rights:** open issues/PRs, comment, review (non-binding).
-- **Expectations:** follow the Code of Conduct and the conventions in
-  [CONVENTIONS.md](CONVENTIONS.md); keep PRs surgical and CI green.
-
-### Reviewer
-Trusted to give meaningful review on a defined area (a `CODEOWNERS` subtree, e.g.
-`/services/auth` or `/charts`).
-
-- **Entry criteria (all of):**
-  - **≥ 8 merged, non-trivial PRs** to that area, over **≥ 2 months** of activity.
-  - Demonstrated understanding of the area in review comments and PRs.
-  - Nominated by a Maintainer via a PR adding them to `CODEOWNERS`.
-- **Approval:** lazy consensus of Maintainers: merged if no Maintainer objects
-  within **5 business days**.
-- **Rights:** listed in `CODEOWNERS` for the area; their review counts toward the
-  approval a PR needs. Cannot merge.
-- **Kept by:** reviewing roughly every few weeks.
-
-### Maintainer
-Owns the project's direction and has merge + release authority.
-
-- **Entry criteria (all of):**
-  - Active **Reviewer for ≥ 3 months** with sustained, high-quality reviews and at
-    least one substantial feature or subsystem shipped.
-  - Nominated by an existing Maintainer.
-  - Approved by a **majority of current Maintainers** (the nominee abstains).
-- **Rights:** merge PRs, cut releases, approve promotions, vote on governance.
-- **Responsibilities:** uphold conventions and CI gates, triage, mentor Reviewers,
-  respond to security reports (see [SECURITY.md](SECURITY.md)), keep releases healthy.
-
-### Emeritus
-A former Maintainer who has stepped back.
-
-- **Trigger:** self-request, or **6 months** of inactivity (no reviews/merges).
-- **Effect:** write access removed; keeps recognition in the maintainer list under
-  *Emeritus*. May return via the Maintainer criteria, fast-tracked at the discretion
-  of active Maintainers.
+| Role | Entry | Rights and duties |
+|---|---|---|
+| **Contributor** | Anyone who opens issues or PRs, comments or reviews, following [CONTRIBUTING.md](CONTRIBUTING.md) and [CONVENTIONS.md](CONVENTIONS.md) | Non-binding review. Keep PRs surgical and CI green |
+| **Reviewer** of a `CODEOWNERS` area (e.g. `/services/auth`, `/charts`) | ≥ 8 merged non-trivial PRs to the area over ≥ 2 months, shown understanding, a Maintainer's nomination PR to `CODEOWNERS` with no Maintainer objection within 5 business days | Review counts toward approval; cannot merge. Kept by reviewing every few weeks |
+| **Maintainer** | Reviewer for ≥ 3 months with sustained quality reviews and one substantial feature or subsystem shipped; nominated by a Maintainer, approved by a majority of Maintainers (nominee abstains) | Merge, release, approve promotions, vote on governance. Uphold conventions and CI gates, triage, mentor, handle security reports ([SECURITY.md](SECURITY.md)) |
+| **Emeritus** | Maintainer stepping back, or 6 months without reviews or merges | Write access removed, still listed. May return via the Maintainer criteria, possibly fast-tracked |
 
 ## Decision making
 
-- **Default: lazy consensus.** A change proceeds unless a Maintainer objects.
-- **Code changes:** a PR merges when it has **≥ 1 Maintainer approval** (or the
-  approval of a Reviewer who owns the touched `CODEOWNERS` area **plus** a Maintainer),
-  CI is green, and no unresolved objection stands.
-- **Contested changes / anything touching this file, the license, or release
-  policy:** decided by **majority vote of Maintainers**; ties are declined
-  (status quo wins).
-- **Security issues:** handled privately per [SECURITY.md](SECURITY.md), never in a
-  public issue.
-
-## Adding / removing Maintainers
-
-- **Add:** per the Maintainer criteria, landed as a PR to this file and `CODEOWNERS`.
-- **Remove / step down:** self-request at any time, or by majority vote for Code of
-  Conduct violations or sustained inactivity; the Maintainer moves to *Emeritus*.
-
-## Changing this document
-
-Amendments are PRs to `GOVERNANCE.md` and require majority approval of Maintainers.
+- **Default:** lazy consensus: a change proceeds unless a Maintainer objects.
+- **Code:** a PR merges with ≥ 1 Maintainer approval, green CI and no open objection.
+- **Contested changes, amendments to this file, the license, release policy:** Maintainer majority vote; a tie keeps the status quo.
+- **Security issues:** privately per [SECURITY.md](SECURITY.md), never in a public issue.
+- **Maintainers** join by a PR to this file and `CODEOWNERS`; they leave on request, or by majority vote for Code of Conduct violations or inactivity, becoming Emeritus.
 
 ## Maintainers
 

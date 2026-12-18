@@ -153,13 +153,18 @@ func (c *coalescer) schedule(appName, key string, oldObj *unstructured.Unstructu
 	if c.shouldSkipEntry(buf, key) {
 		return
 	}
-	if _, exists := buf[key]; !exists {
+	_, exists := buf[key]
+	if !exists {
 		// nil is an added resource: no pre-image, but the flush still runs.
 		buf[key] = oldObj.DeepCopy()
 	}
-	maps.Copy(buf, c.takeHeldLocked(appName))
+	held := c.takeHeldLocked(appName)
+	maps.Copy(buf, held)
 	// Best effort: the timer is armed whatever Redis answers, so an event is never dropped.
-	_ = c.persistBufferLocked(appName)
+	// A repeat event leaves the buffer as stored, so only a change rewrites it.
+	if !exists || len(held) > constants.DefaultInitValue {
+		_ = c.persistBufferLocked(appName)
+	}
 
 	now := time.Now()
 	first, hasFirst := c.bufFirstEvent[appName]

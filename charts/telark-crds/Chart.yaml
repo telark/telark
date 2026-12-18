@@ -1,6 +1,6 @@
 apiVersion: v2
 name: telark-crds
-description: Custom resource definitions for Telark, a protection gate for Kubernetes applications. Bundled by the telark chart, or installed standalone.
+description: Telark custom resource definitions. Bundled by the telark chart, or installed standalone.
 type: application
 version: 0.2.0
 appVersion: "0.3.0"

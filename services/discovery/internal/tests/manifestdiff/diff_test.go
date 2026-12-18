@@ -187,3 +187,19 @@ func TestSecretValuesAreRedacted(t *testing.T) {
 		t.Fatalf("description leaked value: %s", c.Description)
 	}
 }
+
+func BenchmarkChanges(b *testing.B) {
+	old := deployment(constants.DefaultAddValue, image1, probePeriod, []any{"a"}, nil)
+	cur := deployment(constants.DefaultAddValue, image1, probePeriodChanged, []any{"a"}, nil)
+	pairs := []manifestdiff.ManifestPair{{Old: old, New: cur}}
+	b.Run("changes", func(b *testing.B) {
+		for b.Loop() {
+			manifestdiff.Changes(pairs)
+		}
+	})
+	b.Run("fingerprint", func(b *testing.B) {
+		for b.Loop() {
+			manifestdiff.Fingerprint(cur)
+		}
+	})
+}

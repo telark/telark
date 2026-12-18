@@ -15,7 +15,7 @@ func GetTemplates(w http.ResponseWriter, _ *http.Request) {
 		http.StatusOK,
 		response.OperationSuccess,
 		string(messages.SuccessListRes),
-		plans.Templates,
+		TemplatesResponse{Templates: plans.Templates, EnforcementAvailable: EnforcementAvailable()},
 		nil,
 	)
 }

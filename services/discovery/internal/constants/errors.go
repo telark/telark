@@ -51,7 +51,6 @@ const (
 	ErrElectionResignFailed      errors.Error = "[election] failed to resign on shutdown: %v"
 
 	// Local Shared Rest HTTP Errors.
-	ErrMissingQueryParam errors.Error = "missing required query param: %s"
 
 	// Analyze Errors.
 	ErrFailedListNamespaceWorkloads errors.Error = "failed to list workloads in namespace %s: %v"

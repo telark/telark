@@ -2,7 +2,7 @@
 
 ![Version: 0.3.0](https://img.shields.io/badge/Version-0.3.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.3.0](https://img.shields.io/badge/AppVersion-0.3.0-informational?style=flat-square)
 
-Change freezes your Kubernetes cluster actually enforces. Block the changes you name, for the window you set, at admission. Audit mode first.
+Change freezes for Kubernetes applications. Record every change in the window you set, or block it at admission with Kyverno.
 
 **Homepage:** <https://telark.io>
 
@@ -44,13 +44,12 @@ Kubernetes: `>=1.34.0-0`
 | app.image.pullPolicy | string | `"Always"` |  |
 | app.image.pullSecrets | list | `[]` |  |
 | app.image.registry | string | `"ghcr.io/telark"` |  |
-| app.mode | string | `"standard"` |  |
 | app.name | string | `"telark"` |  |
 | app.namespace | string | `"telark"` |  |
 | app.ollama.autoPull | bool | `true` |  |
 | app.ollama.runtimeUrl | string | `""` |  |
 | app.persistence.enabled | bool | `true` |  |
-| app.persistence.size | string | `"1Gi"` |  |
+| app.persistence.size | string | `"512Mi"` |  |
 | app.persistence.storageClass | string | `""` |  |
 | app.security.crdGuard.enabled | bool | `true` |  |
 | app.security.crdGuard.enforce | bool | `true` |  |
@@ -66,7 +65,7 @@ Kubernetes: `>=1.34.0-0`
 | app.security.valkeyTLS.certManager.renewBefore | string | `"720h"` |  |
 | app.selfMonitoring.enabled | bool | `false` |  |
 | app.serviceDefaults.affinity | object | `{}` |  |
-| app.serviceDefaults.autoscaling.enabled | bool | `true` |  |
+| app.serviceDefaults.autoscaling.enabled | bool | `false` |  |
 | app.serviceDefaults.autoscaling.maxReplicas | int | `3` |  |
 | app.serviceDefaults.autoscaling.minReplicas | int | `1` |  |
 | app.serviceDefaults.autoscaling.targetCPUUtilizationPercentage | int | `80` |  |
@@ -105,12 +104,12 @@ Kubernetes: `>=1.34.0-0`
 | app.shared.podSecurityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
 | app.shared.redis.REDIS_HOST | string | `"{{ .Release.Name }}-valkey"` |  |
 | app.shared.redis.REDIS_PORT | string | `"6379"` |  |
-| app.shared.resources.limits.cpu | string | `"1000m"` |  |
+| app.shared.resources.limits.cpu | string | `"500m"` |  |
 | app.shared.resources.limits.ephemeral-storage | string | `"2Gi"` |  |
-| app.shared.resources.limits.memory | string | `"512Mi"` |  |
-| app.shared.resources.requests.cpu | string | `"100m"` |  |
-| app.shared.resources.requests.ephemeral-storage | string | `"50Mi"` |  |
-| app.shared.resources.requests.memory | string | `"128Mi"` |  |
+| app.shared.resources.limits.memory | string | `"256Mi"` |  |
+| app.shared.resources.requests.cpu | string | `"25m"` |  |
+| app.shared.resources.requests.ephemeral-storage | string | `"20Mi"` |  |
+| app.shared.resources.requests.memory | string | `"64Mi"` |  |
 | app.webhooks.existingSecret | string | `""` |  |
 | app.webhooks.targets | list | `[]` |  |
 | crds.enabled | bool | `true` |  |
@@ -149,7 +148,7 @@ Kubernetes: `>=1.34.0-0`
 | kyverno.cleanupController.resources.limits.memory | string | `"256Mi"` |  |
 | kyverno.cleanupController.resources.requests.cpu | string | `"100m"` |  |
 | kyverno.cleanupController.resources.requests.memory | string | `"128Mi"` |  |
-| kyverno.enabled | bool | `true` |  |
+| kyverno.enabled | bool | `false` |  |
 | kyverno.features.forceFailurePolicyIgnore.enabled | bool | `true` |  |
 | kyverno.reportsController.extraArgs.clientRateLimitBurst | int | `100` |  |
 | kyverno.reportsController.extraArgs.clientRateLimitQPS | int | `50` |  |
@@ -159,7 +158,7 @@ Kubernetes: `>=1.34.0-0`
 | kyverno.reportsController.resources.requests.memory | string | `"128Mi"` |  |
 | kyverno.webhooksCleanup.enabled | bool | `false` |  |
 | metrics-server.args | list | `[]` |  |
-| metrics-server.enabled | bool | `true` |  |
+| metrics-server.enabled | bool | `false` |  |
 | metrics-server.resources.limits.cpu | string | `"200m"` |  |
 | metrics-server.resources.limits.memory | string | `"400Mi"` |  |
 | metrics-server.resources.requests.cpu | string | `"100m"` |  |
@@ -199,7 +198,7 @@ Kubernetes: `>=1.34.0-0`
 | ollama.securityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
 | services.analyzer.autoscaling.enabled | bool | `false` |  |
 | services.analyzer.category | string | `"ai-insights"` |  |
-| services.analyzer.enabled | bool | `true` |  |
+| services.analyzer.enabled | bool | `false` |  |
 | services.analyzer.env.ANALYZER_CONTEXT_TOKENS | string | `"4096"` |  |
 | services.analyzer.env.ANALYZER_MODE | string | `"fast"` |  |
 | services.analyzer.env.ANALYZER_NUM_THREAD | string | `"2"` |  |
@@ -216,6 +215,9 @@ Kubernetes: `>=1.34.0-0`
 | services.analyzer.env.RUNTIME_VOLUME_SIZE | string | `"{{ if and (dig \"ollama\" \"enabled\" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) .Values.ollama.persistentVolume.enabled (not .Values.ollama.persistentVolume.existingClaim) }}{{ .Values.ollama.persistentVolume.size }}{{ end }}"` |  |
 | services.analyzer.name | string | `"analyzer-service"` |  |
 | services.analyzer.repository | string | `"analyzer"` |  |
+| services.analyzer.resources.limits.memory | string | `"512Mi"` |  |
+| services.analyzer.resources.requests.cpu | string | `"50m"` |  |
+| services.analyzer.resources.requests.memory | string | `"128Mi"` |  |
 | services.auth.automountServiceAccountToken | bool | `false` |  |
 | services.auth.category | string | `"auth"` |  |
 | services.auth.enabled | bool | `true` |  |
@@ -235,6 +237,7 @@ Kubernetes: `>=1.34.0-0`
 | services.auth.env.SESSION_EXPIRY | string | `"24"` |  |
 | services.auth.name | string | `"auth-service"` |  |
 | services.auth.repository | string | `"auth"` |  |
+| services.auth.resources.requests.memory | string | `"48Mi"` |  |
 | services.auth.signingKeys[0] | string | `"auth"` |  |
 | services.auth.terminationGracePeriodSec | int | `30` |  |
 | services.auth.volumeMounts[0].name | string | `"oidc-trust"` |  |
@@ -268,6 +271,9 @@ Kubernetes: `>=1.34.0-0`
 | services.discovery.env.TELARK_SERVICE_CALLERS | string | `"{{ include \"telark.serviceCallers\" (dict \"root\" . \"services\" (list \"discovery\" \"registry\")) }}"` |  |
 | services.discovery.name | string | `"discovery-service"` |  |
 | services.discovery.repository | string | `"discovery"` |  |
+| services.discovery.resources.limits.memory | string | `"512Mi"` |  |
+| services.discovery.resources.requests.cpu | string | `"50m"` |  |
+| services.discovery.resources.requests.memory | string | `"128Mi"` |  |
 | services.discovery.signingKeys[0] | string | `"events"` |  |
 | services.discovery.signingKeys[1] | string | `"scanner"` |  |
 | services.discovery.topologySpread.enabled | bool | `true` |  |
@@ -297,6 +303,7 @@ Kubernetes: `>=1.34.0-0`
 | services.exporter.name | string | `"exporter-service"` |  |
 | services.exporter.replicas | int | `1` |  |
 | services.exporter.repository | string | `"exporter"` |  |
+| services.exporter.resources.limits.memory | string | `"512Mi"` |  |
 | services.exporter.signingKeys[0] | string | `"events"` |  |
 | services.exporter.volumeMounts[0].name | string | `"exporter-storage"` |  |
 | services.exporter.volumeMounts[0].path | string | `"/snapshots"` |  |
@@ -314,7 +321,7 @@ Kubernetes: `>=1.34.0-0`
 | services.registry.command[0] | string | `"./registry-reader"` |  |
 | services.registry.egressPorts[0] | int | `443` |  |
 | services.registry.egressPorts[1] | int | `6443` |  |
-| services.registry.enabled | bool | `true` |  |
+| services.registry.enabled | bool | `false` |  |
 | services.registry.env.REGISTRY_READER_DOCKER_HUB_GAP_SEC | string | `"600"` |  |
 | services.registry.env.REGISTRY_READER_INTERVAL_SEC | string | `"30"` |  |
 | services.registry.imageOf | string | `"discovery"` |  |
@@ -329,22 +336,22 @@ Kubernetes: `>=1.34.0-0`
 | services.scanner.env.SCANNER_DB_REPOSITORY | string | `""` |  |
 | services.scanner.env.SCANNER_IMAGE_TIMEOUT_SEC | string | `"900"` |  |
 | services.scanner.env.SCANNER_JAVA_DB_REPOSITORY | string | `""` |  |
-| services.scanner.env.SCANNER_MAX_IMAGE_MB | string | `"2048"` |  |
+| services.scanner.env.SCANNER_MAX_IMAGE_MB | string | `"1024"` |  |
 | services.scanner.imageOf | string | `"discovery"` |  |
 | services.scanner.name | string | `"scanner-service"` |  |
 | services.scanner.persistence.enabled | bool | `false` |  |
-| services.scanner.persistence.size | string | `"12Gi"` |  |
+| services.scanner.persistence.size | string | `"8Gi"` |  |
 | services.scanner.persistence.storageClass | string | `""` |  |
 | services.scanner.port | int | `8081` |  |
-| services.scanner.resources.limits.ephemeral-storage | string | `"12Gi"` |  |
+| services.scanner.resources.limits.ephemeral-storage | string | `"8Gi"` |  |
 | services.scanner.resources.limits.memory | string | `"1Gi"` |  |
-| services.scanner.resources.requests.ephemeral-storage | string | `"4Gi"` |  |
+| services.scanner.resources.requests.ephemeral-storage | string | `"2Gi"` |  |
 | services.scanner.resources.requests.memory | string | `"256Mi"` |  |
 | services.scanner.serviceToken | bool | `false` |  |
 | services.scanner.signingKeys[0] | string | `"scanner"` |  |
 | services.scanner.volumeMounts[0].name | string | `"data"` |  |
 | services.scanner.volumeMounts[0].path | string | `"/data"` |  |
-| services.scanner.volumes[0].emptyDir.sizeLimit | string | `"10Gi"` |  |
+| services.scanner.volumes[0].emptyDir.sizeLimit | string | `"8Gi"` |  |
 | services.scanner.volumes[0].name | string | `"data"` |  |
 | services.ui.automountServiceAccountToken | bool | `false` |  |
 | services.ui.category | string | `"ui"` |  |
@@ -352,6 +359,7 @@ Kubernetes: `>=1.34.0-0`
 | services.ui.containerSecurityContext.capabilities.drop[0] | string | `"ALL"` |  |
 | services.ui.containerSecurityContext.readOnlyRootFilesystem | bool | `true` |  |
 | services.ui.enabled | bool | `true` |  |
+| services.ui.env.TELARK_ANALYZER_INSTALLED | string | `"{{ .Values.services.analyzer.enabled }}"` |  |
 | services.ui.healthCheck.livenessProbe.path | string | `"/healthz"` |  |
 | services.ui.healthCheck.readinessProbe.path | string | `"/healthz"` |  |
 | services.ui.healthCheck.startupProbe.path | string | `"/healthz"` |  |
@@ -362,6 +370,8 @@ Kubernetes: `>=1.34.0-0`
 | services.ui.podSecurityContext.runAsUser | int | `101` |  |
 | services.ui.podSecurityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
 | services.ui.repository | string | `"ui"` |  |
+| services.ui.resources.requests.cpu | string | `"10m"` |  |
+| services.ui.resources.requests.memory | string | `"16Mi"` |  |
 | services.ui.serviceToken | bool | `false` |  |
 | services.ui.terminationGracePeriodSec | int | `30` |  |
 | services.ui.useRedis | bool | `false` |  |
@@ -386,13 +396,13 @@ Kubernetes: `>=1.34.0-0`
 | valkey.networkPolicy.enabled | bool | `true` |  |
 | valkey.persistence.enabled | bool | `true` |  |
 | valkey.persistence.keepOnUninstall | bool | `true` |  |
-| valkey.persistence.size | string | `"2Gi"` |  |
+| valkey.persistence.size | string | `"1Gi"` |  |
 | valkey.resources.limits.cpu | string | `"500m"` |  |
 | valkey.resources.limits.ephemeral-storage | string | `"2Gi"` |  |
 | valkey.resources.limits.memory | string | `"512Mi"` |  |
-| valkey.resources.requests.cpu | string | `"100m"` |  |
-| valkey.resources.requests.ephemeral-storage | string | `"50Mi"` |  |
-| valkey.resources.requests.memory | string | `"128Mi"` |  |
+| valkey.resources.requests.cpu | string | `"25m"` |  |
+| valkey.resources.requests.ephemeral-storage | string | `"20Mi"` |  |
+| valkey.resources.requests.memory | string | `"64Mi"` |  |
 | valkey.serviceAccount.create | bool | `false` |  |
 | valkey.serviceAccount.name | string | `"telark-valkey"` |  |
 | valkey.tls.caPublicKey | string | `"ca.crt"` |  |

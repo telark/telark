@@ -15,7 +15,7 @@ import {
   mockServerError,
 } from '../../../test';
 import { buildClusterPage, buildInsightRow } from '../../../test/factories/insights';
-import { seedGlobalConfig } from '../../../test/helpers/featureApi';
+import { mockAnalyzerNotInstalled, seedGlobalConfig } from '../../../test/helpers/featureApi';
 import { mockInsightsApi } from '../../../test/helpers/insightsApi';
 import { findPanel, waitForPanelClose } from '../../../test/helpers/panel';
 import { pickSelectOption } from '../../../test/antd';
@@ -64,6 +64,16 @@ describe('insights list', () => {
     renderPage(ROUTE, seedGlobalConfig({ ai }));
 
     expect(await screen.findByText(title)).toBeInTheDocument();
+  });
+
+  it('says the analyzer is not installed, with the command that installs it', async () => {
+    mockInsightsApi();
+    mockAnalyzerNotInstalled();
+
+    renderPage(ROUTE, seedGlobalConfig({ ai: { enabled: true } }));
+
+    expect(await screen.findByText(P.ANALYZER_NOT_INSTALLED_TITLE)).toBeInTheDocument();
+    expect(screen.getByText(P.ANALYZER_INSTALL_COMMAND)).toBeInTheDocument();
   });
 
   it('shows the open counts of both categories in the tabs', async () => {

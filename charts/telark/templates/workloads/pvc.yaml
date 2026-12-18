@@ -1,4 +1,4 @@
-{{- $values := include "telark.modeValues" $ | fromYaml -}}
+{{- $values := include "telark.values" $ | fromYaml -}}
 {{- $exporter := $values.services.exporter -}}
 {{- if and $exporter.enabled $values.app.persistence.enabled }}
 {{- $claim := include "telark.exporterStorage" $ | fromYaml }}

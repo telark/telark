@@ -191,7 +191,7 @@ func (r *runner) kyverno(ctx context.Context) Result {
 		return ReadFailed(constants.CheckKyverno, constants.ReadWebhooks, err)
 	}
 	if len(webhooks.Items) == constants.DefaultInitValue {
-		return Fail(constants.CheckKyverno, constants.MsgKyvernoNoWebhooks)
+		return Warn(constants.CheckKyverno, constants.MsgKyvernoNoWebhooks)
 	}
 	controllers, err := r.core.AppsV1().Deployments(metav1.NamespaceAll).List(ctx,
 		metav1.ListOptions{LabelSelector: constants.LabelName + constants.SelectorEquals + constants.KyvernoControllerName})

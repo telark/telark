@@ -55,6 +55,7 @@ func BuildService(kubeClient *kubernetes.Clientset, rdb *redis.Client, logger Lo
 		Reports:        gen,
 		Logger:         logger,
 		Notifier:       notifier,
+		Presence:       protpolicies.NewPresence(kubeClient.Discovery()),
 	})
 	svc.environments = clients.NewCategoryClient().PlanEnvironmentRefs
 	if rdb != nil {

@@ -1,6 +1,6 @@
 apiVersion: v2
 name: telark
-description: Change freezes your Kubernetes cluster actually enforces. Block the changes you name, for the window you set, at admission. Audit mode first.
+description: Change freezes for Kubernetes applications. Record every change in the window you set, or block it at admission with Kyverno.
 type: application
 version: 0.3.0
 appVersion: "0.3.0"

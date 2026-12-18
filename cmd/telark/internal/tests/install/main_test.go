@@ -49,7 +49,7 @@ const (
 	writesLabel         = "writes"
 	releaseLabel        = "release status"
 	secondLabel         = "second release"
-	keyMode             = "mode"
+	keyTier             = "tier"
 	keyChart            = "chart"
 	deployed            = "deployed"
 	extraEnabled        = "extra.enabled=true"

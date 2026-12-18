@@ -1,17 +1,17 @@
 ---
 name: helm-chart-change
-description: Use when changing anything under charts/ (values.yaml, templates, mode presets, Chart.yaml dependencies, the CRDs in telark-crds) or adding or changing a service env var or tunable. Covers the lint, render and kubeconform gate, the generated VALUES.md, and the docs that change in the same diff.
+description: Use when changing anything under charts/ (values.yaml, templates, Chart.yaml dependencies, the CRDs in telark-crds) or adding or changing a service env var or tunable. Covers the lint, render and kubeconform gate, the generated VALUES.md, and the docs that change in the same diff.
 ---
 
 # Helm chart change
 
-Goal: both charts lint and validate in every install mode, the rendered output contains exactly what you intended, and the docs describe the new behavior in the same change. The chart rules are below. `AGENTS.md` keeps the ones every change must see: the chart safety rules under "Helm chart", and the env-var and CRD-first rules under "Go services".
+Goal: both charts lint and validate in the default and the full render, the rendered output contains exactly what you intended, and the docs describe the new behavior in the same change. The chart rules are below. `AGENTS.md` keeps the ones every change must see: the chart safety rules under "Helm chart", and the env-var and CRD-first rules under "Go services".
 
 ## Chart rules
 
 - The CRD API group is the constant `telark.io` (version `v1alpha1`), and labels, annotations and finalizers use the `telark.io/` domain, in both charts and in the Go code. `.Values.app.name` (default `telark`) only prefixes object names: derive resource names with the `telark.name` and `telark.fullname` helpers instead of hardcoding `telark`, and don't source names from `.Chart.Name` (the CRD chart is named `telark-crds`).
 - Wire subchart values with the least mechanism that works: nothing when the subchart's own `values.yaml` default is right, a `<subchart>:` block in the parent only to override a default, and `global.*` only when many subcharts need the same value.
-- Sizing is shared: every service gets `app.shared.resources`, and the `app.mode` presets (`modes/minimal.yaml`, `modes/performance.yaml`; `standard` is `values.yaml` itself) resize it. Don't add per-service `resources:` blocks or template branches for them, because per-service overrides drift from the shared block and hide where values come from. If one service truly needs different sizing, change the shared value or ask.
+- Sizing is shared: every service gets `app.shared.resources`, and a service's own `resources:` block holds only the keys that differ, merged over the shared block. Don't copy shared keys into it or add template branches for sizing, because copies drift from the shared block and hide where values come from.
 - Reuse the existing chart directories and subcharts (for example, install an existing subchart as its own release) instead of creating parallel chart folders.
 - Keep `values.yaml` lean, like a product release: a header of about a dozen lines, a one-line inline comment only for a non-obvious why, no dividers and no per-key narration. Per-key documentation goes in the chart's `README.md`.
 - Vendored subcharts (`charts/*/charts/`) are git-ignored and rebuilt by `make deps`; `Chart.lock` is committed.
@@ -19,7 +19,7 @@ Goal: both charts lint and validate in every install mode, the rendered output c
 ## While editing
 
 - **Identity.** After a template edit, `grep -rn telark charts/*/templates` should turn up only helper identifier names (`telark.labels`, `telark.fullname`, …) and prose in comments or `NOTES.txt`, never the literal as rendered data.
-- **New env var or tunable.** Follow `AGENTS.md` "Configuration": an internal tuning value is a plain constant in code with no env var and no `values.yaml` row, and only a value an operator is expected to set is an env var with a row. Subcharts don't follow `app.mode`.
+- **New env var or tunable.** Follow `AGENTS.md` "Configuration": an internal tuning value is a plain constant in code with no env var and no `values.yaml` row, and only a value an operator is expected to set is an env var with a row. Subcharts keep their own keys and defaults.
 - **New value key.** `values.schema.json` rejects unknown keys in several blocks: add the key there when the surrounding block sets `additionalProperties: false`; `make helm-lint` catches a missing one.
 - **Subchart override.** Each key set under a `<subchart>:` block must change a rendered object: read the subchart template that reads it, since one gated on another value (a PodDisruptionBudget rendered only with replicas) is a dead value that tells readers the component has it. Render with and without the key and diff.
 - **CRD field.** Schema first, per `AGENTS.md` "CRDs". The app chart renders a vendored copy of `telark-crds`, so run `helm dependency build charts/telark` before linting or rendering it again. Applying CRDs to a cluster belongs to a deploy the user asked for, not to the code change.
@@ -43,16 +43,16 @@ From the repo root:
 ```sh
 make deps            # once after a fresh clone, and after dependency or CRD changes
 make helm-lint
-make helm-validate   # renders every mode and validates it with kubeconform
+make helm-validate   # renders the default and the full install and validates them with kubeconform
 make values-docs     # regenerates VALUES.md; CI fails when it drifts
 ```
 
 If `make deps` reports a missing repository, add the repositories listed in `.github/actions/helm-add-dependency-repos/action.yaml` (the list CI uses).
 
-Then read the rendered output you changed, in each mode it affects:
+Then read the rendered output you changed, with each optional component it affects turned on:
 
 ```sh
-helm template t charts/telark --set app.auth.bootstrap.admin=test@example.com --set app.mode=<mode> --set app.persistence.storageClass=validate > rendered.yaml
+helm template t charts/telark --set app.auth.bootstrap.admin=test@example.com --set app.persistence.storageClass=validate > rendered.yaml
 grep -c '^# Source:' rendered.yaml
 ```
 
@@ -71,4 +71,4 @@ User docs use the literal `telark` names, with no custom-app.name caveats, and p
 
 ## Report
 
-List the modes you rendered, the lint and validate results, and the docs you updated.
+List the renders you made, the lint and validate results, and the docs you updated.

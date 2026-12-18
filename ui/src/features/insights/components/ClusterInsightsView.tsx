@@ -24,6 +24,7 @@ import {
   Icons,
   INPUT_LIMITS,
   LINE_HEIGHT,
+  MONOSPACE_CLASS,
   SPACING,
 } from '../../../constants';
 import { PageLayout } from '../../../components/display/views';
@@ -51,7 +52,7 @@ import {
   INSIGHTS_TAB_CATEGORY,
   RECOMMENDATION_KINDS,
 } from '../constants/insights';
-import { useAnalyzerEnabled } from '../hooks/useAnalyzerEnabled';
+import { useAnalyzerStatus } from '../hooks/useAnalyzerStatus';
 import { useAutoAnalyze } from '../hooks/useAutoAnalyze';
 import { insightRowKey, useClusterInsights } from '../hooks/useClusterInsights';
 import { triageActions } from '../utils/guidance';
@@ -211,60 +212,64 @@ const mutedStyle: React.CSSProperties = {
   color: DEFAULT_COLORS.TEXT_MUTED,
 };
 
+// A title and its explanation, with an optional way out below.
+const StateEmpty: React.FC<{ title: string; text: string; children?: React.ReactNode }> = ({
+  title,
+  text,
+  children,
+}) => (
+  <Empty
+    description={
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: SPACING.XS,
+          alignItems: 'center',
+        }}
+      >
+        <strong>{title}</strong>
+        <span style={mutedStyle}>{text}</span>
+        {children}
+      </div>
+    }
+  />
+);
+
 const EmptyInsights: React.FC<{
   category: InsightCategory;
   filtered: boolean;
+  analyzerInstalled: boolean | undefined;
   analyzerEnabled: boolean | undefined;
   // Undefined when the global config is unreadable: then "All clear" can't be claimed.
   autoAnalyze: boolean | undefined;
   indexedAt?: string;
-}> = ({ category, filtered, analyzerEnabled, autoAnalyze, indexedAt }) => {
+}> = ({ category, filtered, analyzerInstalled, analyzerEnabled, autoAnalyze, indexedAt }) => {
+  // Checked before the filters: without the analyzer no read can answer.
+  if (analyzerInstalled === false) {
+    return (
+      <StateEmpty title={P.ANALYZER_NOT_INSTALLED_TITLE} text={P.ANALYZER_NOT_INSTALLED}>
+        <code className={MONOSPACE_CLASS}>{P.ANALYZER_INSTALL_COMMAND}</code>
+      </StateEmpty>
+    );
+  }
   if (filtered) return <Empty description={P.NO_MATCH} />;
   if (analyzerEnabled === false) {
     return (
-      <Empty
-        description={
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: SPACING.XS,
-              alignItems: 'center',
-            }}
-          >
-            <strong>{P.ANALYZER_OFF_TITLE}</strong>
-            <span style={mutedStyle}>{P.ANALYZER_OFF}</span>
-            <Link
-              to={CLUSTER_INSIGHTS.ANALYZER_SETTINGS_ROUTE}
-              style={{ color: DEFAULT_COLORS.SUCCESS_TEXT }}
-            >
-              {P.OPEN_SETTINGS}
-            </Link>
-          </div>
-        }
-      />
+      <StateEmpty title={P.ANALYZER_OFF_TITLE} text={P.ANALYZER_OFF}>
+        <Link
+          to={CLUSTER_INSIGHTS.ANALYZER_SETTINGS_ROUTE}
+          style={{ color: DEFAULT_COLORS.SUCCESS_TEXT }}
+        >
+          {P.OPEN_SETTINGS}
+        </Link>
+      </StateEmpty>
     );
   }
   // Setup reviews run on their own schedule whether or not automatic analysis is on.
   const automatic = category === 'recommendation' ? analyzerEnabled : autoAnalyze;
   if (automatic === false) {
-    return (
-      <Empty
-        description={
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: SPACING.XS,
-              alignItems: 'center',
-            }}
-          >
-            <strong>{P.MANUAL_ANALYSIS_TITLE}</strong>
-            <span style={mutedStyle}>{P.MANUAL_ANALYSIS}</span>
-          </div>
-        }
-      />
-    );
+    return <StateEmpty title={P.MANUAL_ANALYSIS_TITLE} text={P.MANUAL_ANALYSIS} />;
   }
   return (
     <Empty
@@ -373,7 +378,7 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
   const insightId = active ? (params.get(CLUSTER_INSIGHTS.INSIGHT_PARAM) ?? '') : '';
   const canBulk = usePermission(BULK_PERMISSION.scope, BULK_PERMISSION.level, BULK_PERMISSION.deny);
   const autoAnalyze = useAutoAnalyze();
-  const analyzerEnabled = useAnalyzerEnabled();
+  const { installed: analyzerInstalled, enabled: analyzerEnabled } = useAnalyzerStatus();
   const { categories: environments } = useCategories(CC.SCOPES.PLAN_ENVIRONMENTS);
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const [namespaces, setNamespaces] = useState<string[]>([]);
@@ -765,12 +770,13 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
       <EmptyInsights
         category={category}
         filtered={filtered}
+        analyzerInstalled={analyzerInstalled}
         analyzerEnabled={analyzerEnabled}
         autoAnalyze={autoAnalyze}
         indexedAt={page?.indexedAt}
       />
     ),
-    [category, filtered, analyzerEnabled, autoAnalyze, page?.indexedAt],
+    [category, filtered, analyzerInstalled, analyzerEnabled, autoAnalyze, page?.indexedAt],
   );
 
   const rowSelection: PageLayoutConfig<InsightListItem>['rowSelection'] = useMemo(

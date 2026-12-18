@@ -1,6 +1,6 @@
 # scanner service
 
-The scanner checks the images that run in the cluster for known vulnerabilities with [Trivy](https://trivy.dev). It pulls each version once, keeps its SBOM, and matches it again when Trivy's database changes. Optional, off by default. Operator settings: [IMAGES.md](../../docs/IMAGES.md#image-vulnerability-scanning).
+The scanner checks the images that run in the cluster for known vulnerabilities with [Trivy](https://trivy.dev). It pulls each version once, keeps its SBOM, and matches it again when Trivy's database changes. Optional, off by default. Operator settings: [IMAGES.md](../../../../docs/IMAGES.md#image-vulnerability-scanning).
 
 It parses images anyone can publish, so it runs alone: no Kubernetes token, no stored credential, one replica, and a NetworkPolicy that admits only discovery and the registry reader. Keep it so.
 
@@ -20,11 +20,11 @@ Trivy runs as a child process with an allowlisted environment, so it never sees 
 
 ## Configuration
 
-The `SCANNER_*` limits and database mirrors: [chart README](../../charts/telark/README.md#servicesscannerenv). The chart also sets `TELARK_SCANNER_SIGNING_KEY` and `REDIS_*`.
+The `SCANNER_*` limits and database mirrors: [chart README](../../../../charts/telark/README.md#servicesscannerenv). The chart also sets `TELARK_SCANNER_SIGNING_KEY` and `REDIS_*`.
 
 ## Contract
 
-Types: [`internal/data/images/scan.go`](../../internal/data/images/scan.go). Client: `internal/rest/clients/scanner`.
+Types: [`internal/data/images/scan.go`](../../../../internal/data/images/scan.go). Client: `internal/rest/clients/scanner`.
 
 ### Valkey
 
@@ -55,7 +55,7 @@ Under `/api/v1/`. Every route but the probes needs `X-Scanner-Signature` (`authz
 The registry reader polls `GET pulls`, has the registry issue a pull-only token for that repository, and posts it back. The scanner never calls the reader.
 
 - The token stays in memory and reaches only the Trivy run that needs it.
-- ghcr.io answers the login itself as its token, so there the scanner receives the credential ([why it matters](../../docs/security/README.md#registry-credentials)).
+- ghcr.io answers the login itself as its token, so there the scanner receives the credential ([why it matters](../../../../docs/security/README.md#registry-credentials)).
 - A registry without a token service gives none, so its private images fail with `authentication`.
 
 ## Build & run

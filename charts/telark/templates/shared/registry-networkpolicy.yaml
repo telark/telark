@@ -4,7 +4,7 @@ the API server (for the one Secret it was granted) and the registries' ports out
 so no registry redirect reaches the cluster's services (Valkey, the other APIs). Ingress follows the shared
 policies.
 */}}
-{{- $values := include "telark.modeValues" . | fromYaml }}
+{{- $values := include "telark.values" . | fromYaml }}
 {{- if and $values.app.security.networkPolicy.enabled .Values.services.registry.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

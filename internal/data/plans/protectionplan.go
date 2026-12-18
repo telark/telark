@@ -26,10 +26,11 @@ const (
 	ScopeTypeApplications = "applications"
 	ScopeTypeNamespaces   = "namespaces"
 
-	HealthUnknown  = "unknown"
-	HealthHealthy  = "healthy"
-	HealthDrifted  = "drifted"
-	HealthDegraded = "degraded"
+	HealthUnknown       = "unknown"
+	HealthHealthy       = "healthy"
+	HealthDrifted       = "drifted"
+	HealthDegraded      = "degraded"
+	HealthRecordingOnly = "recording_only"
 
 	ApprovalModeAutomatic = "automatic"
 	ApprovalModeRequired  = "required"

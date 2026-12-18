@@ -1,6 +1,6 @@
 # telark chart values; every key is described in ./README.md. Keys are camelCase, env keys SCREAMING_SNAKE_CASE.
-# app.mode sizes the services (modes/*.yaml). Each services.<svc> inherits app.serviceDefaults, and its gates opt it
-#   into the app.shared fragments. The subcharts at the bottom ignore app.mode: Helm resolves their values before it.
+# Each services.<svc> inherits app.serviceDefaults, and its gates opt it into the app.shared fragments. A service's
+#   own resources block overrides only the app.shared.resources keys it names.
 # storageClass: "" is the cluster default, "-" disables provisioning, "<name>" picks that class.
 
 # The one pull-secret setting that also reaches the subcharts' pods.
@@ -40,7 +40,6 @@ monitoring:
 app:
   name: "telark"           # source of truth for every resource name
   namespace: "telark"
-  mode: standard           # minimal, standard (these values) or performance
 
   image:
     registry: "ghcr.io/telark"
@@ -93,7 +92,7 @@ app:
   persistence:
     enabled: true
     storageClass: ""
-    size: 1Gi
+    size: 512Mi
 
   # Signed webhook deliveries by discovery. URLs and secrets are credentials, so they render into a Secret (GitOps: existingSecret, key targets.json).
   webhooks:
@@ -116,7 +115,7 @@ app:
     tolerations: []
     affinity: {}
     autoscaling:
-      enabled: true
+      enabled: false
       minReplicas: 1
       maxReplicas: 3
       targetCPUUtilizationPercentage: 80
@@ -125,16 +124,15 @@ app:
     redis:
       REDIS_HOST: "{{ .Release.Name }}-valkey"
       REDIS_PORT: "6379"
-    # ephemeral-storage: logs (the kubelet keeps five 10Mi files) and disk emptyDirs. No preset sets it,
-    # so a --set applies in every mode.
+    # ephemeral-storage: logs (the kubelet keeps five 10Mi files) and disk emptyDirs.
     resources:
       requests:
-        cpu: "100m"
-        memory: "128Mi"
-        ephemeral-storage: "50Mi"
+        cpu: "25m"
+        memory: "64Mi"
+        ephemeral-storage: "20Mi"
       limits:
-        cpu: "1000m"
-        memory: "512Mi"
+        cpu: "500m"
+        memory: "256Mi"
         ephemeral-storage: "2Gi"
     healthCheck:
       port: http
@@ -183,6 +181,9 @@ services:
     # @ignore
     version: 0.3.0
     category: "persistence-manager"
+    resources:
+      limits:
+        memory: "512Mi"
     # More than one replica needs a ReadWriteMany app.persistence.storageClass; an auth request recovery needs one (INSTALL).
     # Never autoscaled: the volume, not CPU, bounds it.
     replicas: 1
@@ -224,6 +225,12 @@ services:
     # @ignore
     version: 0.3.0
     category: "discovery"
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "128Mi"
+      limits:
+        memory: "512Mi"
     signingKeys: [events, scanner]   # scanner only while services.scanner runs: it signs the calls to the scanner
     env:
       CORS_ALLOWED_ORIGINS: ""
@@ -261,12 +268,18 @@ services:
     topologySpread:
       enabled: true
   analyzer:
-    enabled: true
+    enabled: false
     name: "analyzer-service"
     repository: "analyzer"
     # @ignore
     version: 0.2.0
     category: "ai-insights"
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "128Mi"
+      limits:
+        memory: "512Mi"
     # One worker bound to one Ollama slot (OLLAMA_NUM_PARALLEL=1): a second replica would only queue behind it.
     autoscaling:
       enabled: false
@@ -292,7 +305,7 @@ services:
   # Reads image metadata from the registries, the only pod with egress to them and the only one that reads the
   # registry Secret a cluster admin granted it (docs/IMAGES.md, "Registry metadata"). false when air-gapped.
   registry:
-    enabled: true
+    enabled: false
     name: "registry-reader"
     imageOf: discovery
     command: ["./registry-reader"]
@@ -321,32 +334,31 @@ services:
     port: 8081   # discovery listens on 8080 in the same pod
     serviceToken: false
     signingKeys: [scanner]
-    # Its own sizing, merged over app.shared.resources: a match takes hundreds of MB in every mode, and the disk holds
-    # the databases.
+    # A match takes hundreds of MB, and the disk holds the databases.
     resources:
       requests:
         memory: "256Mi"
-        ephemeral-storage: "4Gi"
+        ephemeral-storage: "2Gi"
       limits:
         memory: "1Gi"
-        ephemeral-storage: "12Gi"
+        ephemeral-storage: "8Gi"
     # A claim keeps the databases and the SBOMs across restarts; without one, a new pod downloads and pulls them again.
     persistence:
       enabled: false
       storageClass: ""
-      size: 12Gi
+      size: 8Gi
     env:
       SCANNER_DB_REPOSITORY: ""        # a mirror of ghcr.io/aquasecurity/trivy-db:2
       SCANNER_JAVA_DB_REPOSITORY: ""   # a mirror of ghcr.io/aquasecurity/trivy-java-db:1
       SCANNER_IMAGE_TIMEOUT_SEC: "900"
-      SCANNER_MAX_IMAGE_MB: "2048"     # compressed; a larger image is reported as too large
+      SCANNER_MAX_IMAGE_MB: "1024"     # compressed; a larger image is reported as too large
     volumeMounts:
       - name: data
         path: /data
     volumes:
       - name: data
         emptyDir:
-          sizeLimit: 10Gi
+          sizeLimit: 8Gi
   auth:
     enabled: true
     name: "auth-service"
@@ -354,6 +366,9 @@ services:
     # @ignore
     version: 0.3.0
     category: "auth"
+    resources:
+      requests:
+        memory: "48Mi"
     terminationGracePeriodSec: 30
     signingKeys: [auth]
     automountServiceAccountToken: false
@@ -389,11 +404,18 @@ services:
     # @ignore
     version: 0.3.0
     category: "ui"
+    resources:
+      requests:
+        cpu: "10m"
+        memory: "16Mi"
     terminationGracePeriodSec: 30
     # nginx runs as its own uid 101, not the shared 1001, so it gets its own contexts.
     includeSecurity: false
     useRedis: false
     serviceToken: false      # nginx only proxies browser calls; it never calls a service itself
+    env:
+      # nginx proxies to the analyzer only when its Service renders: "true" without it stops nginx.
+      TELARK_ANALYZER_INSTALLED: '{{ .Values.services.analyzer.enabled }}'
     automountServiceAccountToken: false
     # nginx answers /healthz itself, with no upstream call.
     healthCheck:
@@ -458,7 +480,7 @@ valkey:
     allowExternal: false
   persistence:
     enabled: true
-    size: 2Gi
+    size: 1Gi
     keepOnUninstall: true
   # The chart reads global.imagePullSecrets as names only, so telark renders the ServiceAccount, with the pull secrets on it.
   serviceAccount:
@@ -473,16 +495,17 @@ valkey:
   # the number of applications.
   resources:
     requests:
-      cpu: 100m
-      memory: 128Mi
-      ephemeral-storage: 50Mi
+      cpu: 25m
+      memory: 64Mi
+      ephemeral-storage: 20Mi
     limits:
       cpu: 500m
       memory: 512Mi
       ephemeral-storage: 2Gi
 
+# Off: protection plans enforce through a Kyverno you already run, or only record without one.
 kyverno:
-  enabled: true            # false: telark uses a Kyverno you already run
+  enabled: false
   # true: admission never blocks while Kyverno is down, so enforce plans are best-effort.
   features:
     forceFailurePolicyIgnore:
@@ -543,9 +566,10 @@ kyverno:
       clientRateLimitQPS: 50
       clientRateLimitBurst: 100
 
-# HPAs and kubectl top need it. false where the cluster already serves v1beta1.metrics.k8s.io (GKE, AKS, k3s, OpenShift).
+# HPAs and kubectl top need the metrics API: true where the cluster doesn't serve v1beta1.metrics.k8s.io (GKE, AKS, k3s and
+# OpenShift do).
 metrics-server:
-  enabled: true
+  enabled: false
   args: []                 # --kubelet-insecure-tls only where kubelet certificates are self-signed (kind, minikube)
   resources:
     requests:
@@ -569,8 +593,7 @@ ollama:
     storageClass: ""
     annotations:
       helm.sh/resource-policy: keep
-  # CPU tiny profile (granite4:350m-h, 4k context: ~1Gi resident, idle CPU): minimal fits one
-  # 2 vCPU / 8 GiB node. Other profiles: README.
+  # CPU tiny profile (granite4:350m-h, 4k context: ~1Gi resident, idle CPU). Other profiles: README.
   resources:
     requests:
       cpu: 250m

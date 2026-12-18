@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +28,7 @@ import (
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 	"golang.org/x/time/rate"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/tools/cache"
 )
@@ -1354,6 +1356,237 @@ func TestAppNamespaces(t *testing.T) {
 			useCluster(t)
 			got := listing.AppNamespaces(context.Background(), tc.app, tc.known)
 			testutil.Equal(t, "namespaces", slices.Equal(got, tc.want), true)
+		})
+	}
+}
+
+const (
+	benchLeaderKey, benchLeaderID      = "bench:leader", "me"
+	benchBufferSmall, benchBufferLarge = 20, 100
+)
+
+// The production leader check: one Valkey GET per call.
+func benchLeader(tb testing.TB) (*redis.Client, func(context.Context) bool) {
+	tb.Helper()
+	mr := miniredis.RunT(tb)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	if err := mr.Set(benchLeaderKey, benchLeaderID); err != nil {
+		tb.Fatal(err)
+	}
+	return rdb, func(ctx context.Context) bool {
+		held, err := rdb.Get(ctx, benchLeaderKey).Result()
+		return err == nil && held == benchLeaderID
+	}
+}
+
+func benchDeployment(i int) *unstructured.Unstructured {
+	u := testDeployment(strconv.Itoa(i), int64(i))
+	u.SetName("web-" + strconv.Itoa(i))
+	return u
+}
+
+// A rollout repeats events on objects the window already buffered.
+func BenchmarkScheduleBufferedKey(b *testing.B) {
+	for _, size := range []int{constants.DefaultAddValue, benchBufferSmall, benchBufferLarge} {
+		b.Run("buffered-"+strconv.Itoa(size), func(b *testing.B) {
+			rdb, leader := benchLeader(b)
+			c := newCoalescer(time.Hour, time.Hour, testMaxEntries*size, rdb, nil, leader,
+				func(string, map[string]*unstructured.Unstructured) error { return nil })
+			b.Cleanup(c.stopAllTimers)
+			objs := make([]*unstructured.Unstructured, size)
+			for i := range objs {
+				objs[i] = benchDeployment(i)
+				c.schedule(testAppName, resourceKey(objs[i]), objs[i])
+			}
+			for b.Loop() {
+				c.schedule(testAppName, resourceKey(objs[0]), objs[0])
+			}
+		})
+	}
+}
+
+// Loggers keep the stdout they were created with: swap it before the first log line.
+func silenceStdout(b *testing.B) {
+	b.Helper()
+	devnull, err := os.Create(os.DevNull)
+	if err != nil {
+		b.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = devnull
+	b.Cleanup(func() { os.Stdout = stdout })
+}
+
+func BenchmarkOnUpdate(b *testing.B) {
+	silenceStdout(b)
+	useCluster(b, benchObjects(idxBenchSmall)...)
+	informerMu.Lock()
+	infs := globalM.informers
+	informerMu.Unlock()
+	rdb, leader := benchLeader(b)
+	m := newTestManager(nil)
+	m.informers = infs
+	m.cfg.RDB, m.cfg.LeaderFn = rdb, leader
+	m.coalesce = newCoalescer(time.Hour, time.Hour, testMaxEntries, rdb, nil, leader,
+		func(string, map[string]*unstructured.Unstructured) error { return nil })
+	b.Cleanup(m.coalesce.stopAllTimers)
+	oldObj := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	changed := oldObj.DeepCopy()
+	changed.SetAnnotations(map[string]string{"bench": "changed"})
+	for _, tc := range []struct {
+		name   string
+		newObj *unstructured.Unstructured
+	}{{"status-only", oldObj.DeepCopy()}, {"changed", changed}} {
+		b.Run(tc.name, func(b *testing.B) {
+			for b.Loop() {
+				m.onUpdate(oldObj, tc.newObj)
+			}
+		})
+	}
+}
+
+// A repeat event leaves the stored buffer alone; a new key or an inherited drop rewrites it.
+func TestScheduleRewritesRedisOnlyOnChange(t *testing.T) {
+	rdb, leader := benchLeader(t)
+	c := newCoalescer(time.Hour, time.Hour, testMaxEntries, rdb, nil, leader,
+		func(string, map[string]*unstructured.Unstructured) error { return nil })
+	t.Cleanup(c.stopAllTimers)
+	ctx := t.Context()
+	key := coalesceRedisKey(testAppName)
+	first, second, third := benchDeployment(constants.DefaultAddValue), benchDeployment(constants.TwoValue), benchDeployment(constants.ThreeValue)
+	stored := func() int64 { return rdb.Exists(ctx, key).Val() }
+	for _, step := range []struct {
+		name  string
+		hold  bool
+		obj   *unstructured.Unstructured
+		wants int64
+	}{
+		{"new key", false, first, constants.DefaultAddValue},
+		{"repeat", false, first, constants.DefaultInitValue},
+		{"held drop", true, first, constants.DefaultAddValue},
+		{"another key", false, third, constants.DefaultAddValue},
+	} {
+		rdb.Del(ctx, key)
+		if step.hold {
+			c.mu.Lock()
+			c.held[testAppName] = map[string]*unstructured.Unstructured{resourceKey(second): second}
+			c.mu.Unlock()
+		}
+		c.schedule(testAppName, resourceKey(step.obj), step.obj)
+		if got := stored(); got != step.wants {
+			t.Fatalf("%s: stored = %d, want %d", step.name, got, step.wants)
+		}
+	}
+}
+
+// A status write is dropped before the Valkey leader check.
+func TestOnUpdateFiltersBeforeLeaderCheck(t *testing.T) {
+	var checks atomic.Int32
+	m := newTestManager(nil)
+	m.cfg.LeaderFn = func(context.Context) bool { checks.Add(constants.DefaultAddValue); return false }
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	obj := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	m.onUpdate(obj, obj.DeepCopy())
+	if checks.Load() != constants.DefaultInitValue {
+		t.Fatalf("leader checked %d times for a status write", checks.Load())
+	}
+	changed := obj.DeepCopy()
+	changed.SetAnnotations(map[string]string{"k": "v"})
+	m.onUpdate(obj, changed)
+	if checks.Load() != constants.DefaultAddValue {
+		t.Fatalf("leader checked %d times for a change, want 1", checks.Load())
+	}
+}
+
+// Excluded kinds, excluded namespaces and replayed ADDs are dropped before the Valkey leader check.
+func TestOnAddOnDeleteFilterBeforeLeaderCheck(t *testing.T) {
+	var checks atomic.Int32
+	m := newTestManager(nil)
+	m.cfg.LeaderFn = func(context.Context) bool { checks.Add(constants.DefaultAddValue); return false }
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	replayed := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	replayed.SetManagedFields([]metav1.ManagedFieldsEntry{{Time: &metav1.Time{Time: time.Now().Add(-time.Hour)}}})
+	dropped := []*unstructured.Unstructured{
+		idxObject(constants.InformerExcludedKinds[constants.DefaultInitValue], idxNeighborNS, idxNeighborApp, idxNeighborApp),
+		idxObject(testKindDeployment, idxExcludedNS, idxNeighborApp, idxNeighborApp),
+	}
+	for _, obj := range dropped {
+		m.onAdd(obj)
+		m.onDelete(cache.DeletedFinalStateUnknown{Obj: obj})
+	}
+	m.onAdd(replayed)
+	if checks.Load() != constants.DefaultInitValue {
+		t.Fatalf("leader checked %d times for filtered events", checks.Load())
+	}
+	m.onAdd(idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp))
+	m.onDelete(replayed)
+	if checks.Load() != constants.TwoValue {
+		t.Fatalf("leader checked %d times for a fresh add and a delete, want 2", checks.Load())
+	}
+}
+
+// One informer per namespace, indexed like the factory's, as in production.
+func perNamespaceManager(tb testing.TB, namespaces, perNS int, indexers cache.Indexers) *Manager {
+	tb.Helper()
+	m := newTestManager(nil)
+	m.informers = make(map[string]cache.SharedIndexInformer, namespaces)
+	for n := range namespaces {
+		ns := idxNeighborNS + strconv.Itoa(n)
+		inf := cache.NewSharedIndexInformer(&cache.ListWatch{}, &unstructured.Unstructured{}, constants.DefaultInitValue, indexers)
+		for i := range perNS {
+			name := idxNeighborApp + strconv.Itoa(i)
+			if err := inf.GetIndexer().Add(idxObject(testKindDeployment, ns, name, name)); err != nil {
+				tb.Fatal(err)
+			}
+		}
+		m.informers[ns] = inf
+	}
+	return m
+}
+
+func namespaceIndexers() cache.Indexers {
+	idx := appIndexers()
+	idx[cache.NamespaceIndex] = cache.MetaNamespaceIndexFunc
+	return idx
+}
+
+func TestListRefsReadsOnlyRequestedNamespaces(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	ctx := t.Context()
+	want := idxNeighborNS + strconv.Itoa(constants.DefaultAddValue)
+	nsSet := map[string]struct{}{want: {}, idxExcludedNS: {}}
+	for _, tc := range []struct {
+		name     string
+		indexers cache.Indexers
+	}{{"namespace index", namespaceIndexers()}, {"full list", appIndexers()}} {
+		m := perNamespaceManager(t, constants.ThreeValue, constants.TwoValue, tc.indexers)
+		excludedInf := cache.NewSharedIndexInformer(&cache.ListWatch{}, &unstructured.Unstructured{}, constants.DefaultInitValue, tc.indexers)
+		if err := excludedInf.GetIndexer().Add(idxObject(testKindDeployment, idxExcludedNS, idxHiddenApp, idxHiddenApp)); err != nil {
+			t.Fatal(err)
+		}
+		m.informers[idxExcludedNS] = excludedInf
+		refs, ok := m.listRefsInNamespaces(ctx, nsSet)
+		if !ok || len(refs) != constants.TwoValue {
+			t.Fatalf("%s: got %d refs (ok=%v), want the 2 of %s", tc.name, len(refs), ok, want)
+		}
+		for _, r := range refs {
+			if r.Namespace != want {
+				t.Fatalf("%s: ref from %s leaked", tc.name, r.Namespace)
+			}
+		}
+	}
+}
+
+func BenchmarkAppGroupFromCache(b *testing.B) {
+	testutil.ExcludedNamespaces(b, idxExcludedNS)
+	ctx := context.Background()
+	for _, namespaces := range []int{idxBenchSmall, idxBenchSmall * benchBufferSmall} {
+		m := perNamespaceManager(b, namespaces, benchBufferSmall, namespaceIndexers())
+		obj := idxObject(testKindDeployment, idxNeighborNS+"0", idxNeighborApp+"0", idxNeighborApp+"0")
+		b.Run("namespaces-"+strconv.Itoa(namespaces), func(b *testing.B) {
+			for b.Loop() {
+				m.appGroupFromCache(ctx, obj)
+			}
 		})
 	}
 }

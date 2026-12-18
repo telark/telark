@@ -47,17 +47,10 @@ checksum:
 sboms:
   - artifacts: archive
 
-# Keyless, from the workflow run on the tag: the identity the chart's signature has too.
-signs:
-  - cmd: cosign
-    artifacts: checksum
-    signature: "${artifact}.sigstore.json"
-    args: ["sign-blob", "--bundle=${signature}", "${artifact}", "--yes"]
-
 changelog:
   disable: true
 
-# The bump run wrote the notes; the release goes public once the cli job has attested the assets.
+# The bump run wrote the notes; the release goes public once release-charts.yaml has signed checksums.txt.
 release:
   draft: true
   use_existing_draft: true

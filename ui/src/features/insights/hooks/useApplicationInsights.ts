@@ -13,6 +13,7 @@ import { INSIGHT_EVENTS, insightErrorMessage, triageErrorMessage } from '../cons
 import type { AnalyzerRuntime, AppInsights, InsightEvent, TriageAction } from '../models';
 import { apiErrorCode as errorCode } from '../utils/run';
 import { applyRuntimeEvent } from './useAnalyzerRuntime';
+import { useAnalyzerStatus } from './useAnalyzerStatus';
 
 // No run-status flag here on purpose: Queued/Running/Failed come from
 // insights.lastRun, which only the analyzer writes, and every GET replaces the
@@ -28,6 +29,8 @@ export interface ApplicationInsightsState {
 }
 
 export interface UseApplicationInsights extends ApplicationInsightsState {
+  // From the shared analyzer read: false when the chart has no analyzer.
+  installed: boolean | undefined;
   analyze: () => Promise<void>;
   // Resolves true when the analyzer accepted the triage.
   triage: (id: string, action: TriageAction) => Promise<boolean>;
@@ -43,6 +46,7 @@ export function useApplicationInsights(namespace: string, name: string): UseAppl
     error: null,
   });
   const refetchRef = useRef<() => void>(() => undefined);
+  const { installed } = useAnalyzerStatus();
 
   useEffect(() => {
     if (!namespace || !name) return;
@@ -161,5 +165,5 @@ export function useApplicationInsights(namespace: string, name: string): UseAppl
     [namespace, name],
   );
 
-  return { ...state, analyze, triage };
+  return { ...state, installed, analyze, triage };
 }

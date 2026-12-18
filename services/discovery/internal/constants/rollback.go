@@ -52,7 +52,6 @@ const (
 	RollbackK8sClientBurst       = 200
 	RollbackProcessTimeout       = 3 * time.Minute
 	RollbackSnapshotFetchTimeout = 30 * time.Second
-	RollbackPatchTimeout         = 10 * time.Second
 	RollbackRetryInterval        = 5 * time.Second
 	RollbackRetryMaxAttempts     = 3
 	// Bounds the detached context that records a failure: three patch attempts

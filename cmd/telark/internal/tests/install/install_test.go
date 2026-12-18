@@ -10,16 +10,18 @@ import (
 	"testing"
 
 	"github.com/telark/telark/cmd/telark/internal/tests/testutil"
+	"k8s.io/apimachinery/pkg/runtime"
 )
 
 const (
-	modeFlag  = "--mode"
-	preChecks = `✔ Kubernetes v1.34.0 is 1.34 or newer
-✔ You can create the 20 kinds of objects the chart installs
+	kyvernoWebhook = "kyverno-resource-validating-webhook-cfg"
+	bundledKyverno = "kyverno.enabled=true"
+	preChecks      = `✔ Kubernetes v1.34.0 is 1.34 or newer
+✔ You can create the 16 kinds of objects the chart installs
 ✔ standard is the default StorageClass, for the volume claims
-✔ No other Kyverno runs in the cluster
+‼ No Kyverno runs in the cluster, so protection plans record but do not enforce
 ✔ No data from an earlier install
-✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for the standard mode's 1.30 CPU and 1.7 GiB
+✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for Telark's 0.14 CPU and 0.3 GiB
 `
 	installedPrevious = `Installed Telark 1.2.0 in namespace "telark".
 Next:
@@ -44,7 +46,7 @@ Objects:
 		"--certificate-oidc-issuer https://token.actions.githubusercontent.com\n"
 	cosignPasses     = "exit 0"
 	unbuiltDirectory = "testdata/unbuilt"
-	valuesFile       = "app:\n  mode: minimal\n  persistence:\n    storageClass: standard\n"
+	valuesFile       = "app:\n  tier: team\n  persistence:\n    storageClass: standard\n"
 	valuesName       = "values.yaml"
 )
 
@@ -54,7 +56,7 @@ func TestInstall(t *testing.T) {
 	testutil.Equal(t, stdoutLabel, result.Stdout, preChecks+noCosign+installedPrevious)
 	testutil.Equal(t, stderrLabel, result.Stderr, "")
 	testutil.Equal(t, codeLabel, result.Code, passed)
-	testutil.Equal(t, keyMode, data(cluster, keyMode), "standard")
+	testutil.Equal(t, keyTier, data(cluster, keyTier), "free")
 	testutil.Equal(t, "admin", data(cluster, "admin"), adminEmail)
 	testutil.Equal(t, keyChart, data(cluster, keyChart), previous)
 	testutil.Equal(t, releaseLabel, status(cluster, firstRelease), deployed)
@@ -76,19 +78,19 @@ func TestInstallValues(t *testing.T) {
 	if err := os.WriteFile(file, []byte(valuesFile), readable); err != nil {
 		t.Fatal(err)
 	}
-	cluster, kubeconfig := start(t, testutil.KyvernoWebhook("kyverno-resource-validating-webhook-cfg"))
+	cluster, kubeconfig := start(t, testutil.KyvernoWebhook(kyvernoWebhook))
 	result := testutil.Run(t, installCommand, kubeconfigFlag, kubeconfig, versionFlag, previous, "-f", file,
-		setFlag, "kyverno.enabled=false", setFlag, "app.auth.bootstrap.admin="+adminEmail)
+		setFlag, "app.auth.bootstrap.admin="+adminEmail)
 	for _, line := range []string{
 		"✔ standard exists, for the volume claims\n",
 		"✔ Kyverno runs in the cluster, and Telark will use it (kyverno.enabled=false)\n",
-		"enough for the minimal mode's 1.00 CPU and 1.3 GiB\n",
+		"enough for Telark's 0.14 CPU and 0.3 GiB\n",
 		"telark auth enroll --email test@example.com\n",
 	} {
 		testutil.Contains(t, stdoutLabel, result.Stdout, line)
 	}
 	testutil.Equal(t, codeLabel, result.Code, passed)
-	testutil.Equal(t, keyMode, data(cluster, keyMode), "minimal")
+	testutil.Equal(t, keyTier, data(cluster, keyTier), "team")
 }
 
 func TestInstallChecksWhatTheValuesSet(t *testing.T) {
@@ -103,16 +105,24 @@ func TestInstallChecksWhatTheValuesSet(t *testing.T) {
 		},
 		"the bundled model runtime": {
 			args: []string{setFlag, "ollama.enabled=true"},
-			line: "enough for the standard mode with Ollama's 1.55 CPU and 3.2 GiB\n",
+			line: "enough for Telark with Ollama's 0.39 CPU and 1.8 GiB\n",
 		},
-		"a Kyverno to use that doesn't run": {
-			args: []string{setFlag, "kyverno.enabled=false"}, code: failed,
-			line: "× kyverno.enabled=false needs a Kyverno that already runs, and none has its webhooks registered\n",
+		"no Kyverno to use": {
+			line: "‼ No Kyverno runs in the cluster, so protection plans record but do not enforce\n",
+		},
+		"the bundled Kyverno with none running": {
+			args: []string{setFlag, bundledKyverno},
+			line: "✔ No other Kyverno runs in the cluster\n",
+		},
+		"the bundled Kyverno beside another": {
+			objects: []runtime.Object{testutil.KyvernoWebhook(kyvernoWebhook)},
+			args:    []string{setFlag, bundledKyverno}, code: failed,
+			line: "× Kyverno already runs in this cluster (kyverno-resource-validating-webhook-cfg): to use it, leave kyverno.enabled false\n",
 		},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, kubeconfig := start(t)
+			_, kubeconfig := start(t, c.objects...)
 			result := install(t, kubeconfig, previous, c.args...)
 			testutil.Contains(t, stdoutLabel, result.Stdout, c.line)
 			testutil.Equal(t, codeLabel, result.Code, c.code)
@@ -120,18 +130,9 @@ func TestInstallChecksWhatTheValuesSet(t *testing.T) {
 	}
 }
 
-func TestInstallModeFlagWins(t *testing.T) {
-	cluster, kubeconfig := start(t)
-	result := install(t, kubeconfig, previous, setFlag, "app.mode=minimal", modeFlag, "performance")
-	testutil.Contains(t, stdoutLabel, result.Stdout, "enough for the performance mode's 2.20 CPU and 3.9 GiB\n")
-	testutil.Equal(t, keyMode, data(cluster, keyMode), "performance")
-}
-
 func TestInstallRefusesBadSettings(t *testing.T) {
 	cases := map[string]refusalCase{
 		"no bootstrap admin": {nil, "Error: pass --bootstrap-admin <email>: the chart requires the bootstrap admin (app.auth.bootstrap.admin)\n"},
-		"an unknown mode": {[]string{adminFlag, adminEmail, modeFlag, "tiny"},
-			"Error: app.mode \"tiny\": must be minimal, standard or performance\n"},
 		"values without an app section": {[]string{setFlag, "app=telark"},
 			"Error: pass --bootstrap-admin <email>: the chart requires the bootstrap admin (app.auth.bootstrap.admin)\n"},
 		"a missing values file": {[]string{adminFlag, adminEmail, "-f", "testdata/missing.yaml"},
@@ -158,8 +159,8 @@ func TestInstallWithoutACluster(t *testing.T) {
 }
 
 func TestInstallStopsOnAFailedPreCheck(t *testing.T) {
-	cluster, kubeconfig := start(t, testutil.KyvernoWebhook("kyverno-resource-validating-webhook-cfg"))
-	result := install(t, kubeconfig, previous)
+	cluster, kubeconfig := start(t, testutil.KyvernoWebhook(kyvernoWebhook))
+	result := install(t, kubeconfig, previous, setFlag, bundledKyverno)
 	testutil.Contains(t, stdoutLabel, result.Stdout, "× Kyverno already runs in this cluster (kyverno-resource-validating-webhook-cfg)")
 	testutil.Equal(t, "signature checked", strings.Contains(result.Stdout, "signature"), false)
 	testutil.Equal(t, stderrLabel, result.Stderr, "Error: 1 of 6 checks failed\n")
@@ -368,11 +369,6 @@ func TestInstallWriteFailure(t *testing.T) {
 	testutil.Equal(t, stderrLabel, result.Stderr, writeFailed)
 	testutil.Equal(t, codeLabel, result.Code, failed)
 	testutil.Equal(t, releaseLabel, status(cluster, firstRelease), deployed)
-}
-
-func TestInstallCompletesModes(t *testing.T) {
-	result := testutil.Run(t, "__complete", installCommand, modeFlag, "")
-	testutil.Equal(t, "completions", result.Stdout, "minimal\nstandard\nperformance\n:4\n")
 }
 
 func (w *limitedWriter) Write(p []byte) (int, error) {

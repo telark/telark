@@ -109,9 +109,10 @@ func valueAt(vals map[string]any, path ...string) any {
 	return value
 }
 
-// Exactly want: a missing key or another type never matches.
-func holds(vals map[string]any, want any, path ...string) bool {
-	return valueAt(vals, path...) == want
+// Exactly true: a missing key or another type never matches.
+func isTrue(vals map[string]any, path ...string) bool {
+	on, ok := valueAt(vals, path...).(bool)
+	return ok && on
 }
 
 func stringAt(vals map[string]any, path ...string) string {

@@ -119,7 +119,7 @@ func ReconcileForActive(ctx context.Context, deps Deps, planList []plans.Protect
 		return
 	}
 	if snaps.kindMissing {
-		deps.Logger.Error(logPolicyKindMissing)
+		deps.Logger.Info(logPolicyKindMissing)
 	}
 	sweepOrphans(ctx, deps, planList, snaps.current)
 

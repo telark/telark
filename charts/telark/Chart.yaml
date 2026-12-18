@@ -1,6 +1,6 @@
 apiVersion: v2
 name: telark
-description: A protection gate for your Kubernetes applications. Decide what can change an app, and when; see every change that got through and why an app broke.
+description: Change freezes your Kubernetes cluster actually enforces. Block the changes you name, for the window you set, at admission. Audit mode first.
 type: application
 version: 0.3.0
 appVersion: "0.3.0"

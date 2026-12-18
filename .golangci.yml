@@ -101,7 +101,7 @@ linters:
           - gosec
         text: G204
       # The scanner's engine runs the one binary its image holds: no shell, and every reference is parsed first.
-      - path: (^|/)services/scanner/internal/engine/trivy\.go$
+      - path: (^|/)services/discovery/internal/scanner/engine/trivy\.go$
         linters:
           - gosec
         text: G204

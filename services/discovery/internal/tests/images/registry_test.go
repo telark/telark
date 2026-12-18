@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ const (
 	registryURL  = listURL + "/registry"
 	workURL      = registryURL + "/work"
 	resultsURL   = registryURL + "/results"
+	pullsURL     = registryURL + "/pulls"
 	secretNS     = "team-a"
 	secretName   = "regcred"
 	noImage      = "result 0 names no repository and sha256 digest"
@@ -405,4 +407,24 @@ func TestRegistryPage(t *testing.T) {
 			t.Fatalf("RegistryPage(%s) = %s, want %s", repo, got, want)
 		}
 	}
+}
+
+func TestRegistryPullsKeepsWhatAScanMayPull(t *testing.T) {
+	e := newEnv(t)
+	asked := pullsURL + "?" + url.Values{"repository": {nginx, privateRepo, "ghcr.io/acme/never-ran"}}.Encode()
+	wantUnavailable(t, serve(t, e.pass(t, scanPods()...), imageshandler.GetRegistryPulls, asked, ""))
+
+	for _, tt := range []struct{ skip, want []string }{
+		{nil, []string{nginx, privateRepo}}, {[]string{privateHost}, []string{nginx}},
+	} {
+		e.scanning = scanningOn(tt.skip...)
+		got := body[imagedata.ScanPulls](t, serve(t, e.collector(), imageshandler.GetRegistryPulls, asked, ""), http.StatusOK)
+		same(t, "pullable", got.Data.Repositories, tt.want)
+	}
+
+	e.scanningErr = errInjected
+	wantUnavailable(t, serve(t, e.collector(), imageshandler.GetRegistryPulls, asked, ""))
+	e.scanningErr = nil
+	e.rdb.AddHook(&hook{fail: on("hkeys", imagedata.SummaryKey)})
+	wantUnavailable(t, serve(t, e.collector(), imageshandler.GetRegistryPulls, asked, ""))
 }

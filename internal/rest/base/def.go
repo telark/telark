@@ -49,7 +49,6 @@ const (
 	Configurator Service     = "configurator"
 	Exporter     Service     = "exporter"
 	Discovery    Service     = "discovery"
-	Notifier     Service     = "notifier"
 	Analyzer     Service     = "analyzer"
 	Scanner      Service     = "scanner"
 	JSON         ContentType = "application/json"

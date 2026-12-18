@@ -12,8 +12,8 @@ import json
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from core.config import ANALYZER_TOOL_RESULT_MAX_BYTES
 from core.constants import (
+    ANALYZER_TOOL_RESULT_MAX_BYTES,
     JSON_COMPACT_SEPARATORS,
     SUBJECT_TEMPLATE,
     TOOL_CAPS,

@@ -1,9 +1,9 @@
 {{/*
 Base name. app.name (from the telark chart values) is the source of truth for the
-app identity. Override with .Values.nameOverride.
+app identity.
 */}}
 {{- define "telark.name" -}}
-{{- default .Values.app.name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- .Values.app.name | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{/*
@@ -25,9 +25,6 @@ app.kubernetes.io/part-of: {{ include "telark.name" . }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- with .Chart.AppVersion }}
 app.kubernetes.io/version: {{ . | quote }}
-{{- end }}
-{{- with .Values.commonLabels }}
-{{ toYaml . }}
 {{- end }}
 {{- end -}}
 

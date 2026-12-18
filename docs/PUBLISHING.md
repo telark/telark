@@ -4,7 +4,7 @@ Telark ships two charts, `telark` (the app) and `telark-crds`, as public OCI art
 GitHub Container Registry: `oci://ghcr.io/telark/charts`. The `telark` CLI ships with each release of the app chart ([The CLI](#the-cli)).
 
 - **Before each release:** run the [upgrade test](#upgrade-test).
-- **Images first:** build every image that changed before the charts. *Build · Release Images* (`build-images.yaml`) builds the ticked services, one at a time, then the UI, all from one `branch` with one `build_type`; *Build · Service Image* and *Build · UI Image* build a single one. Each build commits its version bump to that branch: a service's in `services.<name>.version`, the UI's in `ui/package.json`, copied to `services.ui.version`. Builds create no git tag; only a release is tagged. GitHub offers a manual workflow only once it is on `main`; pick the release branch under "Use workflow from" to run that branch's version.
+- **Images first:** build every image that changed before the charts. *Build · Release Images* (`build-images.yaml`) builds every ticked image from one `branch` with one `build_type`; each service has its own `<service>_scan` box, ticked by default. Every gate passes before the first build, then the images build one at a time. Each build commits its version bump to that branch: a service's in `services.<name>.version`, the UI's in `ui/package.json`, copied to `services.ui.version`. Builds create no git tag; only a release is tagged. GitHub offers a manual workflow only once it is on `main`; pick the release branch under "Use workflow from" to run that branch's version.
 - **Automated:** run *Release · Publish Charts* with `chart` (`both`, `telark`, `telark-crds`) and `bump` (`patch`, `minor`, `major`). Don't edit the versions in `Chart.yaml` first: the workflow bumps each selected chart from its own current version, writes it to `Chart.yaml`, packages, pushes and **cosign-signs** telark-crds, then commits the change. A version already in the registry fails the run before anything is pushed. See [`.github/workflows/release-charts.yaml`](../.github/workflows/release-charts.yaml).
   - telark is published from its tag: the run tags `v<version>`, drafts the GitHub Release and starts a second run of the workflow on that tag, which packages, pushes and signs the chart, then publishes the release. Bump runs queue one at a time (a third one cancels the one waiting), while each tag run has its own queue, so no other run cancels it. The signature names the tag (`…/release-charts.yaml@refs/tags/v<version>`), and `telark install` and `telark upgrade` accept no other. If that second run fails, run the workflow again on the tag with `chart=telark` (`gh workflow run release-charts.yaml --ref v<version> -f chart=telark`, with the `release_type` of the first run when it wasn't `auto`).
   - `appVersion` is the Telark release: telark's follows its new `version`, and telark-crds takes the same value when released with telark (`chart=both`). A CRD-only release keeps telark-crds' `appVersion`.
@@ -38,7 +38,6 @@ make publish-charts            # build deps, package both charts, push to $REGIS
 
 ```sh
 helm repo add valkey https://valkey.io/valkey-helm/
-helm repo add nats https://nats-io.github.io/k8s/helm/charts/
 helm repo add kyverno https://kyverno.github.io/kyverno/
 helm repo add otwld https://helm.otwld.com/
 helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
@@ -67,7 +66,7 @@ helm template t oci://ghcr.io/telark/charts/telark --version <version> \
 ## 4. Deploy from the registry
 
 The chart ships the services, subcharts and CRDs (telark-crds is a subchart). Size it with
-`--set app.mode=<mode>`; the exporter's volumes come from the default StorageClass
+`--set app.mode=<mode>`; the exporter's volume comes from the default StorageClass
 ([Exporter storage](CONFIGURATION.md#exporter-storage)).
 
 ```sh
@@ -169,14 +168,7 @@ It proves that what the previous release stored still reads and saves after the 
    kubectl rollout status deploy/telark-exporter-service -n telark --timeout=5m
    ```
 
-   With a previous release of 0.2.3 or older, a rollback to its install revision fails on the two exporter claims ([why](UPGRADE.md#upgrade)), so land on a revision an upgrade made: at the end of step 1, upgrade the previous release to itself. After a rollback that already failed this way, the same command ends `deployed` on the previous release.
-
-   ```sh
-   helm upgrade telark oci://ghcr.io/telark/charts/telark --version <previous version> -n telark \
-     --set app.auth.bootstrap.admin=test@example.com --wait --timeout 15m
-   ```
-
-   A previous release from before 0.2.0 logs no migration line. If the release ran a migration step and the previous one is 0.2.0 or later, the previous exporter logs `lowered the record to step <n>`, with `<n>` its own last step, and starts.
+   If the release ran a migration step, the previous exporter logs `lowered the record to step <n>`, with `<n>` its own last step, and starts.
 
 5. If the release ran a migration step, upgrade again with step 2's `helm upgrade` command and repeat step 3. The rollback lowered the record, so the log names the release's steps again.
 
@@ -194,13 +186,13 @@ If the job fails, the chart is already published and the release stays a draft: 
 
 ## Corresponding source images
 
-The analyzer and ui images contain GPL, LGPL and MPL Alpine packages. Every build of either image ends by pushing its source image to the image's own package, tagged `<tag>-source` (`ghcr.io/telark/<image>:<tag>-source`), with [`.github/scripts/build-source-image.sh`](../.github/scripts/build-source-image.sh): one `abuild srcpkg` bundle per such package (APKBUILD, patches and upstream archives, from the aports commit the package was built from) and an `index.txt`. The Go images are `FROM scratch` and get none. Images released before this step (0.1.0) have no `-source` tag: for a source request about one, run the script without `--push`.
+The analyzer and ui images contain GPL, LGPL and MPL Alpine packages. Every build of either image ends by pushing its source image to the image's own package, tagged `<tag>-source` (`ghcr.io/telark/<image>:<tag>-source`), with [`.github/scripts/images/publish-sources.sh`](../.github/scripts/images/publish-sources.sh): one `abuild srcpkg` bundle per such package (APKBUILD, patches and upstream archives, from the aports commit the package was built from) and an `index.txt`. The Go images are `FROM scratch` and get none. Images released before this step (0.1.0) have no `-source` tag: for a source request about one, run the script without `--push`.
 
 - Keep a `-source` tag as long as its image tag is published: delete the two together, never the `-source` tag alone.
 - If the step fails, the image and its version bump are already pushed. Rerun it by hand with the same tag, after `docker login ghcr.io`:
 
 ```sh
-.github/scripts/build-source-image.sh ghcr.io/telark/analyzer:<tag> ghcr.io/telark/analyzer:<tag>-source --push
+.github/scripts/images/publish-sources.sh ghcr.io/telark/analyzer:<tag> ghcr.io/telark/analyzer:<tag>-source --push
 ```
 
 ## Notices of the Alpine packages and Rust crates

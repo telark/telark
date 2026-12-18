@@ -13,7 +13,7 @@ RUN npm run build:cluster
 FROM nginx:1.31.11-alpine3.24-slim
 
 LABEL org.opencontainers.image.title="telark-ui" \
-      org.opencontainers.image.licenses="Elastic-2.0" \
+      org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/telark/telark"
 
 # The base image predates Alpine's zlib 1.4 fix.

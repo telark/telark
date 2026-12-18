@@ -92,7 +92,7 @@ func TestRegisterStartProofRules(t *testing.T) {
 	if _, err := config.LoadBootstrapConfig(); err != nil {
 		t.Fatalf("LoadBootstrapConfig: %v", err)
 	}
-	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test", ChallengeTimeout: 60}); err != nil {
+	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test"}); err != nil {
 		t.Fatalf("InitWebAuthn: %v", err)
 	}
 	cases := []struct {
@@ -163,7 +163,7 @@ func TestSelfRegistrationCreatesTheAccountAtFinish(t *testing.T) {
 	if _, err := config.LoadBootstrapConfig(); err != nil {
 		t.Fatalf("LoadBootstrapConfig: %v", err)
 	}
-	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test", ChallengeTimeout: 60}); err != nil {
+	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test"}); err != nil {
 		t.Fatalf("InitWebAuthn: %v", err)
 	}
 	cases := []struct {

@@ -95,7 +95,7 @@ func (d *Detector) evaluateApp(ctx context.Context, app *appresource.Application
 		railNoActiveRollback(app),
 		railNamespaceIncluded(ctx, app),
 		railNamespaceExists(ctx, d.kube, app),
-		railNoForceSync(ctx, d.rdb, name),
+		railNoAppLock(ctx, d.rdb, name),
 		railNoCoalesceBuffer(ctx, d.rdb, name),
 		railNoGenerationLock(ctx, d.rdb, name),
 		railNoAnalyzerInflight(ctx, d.rdb, name),

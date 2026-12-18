@@ -1,4 +1,4 @@
-GO_SERVICES := auth discovery exporter notifier scanner
+GO_SERVICES := auth discovery exporter scanner
 GO_PACKAGES := data rest kcore x-ware
 GO_CMDS     := telark
 GO_DIRS      := $(addprefix services/,$(GO_SERVICES)) $(addprefix internal/,$(GO_PACKAGES)) $(addprefix cmd/,$(GO_CMDS))
@@ -71,7 +71,6 @@ helm-template: ## Render the app chart (override sizing with MODE=minimal|perfor
 
 deps: ## Fetch subchart dependencies into charts/*/charts (git-ignored; rebuilt on demand)
 	helm repo add valkey         https://valkey.io/valkey-helm/
-	helm repo add nats           https://nats-io.github.io/k8s/helm/charts/
 	helm repo add kyverno        https://kyverno.github.io/kyverno/
 	helm repo add otwld          https://helm.otwld.com/
 	helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/

@@ -41,7 +41,7 @@ func discovers(urlPath string, path apiPath) bool {
 	return urlPath == coreDiscovery || urlPath == groupDiscovery || path.resource == "" || path.resource == openAPIResource
 }
 
-func (f *FakeCluster) discover(w http.ResponseWriter, urlPath string, path apiPath) {
+func discover(w http.ResponseWriter, urlPath string, path apiPath) {
 	switch {
 	case path.resource == openAPIResource:
 		// An empty OpenAPI document: Helm then checks no field on its side, and the fake takes any object.
@@ -51,7 +51,7 @@ func (f *FakeCluster) discover(w http.ResponseWriter, urlPath string, path apiPa
 	case urlPath == groupDiscovery:
 		writeJSON(w, http.StatusOK, groups())
 	default:
-		f.resources(w, path)
+		resources(w, path)
 	}
 }
 
@@ -71,11 +71,10 @@ func groups() metav1.APIGroupList {
 	return list
 }
 
-func (f *FakeCluster) resources(w http.ResponseWriter, path apiPath) {
+func resources(w http.ResponseWriter, path apiPath) {
 	list := metav1.APIResourceList{TypeMeta: metav1.TypeMeta{Kind: "APIResourceList", APIVersion: coreVersion}}
 	for _, resource := range served {
-		missing := slices.Contains(f.cluster.Missing, apiPath{group: resource.group, resource: resource.resource}.qualified())
-		if resource.group == path.group && resource.version == path.version && !missing {
+		if resource.group == path.group && resource.version == path.version {
 			list.GroupVersion = path.groupVersion()
 			list.APIResources = append(list.APIResources, metav1.APIResource{
 				Name: resource.resource, Kind: resource.kind, Namespaced: resource.namespaced, Verbs: metav1.Verbs{"*"},

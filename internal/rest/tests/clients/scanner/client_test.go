@@ -20,7 +20,7 @@ const (
 func TestClientSignsAndSendsNoServiceToken(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Service-Token") != "" || r.URL.Path != "/api/v1/pulls" ||
-			!xauthz.VerifyRequest(key, r.Method, r.URL.RequestURI(), nil, r.Header.Get(imagedata.ScanSignatureHeader), time.Now()) {
+			!xauthz.NewRequestVerifier(key).Verify(r.Method, r.URL.RequestURI(), nil, r.Header.Get(imagedata.ScanSignatureHeader), time.Now()) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -40,7 +40,13 @@ func TestClientSignsAndSendsNoServiceToken(t *testing.T) {
 			t.Fatalf("%s answered", url)
 		}
 	}
-	if got := scanner.URL(); got != "http://telark-scanner-service:8080" {
+}
+
+func TestURLs(t *testing.T) {
+	if got := scanner.URL(); got != "http://telark-discovery-service:8081" {
 		t.Fatalf("url = %q", got)
+	}
+	if got := scanner.LocalURL(); got != "http://localhost:8081" {
+		t.Fatalf("local url = %q", got)
 	}
 }

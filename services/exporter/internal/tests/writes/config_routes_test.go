@@ -78,7 +78,7 @@ func TestConfigRoutesKeepEachServiceToItsOwnFields(t *testing.T) {
 		{"auth, cluster on the cluster route", dataconstants.ServiceAuth, clusterPath, clusterBody, http.StatusForbidden},
 		{"auth, cluster on config", dataconstants.ServiceAuth, configPath, clusterBody, http.StatusForbidden},
 		{"auth, self-registration on config", dataconstants.ServiceAuth, configPath, registerBody, http.StatusOK},
-		{"the notifier, cluster on the cluster route", dataconstants.ServiceNotifier, clusterPath, clusterBody, http.StatusForbidden},
+		{"the analyzer, cluster on the cluster route", dataconstants.ServiceAnalyzer, clusterPath, clusterBody, http.StatusForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -43,7 +43,7 @@ const (
 )
 
 // The application fields a session may patch; everything else is written by
-// discovery and the notifier.
+// discovery.
 var ApplicationUserFields = []string{FieldDisplayName, FieldDescription}
 
 const (

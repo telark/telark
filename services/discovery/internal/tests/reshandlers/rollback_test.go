@@ -18,7 +18,6 @@ import (
 	applicationmodel "github.com/telark/telark/internal/data/resources/application"
 	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
 	"github.com/telark/telark/internal/x-ware/async"
-	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/coordination"
 	"github.com/telark/telark/services/discovery/internal/handlers/resources/applications"
@@ -65,7 +64,7 @@ func TestTriggerRollbackRejectsSecondHolder(t *testing.T) {
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
-	bundle := coordination.NewCoordinationBundle(rdb, replicaID, config.LoadCoordinationConfig())
+	bundle := coordination.NewCoordinationBundle(rdb, replicaID)
 	applications.SetCoordinationBundle(bundle, replicaID)
 	t.Cleanup(func() { applications.SetCoordinationBundle(nil, constants.EmptyString) })
 	ctx := context.Background()
@@ -117,7 +116,7 @@ func TestTriggerRollbackRedisDownIs503(t *testing.T) {
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
-	bundle := coordination.NewCoordinationBundle(rdb, replicaID, config.LoadCoordinationConfig())
+	bundle := coordination.NewCoordinationBundle(rdb, replicaID)
 	applications.SetCoordinationBundle(bundle, replicaID)
 	t.Cleanup(func() { applications.SetCoordinationBundle(nil, constants.EmptyString) })
 	mr.Close()

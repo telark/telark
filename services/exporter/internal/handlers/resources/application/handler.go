@@ -141,7 +141,7 @@ func droppedSnapshotPaths(target map[string]any, stored *application.Application
 }
 
 // readPatchTarget decodes the patch body and returns the map holding the
-// application fields: the notifier wraps NATS payloads as {"spec": {...}},
+// application fields: discovery wraps the queued updates as {"spec": {...}},
 // direct callers patch fields at the top level. The body is restored for the
 // downstream handler.
 func readPatchTarget(r *http.Request) (patch, target map[string]any, ok bool) {

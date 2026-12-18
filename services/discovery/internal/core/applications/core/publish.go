@@ -1,15 +1,14 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"github.com/telark/telark/internal/data/resources/application"
-	resourceshared "github.com/telark/telark/internal/data/resources/shared"
-	natscore "github.com/telark/telark/internal/x-ware/nats/core"
-	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
 	"github.com/telark/telark/services/discovery/internal/core/applications/insights"
@@ -17,12 +16,10 @@ import (
 	"github.com/telark/telark/services/discovery/internal/publisher"
 )
 
-func PublishApplications(natsClient *natscore.NATSClient, apps []application.Application, outcomes []diff.Outcome) {
-	if natsClient == nil {
+func PublishApplications(ctx context.Context, rdb *redis.Client, apps []application.Application, outcomes []diff.Outcome) {
+	if rdb == nil {
 		return
 	}
-	attemptMax := config.SnapshotWriteMaxAttempts()
-	interval := config.SnapshotWriteRetryInterval()
 	for i := range apps {
 		app := &apps[i]
 		if i < len(outcomes) && outcomes[i] == diff.OutcomeDeferred {
@@ -34,17 +31,11 @@ func PublishApplications(natsClient *natscore.NATSClient, apps []application.App
 		if !authored {
 			stripUnauthoredHistory(payload)
 		}
-		params := publisher.PublishUpdateParams{
-			Name:    app.Name,
-			Scope:   resourceshared.ApplicationSpecScope,
-			Group:   natscore.Applications,
-			Data:    payload,
-			ResType: resourceshared.Application,
-		}
-		if err := publishWithRetry(params, natsClient, attemptMax, interval); err != nil {
+		event := application.UpdateEvent{Name: app.Name, Spec: payload}
+		if err := publishWithRetry(ctx, rdb, event); err != nil {
 			MarkPublishFailed(app)
 			constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
-				fmt.Sprintf(string(constants.WarnApplicationPublishFailed), app.Name, attemptMax, err))
+				fmt.Sprintf(string(constants.WarnApplicationPublishFailed), app.Name, constants.SnapshotWriteMaxAttempts, err))
 			continue
 		}
 		MarkPublished(app)
@@ -54,17 +45,15 @@ func PublishApplications(natsClient *natscore.NATSClient, apps []application.App
 	}
 }
 
-func publishWithRetry(
-	params publisher.PublishUpdateParams, natsClient *natscore.NATSClient, attemptMax int, interval time.Duration,
-) error {
+func publishWithRetry(ctx context.Context, rdb *redis.Client, event application.UpdateEvent) error {
 	var lastErr error
-	for attempt := constants.DefaultAddValue; attempt <= attemptMax; attempt++ {
-		lastErr = publisher.PublishUpdate(params, natsClient)
+	for attempt := constants.DefaultAddValue; attempt <= constants.SnapshotWriteMaxAttempts; attempt++ {
+		lastErr = publisher.PublishUpdate(ctx, rdb, event)
 		if lastErr == nil {
 			return nil
 		}
-		if attempt < attemptMax {
-			time.Sleep(interval)
+		if attempt < constants.SnapshotWriteMaxAttempts {
+			time.Sleep(constants.SnapshotWriteRetryIntervalSec * time.Second)
 		}
 	}
 	return lastErr

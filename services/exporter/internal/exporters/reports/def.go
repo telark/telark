@@ -20,6 +20,7 @@ import (
 	"github.com/telark/telark/services/exporter/internal/utils/artifact"
 	reportsutil "github.com/telark/telark/services/exporter/internal/utils/reports"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
+	snaputil "github.com/telark/telark/services/exporter/internal/utils/snapshot"
 )
 
 var lg = constants.GetLogger(constants.PrefixMain)
@@ -76,8 +77,8 @@ func ListKeptReports(w http.ResponseWriter) {
 	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessListRes), kept, nil)
 }
 
-// Same shape as the snapshot infos, so the UI reads both volumes alike. A capacity it can't read
-// is zero, and the percentages are then left out.
+// Same shape as the snapshot infos, so the UI reads both alike: both share one claim, so what is available
+// counts the snapshots too. A capacity it can't read is zero, and the percentages are then left out.
 func ReadReportsStorage(w http.ResponseWriter) {
 	root := envmanager.GetReportsPath()
 	used, count, err := reportsutil.Usage(root)
@@ -85,10 +86,7 @@ func ReadReportsStorage(w http.ResponseWriter) {
 		lg.Warn(fmt.Sprintf(string(constants.WarnReportsStorageWalk), root, err))
 	}
 	total := reportsPVCBytes()
-	free := uint64(constants.DefaultInitValue)
-	if total > used {
-		free = total - used
-	}
+	free := snaputil.AvailableBytes(total, used+snaputil.CurrentStorageUsage().SnapshotBytes)
 	resp := map[string]any{
 		constants.FieldTotalPVCSpace:  storageSpace(total, uint64(constants.DefaultInitValue)),
 		constants.FieldConsumedSpace:  storageSpace(used, total),

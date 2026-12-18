@@ -17,7 +17,6 @@ import (
 
 const (
 	routeHeader      = "X-Test-Route"
-	tokenOfNotifier  = "token-of-notifier"
 	tokenOfDiscovery = "token-of-discovery"
 	tokenOfAuth      = "token-of-auth"
 	tokenOfRegistry  = "token-of-registry"
@@ -32,19 +31,20 @@ func (s tokenServices) ServiceForToken(_ context.Context, token string) (string,
 	return dataconstants.EmptyString, xauthz.ErrServiceTokenInvalid
 }
 
-// The notifier and another replica reach the reset and the registry reader its two routes, nothing else: a verified service on any other route,
+// Another replica reaches the reset and the registry reader its three routes, nothing else: a verified service on any other route,
 // and a service this one never listed, are refused before the handler.
 func TestServicesReachOnlyTheReset(t *testing.T) {
 	reset := router.Key(base.Post, applicationeps.ResetApplication)
 	rollback := router.Key(base.Post, applicationeps.TriggerRollback)
 	work, results := router.Key(base.Get, imageseps.RegistryWork), router.Key(base.Post, imageseps.RegistryResults)
+	pulls := router.Key(base.Get, imageseps.RegistryPulls)
 	middleware, err := xauthz.New(xauthz.Config{
 		Resolver:     authz.NewResolver(),
 		Requirements: authz.Requirements(),
 		RouteKey:     func(r *http.Request) string { return r.Header.Get(routeHeader) },
 		Services: tokenServices{
-			tokenOfNotifier: dataconstants.ServiceNotifier, tokenOfDiscovery: dataconstants.ServiceDiscovery,
-			tokenOfAuth: dataconstants.ServiceAuth, tokenOfRegistry: dataconstants.ServiceRegistry,
+			tokenOfDiscovery: dataconstants.ServiceDiscovery,
+			tokenOfAuth:      dataconstants.ServiceAuth, tokenOfRegistry: dataconstants.ServiceRegistry,
 		},
 		Callers: authz.Callers(),
 	})
@@ -55,14 +55,15 @@ func TestServicesReachOnlyTheReset(t *testing.T) {
 		name, token, route string
 		want               int
 	}{
-		{"the notifier resets", tokenOfNotifier, reset, http.StatusOK},
 		{"a replica forwards a reset", tokenOfDiscovery, reset, http.StatusOK},
-		{"the notifier rolls back", tokenOfNotifier, rollback, http.StatusForbidden},
+		{"auth rolls back", tokenOfAuth, rollback, http.StatusForbidden},
 		{"auth resets", tokenOfAuth, reset, http.StatusForbidden},
 		{"the registry reader asks for work", tokenOfRegistry, work, http.StatusOK},
 		{"the registry reader reports", tokenOfRegistry, results, http.StatusOK},
+		{"the registry reader checks pulls", tokenOfRegistry, pulls, http.StatusOK},
+		{"a replica checks pulls", tokenOfDiscovery, pulls, http.StatusForbidden},
 		{"the registry reader resets", tokenOfRegistry, reset, http.StatusForbidden},
-		{"the notifier reports registry results", tokenOfNotifier, results, http.StatusForbidden},
+		{"auth reports registry results", tokenOfAuth, results, http.StatusForbidden},
 		{"a replica asks for registry work", tokenOfDiscovery, work, http.StatusForbidden},
 	}
 	for _, c := range cases {

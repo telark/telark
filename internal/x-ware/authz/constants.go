@@ -60,8 +60,12 @@ const (
 	requestSeparator = " "
 	decimal          = 10
 	int64Bits        = 64
+	noNanoseconds    = 0
 	// How far a signed request's time may lie from the receiver's clock.
 	RequestSignatureWindow = 2 * time.Minute
+	// Signatures a receiver remembers, about 270 calls a second over the window.
+	RequestSeenCap = 1 << 15
+	nonceSeparator = ","
 	// A verified service on a route it doesn't call is a missing capability entry or a misused token.
 	logCallerRefused = "authz: refused service %q on route %q, which doesn't list it as a caller"
 )

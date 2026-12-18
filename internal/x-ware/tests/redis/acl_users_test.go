@@ -9,6 +9,7 @@ import (
 
 	"github.com/telark/telark/internal/data/images"
 	"github.com/telark/telark/internal/data/insights"
+	"github.com/telark/telark/internal/data/resources/application"
 	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
 	restconstants "github.com/telark/telark/internal/rest/constants"
 	"github.com/telark/telark/internal/x-ware/redis/stream"
@@ -21,13 +22,13 @@ const (
 	probeRules    = "resetchannels -@all +ping"
 	keyRule       = "~"
 	readKeyRule   = "%R~"
+	writeKeyRule  = "%W~"
 	selectorRule  = "%"
 	prefixSuffix  = "*"
 	globChars     = "?[\\"
 	userAuth      = "auth"
 	userDiscover  = "discovery"
 	userExporter  = "exporter"
-	userNotifier  = "notifier"
 	userAnalyzer  = "analyzer"
 	userScanner   = "scanner"
 	insightApp    = "billing:invoices"
@@ -53,7 +54,7 @@ type (
 // A key with a constant or builder outside a service's internal tree comes from it, so a renamed prefix fails here.
 func keyOwners(t *testing.T) map[string][]string {
 	t.Helper()
-	goServices := []string{userAuth, userDiscover, userExporter, userNotifier, userScanner}
+	goServices := []string{userAuth, userDiscover, userExporter, userScanner}
 	insightUsers := []string{userAnalyzer, userDiscover}
 	owners := map[string][]string{
 		"health_check": goServices,
@@ -70,7 +71,7 @@ func keyOwners(t *testing.T) map[string][]string {
 		insights.StreamJobs:                                insightUsers,
 		"insights:notified:billing/invoices":               {userDiscover},
 		"insights:notified-seeded":                         {userDiscover},
-		notifclient.EventsStream:                           {userExporter, userNotifier},
+		notifclient.EventsStream:                           {userDiscover, userExporter},
 		"notif:user:u-1:items":                             {userExporter},
 		"notif:changed":                                    {userExporter},
 		"exporter:snapshot:gc":                             {userExporter},
@@ -78,12 +79,14 @@ func keyOwners(t *testing.T) map[string][]string {
 		"cache:list:generation:users":                      {userExporter},
 		"get:users:u-1":                                    {userExporter},
 		"list:users:3:user:u-1":                            {userExporter},
-		"webhook:retry-after:ops:1-0":                      {userNotifier},
+		"webhook:retry-after:ops:1-0":                      {userDiscover},
+		application.UpdatesStream:                          {userDiscover},
+		"apps:applied:invoices":                            {userDiscover},
 		"config":                                           nil,
 		"session:u-1":                                      nil,
 	}
 	discovery := []string{"lock:app:invoices", "ops:invoices:1", "replica:pod-1:addr",
-		"election:prewarm", "prewarm:cycle", "reset:cooldown:invoices", "forcesync:queue", "force_sync:invoices",
+		"election:prewarm", "prewarm:cycle", "reset:cooldown:invoices",
 		"cleanup:empty_streak:invoices", "incident:state:invoices", "coalesce:buf:invoices", "history:floor:invoices",
 		"snap:pending:invoices", "rollback:applying:invoices", "streams:discovery:operations"}
 	for _, key := range append(discovery, streamKeys(t)...) {
@@ -157,10 +160,12 @@ func loadACL(t *testing.T) map[string][]string {
 	return rules
 }
 
-// A key rule is `~pattern` (read and write) or `%R~pattern` (read only).
+// A key rule is `~pattern` (read and write), `%R~pattern` (read only) or `%W~pattern` (write only).
 func keyPattern(rule string) (pattern string, isKey bool) {
-	if pattern, isKey = strings.CutPrefix(rule, readKeyRule); isKey {
-		return pattern, true
+	for _, prefix := range []string{readKeyRule, writeKeyRule} {
+		if pattern, isKey = strings.CutPrefix(rule, prefix); isKey {
+			return pattern, true
+		}
 	}
 	return strings.CutPrefix(rule, keyRule)
 }
@@ -174,13 +179,13 @@ func allows(rules []string, key string) bool {
 }
 
 func writeRules(rules []string) []string {
-	return slices.DeleteFunc(slices.Clone(rules), func(rule string) bool { return strings.HasPrefix(rule, selectorRule) })
+	return slices.DeleteFunc(slices.Clone(rules), func(rule string) bool { return strings.HasPrefix(rule, readKeyRule) })
 }
 
 func TestChartACLUsers_EachServiceReachesOnlyItsKeys(t *testing.T) {
 	rules := loadACL(t)
 	users := slices.Sorted(maps.Keys(rules))
-	want := []string{userAnalyzer, userAuth, probeUser, userDiscover, userExporter, userNotifier, userScanner}
+	want := []string{userAnalyzer, userAuth, probeUser, userDiscover, userExporter, userScanner}
 	if !slices.Equal(users, want) {
 		t.Fatalf("users = %v, want %v", users, want)
 	}
@@ -232,7 +237,8 @@ func checkServiceUserRules(t *testing.T, user string, userRules []string) {
 	}
 	for _, rule := range userRules {
 		if slices.Contains([]string{"allkeys", "allchannels", "allcommands", "nopass", "+@admin", "+@dangerous"}, rule) ||
-			strings.HasPrefix(rule, "&") || strings.HasPrefix(rule, selectorRule) && !strings.HasPrefix(rule, readKeyRule) {
+			strings.HasPrefix(rule, "&") ||
+			strings.HasPrefix(rule, selectorRule) && !strings.HasPrefix(rule, readKeyRule) && !strings.HasPrefix(rule, writeKeyRule) {
 			t.Errorf("user %s holds %s", user, rule)
 		}
 	}
@@ -263,7 +269,7 @@ func TestChartACLUsers_AnalyzerOnlyReadsImages(t *testing.T) {
 	}
 	for user, userRules := range rules {
 		for _, rule := range userRules {
-			if strings.HasPrefix(rule, selectorRule) && !slices.Contains(readOnlyRules[user], rule) {
+			if strings.HasPrefix(rule, readKeyRule) && !slices.Contains(readOnlyRules[user], rule) {
 				t.Errorf("user %s holds the read-only rule %s, want %v", user, rule, readOnlyRules[user])
 			}
 		}

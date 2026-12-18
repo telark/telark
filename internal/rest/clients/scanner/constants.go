@@ -5,6 +5,8 @@ import "time"
 const (
 	requestTimeout = 10 * time.Second
 	urlFormat      = "%s%s:%d"
+	localHost      = "localhost"
+	port           = 8081 // discovery listens on 8080 in the same pod
 	digestVariable = "{digest}"
 	queryMark      = "?"
 	paramOffset    = "offset"

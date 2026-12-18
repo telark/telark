@@ -94,8 +94,6 @@ func TestConnectivityGateErrorCounts(t *testing.T) {
 // An open circuit makes every retry a guaranteed instant failure, so the loop
 // must abort on the first attempt instead of sleeping through all of them.
 func TestCreateSnapshotStopsRetryingWhenOpen(t *testing.T) {
-	t.Setenv(constants.EnvSnapshotWriteMaxAttempts, "3")
-	t.Setenv(constants.EnvSnapshotWriteRetryIntervalSec, "2")
 	resetExporter(t)
 	for range constants.CircuitBreakerRestFailureThreshold {
 		_ = clients.GuardStatusError(constants.ErrRestCallFailed, func() *response.GenericResponse {

@@ -9,7 +9,6 @@ import (
 
 	"github.com/redis/go-redis/v9"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
-	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
@@ -39,7 +38,7 @@ func RunConsumerWorker(
 
 	go runStaleReclaimer(ctx, coord, replicaID, rdb)
 
-	retryAfter := config.RedisDialRetryInterval()
+	retryAfter := constants.RedisRetryIntervalSec * time.Second
 
 	for {
 		if ctx.Err() != nil {
@@ -50,8 +49,8 @@ func RunConsumerWorker(
 			constants.StreamOperations,
 			constants.ConsumerGroupName,
 			replicaID,
-			coord.Config.BatchSize,
-			coord.Config.BatchBlockDuration,
+			constants.CoordinationBatchSize,
+			constants.CoordinationBatchBlock,
 		)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -75,7 +74,7 @@ func RunConsumerWorker(
 }
 
 func runStaleReclaimer(ctx context.Context, coord *CoordinationBundle, replicaID string, rdb *redis.Client) {
-	ticker := time.NewTicker(coord.Config.StaleClaimInterval)
+	ticker := time.NewTicker(constants.CoordinationStaleClaimInterval)
 	defer ticker.Stop()
 
 	for {
@@ -95,7 +94,7 @@ func reclaimStaleMessages(ctx context.Context, coord *CoordinationBundle, replic
 		constants.StreamOperations,
 		constants.ConsumerGroupName,
 		replicaID,
-		coord.Config.StaleClaimMinIdle,
+		constants.CoordinationStaleClaimMinIdle,
 		int64(xwareredis.StreamStaleClaimMaxCount),
 	)
 	if err != nil {
@@ -155,7 +154,7 @@ func handleStaleClaim(ctx context.Context, coord *CoordinationBundle, msg redis.
 	if state.Status != constants.StatusInProgress || state.StartedAt == nil {
 		return
 	}
-	if time.Since(*state.StartedAt) <= coord.Config.StaleClaimMinIdle {
+	if time.Since(*state.StartedAt) <= constants.CoordinationStaleClaimMinIdle {
 		return
 	}
 	_ = coord.State.UpdateStep(ctx, stateKey, constants.StepFailed, constants.StatusFailed)
@@ -174,7 +173,7 @@ func processMessage(
 	mf := parseMessageFields(msg)
 	lg.Info(fmt.Sprintf(string(constants.LogConsumerProcessing), mf.appName, mf.attempts))
 
-	if mf.attempts >= coord.Config.MaxRetryAttempts {
+	if mf.attempts >= constants.CoordinationMaxRetryAttempts {
 		markPermanentFailure(ctx, coord, mf, msg.ID)
 		return
 	}
@@ -182,7 +181,7 @@ func processMessage(
 	lockKey := constants.KeyPrefixLockApp + mf.appName
 	lockValue := replicaID + constants.ColonSeparator + mf.cycleID
 
-	acquired, err := coord.Lock.Acquire(ctx, lockKey, lockValue, coord.Config.LockTTL)
+	acquired, err := coord.Lock.Acquire(ctx, lockKey, lockValue, constants.CoordinationLockTTL)
 	if err != nil || !acquired {
 		lg.Error(fmt.Sprintf(string(constants.ErrConsumerLockNotAcquired), mf.appName))
 		return
@@ -232,7 +231,7 @@ func executeLockedWork(
 	_ = coord.Lock.Release(ctx, lock.key, lock.value)
 
 	nextAttempt := mf.attempts + constants.DefaultAddValue
-	if nextAttempt < coord.Config.MaxRetryAttempts {
+	if nextAttempt < constants.CoordinationMaxRetryAttempts {
 		retryEnqueue(ctx, coord, msg, nextAttempt)
 		_ = coord.Stream.Ack(ctx, constants.StreamOperations, constants.ConsumerGroupName, msg.ID)
 		return
@@ -259,13 +258,13 @@ func runLockHeartbeat(
 	coord *CoordinationBundle,
 	lockKey, lockValue, appName string,
 ) {
-	ticker := time.NewTicker(coord.Config.LockHeartbeatInterval)
+	ticker := time.NewTicker(constants.CoordinationLockHeartbeat)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case <-ticker.C:
-			ok, err := coord.Lock.Extend(ctx, lockKey, lockValue, coord.Config.LockTTL)
+			ok, err := coord.Lock.Extend(ctx, lockKey, lockValue, constants.CoordinationLockTTL)
 			if !ok || err != nil {
 				lg.Error(fmt.Sprintf(string(constants.ErrConsumerLockLost), appName))
 				cancelHB()

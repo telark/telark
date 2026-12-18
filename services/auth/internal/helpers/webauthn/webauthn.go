@@ -80,8 +80,8 @@ func instanceFor(cfg *config.WebAuthnConfig, rpID string, origins []string) (*we
 
 	timeout := webauthn.TimeoutConfig{
 		Enforce:    constants.DefaultWebAuthnEnforce,
-		Timeout:    time.Duration(cfg.ChallengeTimeout) * time.Second,
-		TimeoutUVD: time.Duration(cfg.ChallengeTimeout) * time.Second,
+		Timeout:    constants.ChallengeTimeout * time.Second,
+		TimeoutUVD: constants.ChallengeTimeout * time.Second,
 	}
 	wa, err := webauthn.New(&webauthn.Config{
 		RPDisplayName: cfg.RPName,

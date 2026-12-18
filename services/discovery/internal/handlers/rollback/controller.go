@@ -85,7 +85,7 @@ func (c *Controller) Run(ctx context.Context) {
 	queue := workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[string]())
 	factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(
 		c.dyn,
-		kcorefactory.JitteredResync(dconfig.RollbackInformerResync(), dconfig.InformerResyncJitterFraction()),
+		kcorefactory.JitteredResync(constants.RollbackInformerResyncSec*time.Second, constants.InformerResyncJitterFraction),
 		metav1.NamespaceAll,
 		nil,
 	)
@@ -109,13 +109,13 @@ func (c *Controller) Run(ctx context.Context) {
 }
 
 func (c *Controller) initClients() error {
-	qps, burst := dconfig.RollbackK8sClientRateLimit()
-	dyn, err := kcorek8s.NewDynamicClientWithRateLimit(qps, burst)
+	dyn, err := kcorek8s.NewDynamicClientWithRateLimit(constants.RollbackK8sClientQPS, constants.RollbackK8sClientBurst)
 	if err != nil {
 		return err
 	}
 	c.dyn = dyn
-	logger.Info(fmt.Sprintf(string(constants.InfoRollbackClientBudget), qps, burst))
+	logger.Info(fmt.Sprintf(string(constants.InfoRollbackClientBudget),
+		constants.RollbackK8sClientQPS, constants.RollbackK8sClientBurst))
 	c.mapper = kcorek8s.NewDeferredRESTMapper(c.kubeClient)
 	return nil
 }

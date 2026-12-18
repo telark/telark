@@ -11,7 +11,6 @@ import (
 	"github.com/telark/telark/internal/rest/clients/shared"
 	snapshotsclient "github.com/telark/telark/internal/rest/clients/snapshots"
 	"github.com/telark/telark/services/discovery/internal/circuitbreaker"
-	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -38,10 +37,8 @@ func (c *SnapshotClient) CreateSnapshotAndReturnPath(
 	generation int,
 	manifest any,
 ) (string, error) {
-	attemptMax := config.SnapshotWriteMaxAttempts()
-	interval := config.SnapshotWriteRetryInterval()
 	var lastErr error
-	for attempt := constants.DefaultAddValue; attempt <= attemptMax; attempt++ {
+	for attempt := constants.DefaultAddValue; attempt <= constants.SnapshotWriteMaxAttempts; attempt++ {
 		path, err := c.createSnapshotOnce(id, scope, namespace, generation, manifest)
 		if err == nil {
 			return path, nil
@@ -50,8 +47,8 @@ func (c *SnapshotClient) CreateSnapshotAndReturnPath(
 			return constants.EmptyString, err
 		}
 		lastErr = err
-		if attempt < attemptMax {
-			time.Sleep(interval)
+		if attempt < constants.SnapshotWriteMaxAttempts {
+			time.Sleep(constants.SnapshotWriteRetryIntervalSec * time.Second)
 		}
 	}
 	return constants.EmptyString, lastErr

@@ -235,7 +235,7 @@ func (s *Storage) queueWebhookEvent(ctx context.Context, n notiftypes.Notificati
 	}
 }
 
-// Redis is untrusted: the notifier delivers only what verifies against the key the two share.
+// Redis is untrusted: discovery delivers only what verifies against the key the two share.
 func signedEvent(n notiftypes.Notification) (string, error) {
 	payload, err := json.Marshal(notifclient.QueuedEvent{
 		Type:      n.Type,

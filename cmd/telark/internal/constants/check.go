@@ -127,12 +127,12 @@ const (
 	ModePerformance = "performance"
 	// The requests of every pod `helm template` renders from the chart's defaults in each mode, so without Ollama,
 	// then the ones ollama.enabled=true adds, the same in every mode.
-	MinimalCPUMillis     = 1150
-	MinimalMemoryMiB     = 1544
-	StandardCPUMillis    = 1500
-	StandardMemoryMiB    = 1992
-	PerformanceCPUMillis = 2550
-	PerformanceMemoryMiB = 4680
+	MinimalCPUMillis     = 1000
+	MinimalMemoryMiB     = 1352
+	StandardCPUMillis    = 1300
+	StandardMemoryMiB    = 1736
+	PerformanceCPUMillis = 2200
+	PerformanceMemoryMiB = 4040
 	OllamaCPUMillis      = 250
 	OllamaMemoryMiB      = 1536
 	CapacityMode         = "the %s mode"

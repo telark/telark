@@ -94,6 +94,7 @@ const (
 	ScanMetaKey         = "images:scanmeta"
 	ScanSettingsKey     = "images:scanconf"
 	ScanFieldRepository = "repository"
+	RepositoryParam     = "repository"
 	ScanFieldDigest     = "digest"
 	MaxScanQueue        = 5000
 

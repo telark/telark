@@ -5,7 +5,6 @@ const (
 	ActionViewApplicationsSnapshots       = "viewapplicationssnapshots"
 	ActionViewApplicationSnapshotManifest = "viewapplicationsnapshotmanifest"
 	ActionEditApplication                 = "editapplication"
-	ActionForceApplicationSync            = "forceapplicationsync"
 	ActionRollbackApplication             = "rollbackapplication"
 	ActionDeleteApplication               = "deleteapplication"
 )
@@ -80,7 +79,7 @@ const (
 var DenyableActions = map[string][]string{
 	ScopeApplications: {
 		ActionViewApplicationsRollbacks, ActionViewApplicationsSnapshots, ActionViewApplicationSnapshotManifest,
-		ActionEditApplication, ActionForceApplicationSync, ActionRollbackApplication, ActionDeleteApplication,
+		ActionEditApplication, ActionRollbackApplication, ActionDeleteApplication,
 	},
 	ScopeGroups: {
 		ActionViewGroupsCategories, ActionViewGroupAttachedRoles, ActionCreateGroup, ActionEditGroup,

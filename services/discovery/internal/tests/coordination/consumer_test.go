@@ -8,7 +8,6 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
-	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/coordination"
 )
@@ -38,7 +37,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	consumerRedis = redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	consumerBundle = coordination.NewCoordinationBundle(consumerRedis, consumerReplica, config.LoadCoordinationConfig())
+	consumerBundle = coordination.NewCoordinationBundle(consumerRedis, consumerReplica)
 	ctx, cancel := context.WithCancel(context.Background())
 	if err := consumerBundle.Stream.EnsureConsumerGroup(ctx, constants.StreamOperations, constants.ConsumerGroupName); err != nil {
 		panic(err)
@@ -59,7 +58,7 @@ func TestRunConsumerWorkerFailsAnExhaustedMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload := coordination.GenerateMsgPayload(
-		exhaustedApp, exhaustedNS, cycleID, exhaustedOp, exhaustedEnqueued, consumerBundle.Config.MaxRetryAttempts)
+		exhaustedApp, exhaustedNS, cycleID, exhaustedOp, exhaustedEnqueued, constants.CoordinationMaxRetryAttempts)
 	if _, err := consumerBundle.Stream.Publish(ctx, constants.StreamOperations, payload); err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +82,7 @@ func TestRunConsumerWorkerReleasesTheLockAfterAFailedAttempt(t *testing.T) {
 	}
 	payload := coordination.GenerateMsgPayload(
 		failingApp, exhaustedNS, cycleID, exhaustedOp, exhaustedEnqueued,
-		consumerBundle.Config.MaxRetryAttempts-constants.DefaultAddValue)
+		constants.CoordinationMaxRetryAttempts-constants.DefaultAddValue)
 	if _, err := consumerBundle.Stream.Publish(ctx, constants.StreamOperations, payload); err != nil {
 		t.Fatal(err)
 	}

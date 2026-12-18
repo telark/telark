@@ -20,7 +20,7 @@ maintainers:
     email: contact@telark.io
     url: https://github.com/telark
 annotations:
-  artifacthub.io/license: Elastic-2.0
+  artifacthub.io/license: Apache-2.0
   artifacthub.io/prerelease: "false"
   artifacthub.io/operator: "false"
   artifacthub.io/links: |

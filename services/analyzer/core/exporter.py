@@ -13,7 +13,6 @@ import httpx
 
 from core.app_logger import logger
 from core.config import (
-    ANALYZER_REVIEW_TICK_SEC,
     APPLICATION_URL_TEMPLATE,
     APPLICATIONS_URL,
     CONFIG_URL,
@@ -25,6 +24,7 @@ from core.constants import (
     AI_FIELD_AUTO_ANALYZE,
     AI_FIELD_ENABLED,
     AI_FIELD_MODEL,
+    ANALYZER_REVIEW_TICK_SEC,
     DEFAULT_ANALYZER_MODEL,
     ENVELOPE_DATA,
     EXPORTER_LIST_TIMEOUT_S,

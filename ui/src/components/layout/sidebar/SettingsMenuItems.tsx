@@ -45,7 +45,7 @@ const SETTINGS_ROUTES = {
   aiInsights: `${APP_ROUTES.SETTINGS}/insights`,
   discovery: `${APP_ROUTES.SETTINGS}/discovery`,
   storage: `${APP_ROUTES.SETTINGS}/storage`,
-  images: `${APP_ROUTES.SETTINGS}/images`,
+  images: `${APP_ROUTES.SETTINGS}/inventory`,
   identityProvider: APP_ROUTES.AUTHENTICATION,
   about: `${APP_ROUTES.SETTINGS}/about`,
 } as const;

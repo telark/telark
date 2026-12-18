@@ -33,7 +33,6 @@ export const APPLICATIONS_UI = {
     UNHEALTHY: 'Down',
     UNKNOWN: 'Unknown',
   },
-  TOOLBAR_BULK_FORCE_SYNC: 'Force Sync',
   TOOLBAR_BULK_RESET: 'Reset',
   TOOLBAR_BULK_RESET_CONFIRM_TITLE: 'Reset selected applications?',
   TOOLBAR_BULK_RESET_CONFIRM_MESSAGE:
@@ -103,9 +102,6 @@ export const APPLICATIONS_UI = {
     },
     DETAILS_TOOLBAR: {
       MORE_LABEL: 'More',
-      SYNCED_PREFIX: 'Synced',
-      NEVER_SYNCED: 'Never synced',
-      SEPARATOR: '·',
     },
     RESOURCES: {
       TITLE: 'Resources',
@@ -329,13 +325,9 @@ export const APPLICATIONS_UI = {
     ACTIONS: {
       VIEW: 'View',
       EDIT: 'Edit',
-      FORCE_SYNC: 'Force Sync',
       MANAGE_SNAPSHOTS: 'Manage Snapshots',
       MANAGE_ROLLBACKS: 'Manage Rollbacks',
-      SYNC_DISABLED_TOOLTIP: 'Unavailable while a sync is in progress.',
       EDIT_PERMISSION_DENIED_TOOLTIP: 'You do not have permission to edit applications',
-      FORCE_SYNC_PERMISSION_DENIED_TOOLTIP: 'You do not have permission to sync applications',
-      FORCE_SYNC_FAILED: 'Force sync request failed.',
       RESET_FAILED: 'Could not reset the application.',
       VIEW_SNAPSHOTS_PERMISSION_DENIED_TOOLTIP: 'You do not have permission to view snapshots',
       VIEW_ROLLBACKS_PERMISSION_DENIED_TOOLTIP: 'You do not have permission to view rollbacks',
@@ -345,10 +337,6 @@ export const APPLICATIONS_UI = {
       RESET_CONFIRM_TITLE: 'Reset application?',
       RESET_CONFIRM_MESSAGE:
         'Resetting clears the history, snapshots and rollbacks of this application. Kubernetes resources in your cluster are not touched. The application is rediscovered on the next scan.',
-    },
-    SYNC_STATUS: {
-      SYNCING: 'Syncing',
-      FAILED: 'Sync failed',
     },
   },
 } as const;

@@ -212,7 +212,7 @@ func collectSnapshotItems(ctx context.Context, resources []application.Resource)
 	var mu sync.Mutex
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(constants.SnapshotItemFetchConcurrency)
-	fetchTimeout := config.SnapshotFetchTimeout()
+	fetchTimeout := constants.SnapshotFetchTimeoutMs * time.Millisecond
 	for i := range resources {
 		res := resources[i]
 		g.Go(func() error {

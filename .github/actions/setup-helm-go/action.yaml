@@ -16,6 +16,4 @@ runs:
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version: ${{ inputs.go-version }}
-        # Keyed on the file that pins helm-docs, the only thing `go run` builds here,
-        # so the cache survives module dependency bumps (a cold build costs 25-35 s).
         cache-dependency-path: .github/actions/helm-docs-regenerate/action.yaml

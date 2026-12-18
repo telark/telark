@@ -119,7 +119,7 @@ func TestEnqueueSkipsPlainChange(t *testing.T) {
 	testutil.Equal(t, "xlen", len(jobs(t, rdb)), constants.DefaultInitValue)
 }
 
-// The publish reaches the exporter through NATS and the notifier; a job queued
+// The publish reaches the exporter through the update stream; a job queued
 // before the store held the new entry made the analyzer correlate the previous
 // change. The XADD waits until the stored generation caught up.
 func TestEnqueueWaitsForStoreToHoldTheGeneration(t *testing.T) {

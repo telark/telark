@@ -41,7 +41,6 @@ const (
 	KeyCPU             = "cpu"
 	KeyMemory          = "memory"
 	ValueRuntime       = "ollama.enabled=%t"
-	ValueOldRuntime    = "app.ollama.enabled=null"
 	OllamaSelector     = LabelName + SelectorEquals + KeyOllama + "," + LabelInstance + SelectorEquals + ReleaseName
 	MsgRuntimeSwitch   = "Setting ollama.enabled=%t on the installed %s, every other value kept.\n"
 	MsgRuntimeProfile  = "Setting ollama.enabled=true and the %s runtime profile on the installed %s, every other value kept.\n"
@@ -49,9 +48,7 @@ const (
 	MsgRuntimePods     = "The bundled model runtime (Ollama) has %d of %d pods ready.\n"
 	MsgInsightsOn      = "Insights is on, with the model %s.\n"
 	MsgInsightsOff     = "Insights is off. Its model is %s.\n"
-	RuntimeKeySince    = "0.2.0"
 	ErrRuntimeCheckout = "the chart in %s is version %s, not the installed %s: pass a checkout of the installed version"
-	ErrRuntimeTooOld   = "the installed %s reads no ollama.enabled, which this command sets: run telark upgrade first"
 	ErrRuntimeProfile  = "unknown runtime profile %q: use tiny, cpu4, cpu8 or gpu"
 	ErrListRuntime     = "list the model runtime's Deployments in namespace %q: %w"
 )

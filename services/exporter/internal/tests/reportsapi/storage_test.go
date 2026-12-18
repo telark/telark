@@ -1,8 +1,10 @@
 package reportsapi
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -11,6 +13,7 @@ import (
 	reportshandler "github.com/telark/telark/services/exporter/internal/handlers/reports"
 	"github.com/telark/telark/services/exporter/internal/managers/envs"
 	reportsutil "github.com/telark/telark/services/exporter/internal/utils/reports"
+	snaputil "github.com/telark/telark/services/exporter/internal/utils/snapshot"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -29,6 +32,11 @@ const (
 	claimAPIVersion  = "v1"
 	claimKind        = "PersistentVolumeClaim"
 	createStep       = "create"
+	snapshotBytes    = 4096
+	snapshotFileMode = 0o600
+
+	statsRefreshEnv    = "SNAPSHOT_STATS_REFRESH_SEC"
+	statsWalkedPerRead = "0"
 )
 
 type storageSpace struct {
@@ -53,6 +61,18 @@ func readStorage(t *testing.T) storageInfo {
 		t.Fatalf(statusFmt, "storage", rec.Code, http.StatusOK)
 	}
 	return decodeData[storageInfo](t, rec)
+}
+
+func setClaim(t *testing.T) {
+	t.Helper()
+	claim := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": claimAPIVersion,
+		"kind":       claimKind,
+		"metadata":   map[string]any{"name": storagePVC, "namespace": storageNamespace},
+		"status":     map[string]any{"capacity": map[string]any{"storage": claimCapacity}},
+	}}
+	k8sclient.SetDynamicClient(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), claim))
+	t.Cleanup(func() { k8sclient.SetDynamicClient(nil) })
 }
 
 func TestReportsStorageCountsReportsAndNamesTheClaim(t *testing.T) {
@@ -81,14 +101,7 @@ func TestReportsStorageCountsReportsAndNamesTheClaim(t *testing.T) {
 func TestReportsStorageReadsTheClaimCapacity(t *testing.T) {
 	t.Setenv(constants.ReportsPVCNameEnv, storagePVC)
 	t.Setenv(constants.ReportsPVCNamespaceEnv, storageNamespace)
-	claim := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": claimAPIVersion,
-		"kind":       claimKind,
-		"metadata":   map[string]any{"name": storagePVC, "namespace": storageNamespace},
-		"status":     map[string]any{"capacity": map[string]any{"storage": claimCapacity}},
-	}}
-	k8sclient.SetDynamicClient(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), claim))
-	t.Cleanup(func() { k8sclient.SetDynamicClient(nil) })
+	setClaim(t)
 	setRoot(t)
 	if rec := create(t, createBody(t, actor)); rec.Code != http.StatusOK {
 		t.Fatalf(statusFmt, createStep, rec.Code, http.StatusOK)
@@ -99,6 +112,42 @@ func TestReportsStorageReadsTheClaimCapacity(t *testing.T) {
 	}
 	if got.Consumed.Percent == nil || got.Available.Percent == nil || got.Total.Percent != nil {
 		t.Fatalf("known capacity = %+v, want percentages on consumed and available only", got)
+	}
+}
+
+// Both kinds share the claim: each answer reports its own use, and both the same space left.
+func TestStorageLeftCountsSnapshotsAndReports(t *testing.T) {
+	for _, env := range []string{constants.ReportsPVCNameEnv, constants.SnapshotsPVCNameEnv} {
+		t.Setenv(env, storagePVC)
+	}
+	for _, env := range []string{constants.ReportsPVCNamespaceEnv, constants.SnapshotsPVCNamespaceEnv} {
+		t.Setenv(env, storageNamespace)
+	}
+	setClaim(t)
+	setRoot(t)
+	snapshots := t.TempDir()
+	t.Setenv(constants.SnapshotsPathEnv, snapshots)
+	t.Setenv(statsRefreshEnv, statsWalkedPerRead)
+	envs.InitSnapshotsPath()
+	envs.InitSnapshotStatsRefreshInterval()
+	if err := os.WriteFile(filepath.Join(snapshots, "V1.json"), make([]byte, snapshotBytes), snapshotFileMode); err != nil {
+		t.Fatal(err)
+	}
+	if rec := create(t, createBody(t, actor)); rec.Code != http.StatusOK {
+		t.Fatalf(statusFmt, createStep, rec.Code, http.StatusOK)
+	}
+	reports, infos := readStorage(t), snaputil.BuildSnapshotInfos()
+	left := claimBytes - snapshotBytes - reports.Consumed.Bytes
+	if reports.Consumed.Bytes == noBytes || reports.Available.Bytes != left {
+		t.Fatalf("reports = %+v, want %d bytes left", reports, left)
+	}
+	if infos.ConsumedSpace.Bytes != snapshotBytes || infos.AvailableSpace.Bytes != left {
+		t.Fatalf("snapshots = %+v, want %d bytes used and %d left", infos, snapshotBytes, left)
+	}
+	available, total, percent := snaputil.GetStorageInfo()
+	used := fmt.Sprintf("%d%%", (claimBytes-left)*100/claimBytes)
+	if available != snaputil.FormatBytes(left) || total != snaputil.FormatBytes(claimBytes) || percent != used {
+		t.Fatalf("storage info = %s of %s, %s used, want %s used", available, total, percent, used)
 	}
 }
 

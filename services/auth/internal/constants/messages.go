@@ -63,7 +63,6 @@ const (
 	LogCleanupFinalizerRestored   messages.Message = "[cleanup] finalizer restored: type=%s id=%s"
 	LogCleanupManagerStarted      messages.Message = "[cleanup] manager started: workersPerType=%d"
 	LogCleanupManagerStopped      messages.Message = "[cleanup] manager stopped"
-	LogCleanupEnvInvalid          messages.Message = "[cleanup] %s must be a positive integer, using the default %d"
 	LogEnvInvalid                 messages.Message = "%s must be a positive integer, using the default %d"
 	LogEnvInvalidHops             messages.Message = "%s must be zero or a positive integer, using the default %d"
 	WarnRateLimitGlobalReached    messages.Message = "rate limit: %s reached its cap of %d starts for this minute"

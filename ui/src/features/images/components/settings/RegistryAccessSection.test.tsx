@@ -191,7 +191,7 @@ describe('registry access settings', () => {
   it('opens from Settings > Images', async () => {
     signIn();
     mockReads();
-    renderApp(<AppRoutes />, { route: '/settings/images' });
+    renderApp(<AppRoutes />, { route: '/settings/inventory' });
 
     expect(await screen.findByText(R.TITLE)).toBeInTheDocument();
     expect(screen.getAllByText(SETTINGS_CONSTANTS.SECTIONS.IMAGES.label).length).toBeGreaterThan(0);
@@ -199,7 +199,7 @@ describe('registry access settings', () => {
 
   it('shows the lock card without settings read', async () => {
     signIn();
-    renderApp(<AppRoutes />, { route: '/settings/images', seed: seedWithoutScope('settings') });
+    renderApp(<AppRoutes />, { route: '/settings/inventory', seed: seedWithoutScope('settings') });
 
     expect(
       await screen.findByText(

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 
 	imagedata "github.com/telark/telark/internal/data/images"
 	"github.com/telark/telark/internal/rest/base"
@@ -22,6 +23,12 @@ func NewClient() *Client {
 
 func (c *Client) RegistryWork() (*imagedata.RegistryWork, error) {
 	return shared.GetTyped[imagedata.RegistryWork](c.Client, eps.RegistryWork)
+}
+
+// RegistryPulls answers which of the repositories the scanner waits for may get a pull token.
+func (c *Client) RegistryPulls(repositories []string) (*imagedata.ScanPulls, error) {
+	query := url.Values{imagedata.RepositoryParam: repositories}.Encode()
+	return shared.GetTyped[imagedata.ScanPulls](c.Client, eps.RegistryPulls+base.Endpoint(queryMark+query))
 }
 
 func (c *Client) ReportRegistry(report *imagedata.RegistryReport) error {

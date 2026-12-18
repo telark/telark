@@ -1,16 +1,15 @@
 {{/*
-Ingress isolation for telark's own pods and NATS. Policies are additive: the
+Ingress isolation for telark's own pods. Policies are additive: the
 default deny selects every telark pod, the allows below open only what each
 needs. The dashboard is the one entry point from outside the release (Ingress,
 Gateway or port-forward); the APIs take traffic from telark pods only. Egress
 stays open here: the services reach the API server, the OIDC issuer and each other.
-The registry reader, the scanner and Ollama carry their own policies, which also limit egress
-(registry-, scanner- and ollama-networkpolicy), and Valkey has its subchart's.
+The registry reader and Ollama carry their own policies, which also limit egress
+(registry- and ollama-networkpolicy), and Valkey has its subchart's.
 */}}
 {{- if (include "telark.modeValues" . | fromYaml).app.security.networkPolicy.enabled }}
 {{- $selector := include "telark.selectorLabels" (dict "root" .) }}
 {{- $ui := .Values.services.ui.name }}
-{{- $scanner := .Values.services.scanner.name }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -39,7 +38,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: NotIn
-        values: [{{ $ui | quote }}, {{ $scanner | quote }}]
+        values: [{{ $ui | quote }}]
   policyTypes:
     - Ingress
   ingress:
@@ -50,6 +49,16 @@ spec:
       ports:
         - port: http
           protocol: TCP
+    {{- if .Values.services.scanner.enabled }}
+    # Only discovery's pod names this port: the scanner, which takes the registry reader's pull tokens.
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "telark.selectorLabels" (dict "root" . "component" .Values.services.registry.name) | nindent 14 }}
+      ports:
+        - port: scanner
+          protocol: TCP
+    {{- end }}
 {{- if .Values.services.ui.enabled }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -68,51 +77,6 @@ spec:
   ingress:
     - ports:
         - port: http
-          protocol: TCP
-{{- end }}
-{{- if .Values.nats.enabled }}
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: {{ include "telark.fullname" . }}-nats
-  namespace: {{ .Release.Namespace }}  # subchart pods follow -n, not app.namespace
-  labels:
-    {{- include "telark.labels" . | nindent 4 }}
-    app.kubernetes.io/component: nats
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: nats
-      app.kubernetes.io/instance: {{ .Release.Name }}
-  policyTypes:
-    - Ingress
-  ingress:
-    {{- $clients := list }}
-    {{- range $name, $svc := .Values.services }}
-    {{- if and $svc.enabled (dig "useNatsCreds" false $svc) }}
-    {{- $clients = append $clients $svc.name }}
-    {{- end }}
-    {{- end }}
-    {{- if $clients }}
-    - from:
-        {{- range $clients }}
-        - podSelector:
-            matchLabels:
-              {{- include "telark.selectorLabels" (dict "root" $ "component" .) | nindent 14 }}
-        {{- end }}
-      ports:
-        - port: 4222
-          protocol: TCP
-    {{- end }}
-    # Route traffic between NATS replicas, should the server ever be clustered.
-    - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: nats
-              app.kubernetes.io/instance: {{ .Release.Name }}
-      ports:
-        - port: 6222
           protocol: TCP
 {{- end }}
 {{- end }}

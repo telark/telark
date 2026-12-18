@@ -261,7 +261,7 @@ func (m *module) nameOf(expr ast.Expr) string {
 func TestEveryRouteAServiceCallsIsInItsMap(t *testing.T) {
 	m := newModule()
 	routes, callers := m.routes(t), authz.Callers()
-	for _, service := range []string{dataconstants.ServiceAuth, dataconstants.ServiceDiscovery, dataconstants.ServiceNotifier} {
+	for _, service := range []string{dataconstants.ServiceAuth, dataconstants.ServiceDiscovery} {
 		called := false
 		for endpoint := range m.endpoints(t, service) {
 			for _, key := range routes[endpoint] {

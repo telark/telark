@@ -10,7 +10,6 @@ const (
 	GetApplicationByName    base.Endpoint = applicationByName
 	PatchApplicationByName  base.Endpoint = applicationByName
 	DeleteApplicationByName base.Endpoint = applicationByName
-	SyncApplication         base.Endpoint = "applications/{name}/sync"
 	ResetApplication        base.Endpoint = "applications/{name}/reset"
 	DiscoveryStatus         base.Endpoint = "discovery/status"
 

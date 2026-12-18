@@ -54,7 +54,6 @@ const (
 	telarkGroup    = "telark.io/v1alpha1"
 	configKind     = "TelarkConfig"
 	configName     = "default"
-	authRequestsAt = "authrequests.telark.io"
 	keyBytes       = 32
 )
 

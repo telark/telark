@@ -27,7 +27,7 @@ func RateLimitTrustedHops() int {
 	return int(hops)
 }
 
-// A zero limit would refuse every start, so only a positive value is taken.
+// A zero limit would refuse every start and zero workers would stop the cleanup, so only a positive value is taken.
 func positiveOrDefault(key string, fallback int64) int64 {
 	value, err := getEnvAsInt64OrDefault(key, fallback)
 	if err != nil || value <= constants.DefaultInitValue {

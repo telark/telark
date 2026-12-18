@@ -23,11 +23,12 @@ from analysis.insights import TriageError, apply_triage, mark_queued
 from api.authz import require_any
 from core import exporter
 from core.app_logger import logger
-from core.config import ANALYZER_QUEUE_MAX, CORS_ALLOWED_ORIGINS, OLLAMA_AUTO_PULL, SESSION_COOKIE
+from core.config import CORS_ALLOWED_ORIGINS, OLLAMA_AUTO_PULL, SESSION_COOKIE
 from core.constants import (
     ACTION_ANALYZE_INSIGHTS,
     ACTION_CONTROL_AI_INSIGHTS,
     ACTION_TRIAGE_INSIGHTS,
+    ANALYZER_QUEUE_MAX,
     ANALYZE_PATH,
     API_ERROR_ANALYZER_DISABLED,
     API_ERROR_AUTO_PULL_DISABLED,

@@ -127,7 +127,6 @@ func TestResetApplicationFailureClearsCooldown(t *testing.T) {
 		constants.KeyPrefixIncidentState + siblingApp,
 		constants.KeyPrefixGraceScale + siblingApp,
 		constants.KeyPrefixLockApp + siblingApp,
-		constants.ForceSyncStateKeyPrefix + siblingApp,
 		insightsdata.DocumentKey(analyzerNamespace, siblingApp),
 		insightsdata.DocumentKey(shopApp, siblingApp),
 	}
@@ -179,17 +178,12 @@ func expectAnalyzerRefs(t *testing.T, mr *miniredis.Miniredis, want []string) {
 	testutil.Equal(t, constants.KeyAnalyzerReview+" fields", strings.Join(fields, refSeparator), strings.Join(want, refSeparator))
 }
 
-// Resetting or syncing an application the store does not know answered 200 and 500.
-func TestResetAndSyncOfUnknownApplicationAre404(t *testing.T) {
+// Resetting an application the store does not know answered 200.
+func TestResetOfUnknownApplicationIs404(t *testing.T) {
 	stubExporter(t, func(*http.Request) *http.Response {
 		return jsonResponse(t, http.StatusNotFound, map[string]any{"status": http.StatusNotFound, "message": "not found"})
 	})
 	testutil.Equal(t, "reset", resetApplication("nope").Code, http.StatusNotFound)
-
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody)
-	applications.SyncApplication(rec, mux.SetURLVars(req, map[string]string{constants.NameParam: "nope"}))
-	testutil.Equal(t, "sync", rec.Code, http.StatusNotFound)
 }
 
 // A leader ID is a pod name, which no DNS resolves behind a ClusterIP Service;

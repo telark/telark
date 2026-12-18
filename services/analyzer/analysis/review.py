@@ -23,8 +23,10 @@ import httpx
 from redis import RedisError
 
 from core import exporter
-from core.config import ANALYZER_REVIEW_WORKLOADS_MAX, ANALYZER_USAGE_MIN_SAMPLES, ANALYZER_USAGE_MIN_SPAN_SEC
 from core.constants import (
+    ANALYZER_REVIEW_WORKLOADS_MAX,
+    ANALYZER_USAGE_MIN_SAMPLES,
+    ANALYZER_USAGE_MIN_SPAN_SEC,
     EVENT_NAMESPACES_MAX,
     FAMILY_APP,
     FAMILY_DOCUMENT,

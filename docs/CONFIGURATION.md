@@ -133,17 +133,17 @@ The value reaches the exporter alone, as `BOOTSTRAP_DEVICE_BOUND_ONLY`. Empty th
 |---|---|
 | `minimal` | Development, demos, evaluation. Single replica, no autoscaling, no PDBs |
 | `standard` | Small and mid-size production. Services start at 1 replica and scale on CPU up to 3 (HPA), except the exporter ([Exporter storage](#exporter-storage)). `vpa.enabled: true` adds vertical scaling |
-| `performance` | Large clusters. As `standard`, with an HPA ceiling of 5, disruption budgets that let a drain take one pod at a time, larger requests and limits, 2 GiB exporter volumes |
+| `performance` | Large clusters. As `standard`, with an HPA ceiling of 5, disruption budgets that let a drain take one pod at a time, larger requests and limits, a 4 GiB exporter volume |
 
-Valkey, NATS, Kyverno, metrics-server and Ollama have the same defaults in every mode (Helm resolves subchart values before the mode is known). Size Valkey on large installs ([Subcharts](#subcharts)).
+Valkey, Kyverno, metrics-server and Ollama have the same defaults in every mode (Helm resolves subchart values before the mode is known). Size Valkey on large installs ([Subcharts](#subcharts)).
 
 Ephemeral storage is the same in every mode: each service container requests `50Mi` for its logs (the kubelet keeps five 10Mi files by default) and may use up to `2Gi`, which also covers the disk-backed emptyDir volumes (the dashboard's nginx temp files, the exporter's data [without persistence](#exporter-storage)). The kubelet evicts a pod above its limit. Raise it with `app.shared.resources.limits.ephemeral-storage` (for example `4Gi`).
 
 ## Exporter storage
 
-The exporter keeps snapshots and protection plan reports on the claims `telark-exporter-snapshots-pvc` and `telark-exporter-reports-pvc`. By default it runs one replica on ReadWriteOnce claims from the cluster's default StorageClass, so an install needs no storage setting. The chart names that class in the claims it creates, so every revision carries it and rolls back cleanly (older installs: [Upgrade](UPGRADE.md#upgrade)).
+The exporter keeps snapshots and protection plan reports on one claim, `telark-exporter-pvc`, in the directories `snapshots` and `reports`. By default it runs one replica on a ReadWriteOnce claim from the cluster's default StorageClass, so an install needs no storage setting. The chart names that class in the claim it creates, so every revision carries it and rolls back cleanly.
 
-A second replica (availability through node failures and rolling upgrades) shares the claims, so it needs a ReadWriteMany class (`efs-sc` on EKS with the EFS CSI driver). More than one replica without a class, or a class the cluster doesn't have, fails the render. `minimal` always runs one replica, and recoveries need one ([Recovery requests](#recovery-requests)).
+A second replica (availability through node failures and rolling upgrades) shares the claim, so it needs a ReadWriteMany class (`efs-sc` on EKS with the EFS CSI driver). More than one replica without a class, or a class the cluster doesn't have, fails the render. `minimal` always runs one replica, and recoveries need one ([Recovery requests](#recovery-requests)).
 
 ```yaml
 services:
@@ -153,19 +153,20 @@ app:
   persistence:
     enabled: true            # false: see "Without persistence" below
     storageClass: efs-sc     # default "": the cluster's default class
-    snapshotsSize: 512Mi     # default 512Mi, 2Gi in performance
-    reportsSize: 512Mi       # default 512Mi, 2Gi in performance
+    size: 1Gi                # snapshots and reports together, default 1Gi, 4Gi in performance
 ```
 
-Kubernetes never changes a claim's class or access mode, so upgrades keep the claims. An empty `storageClass` keeps their class. Sizes (also set by the mode) only grow, and only when the class allows volume expansion. A smaller value keeps the current size.
+Nothing caps either kind's share of the volume. When it is full, the exporter can store neither snapshots nor reports until one of them shrinks or the volume grows. **Settings > Storage** shows what each uses and what is left. Reports are capped by number, not by size, and a busy repeating plan can keep about 1.6 GiB of them, so raise `size` before you rely on window reports.
 
-**Changing the class.** Name the new class (and the replica count) on `telark upgrade`. The chart names new claims after it (`telark-exporter-snapshots-pvc-efs-sc-rwx`). Before upgrading, `telark upgrade` creates them, stops the exporter and copies the snapshots and reports with a one-off Job ([CLI](CLI.md#moving-the-exporters-data)). The upgrade's notes list the old claims, which are kept: delete them after the next upgrade:
+Kubernetes never changes a claim's class or access mode, so upgrades keep the claim. An empty `storageClass` keeps its class. The size (also set by the mode) only grows, and only when the class allows volume expansion. A smaller value keeps the current size.
+
+**Changing the class.** Name the new class (and the replica count) on `telark upgrade`. The chart names a new claim after it (`telark-exporter-pvc-efs-sc-rwx`). Before upgrading, `telark upgrade` creates it, stops the exporter and copies the snapshots and reports with a one-off Job ([CLI](CLI.md#moving-the-exporters-data)). The upgrade's notes name the old claim, which is kept: delete it after the next upgrade:
 
 ```sh
-kubectl delete pvc -n telark telark-exporter-snapshots-pvc telark-exporter-reports-pvc
+kubectl delete pvc -n telark telark-exporter-pvc
 ```
 
-A plain `helm upgrade` copies nothing: the exporter starts on the new, empty claims. Copy afterward, with the exporter stopped. Set the image to the exporter's (`kubectl get deploy -n telark telark-exporter-service -o jsonpath='{.spec.template.spec.containers[0].image}'`, 0.3.0 or later), the four claim names to the ones in the upgrade's notes, and the last line's replica count to yours:
+A plain `helm upgrade` to another class copies nothing: the exporter starts on the new, empty claim. Copy afterward, with the exporter stopped. Set the image to the exporter's (`kubectl get deploy -n telark telark-exporter-service -o jsonpath='{.spec.template.spec.containers[0].image}'`), the two claim names to the ones in the upgrade's notes, and the last line's replica count to yours:
 
 ```sh
 kubectl scale deployment telark-exporter-service -n telark --replicas=0
@@ -189,28 +190,25 @@ spec:
           args: ["/previous/snapshots", "/snapshots", "/previous/reports", "/reports"]
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
           volumeMounts:
-            - { name: previous-snapshots, mountPath: /previous/snapshots, readOnly: true }
-            - { name: previous-reports, mountPath: /previous/reports, readOnly: true }
-            - { name: snapshots, mountPath: /snapshots }
-            - { name: reports, mountPath: /reports }
+            - { name: previous, mountPath: /previous, readOnly: true }
+            - { name: storage, mountPath: /snapshots, subPath: snapshots }
+            - { name: storage, mountPath: /reports, subPath: reports }
       volumes:
-        - { name: previous-snapshots, persistentVolumeClaim: { claimName: telark-exporter-snapshots-pvc, readOnly: true } }
-        - { name: previous-reports, persistentVolumeClaim: { claimName: telark-exporter-reports-pvc, readOnly: true } }
-        - { name: snapshots, persistentVolumeClaim: { claimName: telark-exporter-snapshots-pvc-efs-sc-rwx } }
-        - { name: reports, persistentVolumeClaim: { claimName: telark-exporter-reports-pvc-efs-sc-rwx } }
+        - { name: previous, persistentVolumeClaim: { claimName: telark-exporter-pvc, readOnly: true } }
+        - { name: storage, persistentVolumeClaim: { claimName: telark-exporter-pvc-efs-sc-rwx } }
 YAML
 kubectl wait --for=condition=complete job/telark-storage-copy -n telark --timeout=30m
 kubectl delete job telark-storage-copy -n telark
 kubectl scale deployment telark-exporter-service -n telark --replicas=<replicas>
 ```
 
-The newer copy of each file wins, so what the exporter wrote to the new claims meanwhile is kept and running the Job twice is safe. Apply it only once no pod mounts any of the four claims, an earlier copy's ending pod included (`kubectl describe pvc -n telark <claim>` shows `Used By: <none>`). `kubectl wait` doesn't end on a pull error: when the Job's pod (`kubectl get pods -n telark -l job-name=telark-storage-copy`) shows `ImagePullBackOff` or `ErrImagePull`, delete the Job, fix the image or registry access and apply it again. `telark upgrade` does all this itself.
+The newer copy of each file wins, so what the exporter wrote to the new claim meanwhile is kept and running the Job twice is safe. Apply it only once no pod mounts either claim, an earlier copy's ending pod included (`kubectl describe pvc -n telark <claim>` shows `Used By: <none>`). `kubectl wait` doesn't end on a pull error: when the Job's pod (`kubectl get pods -n telark -l job-name=telark-storage-copy`) shows `ImagePullBackOff` or `ErrImagePull`, delete the Job, fix the image or registry access and apply it again. `telark upgrade` does all this itself.
 
-- `helm rollback telark -n telark` returns the exporter to the old claims as they were at the change, for example when the new claims stay `Pending` (a class that cannot serve the access mode, such as ReadWriteMany on block storage). A later `telark upgrade` back to the new class copies over what the exporter wrote meanwhile (newer copy wins).
-- Uninstall keeps the claims. A reinstall picks up the ones named after its storage settings, else the original ones. An install copies nothing, so a reinstall with another class starts on empty claims: copy the kept ones with the Job above. After a class change, reinstall with the same settings, or the original claims come back as they were at the change.
-- Cluster-less renders ([GitOps](#gitops-cluster-less-renders)) cannot read the live claims, so they render the original names and the requested class: keep the class you installed with.
+- `helm rollback telark -n telark` returns the exporter to the old claim as it was at the change, for example when the new claim stays `Pending` (a class that cannot serve the access mode, such as ReadWriteMany on block storage). A later `telark upgrade` back to the new class copies over what the exporter wrote meanwhile (newer copy wins).
+- Uninstall keeps the claim. A reinstall picks up the one named after its storage settings, else the original one. An install copies nothing, so a reinstall with another class starts on an empty claim: copy the kept one with the Job above. After a class change, reinstall with the same settings, or the original claim comes back as it was at the change.
+- Cluster-less renders ([GitOps](#gitops-cluster-less-renders)) cannot read the live claim, so they render the original name and the requested class: keep the class you installed with.
 
-**Without persistence.** With `app.persistence.enabled: false` the chart renders no claims. Snapshots and reports live in emptyDir volumes, lost whenever the pod goes and counted against its `2Gi` ephemeral-storage limit ([Sizing modes](#sizing-modes)). A claim that already exists (kept by an earlier install, or made by hand) stays mounted instead. Cluster-less renders cannot see it and always render the emptyDir.
+**Without persistence.** With `app.persistence.enabled: false` the chart renders no claim. Snapshots and reports live in an emptyDir volume, lost whenever the pod goes and counted against its `2Gi` ephemeral-storage limit ([Sizing modes](#sizing-modes)). A claim that already exists (kept by an earlier install, or made by hand) stays mounted instead. Cluster-less renders cannot see it and always render the emptyDir.
 
 ## Install-time flags
 
@@ -220,7 +218,7 @@ The keys most installs touch. Others: `app.mode`, `app.persistence.*` and `servi
 
 ```yaml
 app:
-  namespace: telark          # must match the release namespace (-n), whatever its name: a mismatch splits Valkey and NATS from the services
+  namespace: telark          # must match the release namespace (-n), whatever its name: a mismatch splits Valkey from the services
   auth:
     bootstrap:
       admin: ""              # required: the one bootstrap admin's email (First admin in INSTALL.md)
@@ -234,7 +232,7 @@ app:
 
 ### Subcharts
 
-Rarely touched. Any upstream key works as `<subchart>.<path>` (options in each dependency's own chart: the official Valkey and NATS charts, Kyverno, metrics-server, Ollama). Under `nats`, a key of Bitnami's chart from 0.2.x or any top-level key the official chart doesn't read fails the render and is named, and so does any key left under `redis`, which `valkey` replaces ([0.3.0 notes](UPGRADE.md#030)).
+Rarely touched. Any upstream key works as `<subchart>.<path>` (options in each dependency's own chart: the official Valkey chart, Kyverno, metrics-server, Ollama).
 
 ```yaml
 crds:
@@ -262,12 +260,6 @@ valkey:
   tls:
     enabled: false                    # see Valkey users and TLS
     existingSecret: ""
-nats:
-  config:
-    jetstream:
-      fileStore:
-        pvc:
-          size: 1Gi                   # fixed once installed (Upgrade)
 ```
 
 **Sizing Valkey for large installs.** Valkey keeps everything in memory and never evicts, so at its memory limit the pod is OOM-killed. The analyzer's documents are the largest part and grow with the number of applications: raise the limit in proportion, for example `valkey.resources.limits.memory: 1Gi`.
@@ -287,7 +279,7 @@ app:
     runtimeUrl: http://<host>:11434   # your own Ollama-API endpoint instead (URL only, no key)
 ```
 
-- **Connected** (`ollama.enabled`): the pull is 366 MB for `granite4:350m-h`, and the Ollama pod gets HTTPS egress for it, outside the pod and service CIDRs in `services.registry.clusterCIDRs` ([Registry metadata](#registry-metadata): set your cluster's). Until it finishes, an analysis shows the rule text without rewording. **Install model** in Settings starts the pull right away.
+- **Connected** (`ollama.enabled`): the pull is 366 MB for `granite4:350m-h`, and the Ollama pod gets HTTPS egress for it, outside the pod and service CIDRs in `services.registry.clusterCIDRs` ([Registry metadata](IMAGES.md#registry-metadata): set your cluster's). Until it finishes, an analysis shows the rule text without rewording. **Install model** in Settings starts the pull right away.
 - **Air-gapped** (`ollama.enabled` with `app.ollama.autoPull: false`): pre-load the model on a seeded volume or a baked image.
 - **Your own runtime** (`app.ollama.runtimeUrl`): used instead of the bundled one.
 
@@ -310,11 +302,11 @@ services:
 
 ## Autoscaling (HPA)
 
-The stateless services (auth, discovery, notifier, ui) can run behind a HorizontalPodAutoscaler (`autoscaling/v2`, CPU-based). It needs metrics-server, which ships with the chart.
+The stateless services (auth, discovery, ui) can run behind a HorizontalPodAutoscaler (`autoscaling/v2`, CPU-based). It needs metrics-server, which ships with the chart.
 
 - The exporter ([Exporter storage](#exporter-storage)) and the analyzer (one worker bound to one runtime slot) never autoscale.
 - `standard` and `performance` turn it on (start at 1, maximum 3 and 5). `minimal` keeps it off.
-- With `vpa.enabled`, the VPA sizes only memory on the services the HPA scales (the HPA measures CPU against the request), both on the exporter and the analyzer. Turning it on with an upgrade needs its CRDs first ([Upgrade](UPGRADE.md#upgrade)).
+- With `vpa.enabled`, the VPA sizes only memory on the services the HPA scales (the HPA measures CPU against the request), both on the exporter and the analyzer.
 
 Enable, disable or tune it per service in any mode, or for every service under `app.serviceDefaults.autoscaling`:
 
@@ -333,141 +325,14 @@ A service that autoscales gets no `spec.replicas` from the chart, so Helm and th
 
 ## Self-monitoring
 
-Discovery skips the release namespace, so Telark's own components (its services, Valkey, NATS, Ollama, Kyverno, metrics-server) don't show under Applications. `app.selfMonitoring.enabled: true` (default false, maps to discovery's `SELF_MONITORING_ENABLED`) discovers them like any application.
+Discovery skips the release namespace, so Telark's own components (its services, Valkey, Ollama, Kyverno, metrics-server) don't show under Applications. `app.selfMonitoring.enabled: true` (default false, maps to discovery's `SELF_MONITORING_ENABLED`) discovers them like any application.
 
 - While it is off, auto-cleanup removes Application CRs already created in that namespace. That needs `DISCOVERY_AUTO_CLEANUP_ENABLED` and `DISCOVERY_AUTO_CLEANUP_DELETE_ENABLED` (both `"true"` in the chart by default) and takes about two cleanup cycles.
 - Protection plans never target the release namespace, whatever the value.
 
-## Image inventory
+## Images
 
-The Images page lists every image the cluster's Running pods use, by the digest the runtime reports, with each one's tags, workloads and digest changes. Discovery's leader collects it every five minutes into Valkey. Excluded namespaces are left out, and so is the release namespace unless [self-monitoring](#self-monitoring) is on.
-
-```yaml
-services:
-  discovery:
-    env:
-      DISCOVERY_IMAGES_INTERVAL_SEC: "600"      # default 300, held between 60 and 3600, 0 turns the inventory off
-      DISCOVERY_IMAGES_RETENTION_HOURS: "72"    # default 168, held between 1 and 720
-```
-
-- Off: the page says so, and the two image insights that read it stop firing.
-- `DISCOVERY_IMAGES_RETENTION_HOURS` is how long a version no pod runs any more stays listed.
-- Bounds: 1000 repositories, 32 versions per repository and 20,000 workload containers. Past one, it keeps the entries with the most pods and the page warns.
-- After a change of the excluded namespaces (or of self-monitoring), the page is empty until the next pass, which rebuilds the inventory without them and drops versions no pod runs any more.
-- Reading it needs the `images` scope, which the built-in roles hold.
-- Each workload shows the names (never the contents) of its pods' pull secrets.
-- Each running version shows containers' CPU and memory against requests and limits (from metrics-server, absent without it), and how many newer versions it trails when its tags sort.
-
-## Registry metadata
-
-Each version also shows what its registry says of it: build date, compressed size, OS and architecture, and the `org.opencontainers.image.source`, `org.opencontainers.image.revision` and `org.opencontainers.image.authors` labels. The registry reader (`services.registry`, a second binary of the discovery image) reads them from the image's manifest and config, at most one image per registry each cycle, and hands them to discovery.
-
-```yaml
-services:
-  registry:
-    enabled: true                    # false: air-gapped, or no registry egress wanted
-    egressPorts: [443, 6443, 5000]   # default 443 (registries) and 6443 (API server); add a private registry's port (5000) and your API server's port if it differs
-    clusterCIDRs: [10.0.0.0/16, 172.20.0.0/16]   # your cluster's pod and service CIDRs; default 10.244.0.0/16 and 10.96.0.0/12
-    env:
-      REGISTRY_READER_INTERVAL_SEC: "30"          # default 30, held between 10 and 3600
-      REGISTRY_READER_DOCKER_HUB_GAP_SEC: "600"   # default 600, at most 86400
-```
-
-- **Private registries.** Public images need no setup. An admin names a `kubernetes.io/dockerconfigjson` Secret, by namespace and name, in Settings → Inventory. Telark reads it in place: nothing is copied into the Telark namespace and no credential goes into the install values. Settings Owner and Admin may set or change the reference, and the exporter logs each change with who made it.
-- **Access.** The chart grants the reader no Secret read: it gets that Secret only once a cluster admin grants it `get` on it, by name. This limits the reader, not Telark: discovery's ClusterRole already reads every Secret, for snapshots and rollback ([Kubernetes privileges](security/README.md#kubernetes-privileges)). Settings shows the commands for your reference, for example:
-
-  ```sh
-  kubectl create role telark-registry-read -n team-a --verb=get --resource=secrets --resource-name=regcred
-  kubectl create rolebinding telark-registry-read -n team-a --role=telark-registry-read --serviceaccount=telark:telark-registry-reader-sa
-  ```
-
-  Until then Settings shows "access not granted" and that registry's private images show "failed: authentication". Deleting the RoleBinding revokes the access. A registry that signs in only through the node's cloud identity (ECR through IAM, for one) needs such a Secret holding a token you rotate.
-- **Token.** The reader's ServiceAccount has `automountServiceAccountToken: false`. The chart projects its API token, the cluster CA and the namespace instead (`services.registry.kubeApiToken`), so a policy requiring automount off passes.
-- **Trust.** A credential goes only to the registry it belongs to, over https, and each manifest and config is checked against its digest. Nothing it reads leaves the cluster ([security model](security/README.md#registry-credentials)).
-- **Pace.** Docker Hub counts every manifest read against the pull quota your nodes share, so the reader reads one Docker Hub image per `REGISTRY_READER_DOCKER_HUB_GAP_SEC`. A version whose read failed is retried after an hour, and one that failed to authenticate at once when the Secret reference or its access changes.
-- **Egress.** With `app.security.networkPolicy.enabled` (the default) the reader reaches only DNS, discovery and the TCP ports in `egressPorts`. Add your API server's port when it listens elsewhere (8443 on minikube), or Settings shows "error" for the reference, and the port of a registry that doesn't serve 443. No Valkey or NATS access.
-- **CIDRs.** Those ports are open only outside `clusterCIDRs`, so a registry that redirects the reader to an in-cluster address reaches no in-cluster service. The default is kubeadm, kind and minikube's pod and service CIDRs: set your cluster's (EKS, GKE and AKS differ), and never one holding the API server's endpoint address (`kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes`), or Settings shows "error". A registry inside the cluster is then out of reach: read it through an address outside those CIDRs. An empty list keeps no address out. The same list bounds the Ollama pod's HTTPS egress for model pulls ([Analyzer runtime](#analyzer-runtime)).
-
-## Image vulnerability scanning
-
-The scanner (`services.scanner`, off by default) checks the images that run in your cluster for known vulnerabilities with [Trivy](https://trivy.dev). It pulls each version once, keeps its package list (SBOM) and re-matches it whenever Trivy's database changes, with no new pull. The Images pages show the findings.
-
-On a running release, `telark scan enable` turns it on and `telark scan disable` off, with every other value kept ([CLI](CLI.md#telark-scan)). The rest is set in the values file:
-
-```yaml
-services:
-  scanner:
-    enabled: true
-    persistence:
-      enabled: true           # keep the databases and the SBOMs on a claim (also size, storageClass)
-    egressPorts: [443, 5000]  # a private registry or a mirror on port 5000
-    env:
-      SCANNER_MAX_IMAGE_MB: "2048"        # default 2048, compressed
-      SCANNER_IMAGE_TIMEOUT_SEC: "900"    # default 900
-```
-
-- **Cost.** One pod, at most 1Gi of memory (`services.scanner.resources`), and disk for the databases: Trivy's takes about 2 GB, and Java images need a second one. Without a claim they sit in an `emptyDir` of at most 10Gi, and a new pod downloads and pulls again. The claim (`persistence.size`, `persistence.storageClass`) holds only refetchable data, so an uninstall deletes it.
-- **Egress.** The pod reaches DNS, Valkey and the TCP ports in `services.scanner.egressPorts` outside `services.registry.clusterCIDRs` ([Registry metadata](#registry-metadata)), and only discovery and the registry reader reach it. It downloads `ghcr.io/aquasecurity/trivy-db:2` and `ghcr.io/aquasecurity/trivy-java-db:1`. No image name or package list leaves the cluster, except to the registry an image comes from.
-- **Private images.** The scanner holds no credential and no Kubernetes token. When a registry refuses an anonymous pull, the registry reader (Secret from [Registry metadata](#registry-metadata)) hands it a short-lived token that can pull only that repository. With `services.registry.enabled: false`, without that Secret, or with a registry that takes only a user and password (ECR, for one), the image shows "failed: authentication".
-- **Limits.** `SCANNER_MAX_IMAGE_MB` and `SCANNER_IMAGE_TIMEOUT_SEC` bound one image. An image past the size limit, or one that twice ends the pod for lack of memory, is reported as too large and isn't tried again by itself. The scanner reads an image as the platform of its own node, and an image with no known OS or package list shows as unsupported, never as zero vulnerabilities.
-- **Running settings.** `TelarkConfig` `spec.images.scanning` holds `enabled`, `rescanIntervalHours` (1 to 168, default 24) and `skipRegistries`, the registry hosts whose images are never scanned.
-
-**Air-gapped.** Copy both databases to a registry the pod can reach, outside `services.registry.clusterCIDRs`, on a schedule (findings are only as recent as the copy). The mirror must allow anonymous pulls. A private CA must be in the image: the scanner trusts Mozilla's list.
-
-```sh
-oras copy ghcr.io/aquasecurity/trivy-db:2 registry.example.com/trivy-db:2
-oras copy ghcr.io/aquasecurity/trivy-java-db:1 registry.example.com/trivy-java-db:1
-```
-
-```yaml
-services:
-  scanner:
-    enabled: true
-    env:
-      SCANNER_DB_REPOSITORY: registry.example.com/trivy-db:2
-      SCANNER_JAVA_DB_REPOSITORY: registry.example.com/trivy-java-db:1
-```
-
-## Image usage and version comparison
-
-Discovery's leader samples every container of a Deployment, StatefulSet or DaemonSet once a minute (CPU and memory from metrics-server, network, storage and CPU throttling from each node's kubelet, [Kubelet reads](#kubelet-reads)) into hourly and daily Valkey rollups per version (one container of one workload on one image digest). The compare view and the analyzer's usage and version-change insights read them.
-
-```yaml
-services:
-  discovery:
-    env:
-      DISCOVERY_IMAGES_USAGE_SAMPLE_SEC: "120"      # default 60, held between 30 and 600, 0 turns the sampler off
-      DISCOVERY_IMAGES_USAGE_HOURLY_DAYS: "14"      # default 14, held between 2 and 21
-      DISCOVERY_IMAGES_USAGE_DAILY_DAYS: "90"       # default 90, held between 7 and 365
-      DISCOVERY_IMAGES_USAGE_MAX_SERIES: "5000"     # default 2000, held between 100 and 20000
-```
-
-- With the sampler off, the compare view says so, and the usage insights (near limit, over- and under-provisioned, sustained load) and the three version-change insights stop firing.
-- The hourly and daily days are the rollup retention. A version no pod has run for the hourly retention is dropped with its rollups.
-- `MAX_SERIES` bounds the versions kept. One takes about 20 KB in Valkey at full retention, and up to 20 KB more for its kubelet readings. Past the bound new versions are not sampled, and the compare view says so.
-- **Verdict.** Only for two versions the same workload ran: before and after a change, or side by side for at least a day. Needs 24 hours of data on each side, reports a difference of at least 10% wider than the spread inside each version, says "observed with", never "caused by". Confidence drops when requests or limits, the replica count, a ConfigMap or Secret reference or an autoscaler also changed. Versions only different workloads ran get data, no verdict.
-- The first 10 minutes of a pod are left out. Without metrics-server the rollups hold restarts and OOM kills only.
-- **From the kubelets**, per replica: bytes and packets received and sent per second and their ratio, network errors and drops, ephemeral and claim storage in use, read and write IOPS, the share of CPU periods throttled (containers with a CPU limit), and the page cache beside the working set. A hostNetwork pod is left out of the network numbers. Where the runtime reports no IO operations, the compare view says "not reported by the runtime".
-- **From pod status and the kubelet's Events:** the time from a pod's creation to its containers' start and to Ready, image pull times and sizes, and failed probes per pod-hour. **From the rollups:** the memory trend (a steady rise flags a likely leak), the hours of a rollout, whether it stalled and each return to the older version, and a right-sizing suggestion (requests from the p95 plus 20%, limits with 50%, and the idle cores and GiB it would free).
-- **Health score.** 0 to 100 per version over its last day, after 6 hours of samples. The Images list (a repository's lowest), the image detail and the compare view show it with what lowered it: OOM kills, restarts, memory near its limit or rising steadily, CPU throttling, failed probes, network errors, a slow start, ephemeral storage growth, a stalled rollout, requests far above use, and a regression a comparison observed, weighed by its confidence.
-- The kubelet reads need `get` on `nodes/stats` and `nodes/metrics`, which the chart grants the ServiceAccount `telark-kubelet-reader-sa`, not discovery.
-
-### Kubelet reads
-
-Discovery reads `/stats/summary` and `/metrics/cadvisor` from each node's kubelet on port 10250, with a 10-minute token of `telark-kubelet-reader-sa` (only `get` on `nodes/stats` and `nodes/metrics`), never its own. It verifies each kubelet's certificate against the cluster CA and leaves a node that fails or takes longer than 10 seconds out of that sample ([security model](security/README.md#kubelet-reads)).
-
-Where kubelets serve self-signed certificates (minikube, kind, kubeadm without `serverTLSBootstrap`), the reads fail and the compare view says the kubelet data is missing. There, and only there, turn the check off:
-
-```yaml
-services:
-  discovery:
-    env:
-      DISCOVERY_KUBELET_INSECURE_TLS: "true"
-```
-
-Weaker: the reader's token then goes to whatever answers on a node's address, so anyone intercepting that traffic can read every node's stats and metrics for up to 10 minutes. Prefer serving certificates the cluster CA signs (`serverTLSBootstrap: true` in the kubelet configuration, CSRs approved). Discovery logs a warning at start while the check is off.
-
-The chart's NetworkPolicies restrict discovery's ingress only, only. A cluster that denies egress by default must allow TCP 10250 from discovery to the nodes.
+The image inventory, registry metadata, vulnerability scanning and version comparison have their own page: [Image inventory and scanning](IMAGES.md).
 
 ## Monitoring (Prometheus)
 
@@ -487,14 +352,14 @@ Prometheus silently ignores a ServiceMonitor whose labels don't match its `servi
 
 ## Webhooks
 
-The notifier sends `rollback.completed`, `plan.approval.requested`, `plan.approval.decided` and `incident.critical` (a new Critical incident) events to endpoints you name, signed the [Standard Webhooks](https://www.standardwebhooks.com/) way. Each event goes once to every target that lists its type. Role, group and enroll-link notifications stay in the bell: a target that lists them fails the render.
+Discovery sends `rollback.completed`, `plan.approval.requested`, `plan.approval.decided` and `incident.critical` (a new Critical incident) events to endpoints you name, signed the [Standard Webhooks](https://www.standardwebhooks.com/) way. Each event goes once to every target that lists its type. Role, group and enroll-link notifications stay in the bell: a target that lists them fails the render.
 
 ```yaml
 # webhooks.yaml, passed with -f on install and on every upgrade
 app:
   webhooks:
     targets:                           # default []
-      - name: ops                      # lowercase letters, digits and -, unique, shown in the notifier log
+      - name: ops                      # lowercase letters, digits and -, unique, shown in the discovery log
         url: https://hooks.example.com/telark   # https only, no user or password in it
         secret: whsec_REPLACE_ME       # whsec_ plus at least 32 base64 characters (24 random bytes): echo "whsec_$(openssl rand -base64 32)"
         # previousSecret: whsec_OLD    # optional, while receivers move to a new secret: each delivery then carries a second signature
@@ -502,7 +367,7 @@ app:
         # allowPrivate: true           # lets the target be a private or cluster address (*.svc, *.cluster.local, single-label names, the private ranges below) and use http
 ```
 
-The chart renders the list into the Secret `telark-webhooks`. The notifier mounts it and re-reads it about a minute after a change, with no restart. Keep targets out of values files in Git: a URL like Slack's is a credential. For Argo CD, Flux or any cluster-less render, create the Secret yourself (key `targets.json`, the same list as JSON) and name it:
+The chart renders the list into the Secret `telark-webhooks`. Discovery mounts it and re-reads it about a minute after a change, with no restart. Keep targets out of values files in Git: a URL like Slack's is a credential. For Argo CD, Flux or any cluster-less render, create the Secret yourself (key `targets.json`, the same list as JSON) and name it:
 
 ```sh
 kubectl create secret generic telark-webhook-targets -n telark --from-file=targets.json
@@ -520,15 +385,15 @@ One bad target refuses the whole file: the refusal is logged and the targets alr
 
 **Verify.** `webhook-id` carries `id`, `webhook-timestamp` the Unix seconds of the attempt, and `webhook-signature` `v1,` followed by the base64 HMAC-SHA256 of `<id>.<timestamp>.<body>`, keyed by the base64-decoded part of the secret after `whsec_`. While `previousSecret` is set, a second `v1,` signature follows after a space. Refuse a timestamp more than 5 minutes off and an `id` already processed within those 5 minutes. Record an `id` only once its event is processed: a retry after your own 5xx carries the same `id` and must not be refused.
 
-**Retries.** A 2xx counts as delivered. A network error, a timeout (10 s per attempt), 408, 429 or a 5xx is retried, 8 attempts in all: after 30 s, 2 min, 10 min, 30 min, 1 h, 2 h and 4 h (each ±10 %), about 8 h, then the event is given up. `Retry-After` can push an attempt later, by 4 h at most. Any other status fails at once, a 3xx included: redirects are never followed. A delivery owed survives a notifier restart. Order isn't guaranteed: sort by `timestamp`. The queue keeps the last 1,000 events, so a receiver down that long loses the oldest ones.
+**Retries.** A 2xx counts as delivered. A network error, a timeout (10 s per attempt), 408, 429 or a 5xx is retried, 8 attempts in all: after 30 s, 2 min, 10 min, 30 min, 1 h, 2 h and 4 h (each ±10 %), about 8 h, then the event is given up. `Retry-After` can push an attempt later, by 4 h at most. Any other status fails at once, a 3xx included: redirects are never followed. A delivery owed survives a discovery restart. Order isn't guaranteed: sort by `timestamp`. The queue keeps the last 1,000 events, so a receiver down that long loses the oldest ones.
 
 **Log.** One line per attempt, with the target, event id and type, attempt, status, duration and outcome (`delivered`, `retry`, `failed`, `gave_up` or `dropped`), never the URL or a secret:
 
 ```sh
-kubectl logs -n telark deploy/telark-notifier-service | grep 'webhook target='
+kubectl logs -n telark deploy/telark-discovery-service | grep 'webhook target='
 ```
 
-**Addresses.** The notifier checks the address it actually dials, after DNS. Loopback, link-local (169.254.0.0/16, with the cloud metadata address, and fe80::/10), multicast, broadcast and unspecified addresses are always refused. Private addresses (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 and fc00::/7) need `allowPrivate: true`. No proxy from the environment is used. No NetworkPolicy restricts the notifier's egress ([Network policies](#network-policies)).
+**Addresses.** Discovery checks the address it actually dials, after DNS. Loopback, link-local (169.254.0.0/16, with the cloud metadata address, and fe80::/10), multicast, broadcast and unspecified addresses are always refused. Private addresses (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 and fc00::/7) need `allowPrivate: true`. No proxy from the environment is used. No NetworkPolicy restricts discovery's egress ([Network policies](#network-policies)).
 
 ## Security and cluster integration
 
@@ -553,23 +418,22 @@ app:
 With `app.security.networkPolicy.enabled` (default `true`) the chart renders ingress NetworkPolicies in the release namespace:
 
 - Default deny for every Telark pod.
-- The exporter, discovery, auth, analyzer and notifier APIs accept only Telark pods of the same release.
+- The exporter, discovery, auth and analyzer APIs accept only Telark pods of the same release.
 - The dashboard (`ui`) accepts its port from anywhere (ingress controller, Gateway or port-forward come from outside the release).
-- The [image scanner](#image-vulnerability-scanning) accepts only discovery and the registry reader.
-- NATS accepts clients only from discovery and notifier on 4222, and serves no monitoring port.
+- The [image scanner](IMAGES.md#image-vulnerability-scanning) accepts only discovery and the registry reader.
 - Valkey accepts only pods labeled `telark-valkey-client` (the services that use it), through its chart's own policy. Ollama keeps its own too.
 
-Egress is restricted for the [registry reader](#registry-metadata), the [image scanner](#image-vulnerability-scanning) and Ollama only: the other services talk to the Kubernetes API, the OIDC issuer, webhook targets and each other. Policies do nothing without a CNI that enforces them (Calico, Cilium, a cloud provider's policy add-on): check yours. A Prometheus outside the namespace needs its own NetworkPolicy to scrape `/metrics` (policies add up): ingress from its namespace to pods labeled `app.kubernetes.io/name: telark` on port `http`.
+Egress is restricted for the [registry reader](IMAGES.md#registry-metadata), the [image scanner](IMAGES.md#image-vulnerability-scanning) and Ollama only: the other services talk to the Kubernetes API, the OIDC issuer, webhook targets and each other. Policies do nothing without a CNI that enforces them (Calico, Cilium, a cloud provider's policy add-on): check yours. A Prometheus outside the namespace needs its own NetworkPolicy to scrape `/metrics` (policies add up): ingress from its namespace to pods labeled `app.kubernetes.io/name: telark` on port `http`.
 
 ### Exec into Telark pods
 
-A shell in a Telark pod holds its ServiceAccount token (other services accept it as that service), its signing key and its memory. The always-on admission policy `telark-pod-exec` therefore refuses `kubectl exec`, `kubectl attach` and `kubectl debug` (an ephemeral container) on every pod of the release namespace (Valkey, NATS, Kyverno and Ollama included, cluster admins included) unless your Kubernetes username is in `app.security.exec.allowedUsers` (list, default `[]`, exact match). `kubectl logs` and `kubectl port-forward` are not affected. A second policy, `telark-service-account-token`, refuses `kubectl create token` for the Telark ServiceAccounts to everyone: only the kubelet gets their tokens ([security model](security/README.md#kubernetes-privileges)).
+A shell in a Telark pod holds its ServiceAccount token (other services accept it as that service), its signing key and its memory. The always-on admission policy `telark-pod-exec` therefore refuses `kubectl exec`, `kubectl attach` and `kubectl debug` (an ephemeral container) on every pod of the release namespace (Valkey, Kyverno and Ollama included, cluster admins included) unless your Kubernetes username is in `app.security.exec.allowedUsers` (list, default `[]`, exact match). `kubectl logs` and `kubectl port-forward` are not affected. A second policy, `telark-service-account-token`, refuses `kubectl create token` for the Telark ServiceAccounts to everyone: only the kubelet gets their tokens ([security model](security/README.md#kubernetes-privileges)).
 
 ### Valkey users and TLS
 
 Valkey is the store the services share for locks, queues, caches, insights and notifications. Its env vars keep their `REDIS_*` names.
 
-**Users.** Each service signs in as its own Valkey user (`auth`, `discovery`, `exporter`, `notifier`, `analyzer`, `scanner`), and `valkey.auth.aclUsers.<service>.permissions` lists what it may do: every command except the `@admin` and `@dangerous` categories (so no `CONFIG`, `ACL`, `FLUSHALL` or `KEYS`), no pub/sub channel, only the key prefixes that service owns. The user `default` can only answer the pod's probes. Valkey always requires them: `valkey.auth.enabled: false`, an inline `password` or `valkey.auth.aclConfig` fails the render. Passwords live in the Secret `telark-valkey-users`, one key per user, and each service mounts only its own. A service you add under `services` with `useRedis` needs a user of the same name, or the render fails ([key map](security/README.md#valkey)).
+**Users.** Each service signs in as its own Valkey user (`auth`, `discovery`, `exporter`, `analyzer`, `scanner`), and `valkey.auth.aclUsers.<service>.permissions` lists what it may do: every command except the `@admin` and `@dangerous` categories (so no `CONFIG`, `ACL`, `FLUSHALL` or `KEYS`), no pub/sub channel, only the key prefixes that service owns. The user `default` can only answer the pod's probes. Valkey always requires them: `valkey.auth.enabled: false`, an inline `password` or `valkey.auth.aclConfig` fails the render. Passwords live in the Secret `telark-valkey-users`, one key per user, and each service mounts only its own. A service you add under `services` with `useRedis` needs a user of the same name, or the render fails ([key map](security/README.md#valkey)).
 
 A service that reaches for another service's key gets `NOPERM`, logged in Valkey's ACL log. No bundled user may read it: add one that can do nothing else, `valkey.auth.aclUsers.audit.permissions: "resetchannels -@all +acl|log"`, then run `valkey-cli --no-auth-warning --user audit --pass <password from telark-valkey-users, key audit> acl log` through `kubectl exec -n telark deploy/telark-valkey` (your username must be in [`app.security.exec.allowedUsers`](#exec-into-telark-pods)). The chart adds the new user's password to its Secret. Valkey restarts to take a new user and keeps the log in memory only, so it starts empty after.
 
@@ -607,21 +471,18 @@ A Kyverno `MutatingPolicy` stamps `telark.io/last-modified-{by,at,operation}` on
 
 - Secrets are not stamped, so history doesn't name who changed one.
 - The policy renders only when the Kyverno `MutatingPolicy` API (`policies.kyverno.io/v1`) exists, which it doesn't on a first install: run `helm upgrade` once after it, with the same values. Earlier changes carry no author.
-- 0.1.x installed it as a `ClusterPolicy` of the same name, which the upgrade leaves: delete it yourself ([0.2.0 upgrade notes](UPGRADE.md#020)).
 - With your own Kyverno (`kyverno.enabled: false`) the chart doesn't install the policy, so history names no author.
 
 ### GitOps (cluster-less renders)
 
-The chart generates the two signing keys (auth's and the events'), the two NATS users' passwords and the six Valkey users' passwords on install and reads them back on upgrade with `lookup`. Argo CD, Flux and other `helm template` pipelines render without a cluster, so `lookup` returns nothing and every sync would produce new values. Create the Secrets yourself and point the chart at them:
+The chart generates the two signing keys (auth's and the events') and the six Valkey users' passwords on install and reads them back on upgrade with `lookup`. Argo CD, Flux and other `helm template` pipelines render without a cluster, so `lookup` returns nothing and every sync would produce new values. Create the Secrets yourself and point the chart at them:
 
 ```sh
 r() { openssl rand -hex "$1"; }
 kubectl create secret generic telark-auth-key -n telark --from-literal=key="$(r 32)"
 kubectl create secret generic telark-events-key -n telark --from-literal=key="$(r 32)"
-kubectl create secret generic telark-nats-publisher -n telark --from-literal=username=publisher --from-literal=password="$(r 24)"
-kubectl create secret generic telark-nats-consumer -n telark --from-literal=username=consumer --from-literal=password="$(r 24)"
 kubectl create secret generic telark-gitops-valkey-users -n telark \
-  $(for u in default auth discovery exporter notifier analyzer scanner; do echo "--from-literal=$u=$(r 24)"; done)
+  $(for u in default auth discovery exporter analyzer scanner; do echo "--from-literal=$u=$(r 24)"; done)
 kubectl create secret generic telark-oidc-trust -n telark --from-literal=googleJwkJson=''
 ```
 
@@ -635,10 +496,6 @@ app:
   auth:
     oidc:
       existingSecret: telark-oidc-trust
-nats:
-  existingSecrets:
-    publisher: telark-nats-publisher
-    consumer: telark-nats-consumer
 valkey:
   auth:
     usersExistingSecret: telark-gitops-valkey-users
@@ -651,7 +508,7 @@ kyverno:
 - The Valkey Secret holds one key per user of `valkey.auth.aclUsers`. A Secret named `telark-valkey-users` needs no setting but the chart then renders its own on top: give yours another name.
 - The OIDC trust Secret (optional Google JWK set, key `googleJwkJson`) is rendered the same way, so every sync would empty it. The exporter updates it when the bootstrap admin saves the JWK set in the dashboard (saving `googleJwkJson: ""` clears it), and the CRD write guard and the exporter's RBAC cover the name you pass.
 - The generated Secrets carry `helm.sh/resource-policy: keep`, so an uninstall never drops them.
-- Argo CD runs Helm's pre-install and pre-upgrade hooks as PreSync hooks on every sync. With the bundled Kyverno, one is the Job `telark-kyverno-check-legacy-policies` (image `kyverno/kyverno-cli`), which fails the sync while any legacy `kyverno.io` policy exists ([0.3.0 notes](UPGRADE.md#030)). `kyverno.upgrade.legacyPolicyCheck.enabled: false` turns it off.
+- Argo CD runs Helm's pre-install and pre-upgrade hooks as PreSync hooks on every sync. With the bundled Kyverno, one is the Job `telark-kyverno-check-legacy-policies` (image `kyverno/kyverno-cli`), which fails the sync while any legacy `kyverno.io` policy exists. `kyverno.upgrade.legacyPolicyCheck.enabled: false` turns it off.
 
 ### metrics-server kubelet TLS
 

@@ -245,7 +245,7 @@ describe('home dashboard', () => {
       box.getByText(`250 / 1000 ${T.STORAGE.MB}${T.META_SEPARATOR}${T.STORAGE.SNAPSHOT_COUNT(12)}`),
     ).toBeInTheDocument();
     expect(
-      box.getByText(`50 / 500 ${T.STORAGE.MB}${T.META_SEPARATOR}${T.STORAGE.REPORT_COUNT(3)}`),
+      box.getByText(`50 / 1000 ${T.STORAGE.MB}${T.META_SEPARATOR}${T.STORAGE.REPORT_COUNT(3)}`),
     ).toBeInTheDocument();
   });
 
@@ -258,7 +258,7 @@ describe('home dashboard', () => {
 
     const box = within(await findBox(T.STORAGE.TITLE));
     expect(await box.findByText(T.LOAD_FAILED)).toBeInTheDocument();
-    expect(box.getByText('10.0%')).toBeInTheDocument();
+    expect(box.getByText('5.0%')).toBeInTheDocument();
   });
 
   it('marks a box as failed when its list cannot be read', async () => {

@@ -61,6 +61,13 @@ type (
 	}
 )
 
+// RequestVerifier checks the signatures of SignRequest. It remembers them in memory, so a restart forgets them.
+type RequestVerifier struct {
+	key  string
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
 type Resolver interface {
 	UserIDForToken(token string) (string, error)
 	GrantsForUser(userID string) (Grants, error)

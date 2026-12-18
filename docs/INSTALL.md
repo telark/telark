@@ -2,13 +2,14 @@
 
 This guide installs Telark, creates the first admin and exposes the dashboard. For a guided first run with a demo application, follow [Getting started](getting-started.md).
 
-- [Configure Telark](CONFIGURATION.md): storage, sizing, the analyzer, image scanning, webhooks, network and security settings.
+- [Configure Telark](CONFIGURATION.md): storage, sizing, the analyzer, webhooks, network and security settings.
+- [Image inventory and scanning](IMAGES.md): registry metadata, vulnerability scanning and version comparison.
 - [Upgrade Telark](UPGRADE.md): the procedure and the notes of each version.
 
 ## Prerequisites
 
 - Kubernetes 1.34 or newer ([compatibility](../README.md#compatibility)), and a kubeconfig that may create everything the chart installs, CRDs and cluster roles included.
-- A default StorageClass for the exporter's two claims ([Exporter storage](CONFIGURATION.md#exporter-storage)). Managed clusters, kind, minikube and k3d have one.
+- A default StorageClass for the exporter's claim ([Exporter storage](CONFIGURATION.md#exporter-storage)). Managed clusters, kind, minikube and k3d have one.
 - The [telark CLI](CLI.md#installing-the-cli). The first admin needs it, whichever way you install.
 - Helm 3 or newer, only to install with Helm.
 
@@ -270,7 +271,7 @@ kubectl get users.telark.io,groups.telark.io,accessroles.telark.io -n telark -o 
   xargs -r -P 16 -I{} kubectl patch -n telark {} --type merge -p '{"metadata":{"finalizers":null}}'
 ```
 
-Your data stays: the CRDs and custom resources (users, roles, plans and the rest), the signing-key, NATS, Valkey and OIDC Secrets (and the service-token Secret of a release that started before 0.3.0), the exporter's snapshot and report volumes, the Valkey and NATS volumes, and the Ollama model volume. A reinstall picks up where you left off.
+Your data stays: the CRDs and custom resources (users, roles, plans and the rest), the signing-key, Valkey and OIDC Secrets (and the service-token Secret of a release that started before 0.3.0), the exporter's volume (snapshots and reports), the Valkey volume, and the Ollama model volume. A reinstall picks up where you left off.
 
 With an external policy engine (`kyverno.enabled=false`), also remove the plan policies, which would otherwise keep enforcing:
 
@@ -303,5 +304,5 @@ kubectl delete crd clusterpolicies.kyverno.io policies.kyverno.io cleanuppolicie
 
 - The API is `telark.io/v1alpha1` and may change before 1.0. Pin the chart version.
 - Single cluster per install.
-- By default the chart bundles Kyverno, Valkey, NATS and metrics-server, and Ollama on request (`ollama.enabled=true`). Turn the bundled Kyverno off to use one you already run ([Install](#1-install)), and the bundled metrics-server with `metrics-server.enabled=false`.
+- By default the chart bundles Kyverno, Valkey and metrics-server, and Ollama on request (`ollama.enabled=true`). Turn the bundled Kyverno off to use one you already run ([Install](#1-install)), and the bundled metrics-server with `metrics-server.enabled=false`.
 - On a Kubernetes release newer than the range in the [compatibility table](../README.md#compatibility), the bundled Kyverno runs outside its tested range.

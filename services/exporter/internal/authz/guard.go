@@ -584,7 +584,7 @@ func effectiveLevel(grants xauthz.Grants, scope string) roledata.PermissionLevel
 }
 
 // The UI edits only displayName and description; every other spec field is
-// derived or audit data that only discovery and the notifier may write. The
+// derived or audit data that only discovery may write. The
 // body is the merge patch itself, so keys beside "spec" (metadata) are checked too.
 func GuardApplicationPatch(w http.ResponseWriter, r *http.Request, patch, target map[string]any) bool {
 	identity, ok := callerIdentity(w, r)

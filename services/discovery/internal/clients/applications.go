@@ -15,6 +15,8 @@ const (
 	// A full list at 1000 apps is several MB behind a cache rebuild; the
 	// single-GET budget above aborted every auto-cleanup cycle at that size.
 	listApplicationsTimeout = 30 * time.Second
+	// The whole spec of a large application, written to its CR.
+	applyUpdateTimeout = 30 * time.Second
 )
 
 type ExporterClient struct {
@@ -27,6 +29,16 @@ func NewExporterClient() *ExporterClient {
 		client:     applicationsclient.NewClientWithConfig(&shared.ClientConfig{Timeout: storedApplicationTimeout}),
 		listClient: applicationsclient.NewClientWithConfig(&shared.ClientConfig{Timeout: listApplicationsTimeout}),
 	}
+}
+
+func NewApplicationUpdateClient() *ExporterClient {
+	return &ExporterClient{client: applicationsclient.NewClientWithConfig(&shared.ClientConfig{Timeout: applyUpdateTimeout})}
+}
+
+func (c *ExporterClient) CreateApplication(app *appresource.Application) *response.GenericResponse {
+	return guardedResponse(func() *response.GenericResponse {
+		return c.client.CreateApplication(app)
+	})
 }
 
 func (c *ExporterClient) GetApplicationByName(name string) (*appresource.Application, error) {

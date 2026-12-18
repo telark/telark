@@ -30,8 +30,7 @@ from core import constants, exporter  # noqa: E402
 
 REVIEW_AFTER_RUN = main._review_after_run
 from analysis.insights import insight_id  # noqa: E402
-from core.config import ANALYZER_CONFIG_POLL_SEC  # noqa: E402
-from core.constants import CONSUMER_GROUP, JOB_MAX_AGE_S, STREAM_JOBS  # noqa: E402
+from core.constants import ANALYZER_CONFIG_POLL_SEC, CONSUMER_GROUP, JOB_MAX_AGE_S, STREAM_JOBS  # noqa: E402
 from core.models import (  # noqa: E402
     AnalyzerConfig,
     AppInsights,

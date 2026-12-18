@@ -20,6 +20,7 @@ type (
 	// Hub is discovery: it says what to read and stores what was read.
 	Hub interface {
 		RegistryWork() (*imagedata.RegistryWork, error)
+		RegistryPulls(repositories []string) (*imagedata.ScanPulls, error)
 		ReportRegistry(report *imagedata.RegistryReport) error
 	}
 

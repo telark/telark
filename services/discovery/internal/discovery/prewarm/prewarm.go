@@ -16,7 +16,7 @@ import (
 	serviceapp "github.com/telark/telark/services/discovery/internal/core/applications/core"
 	"github.com/telark/telark/services/discovery/internal/discovery/listing"
 	discoveryshared "github.com/telark/telark/services/discovery/internal/discovery/shared"
-	natshelper "github.com/telark/telark/services/discovery/internal/helpers/nats"
+	redishelper "github.com/telark/telark/services/discovery/internal/helpers/redis"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -109,7 +109,7 @@ func runPrewarmOnce(ctx context.Context, rdb *redis.Client) (errOut error) {
 }
 
 func BuildPrewarmApplicationOptions() serviceapp.GetApplicationsOptions {
-	opts := serviceapp.GetApplicationsOptions{NatsClient: natshelper.GetClient()}
+	opts := serviceapp.GetApplicationsOptions{UpdatesClient: redishelper.NewRedisClient()}
 
 	exporterClient := clients.NewExporterClient()
 	snapshotClient := clients.NewSnapshotClient()

@@ -20,22 +20,13 @@ type debounceEntry struct {
 }
 
 var (
-	durationLogMu      sync.Mutex
-	durationLogTable   = map[string]*debounceEntry{}
-	durationLogEnabled atomic.Bool
-	durationLogDedup   atomic.Int64
-	durationLogConfig  sync.Once
+	durationLogMu     sync.Mutex
+	durationLogTable  = map[string]*debounceEntry{}
+	durationLogDedup  atomic.Int64
+	durationLogConfig sync.Once
 )
 
 func loadDurationLogConfig() {
-	enabled := true
-	if raw := strings.TrimSpace(os.Getenv(constants.EnvExporterDurationLogEnabled)); raw != constants.EmptyString {
-		if v, err := strconv.ParseBool(raw); err == nil {
-			enabled = v
-		}
-	}
-	durationLogEnabled.Store(enabled)
-
 	dedup := int64(constants.DefaultExporterDurationLogDedupSec)
 	if raw := strings.TrimSpace(os.Getenv(constants.EnvExporterDurationLogDedupSec)); raw != constants.EmptyString {
 		if v, err := strconv.Atoi(raw); err == nil && v >= constants.EmptySliceLength {
@@ -47,9 +38,6 @@ func loadDurationLogConfig() {
 
 func isExporterDurationLogActive(service base.Service) bool {
 	durationLogConfig.Do(loadDurationLogConfig)
-	if !durationLogEnabled.Load() {
-		return false
-	}
 	return service == base.Exporter
 }
 

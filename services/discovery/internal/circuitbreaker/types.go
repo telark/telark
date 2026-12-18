@@ -19,10 +19,8 @@ const (
 	StateOpen          State          = "Open"
 	StateHalfOpen      State          = "HalfOpen"
 	DependencyRedis    DependencyType = "Redis"
-	DependencyNATS     DependencyType = "NATS"
 	DependencyExporter DependencyType = "Exporter"
 	DependencyAuth     DependencyType = "Auth"
-	DependencyNotifier DependencyType = "Notifier"
 )
 
 type openError struct {

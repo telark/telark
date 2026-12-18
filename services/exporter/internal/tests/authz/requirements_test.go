@@ -140,7 +140,7 @@ func TestPlanDeleteAndPatchAreInternal(t *testing.T) {
 	}
 }
 
-// Applications and their snapshots are authored by discovery and the notifier;
+// Applications and their snapshots are authored by discovery;
 // a session reaching these would forge state or leave discovery's Redis stale.
 func TestApplicationAuthoringRoutesAreInternal(t *testing.T) {
 	keys := []string{

@@ -2,8 +2,6 @@ import { APP_ROUTES, DEFAULT_COLORS } from '../../../constants';
 import { LIST_PAGE } from '../../../constants/shared/pages';
 import { SHARED_DETAILS_CONSTANTS } from '../../../constants/shared/details';
 
-// A force sync usually ends in about a second: a slower poll shows it running after it finished.
-export const APPLICATIONS_SYNC_ACTIVE_POLL_MS = 2000;
 export const APPLICATIONS_DISCOVERY_STATUS_POLL_MS = 5000;
 // A multiple of CARD_LAYOUT.CARDS_PER_ROW, so the grid's last row is full.
 export const APPLICATIONS_PAGE_SIZE = 12;
@@ -21,19 +19,6 @@ export const SNAPSHOT_MANIFEST_CACHE_LIMIT = 20;
 
 // The API server's wording for a webhook refusal, the same marker discovery classifies by.
 export const ADMISSION_DENIED_MARKER = 'admission webhook';
-
-export const FORCE_SYNC_PHASE = {
-  QUEUED: 'queued',
-  RUNNING: 'running',
-  COMPLETED: 'completed',
-  FAILED: 'failed',
-} as const;
-
-export const SYNC_STATUS_VALUE = {
-  SYNCING: 'syncing',
-  SUCCESS: 'success',
-  FAILED: 'failed',
-} as const;
 
 // Discovery's identity labels, in its order (telark discovery derivation/helpers.go).
 export const DISCOVERY_LABELS =

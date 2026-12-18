@@ -33,7 +33,6 @@ import (
 
 const (
 	rpName               = "Test"
-	challengeTimeoutSecs = 60
 	testPath             = "/"
 	testName             = "name"
 	testDisplay          = "display"
@@ -70,10 +69,9 @@ const (
 )
 
 var pinnedRelyingParty = config.WebAuthnConfig{
-	RPID:             "localhost",
-	RPName:           rpName,
-	RPOrigin:         "http://localhost:3000",
-	ChallengeTimeout: challengeTimeoutSecs,
+	RPID:     "localhost",
+	RPName:   rpName,
+	RPOrigin: "http://localhost:3000",
 }
 
 // A single embedded Redis + one WebAuthn init serve the whole package: the redis

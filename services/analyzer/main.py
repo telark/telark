@@ -47,10 +47,8 @@ from api.api_server import create_app, valid_app
 from core import exporter
 from core.app_logger import configure, logger
 from core.config import (
-    ANALYZER_CONFIG_POLL_SEC,
     ANALYZER_REVIEW_APPS_PER_MIN,
     ANALYZER_REVIEW_INTERVAL_SEC,
-    ANALYZER_REVIEW_TICK_SEC,
     API_PORT,
     LOG_LEVEL,
     OLLAMA_HOST,
@@ -62,6 +60,8 @@ from core.config import (
     REDIS_USERNAME,
 )
 from core.constants import (
+    ANALYZER_CONFIG_POLL_SEC,
+    ANALYZER_REVIEW_TICK_SEC,
     API_ERROR_INVALID_APP,
     API_HOST,
     APP_CATCHUP_ATTEMPTS,

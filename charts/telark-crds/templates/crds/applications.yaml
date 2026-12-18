@@ -278,36 +278,6 @@ spec:
                                     type: string
                           usage:
                             {{- include "usageBlockSchema" . | nindent 28 }}
-                lastForceSync:
-                  type: object
-                  properties:
-                    jobId:
-                      type: string
-                    phase:
-                      type: string
-                      enum:
-                        - queued
-                        - running
-                        - completed
-                        - failed
-                    requestedAt:
-                      type: string
-                      format: date-time
-                      nullable: true
-                    startedAt:
-                      type: string
-                      format: date-time
-                      nullable: true
-                    completedAt:
-                      type: string
-                      format: date-time
-                      nullable: true
-                    requestedBy:
-                      type: string
-                    reason:
-                      type: string
-                    error:
-                      type: string
                 history:
                   type: object
                   properties:

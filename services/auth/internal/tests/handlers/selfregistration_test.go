@@ -74,7 +74,7 @@ func publicSelfRegistration(t *testing.T) bool {
 // The login page and the passkey path follow a flip within the cache TTL, a failed read keeps
 // the last value, and the exporter is asked at most once per TTL however often the page loads.
 func TestSelfRegistrationFollowsTheTelarkConfig(t *testing.T) {
-	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test", ChallengeTimeout: 60}); err != nil {
+	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test"}); err != nil {
 		t.Fatalf("InitWebAuthn: %v", err)
 	}
 	fake := &testutil.FakeExporter{Config: selfRegistrationOn()}

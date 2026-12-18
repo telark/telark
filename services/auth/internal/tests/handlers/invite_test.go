@@ -82,7 +82,7 @@ func inviteDirectory() *testutil.FakeExporter {
 
 func initWebAuthn(t *testing.T) {
 	t.Helper()
-	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test", ChallengeTimeout: 60}); err != nil {
+	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test"}); err != nil {
 		t.Fatalf("InitWebAuthn: %v", err)
 	}
 }

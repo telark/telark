@@ -15,7 +15,7 @@ type Notification struct {
 }
 
 // One queued webhook event, kept in EventsStream's EventField signed as a whole (x-ware
-// SignRedisEntry, bound to EventsStream), so the notifier sends nothing a Redis writer planted.
+// SignRedisEntry, bound to EventsStream), so discovery sends nothing a Redis writer planted.
 type QueuedEvent struct {
 	Type      string         `json:"type"`
 	Timestamp int64          `json:"timestamp"`
@@ -52,7 +52,7 @@ const (
 // notifications speak to one person and expose account activity, so they stay in the bell.
 var WebhookEventTypes = []string{TypeRollbackCompleted, TypePlanApprovalRequested, TypePlanApprovalDecided, TypeIncidentCritical}
 
-// The exporter queues each webhook event here once, not once per recipient; the notifier delivers it.
+// The exporter queues each webhook event here once, not once per recipient; discovery delivers it.
 const (
 	EventsStream             = "notif:events"
 	EventsStreamMaxLen int64 = 1000

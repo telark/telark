@@ -30,7 +30,6 @@ const renderPanel = (
     {
       detailSnapshots,
       rollbackDisabled,
-      rollbackDisabledReason: rollbackDisabled ? 'sync' : null,
     },
     seed,
   );
@@ -151,7 +150,7 @@ describe('manage snapshots panel', () => {
     });
   });
 
-  it('blocks rollback while a sync runs', async () => {
+  it('blocks rollback while a rollback runs', async () => {
     renderPanel([NEWER], { rollbackDisabled: true });
 
     expect(await screen.findByRole('button', { name: UI.ROLLBACK })).toBeDisabled();

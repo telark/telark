@@ -15,7 +15,7 @@ npm test                     # the tests, once (npm run test:coverage adds the 4
 npm run check-all-and-build  # check-all, the tests with coverage, the duplication check, then generate:licenses and vite build (the pipeline gate)
 ```
 
-Run `check-all` after every change set and `check-all-and-build` before handing off. The bar is zero errors. `check-all-and-build` is what CI (the `ui` job of telark's `.github/workflows/ci.yaml`, on every pull request that changes `ui/`) and `build-ui.yaml` run, through the shared `ui-gate` action.
+Run `check-all` after every change set and `check-all-and-build` before handing off. The bar is zero errors. `check-all-and-build` is what CI (the `ui` job of telark's `.github/workflows/ci.yaml`, on every pull request that changes `ui/`) and `build-images.yaml` run, through the shared `ui-gate` action.
 
 ## Fixing failures
 

@@ -12,5 +12,4 @@ export {
 } from './snapshots';
 
 export { triggerApplicationRollback, abortApplicationRollback } from './rollback';
-export { triggerApplicationSync } from './sync';
 export { fetchDiscoveryStatus } from './discoveryStatus';

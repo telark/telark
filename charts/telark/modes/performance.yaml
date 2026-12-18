@@ -2,7 +2,7 @@
 # rate: three replicas per service, disruption budgets that keep a quorum through a drain, and
 # client rate limits raised so the services keep up when thousands of resources move at once.
 # Costs about ten times minimal: pick it for a genuinely large cluster, not to be safe. Sizes
-# telark's own services only (valkey, nats and kyverno keep the chart's production defaults in every
+# telark's own services only (valkey and kyverno keep the chart's production defaults in every
 # mode) and says nothing about security (app.security.crdGuard is separate).
 
 app:
@@ -14,8 +14,7 @@ app:
       minReplicas: 1
       maxReplicas: 5
   persistence:
-    snapshotsSize: 2Gi
-    reportsSize: 2Gi
+    size: 4Gi
   shared:
     resources:
       requests:
@@ -38,10 +37,10 @@ services:
     env:
       DISCOVERY_K8S_CLIENT_QPS: "300"
       DISCOVERY_K8S_CLIENT_BURST: "600"
-      FORCE_SYNC_WORKERS: "12"
       # Each stream worker holds a pooled connection in a blocking read: keep the pool above them.
       REDIS_POOL_SIZE: "24"
       DISCOVERY_AUTO_CLEANUP_CYCLE_INTERVAL_SEC: "120"
+      APPLICATION_APPLY_WORKERS: "32"
     # maxUnavailable, not minAvailable: a drain takes one pod at a time, even at one replica.
     pdb:
       enabled: true
@@ -49,12 +48,6 @@ services:
   analyzer:
     env:
       ANALYZER_REVIEW_APPS_PER_MIN: "60"
-    pdb:
-      enabled: true
-      maxUnavailable: 1
-  notifier:
-    env:
-      NOTIFIER_APPLY_WORKERS: "32"
     pdb:
       enabled: true
       maxUnavailable: 1

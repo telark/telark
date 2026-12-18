@@ -90,7 +90,7 @@ func purgeStarted(t *testing.T, apps ...*appresource.Application) map[string]boo
 	return started
 }
 
-// Telark's own services, redis, nats and policy engine were discovered as applications; they
+// Telark's own services, valkey and policy engine were discovered as applications; they
 // stay hidden unless the operator opts into self-monitoring, and plans never target them.
 func TestReleaseNamespaceHiddenUnlessSelfMonitoring(t *testing.T) {
 	t.Setenv(globalshared.EnvPodNamespace, ownNS)

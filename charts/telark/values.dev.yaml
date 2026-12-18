@@ -22,10 +22,6 @@ services:
       localPort: 8007
     env:
       CORS_ALLOWED_ORIGINS: "http://localhost:3000"   # the Vite dev server
-  notifier:
-    portForward:
-      enabled: false
-      localPort: 8005
   auth:
     portForward:
       enabled: true

@@ -39,9 +39,6 @@ func (o *options) enroll(ctx context.Context, stdin io.Reader, w io.Writer) erro
 	if err != nil {
 		return err
 	}
-	if err := served(core, fmt.Sprintf(constants.OldEnrollCommand, o.kube.Namespace, o.email)); err != nil {
-		return err
-	}
 	review, err := core.AuthenticationV1().SelfSubjectReviews().Create(ctx, &authenticationv1.SelfSubjectReview{}, metav1.CreateOptions{})
 	if err != nil {
 		return fmt.Errorf(constants.ErrWhoAmI, err)

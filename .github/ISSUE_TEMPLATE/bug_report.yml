@@ -31,7 +31,6 @@ body:
         - discovery
         - exporter
         - auth
-        - notifier
         - analyzer
         - ui (dashboard)
         - other

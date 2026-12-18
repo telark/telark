@@ -27,8 +27,6 @@ updates:
       - /services/auth
       - /services/discovery
       - /services/exporter
-      - /services/notifier
-      - /services/scanner
       - /services/analyzer
       - /ui
     schedule:

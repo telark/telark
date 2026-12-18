@@ -70,7 +70,7 @@ const (
 	metaPods       = "pods"
 	yes            = "1"
 	no             = "0"
-	listURL        = "/api/v1/images"
+	listURL        = "/api/v1/inventory"
 	hourSec        = 3600
 	retention      = 168 * time.Hour
 	interval       = 5 * time.Minute

@@ -32,6 +32,7 @@ const (
 	candidate           = "1.3.0-rc.1"
 	next                = "1.3.0"
 	broken              = "1.3.1-broken"
+	replaced            = "1.3.2"
 	pinned              = "0.2.3"
 	unpinned            = "0.1.2"
 	firstCandidate      = "0.3.0-rc.1"
@@ -83,6 +84,7 @@ func TestMain(m *testing.M) {
 	// A chart before 0.3.0 passes only at the digest the CLI pins, which no test chart has, so the releases tests install come after.
 	registry.Publish(chartDirectory, unpinned, pinned, firstCandidate, oldest, previous, current, candidate, next)
 	registry.PublishBroken(broken)
+	registry.Retag(replaced, previous)
 	m.Run()
 }
 

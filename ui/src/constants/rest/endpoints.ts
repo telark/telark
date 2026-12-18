@@ -153,12 +153,6 @@ export const Endpoints = {
       method: 'GET',
     }),
   },
-  SYNC: {
-    APPLICATION: (name: string) => ({
-      path: APPLICATION_PATHS.SYNC(name),
-      method: 'POST',
-    }),
-  },
   NAMESPACES: {
     GET: {
       path: API_PATHS.CLUSTER_NAMESPACES,

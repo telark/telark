@@ -181,7 +181,7 @@ func TestStatusOnlyPatchSkipsTheMainResource(t *testing.T) {
 	}
 }
 
-// Discovery patches rollbacks and lastForceSync beside spec, not inside it.
+// Discovery patches rollbacks beside spec, not inside it.
 func TestTopLevelStatusKeysReachTheStatusSubresource(t *testing.T) {
 	internal := xauthz.Identity{Internal: true}
 	appOwner := xauthz.Identity{UserID: callerID, Grants: xauthz.Grants{
@@ -199,8 +199,6 @@ func TestTopLevelStatusKeysReachTheStatusSubresource(t *testing.T) {
 	}{
 		{"rollbacks", internal, map[string]any{v1alpha1.StatusRollbacks: []any{map[string]any{keyID: rollbackID}}},
 			http.StatusOK, v1alpha1.StatusRollbacks, none, one},
-		{"lastForceSync", internal, map[string]any{v1alpha1.StatusLastForceSync: map[string]any{keyPhase: phaseActive}},
-			http.StatusOK, v1alpha1.StatusLastForceSync, none, one},
 		{"root only", internal, map[string]any{constants.MetadataField: map[string]any{keyLabels: map[string]any{keyName: newName}}},
 			http.StatusOK, constants.EmptyString, one, none},
 		{"forged by a session", appOwner, map[string]any{v1alpha1.StatusRollbacks: []any{}},

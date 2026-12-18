@@ -1,18 +1,18 @@
 # Third-party notices
 
-Telark's own code is licensed under the [Elastic License 2.0](LICENSE.md). Telark's container images, Helm chart and `telark` CLI also contain third-party software, and each component stays under its own license. Nothing in the Elastic License 2.0 limits the rights those licenses give you.
+Telark's own code is licensed under the [Apache License 2.0](LICENSE.md). Telark's container images, Helm chart and `telark` CLI also contain third-party software, and each component stays under its own license. Nothing in the Apache License 2.0 limits the rights those licenses give you.
 
 ## Where the notices are
 
 | Artifact | Notices |
 |---|---|
-| `ghcr.io/telark/auth`, `discovery`, `exporter`, `notifier`, `scanner` | `/licenses/go-modules.txt` in the image: every Go module linked into the binary, with its license, NOTICE and patent files, generated at build time by [`scripts/third-party-notices.sh`](scripts/third-party-notices.sh). `/licenses/` also holds this file and `LICENSE.md`. |
+| `ghcr.io/telark/auth`, `discovery`, `exporter`, `scanner` | `/licenses/go-modules.txt` in the image: every Go module linked into the binary, with its license, NOTICE and patent files, generated at build time by [`scripts/third-party-notices.sh`](scripts/third-party-notices.sh). `/licenses/` also holds this file and `LICENSE.md`. |
 | `ghcr.io/telark/analyzer` | [`services/analyzer/THIRD-PARTY-NOTICES.md`](services/analyzer/THIRD-PARTY-NOTICES.md), at `/app/THIRD-PARTY-NOTICES.md` in the image |
 | `ghcr.io/telark/ui` | [`ui/THIRD-PARTY-NOTICES.md`](ui/THIRD-PARTY-NOTICES.md), at `/licenses/` in the image. The dashboard links the bundled packages' notices from Settings > About. |
 | Helm chart `telark` | [`charts/telark/THIRD-PARTY-NOTICES.md`](charts/telark/THIRD-PARTY-NOTICES.md), packaged with the chart |
 | `telark` CLI archives (GitHub Release, Homebrew) | `licenses/go-modules.txt` in each archive: every Go module linked into that target's binary, generated at release time by the same script. The archive also holds this file and `LICENSE.md`. |
 
-## CA certificates in the auth, discovery, notifier and scanner images
+## CA certificates in the auth, discovery and scanner images
 
 `/etc/ssl/certs/ca-certificates.crt` is Mozilla's list of CA certificates, taken from Alpine Linux's `ca-certificates` package (MPL-2.0 AND MIT). Its source is the [Alpine package](https://gitlab.alpinelinux.org/alpine/ca-certificates) and Mozilla's [`certdata.txt`](https://hg.mozilla.org/projects/nss/file/tip/lib/ckfw/builtins/certdata.txt). The MPL-2.0 text is at the end of this file.
 
@@ -38,7 +38,6 @@ Telark does not copy or host these. Your cluster pulls them from their publisher
 | Component | Pulled from | License |
 |---|---|---|
 | Valkey | `docker.io/valkey/valkey` | BSD-3-Clause |
-| NATS | `docker.io/nats` | Apache-2.0 |
 | Kyverno | the Kyverno chart's images | Apache-2.0 |
 | metrics-server, and the Vertical Pod Autoscaler (off by default) | `registry.k8s.io` | Apache-2.0 |
 | Ollama | `ollama/ollama` | MIT. The image also carries NVIDIA CUDA libraries under NVIDIA's terms. |

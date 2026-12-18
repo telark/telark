@@ -23,6 +23,13 @@ func GetRegistryWork(w http.ResponseWriter, r *http.Request) {
 	sendRegistry(w, r, (*images.Collector).RegistryWork, constants.InfoRegistryWork)
 }
 
+func GetRegistryPulls(w http.ResponseWriter, r *http.Request) {
+	asked := r.URL.Query()[imagedata.RepositoryParam]
+	sendRegistry(w, r, func(c *images.Collector, ctx context.Context) (*imagedata.ScanPulls, error) {
+		return c.Pullable(ctx, asked)
+	}, constants.InfoRegistryPulls)
+}
+
 func sendRegistry[T any](
 	w http.ResponseWriter, r *http.Request, read func(*images.Collector, context.Context) (T, error), message messages.Message,
 ) {

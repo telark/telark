@@ -14,8 +14,15 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from analysis.insights import InsightStore  # noqa: E402
-from core.config import ANALYZER_AUTO_COOLDOWN_SEC, ANALYZER_MANUAL_COOLDOWN_SEC  # noqa: E402
-from core.constants import CONSUMER_GROUP, DOCUMENT_TTL_S, INFLIGHT_TTL_S, RUN_STATUS_DONE, STREAM_JOBS  # noqa: E402
+from core.constants import (  # noqa: E402
+    ANALYZER_AUTO_COOLDOWN_SEC,
+    ANALYZER_MANUAL_COOLDOWN_SEC,
+    CONSUMER_GROUP,
+    DOCUMENT_TTL_S,
+    INFLIGHT_TTL_S,
+    RUN_STATUS_DONE,
+    STREAM_JOBS,
+)
 from core.models import AppInsights, Insight, LastRun  # noqa: E402
 from fakes import FakeRedis  # noqa: E402
 

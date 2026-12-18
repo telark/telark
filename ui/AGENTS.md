@@ -11,7 +11,7 @@ The operator-facing SPA for telark (React 19, TypeScript 7, Vite, Redux Toolkit,
 | `src/features/<feature>/` | One folder per feature: `clients/`, `components/`, `constants/`, `hooks/`, `models/`, `pages/`, `store/`, `utils/` as needed, public surface in `index.ts` |
 | `src/features/shared/` | Constants, retry logic and utils shared by features |
 | `src/components/` | Shared UI: `display/` (table, toolbar, panels, views, buttons, `card/`, `details/`…), `layout/` (header, sidebar), `animation/`, `error-boundary/`, `shared/` (`DataViewError`, `NoPermissionCard`, `PageContainer`) |
-| `src/constants/` | App-wide constants, re-exported from `index.ts`: `shared/colors.ts` (palette, pills), `layout/` (controls, buttons, panels, header, sidebar), `rest/`, `store/`, `pages/`, `config/` |
+| `src/constants/` | App-wide constants, re-exported from `index.ts`: `shared/colors.ts` (palette, pills), `layout/` (controls, buttons, panels, header, sidebar), `rest/`, `store/`, `pages/` |
 | `src/hooks/` | `layout/` (`useElementWidth`, `useMediaQuery`…), `panel/` (`useScrollLock`, `useSlideOutPanelForm`) and `useUsernamesByIds` |
 | `src/interfaces/` | Shared prop and config interfaces (`layout/toolbar.ts`, `layout/panels.ts`, `layout/page.ts`…) |
 | `src/utils/` | Shared helpers, including `layout/sort` (`useSortState`, `sortData`) |
@@ -23,7 +23,7 @@ The operator-facing SPA for telark (React 19, TypeScript 7, Vite, Redux Toolkit,
 | `src/test/` | Test harness: setup, `renderApp`, MSW helpers, antd interactions, shared contracts and factories |
 | `src/App.tsx` | Root `ConfigProvider`: the global antd theme tokens |
 | `scripts/generate-licenses.mjs` | Writes `public/licenses.json` in every build script |
-| `Dockerfile`, `nginx/` | Production image, built from this folder by telark's `build-ui.yaml` |
+| `Dockerfile`, `nginx/` | Production image, built from this folder by telark's `build-images.yaml` |
 
 ## In this repo
 

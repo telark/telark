@@ -154,7 +154,6 @@ func TestDestructiveRoutesRequireWriteAccess(t *testing.T) {
 	destructive := []string{
 		"POST /api/v1/applications/{name}/rollbacks",
 		"POST /api/v1/applications/{name}/rollbacks/{rollbackId}/abort",
-		"POST /api/v1/applications/{name}/sync",
 		"POST /api/v1/applications/{name}/reset",
 	}
 
@@ -330,24 +329,23 @@ var wantRouteTable = map[string]xauthz.Requirement{
 		xauthz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication),
 	"POST /api/v1/applications/{name}/rollbacks/{rollbackId}/abort": xauthz.Denyable(
 		xauthz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication),
-	"POST /api/v1/applications/{name}/sync": xauthz.Denyable(
-		xauthz.Write(roledata.ScopeApplications), roledata.ActionForceApplicationSync),
 	"POST /api/v1/applications/{name}/reset": xauthz.Denyable(
 		xauthz.Own(roledata.ScopeApplications), roledata.ActionDeleteApplication),
 
 	"GET /api/v1/insights/applications": xauthz.Read(roledata.ScopeInsights),
 	"GET /api/v1/insights":              xauthz.Read(roledata.ScopeInsights),
 
-	"GET /api/v1/images":                    xauthz.Read(roledata.ScopeImages),
-	"GET /api/v1/images/repository":         xauthz.Read(roledata.ScopeImages),
-	"GET /api/v1/images/application":        xauthz.Read(roledata.ScopeImages),
-	"GET /api/v1/images/registry":           xauthz.Read(roledata.ScopeSettings),
-	"GET /api/v1/images/registry/work":      xauthz.Internal,
-	"POST /api/v1/images/registry/results":  xauthz.Internal,
-	"GET /api/v1/images/repository/compare": xauthz.Read(roledata.ScopeImages),
-	"GET /api/v1/images/scan/findings":      xauthz.Read(roledata.ScopeImages),
-	"GET /api/v1/images/scan/diff":          xauthz.Read(roledata.ScopeImages),
-	"POST /api/v1/images/scan":              xauthz.Write(roledata.ScopeImages),
+	"GET /api/v1/inventory":                    xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/inventory/repository":         xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/inventory/application":        xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/inventory/registry":           xauthz.Read(roledata.ScopeSettings),
+	"GET /api/v1/inventory/registry/work":      xauthz.Internal,
+	"GET /api/v1/inventory/registry/pulls":     xauthz.Internal,
+	"POST /api/v1/inventory/registry/results":  xauthz.Internal,
+	"GET /api/v1/inventory/repository/compare": xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/inventory/scan/findings":      xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/inventory/scan/diff":          xauthz.Read(roledata.ScopeImages),
+	"POST /api/v1/inventory/scan":              xauthz.Write(roledata.ScopeImages),
 
 	"GET /api/v1/policytemplates": xauthz.Denyable(
 		xauthz.Read(roledata.ScopeProtectionPlans), roledata.ActionViewProtectionPlans),

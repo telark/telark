@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	compareURL  = "/api/v1/images/repository/compare?"
+	compareURL  = "/api/v1/inventory/repository/compare?"
 	etagHeader  = "ETag"
 	unavailable = "image inventory unavailable, retry later"
 )

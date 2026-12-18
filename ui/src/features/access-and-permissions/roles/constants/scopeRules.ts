@@ -39,11 +39,6 @@ export const SCOPE_RULES: ScopeRulesConfig[] = [
       Contributor: [
         { key: 'editapplication', label: 'Edit Application', denied: "Can't edit applications" },
         {
-          key: 'forceapplicationsync',
-          label: 'Force Sync',
-          denied: "Can't force-sync applications",
-        },
-        {
           key: 'rollbackapplication',
           label: 'Rollback Application',
           denied: "Can't roll back applications",

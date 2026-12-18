@@ -1,4 +1,3 @@
-export * from './config/sync';
 export * from './layout/avatars';
 export * from './layout/buttons';
 export * from './layout/cards';

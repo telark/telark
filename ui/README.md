@@ -21,7 +21,7 @@ Every action is gated by the signed-in user's permissions, including deny rules.
 
 ## How it talks to Telark
 
-The dashboard never talks to Kubernetes, Redis or NATS directly. It calls four Telark services over HTTP:
+The dashboard never talks to Kubernetes or Valkey directly. It calls four Telark services over HTTP:
 
 | Service | Local port | Used for |
 |---|--:|---|
@@ -43,7 +43,7 @@ flowchart LR
 
   UI -->|analyze, live events,<br/>runtime| ANL(analyzer)
 
-  DISC -.->|publish events| NATS[(NATS)] -.-> NTF(notifier) -.->|persist CR| EXP
+  DISC -.->|publish events| VK[(Valkey)] -.-> NTF(notifier) -.->|persist CR| EXP
 
   classDef svc fill:#eef2ff,stroke:#6366f1,color:#312e81;
   classDef peer fill:#f1f5f9,stroke:#94a3b8,color:#334155;
@@ -100,9 +100,9 @@ Open the dashboard at `http://localhost:3000`, not `127.0.0.1`: the session is a
 
 ## Build and release
 
-The `ui` job of [`ci.yaml`](../.github/workflows/ci.yaml) runs on every pull request that changes `ui/` and every push to `main`: `npm ci --ignore-scripts` and `npm run check-all-and-build`, through the shared [`ui-gate`](../.github/actions/ui-gate/action.yaml) action, then it uploads the coverage to Codecov. Images and Helm charts are built and released by the repository's workflows:
+The `ui` job of [`ci.yaml`](../.github/workflows/ci.yaml) runs on pull requests that change `ui/` and on pushes to `main`, once per state of `ui/` (a run whose `ui/` already passed skips it): `npm ci --ignore-scripts` and `npm run check-all-and-build`, through the shared [`ui-gate`](../.github/actions/ui-gate/action.yaml) action, then it uploads the coverage to Codecov. Images and Helm charts are built and released by the repository's workflows:
 
-* [`build-ui.yaml`](../.github/workflows/build-ui.yaml) ("Build · UI Image") runs the same `ui-gate` action on a selected branch (default `main`) in its `gate-ui` job. It then bumps the version in [`package.json`](./package.json), the UI's one version record (copied to the chart's `services.ui.version`; no git tag), builds the image from this folder's [`Dockerfile`](./Dockerfile) (Node 26 build stage, nginx serving stage), signs it with cosign and pushes it.
+* [`build-images.yaml`](../.github/workflows/build-images.yaml) ("Build · Release Images"), with `ui` ticked, runs the same `ui-gate` action on a selected branch (default `main`). It then bumps the version in [`package.json`](./package.json), the UI's one version record (copied to the chart's `services.ui.version`; no git tag), builds the image from this folder's [`Dockerfile`](./Dockerfile) (Node 26 build stage, nginx serving stage), signs it with cosign and pushes it.
 * [`release-charts.yaml`](../.github/workflows/release-charts.yaml) ("Release · Publish Charts") packages, signs and pushes the `telark` and `telark-crds` charts to `oci://ghcr.io/telark/charts`, with release notes that list the dashboard's commits beside the rest.
 * [`docs/PUBLISHING.md`](../docs/PUBLISHING.md) covers manual publishing for testing a chart or image release.
 
@@ -125,4 +125,4 @@ CI runs the same gate on every pull request that changes `ui/`. Before opening o
 
 Open or pick an issue first for anything bigger than a small fix. Report vulnerabilities privately as described in the [security policy](../SECURITY.md).
 
-The dashboard is source-available under the [Elastic License 2.0](./LICENSE.md), like the rest of Telark. Third-party software in the dashboard and its image stays under its own license: see [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md).
+The dashboard is open source under the [Apache License 2.0](./LICENSE.md), like the rest of Telark. Third-party software in the dashboard and its image stays under its own license: see [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md).

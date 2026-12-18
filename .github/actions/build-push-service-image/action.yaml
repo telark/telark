@@ -68,13 +68,10 @@ runs:
           image=moby/buildkit:buildx-stable-1
           network=host
 
-    # Exposes ACTIONS_RUNTIME_TOKEN / cache URLs so a manual `docker buildx build`
-    # can use the GitHub Actions cache backend (type=gha).
+    # Gives buildx the token of the GitHub Actions cache.
     - name: Expose GitHub Actions runtime
       uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
 
-    # Inputs reach the script through env, never string interpolation, so a
-    # value carrying shell syntax cannot escape into the build command.
     - name: Build and Push Service Image
       id: build_image
       shell: bash
@@ -89,13 +86,9 @@ runs:
         BUILD_ARGS: ${{ inputs.build_args }}
         CACHE_ENABLED: ${{ inputs.cache_enabled }}
         PUSH_ENABLED: ${{ inputs.push_enabled }}
-        # .github/actions/<name> -> up two -> .github -> scripts. Anchored on
-        # action_path, not the workspace, so it resolves under any checkout path.
-        SCRIPT_DIR: ${{ github.action_path }}/../../scripts
-      run: bash "$SCRIPT_DIR/build-push-service-image.sh"
+        SCRIPT_DIR: ${{ github.action_path }}/../../scripts/images
+      run: bash "$SCRIPT_DIR/build-push.sh"
 
-    # No disk cleanup before the build: the runner has ~80G free. This shows
-    # what the build used, so a smaller runner disk is caught early.
     - name: Report disk usage
       if: ${{ always() }}
       shell: bash

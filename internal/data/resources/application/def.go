@@ -26,21 +26,9 @@ type Application struct {
 	Metrics         ApplicationMetrics    `json:"metrics"`
 	Conditions      []Condition           `json:"conditions,omitempty"`
 	History         ApplicationHistory    `json:"history"`
-	LastForceSync   *LastForceSync        `json:"lastForceSync,omitempty"`
 }
 
 type Condition = globalshared.Condition
-
-type LastForceSync struct {
-	JobID       string  `json:"jobId,omitempty"`
-	Phase       string  `json:"phase,omitempty"`
-	RequestedAt string  `json:"requestedAt,omitempty"`
-	StartedAt   *string `json:"startedAt"`
-	CompletedAt *string `json:"completedAt"`
-	RequestedBy string  `json:"requestedBy,omitempty"`
-	Reason      string  `json:"reason,omitempty"`
-	Error       string  `json:"error"`
-}
 
 type Health struct {
 	Status        string  `json:"status"` // healthy | degraded | down | unknown
@@ -135,25 +123,21 @@ type ResponseData struct {
 }
 
 const (
-	// Published tracks the Application CR the notifier creates from the NATS event.
-	ConditionTypePublished  = "Published"
-	ConditionReasonPending  = "Pending"
-	ConditionReasonCreated  = "Created"
-	ConditionReasonFailed   = "Failed"
-	ChangeClassTopology     = "topology"
-	ChangeClassDeployment   = "deployment"
-	ChangeClassScaling      = "scaling"
-	ChangeClassConfig       = "config"
-	ChangeClassResources    = "resources"
-	ChangeClassDrift        = "drift"
-	ChangeClassIncident     = "incident"
-	ChangeClassRecovery     = "recovery"
-	ChangeClassInitial      = "initial"
-	SeverityCritical        = "critical"
-	SeverityHigh            = "high"
-	SeverityMedium          = "medium"
-	ForceSyncPhaseQueued    = "queued"
-	ForceSyncPhaseRunning   = "running"
-	ForceSyncPhaseCompleted = "completed"
-	ForceSyncPhaseFailed    = "failed"
+	// Published tracks the Application CR created from the queued update.
+	ConditionTypePublished = "Published"
+	ConditionReasonPending = "Pending"
+	ConditionReasonCreated = "Created"
+	ConditionReasonFailed  = "Failed"
+	ChangeClassTopology    = "topology"
+	ChangeClassDeployment  = "deployment"
+	ChangeClassScaling     = "scaling"
+	ChangeClassConfig      = "config"
+	ChangeClassResources   = "resources"
+	ChangeClassDrift       = "drift"
+	ChangeClassIncident    = "incident"
+	ChangeClassRecovery    = "recovery"
+	ChangeClassInitial     = "initial"
+	SeverityCritical       = "critical"
+	SeverityHigh           = "high"
+	SeverityMedium         = "medium"
 )

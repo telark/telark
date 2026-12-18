@@ -22,17 +22,15 @@ from pydantic import ValidationError
 
 import tools
 from analysis import messages, rules
-from core.config import (
+from core.config import ANALYZER_CONTEXT_TOKENS
+from core.constants import (
     ANALYZER_CHARS_PER_TOKEN,
-    ANALYZER_CONTEXT_TOKENS,
     ANALYZER_EMIT_TIMEOUT_SEC,
     ANALYZER_LOOP_TIMEOUT_SEC,
     ANALYZER_MAX_STEPS,
     ANALYZER_MAX_TOOL_CALLS,
     ANALYZER_NARRATE_TIMEOUT_SEC,
     ANALYZER_WALL_SEC,
-)
-from core.constants import (
     BUSY_SLEEP_S,
     EMIT_ATTEMPTS,
     EMIT_RESERVE_S,

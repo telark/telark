@@ -13,9 +13,6 @@ const (
 )
 
 const (
-	KeyServices      = "services"
-	KeyScanner       = "scanner"
 	ValueScanner     = "services.scanner.enabled=%t"
 	MsgScannerSwitch = "Setting services.scanner.enabled=%t on the installed %s, every other value kept.\n"
-	ErrScannerTooOld = "the installed %s ships no image scanner: run telark upgrade first"
 )

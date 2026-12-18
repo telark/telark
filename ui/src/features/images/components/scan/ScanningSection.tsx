@@ -131,7 +131,7 @@ const ScanningForm: React.FC<{ saved: ScanningSettings; database?: ScanMeta }> =
             <Select
               mode="tags"
               open={false}
-              suffixIcon={null}
+              suffix={null}
               aria-label={T.SKIP}
               placeholder={T.SKIP_PLACEHOLDER}
               value={form.skipRegistries}

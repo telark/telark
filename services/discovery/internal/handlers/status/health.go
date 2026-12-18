@@ -3,13 +3,13 @@ package status
 import (
 	"context"
 	"net/http"
+	"time"
 
 	kcoreconst "github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/health"
 	statushandler "github.com/telark/telark/internal/rest/handlers/status"
 	"github.com/telark/telark/internal/rest/response"
 	"github.com/telark/telark/services/discovery/internal/circuitbreaker"
-	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	redishelper "github.com/telark/telark/services/discovery/internal/helpers/redis"
 	"github.com/telark/telark/services/discovery/internal/startup"
@@ -47,7 +47,7 @@ func redisReachable(ctx context.Context) bool {
 	if rdb == nil {
 		return false
 	}
-	pingCtx, cancel := context.WithTimeout(ctx, config.RedisPingTimeout())
+	pingCtx, cancel := context.WithTimeout(ctx, constants.RedisPingTimeoutSec*time.Second)
 	defer cancel()
 	return rdb.Ping(pingCtx).Err() == nil
 }

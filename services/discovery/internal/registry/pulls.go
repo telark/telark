@@ -3,6 +3,7 @@ package registry
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ func (r *Reader) runPulls(ctx context.Context) {
 }
 
 // AnswerPulls gives the scanner a pull token for each repository it waits for: the registry's own short-lived token
-// for that one repository, never the credential. The scanner is asked, so the reader still listens to nobody.
+// for that one repository, empty for one discovery doesn't allow. Some registries (ghcr.io) answer the login itself as token.
 func (r *Reader) AnswerPulls(ctx context.Context) {
 	waiting, err := r.settings.Scanner.Pulls(ctx)
 	if err != nil {
@@ -35,9 +36,19 @@ func (r *Reader) AnswerPulls(ctx context.Context) {
 	if len(waiting) == constants.DefaultInitValue {
 		return
 	}
+	asked := waiting[:min(len(waiting), imagedata.MaxRegistryBatch)]
+	allowed, err := r.settings.Hub.RegistryPulls(asked)
+	if err != nil || allowed == nil {
+		// No answer at all: the scan keeps waiting, and the next tick asks again.
+		r.settings.Logger.Warn(fmt.Sprintf(string(constants.WarnRegistryPullsCheck), err))
+		return
+	}
 	creds, _ := r.credentials(ctx, r.secret.Load())
-	for _, repository := range waiting[:min(len(waiting), imagedata.MaxRegistryBatch)] {
-		answer := imagedata.ScanPullToken{Repository: repository, Token: r.pullToken(ctx, repository, creds)}
+	for _, repository := range asked {
+		answer := imagedata.ScanPullToken{Repository: repository}
+		if slices.Contains(allowed.Repositories, repository) {
+			answer.Token = r.pullToken(ctx, repository, creds)
+		}
 		if err := r.settings.Scanner.AnswerPull(ctx, answer); err != nil {
 			r.settings.Logger.Warn(fmt.Sprintf(string(constants.WarnRegistryPulls), err))
 		}

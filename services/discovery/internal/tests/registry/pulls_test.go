@@ -16,6 +16,9 @@ type scannerFake struct {
 	err       error
 	answerErr error
 	answers   chan imagedata.ScanPullToken
+	// What discovery allows, every waiting repository unless set.
+	allowed *imagedata.ScanPulls
+	hubErr  error
 }
 
 func (s *scannerFake) Pulls(context.Context) ([]string, error) { return s.waiting, s.err }
@@ -28,8 +31,12 @@ func (s *scannerFake) AnswerPull(_ context.Context, token imagedata.ScanPullToke
 func pullReader(t *testing.T, s *scannerFake, transport http.RoundTripper, log *recorder) *registry.Reader {
 	t.Helper()
 	s.answers = make(chan imagedata.ScanPullToken, imagedata.MaxRegistryBatch)
+	if s.allowed == nil && s.hubErr == nil {
+		s.allowed = &imagedata.ScanPulls{Repositories: s.waiting}
+	}
 	return registry.New(registry.Settings{
-		Kube: fake.NewClientset(pullSecret(t, login(host))), Hub: &hub{work: work(secretRef())}, Transport: transport, Logger: log,
+		Kube: fake.NewClientset(pullSecret(t, login(host))), Transport: transport, Logger: log,
+		Hub:      &hub{work: work(secretRef()), pullable: s.allowed, pullsErr: s.hubErr},
 		Interval: interval, Scanner: s, PullInterval: time.Millisecond,
 	})
 }
@@ -111,5 +118,36 @@ func TestReaderAsksForNothingWhenNoScanWaits(t *testing.T) {
 	reader.AnswerPulls(t.Context())
 	if len(s.answers) != none || len(log.warns) != one {
 		t.Fatalf("answers = %d, warnings = %v", len(s.answers), log.warns)
+	}
+}
+
+func TestReaderMintsNoTokenDiscoveryDoesNotAllow(t *testing.T) {
+	for name, s := range map[string]*scannerFake{
+		"a repository it does not allow": {allowed: &imagedata.ScanPulls{}},
+		"a check that failed":            {hubErr: errInjected},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, transport := newFake(t)
+			f.on(host+v2, challenged(realmHeader))
+			f.on(authHost+tokenPath, token(`{"token":"t0ken"}`))
+			s.waiting = []string{repository}
+			log := &recorder{}
+			reader := pullReader(t, s, transport, log)
+			reader.Cycle(t.Context())
+			reader.AnswerPulls(t.Context())
+			if len(f.sent(host, v2)) != none || len(f.sent(authHost, tokenPath)) != none {
+				t.Fatal("the registry was asked")
+			}
+			if s.hubErr != nil {
+				if len(s.answers) != none || len(log.warns) != one ||
+					log.warns[none] != "[registry] scanner pulls not checked, none answered: "+errInjected.Error() {
+					t.Fatalf("answers = %d, warnings = %v", len(s.answers), log.warns)
+				}
+				return
+			}
+			if given := <-s.answers; given != (imagedata.ScanPullToken{Repository: repository}) {
+				t.Fatalf("answer = %+v", given)
+			}
+		})
 	}
 }

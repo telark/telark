@@ -74,6 +74,10 @@ func (r *Registry) PublishBroken(tag string) {
 	r.push(tag, []byte("{}"), []byte(notAChart))
 }
 
+func (r *Registry) Retag(tag, version string) {
+	r.tags[tag] = r.tags[version]
+}
+
 func (r *Registry) push(tag string, config, archive []byte) {
 	manifest := must(json.Marshal(ociManifest{
 		SchemaVersion: schemaVersion, MediaType: manifestType,

@@ -76,7 +76,7 @@ Beyond the linter:
 - **Layout:** tests live in `internal/tests/*` as separate packages that exercise the code
   packages. Measure coverage **cross-package**: `go test -coverpkg=./... ./...` (plain
   `go test ./...` reports ~0% for this layout).
-- **Style:** table-driven; reuse the `testutil` helpers (miniredis, embedded NATS, fakes).
+- **Style:** table-driven; reuse the `testutil` helpers (miniredis, fakes).
   Don't weaken an existing test to make a change pass; if it asserts wrong behavior, flag it.
 - **Gate:** CI enforces a coverage **ratchet floor** per service and shared package
   (`.github/workflows/ci.yaml`); raise it as coverage improves, never lower it.

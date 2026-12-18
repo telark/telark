@@ -5,10 +5,6 @@
   "additionalProperties": true,
   "required": ["app", "services"],
   "properties": {
-    "nameOverride": { "type": "string" },
-    "fullnameOverride": { "type": "string" },
-    "commonLabels": { "type": "object" },
-    "commonAnnotations": { "type": "object" },
     "global": {
       "type": "object",
       "properties": {
@@ -130,19 +126,10 @@
             }
           }
         },
-        "kyverno": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "enabled": { "type": "boolean" },
-            "failOpen": { "type": "boolean" }
-          }
-        },
         "ollama": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "enabled": { "type": "boolean" },
             "autoPull": { "type": "boolean" },
             "runtimeUrl": { "type": "string" }
           }
@@ -195,16 +182,6 @@
             }
           }
         },
-        "upgrade": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "startValkeyEmpty": { "type": "boolean" }
-          }
-        },
-        "crdGuard": { "$ref": "#/definitions/crdGuard" },
-        "networkPolicy": { "$ref": "#/definitions/networkPolicy" },
-        "kubectlImage": { "type": "string" },
         "webhooks": {
           "type": "object",
           "additionalProperties": false,
@@ -249,8 +226,7 @@
           "properties": {
             "enabled": { "type": "boolean" },
             "storageClass": { "type": "string" },
-            "snapshotsSize": { "type": "string" },
-            "reportsSize": { "type": "string" }
+            "size": { "type": "string" }
           }
         },
         "serviceDefaults": {
@@ -286,15 +262,11 @@
           "version": { "type": "string", "minLength": 1 },
           "category": { "type": "string", "minLength": 1 },
           "replicas": { "type": "integer", "minimum": 0 },
-          "includeResources": { "type": "boolean" },
-          "includeHealthCheck": { "type": "boolean" },
           "includeSecurity": { "type": "boolean" },
           "useRedis": { "type": "boolean" },
-          "useNatsCreds": { "type": "boolean" },
           "serviceToken": { "type": "boolean" },
           "kubeApiToken": { "type": "boolean" },
-          "signingKey": { "type": "string", "enum": ["auth", "events", "scanner"] },
-          "natsUser": { "type": "string", "enum": ["publisher", "consumer"] },
+          "signingKeys": { "type": "array", "items": { "type": "string", "enum": ["auth", "events", "scanner"] } },
           "automountServiceAccountToken": { "type": "boolean" },
           "podSecurityContext": { "type": "object" },
           "containerSecurityContext": { "type": "object" },
@@ -309,16 +281,7 @@
               "maxUnavailable": { "type": ["integer", "string"] }
             }
           },
-          "autoscaling": { "$ref": "#/definitions/autoscaling" },
-          "serviceAccount": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "create": { "type": "boolean" },
-              "name": { "type": "string" },
-              "annotations": { "type": "object" }
-            }
-          }
+          "autoscaling": { "$ref": "#/definitions/autoscaling" }
         }
       }
     }

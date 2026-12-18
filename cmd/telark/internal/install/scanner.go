@@ -16,10 +16,6 @@ func SetImageScanner(ctx context.Context, kubeFlags *kube.Flags, directory strin
 		return err
 	}
 	version := installed.Chart.Metadata.Version
-	// The chart's own values say whether it ships the scanner, also for a -dev version of the first release that does.
-	if valueAt(installed.Chart.Values, constants.KeyServices, constants.KeyScanner) == nil {
-		return fmt.Errorf(constants.ErrScannerTooOld, version)
-	}
 	if err := checkoutOf(directory, version); err != nil {
 		return err
 	}

@@ -126,7 +126,8 @@ export const INSIGHTS_GOVERNANCE_CONSTANTS = {
       'You do not have permission to edit snapshot storage settings',
     CONTROL_AI_INSIGHTS_PERMISSION_DENIED: 'You do not have permission to manage Insights settings',
     SNAPSHOT_STORAGE_TITLE: 'Snapshot storage',
-    SNAPSHOT_STORAGE_DESCRIPTION: 'Storage usage and retention controls for snapshots.',
+    SNAPSHOT_STORAGE_DESCRIPTION:
+      'Storage usage and retention controls for snapshots, which share one volume with reports.',
     SNAPSHOT_STORAGE_LOADING: 'Loading snapshot storage...',
     SNAPSHOT_STORAGE_NO_ACCESS: 'You do not have permission to view snapshot storage usage',
     SNAPSHOT_STORAGE_CONSUMED: 'Consumed',
@@ -134,7 +135,8 @@ export const INSIGHTS_GOVERNANCE_CONSTANTS = {
     SNAPSHOT_STORAGE_USAGE_LABEL: 'Usage',
     SNAPSHOT_STORAGE_TOTAL_SNAPSHOTS: 'Total snapshots',
     REPORT_STORAGE_TITLE: 'Report storage',
-    REPORT_STORAGE_DESCRIPTION: 'Storage usage for protection plan reports.',
+    REPORT_STORAGE_DESCRIPTION:
+      'Storage usage for protection plan reports, which share one volume with snapshots.',
     REPORT_STORAGE_LOADING: 'Loading report storage...',
     REPORT_STORAGE_NO_ACCESS: 'You do not have permission to view report storage usage',
     REPORT_STORAGE_TOTAL_REPORTS: 'Total reports',

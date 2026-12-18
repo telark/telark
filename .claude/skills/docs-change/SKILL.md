@@ -17,7 +17,8 @@ Write the fact in its home. Everywhere else gets one sentence and a link, never 
 | First run, for GitHub readers | `docs/getting-started.md` |
 | Product concepts, one screen | `docs/concepts.md` |
 | Installing with the CLI and Helm, first admin, exposing the dashboard, uninstall | `docs/INSTALL.md` |
-| Configuration by topic: bootstrap account, storage, analyzer, images, webhooks, network and security | `docs/CONFIGURATION.md` |
+| Configuration by topic: bootstrap account, storage, analyzer, webhooks, network and security | `docs/CONFIGURATION.md` |
+| Image inventory, registry metadata, vulnerability scanning and version comparison | `docs/IMAGES.md` |
 | Upgrade procedure, backups, notes per version | `docs/UPGRADE.md` |
 | Chart values, key by key | `charts/telark/README.md` (`VALUES.md` is the generated index) |
 | CLI commands, flags, exit codes | `docs/CLI.md` |

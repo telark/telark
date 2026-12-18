@@ -110,7 +110,7 @@ func addCategories(r map[string]authz.Requirement) {
 	r[router.Key(base.Delete, categoryendpoints.DeleteCategoryByID)] = authz.Authenticated
 }
 
-// Applications are discovered, not authored: the notifier creates them and
+// Applications are discovered, not authored: discovery creates them and
 // users delete through discovery's reset, which also purges its Redis state.
 func addApplications(r map[string]authz.Requirement) {
 	r[router.Key(base.Post, applicationendpoints.CreateApplication)] = authz.Internal

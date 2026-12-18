@@ -35,7 +35,7 @@ func metadataCases() []metadataCase {
 			status: []string{
 				"health", "resourceCount", "namespaces", "resourceSummary", "resources", "images", "ports",
 				"envVarKeys", "configMapRefs", "secretRefs", "serviceMappings", "ingressRules", "metrics", "snapshots",
-				"rollbacks", "history", "lastForceSync", "createdAt", "lastUpdated", "conditions",
+				"rollbacks", "history", "createdAt", "lastUpdated", "conditions",
 			},
 		},
 		{

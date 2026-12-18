@@ -51,8 +51,6 @@ func addApplications(r map[string]authz.Requirement) {
 		authz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication)
 	r[router.Key(base.Post, applicationeps.AbortRollback)] = authz.Denyable(
 		authz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication)
-	r[router.Key(base.Post, applicationeps.SyncApplication)] = authz.Denyable(
-		authz.Write(roledata.ScopeApplications), roledata.ActionForceApplicationSync)
 	r[router.Key(base.Post, applicationeps.ResetApplication)] = authz.Denyable(
 		authz.Own(roledata.ScopeApplications), roledata.ActionDeleteApplication)
 }
@@ -74,6 +72,7 @@ func addImages(r map[string]authz.Requirement) {
 	r[router.Key(base.Get, imageseps.RegistryAccess)] = authz.Read(roledata.ScopeSettings)
 	r[router.Key(base.Get, imageseps.RegistryWork)] = authz.Internal
 	r[router.Key(base.Post, imageseps.RegistryResults)] = authz.Internal
+	r[router.Key(base.Get, imageseps.RegistryPulls)] = authz.Internal
 }
 
 func addPlans(r map[string]authz.Requirement) {

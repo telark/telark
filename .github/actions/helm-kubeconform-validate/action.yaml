@@ -35,20 +35,14 @@ runs:
           "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
         tar -xzf /tmp/kubeconform.tar.gz -C /usr/local/bin kubeconform
 
-    # A kubeVersion bump that is not mirrored here would leave a version the
-    # chart claims to support with nothing validating it.
     - name: Check the tested versions cover the chart floor
       shell: bash
       env:
         CHART_PATH: ${{ inputs.chart-dir }}
         K8S_VERSIONS: ${{ inputs.kubernetes-versions }}
-        # .github/actions/<name> -> up two -> .github -> scripts. Anchored on
-        # action_path, not the workspace, so it resolves under any checkout path.
-        SCRIPT_DIR: ${{ github.action_path }}/../../scripts
-      run: bash "$SCRIPT_DIR/helm-kubeconform-validate-check-floor.sh"
+        SCRIPT_DIR: ${{ github.action_path }}/../../scripts/ci
+      run: bash "$SCRIPT_DIR/kubeconform-floor.sh"
 
-    # Inputs reach the script through env, never string interpolation, so a
-    # value carrying shell syntax cannot escape into the command.
     - name: Validate rendered manifests
       shell: bash
       env:
@@ -56,5 +50,5 @@ runs:
         K8S_VERSIONS: ${{ inputs.kubernetes-versions }}
         RENDER_MODES: ${{ inputs.modes }}
         STORAGE_CLASS: ${{ inputs.storage-class }}
-        SCRIPT_DIR: ${{ github.action_path }}/../../scripts
-      run: bash "$SCRIPT_DIR/helm-kubeconform-validate-run.sh"
+        SCRIPT_DIR: ${{ github.action_path }}/../../scripts/ci
+      run: bash "$SCRIPT_DIR/kubeconform-run.sh"

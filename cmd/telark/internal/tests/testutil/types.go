@@ -18,7 +18,7 @@ type Result struct {
 
 type FailingWriter struct{}
 
-// Denied, Forbidden and Missing name resources as resource.group ("pods"; "version" is the server version), Missing as on a cluster without its CRD.
+// Denied and Forbidden name resources as resource.group ("pods"; "version" is the server version).
 // Pruned names spec fields an older CRD lacks, as resource.field ("authrequests.reset"): a write loses them and passes. User answers "who am I".
 type Cluster struct {
 	Objects     []runtime.Object
@@ -26,7 +26,6 @@ type Cluster struct {
 	User        string
 	Denied      []string
 	Forbidden   []string
-	Missing     []string
 	Pruned      []string
 	NoWatchList bool
 }

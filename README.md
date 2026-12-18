@@ -23,7 +23,7 @@
   <a href="https://github.com/telark/telark/releases"><img src="https://img.shields.io/github/v/release/telark/telark?sort=semver&color=2f6feb" alt="Release"></a>
   <a href="https://artifacthub.io/packages/search?repo=telark"><img src="https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/telark" alt="Artifact Hub"></a>
   <img src="https://img.shields.io/badge/Kubernetes-%E2%89%A51.34-326ce5?logo=kubernetes&logoColor=white" alt="Kubernetes 1.34+">
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-Elastic--2.0-2f6feb.svg" alt="License: Elastic-2.0"></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-Apache--2.0-2f6feb.svg" alt="License: Apache-2.0"></a>
 </p>
 
 <p align="center">
@@ -107,7 +107,8 @@ Your applications appear on their own. Create a protection plan in audit mode to
 | [Getting started](docs/getting-started.md) | Install, first login, first protection plan |
 | [Concepts](docs/concepts.md) | Applications, protection plans, insights, access control |
 | [Install](docs/INSTALL.md) | Install with the CLI or Helm, first admin, exposing the dashboard, uninstall |
-| [Configure](docs/CONFIGURATION.md) | Sizing, storage, analyzer, image scanning, webhooks, network and security settings |
+| [Configure](docs/CONFIGURATION.md) | Sizing, storage, analyzer, webhooks, network and security settings |
+| [Images](docs/IMAGES.md) | Image inventory, registry metadata, vulnerability scanning and version comparison |
 | [Upgrade](docs/UPGRADE.md) | The procedure and the notes of each version |
 | [telark CLI](docs/CLI.md) | Install, check, upgrade and uninstall, first admin and recovery, the model runtime |
 | [Chart values](charts/telark/VALUES.md) | Index of every key and default |
@@ -140,4 +141,4 @@ Questions and ideas go to [Discussions](https://github.com/telark/telark/discuss
 
 ## License
 
-Source-available under the [Elastic License 2.0](LICENSE.md). You may use, modify and self-host Telark; you may not offer it to others as a managed service. Third-party software in Telark's images and chart stays under its own license: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Open source under the [Apache License 2.0](LICENSE.md). Third-party software in Telark's images and chart stays under its own license: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -21,7 +21,7 @@ import (
 
 const (
 	reviewNamespace  = "telark-system"
-	reviewCallers    = "auth=telark-auth-service, notifier=telark-notifier-service"
+	reviewCallers    = "auth=telark-auth-service, discovery=telark-discovery-service"
 	authAccount      = "system:serviceaccount:telark-system:telark-auth-service"
 	tokenAuth        = "header.auth.signature"
 	tokenOtherNS     = "header.other-namespace.signature"
@@ -193,7 +193,7 @@ func TestServiceCallersMustNameAccounts(t *testing.T) {
 
 // Two services on one ServiceAccount can't be told apart, so the receiver refuses to start.
 func TestServiceCallersMustNotShareAnAccount(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceCallers, "auth=telark-shared,notifier=telark-shared")
+	t.Setenv(dataconstants.EnvServiceCallers, "auth=telark-shared,discovery=telark-shared")
 	_, err := authz.NewServiceVerifierFromEnv(fake.NewClientset().AuthenticationV1().TokenReviews())
 	want := `TELARK_SERVICE_CALLERS gives the service account "telark-shared" to two services`
 	if err == nil || err.Error() != want {

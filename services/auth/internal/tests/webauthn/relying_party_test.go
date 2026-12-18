@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -20,11 +21,11 @@ const (
 )
 
 var (
-	followRequest = config.WebAuthnConfig{RPName: rpName, ChallengeTimeout: challengeTimeoutSecs}
-	pinnedID      = config.WebAuthnConfig{RPName: rpName, ChallengeTimeout: challengeTimeoutSecs, RPID: rootRPID}
+	followRequest = config.WebAuthnConfig{RPName: rpName}
+	pinnedID      = config.WebAuthnConfig{RPName: rpName, RPID: rootRPID}
 	pinnedList    = config.WebAuthnConfig{
-		RPName: rpName, ChallengeTimeout: challengeTimeoutSecs,
-		RPID: rootRPID, RPOrigin: "https://a.example.com, https://b.example.com",
+		RPName: rpName,
+		RPID:   rootRPID, RPOrigin: "https://a.example.com, https://b.example.com",
 	}
 )
 
@@ -121,6 +122,9 @@ func expectRelyingParty(t *testing.T, c relyingPartyCase, r *http.Request) {
 	if !slices.Equal(wa.Config.RPOrigins, c.wantOrigins) {
 		t.Fatalf("origins = %v, want %v", wa.Config.RPOrigins, c.wantOrigins)
 	}
+
+	testutil.Equal(t, "login timeout", wa.Config.Timeouts.Login.Timeout, time.Minute)
+	testutil.Equal(t, "registration timeout", wa.Config.Timeouts.Registration.TimeoutUVD, time.Minute)
 
 	again, err := webauthnhelper.GetWebAuthnFor(r)
 	if err != nil || again != wa {

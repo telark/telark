@@ -5,28 +5,26 @@
 {{- $root := .root -}}
 {{- $serviceConfig := index $values.services $service -}}
 {{- $serviceDefaults := $values.app.serviceDefaults | default dict -}}
-{{- $includeResources := dig "includeResources" true $serviceConfig -}}
-{{- $includeHealthCheck := dig "includeHealthCheck" true $serviceConfig -}}
 {{- $includeSecurity := dig "includeSecurity" true $serviceConfig -}}
 {{- $useRedis := dig "useRedis" true $serviceConfig -}}
 {{- $redisTLS := and $useRedis $root.Values.valkey.tls.enabled -}}
-{{- $useNatsCreds := dig "useNatsCreds" false $serviceConfig -}}
 {{- $serviceToken := dig "serviceToken" true $serviceConfig -}}
 {{- $kubeApiToken := dig "kubeApiToken" false $serviceConfig -}}
 {{- $replicas := default $serviceDefaults.replicas $serviceConfig.replicas | default 1 -}}
 {{- $autoscaling := mergeOverwrite (deepCopy ($serviceDefaults.autoscaling | default dict)) ($serviceConfig.autoscaling | default dict) -}}
-{{- $port := default $serviceDefaults.port $serviceConfig.port | default 8080 -}}
 {{- $tgps := default $serviceDefaults.terminationGracePeriodSec $serviceConfig.terminationGracePeriodSec | default 30 -}}
 {{- $strategy := default $serviceDefaults.strategy $serviceConfig.strategy -}}
-{{- $priorityClass := default $serviceDefaults.priorityClassName $serviceConfig.priorityClassName -}}
 {{- $nodeSelector := $serviceConfig.nodeSelector | default $serviceDefaults.nodeSelector -}}
 {{- $tolerations := $serviceConfig.tolerations | default $serviceDefaults.tolerations -}}
 {{- $affinity := $serviceConfig.affinity | default $serviceDefaults.affinity -}}
 {{- $podSecurity := $values.app.shared.podSecurityContext | default dict -}}
-{{- $containerSecurity := $values.app.shared.containerSecurityContext | default dict -}}
-{{- /* imageOf: a second binary of another service's image, started by command. */ -}}
-{{- $image := index $values.services (dig "imageOf" $service $serviceConfig) -}}
-{{- $healthCheck := mergeOverwrite (deepCopy ($values.app.shared.healthCheck | default dict)) ($serviceConfig.healthCheck | default dict) -}}
+{{- $sidecars := list -}}
+{{- $podVolumes := $serviceConfig.volumes | default list -}}
+{{- if and (eq $service "discovery") $values.services.scanner.enabled -}}
+{{- /* The scanner parses untrusted images: it runs beside discovery without its tokens, its webhook keys or its port. */ -}}
+{{- $sidecars = list "scanner" -}}
+{{- $podVolumes = concat $podVolumes $values.services.scanner.volumes -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -34,10 +32,6 @@ metadata:
     {{- include "telark.labels" $root | nindent 4 }}
     app.kubernetes.io/component: {{ $serviceConfig.name }}
     {{ printf "%s.io/category" (include "telark.name" $root) }}: {{ $serviceConfig.category }}
-  {{- with (include "telark.annotations" $root) }}
-  annotations:
-    {{- . | nindent 4 }}
-  {{- end }}
   name: {{ include "telark.fullname" $root }}-{{ $serviceConfig.name }}
   namespace: {{ $values.app.namespace }}
 spec:
@@ -71,9 +65,6 @@ spec:
 {{- end }}
     spec:
       terminationGracePeriodSeconds: {{ $tgps }}
-{{- if $priorityClass }}
-      priorityClassName: {{ $priorityClass }}
-{{- end }}
       serviceAccountName: {{ include "telark.serviceAccountName" (dict "root" $root "serviceConfig" $serviceConfig) }}
 {{- if hasKey $serviceConfig "automountServiceAccountToken" }}
       automountServiceAccountToken: {{ $serviceConfig.automountServiceAccountToken }}
@@ -117,11 +108,89 @@ spec:
           matchLabelKeys:
             - pod-template-hash
 {{- end }}
-{{- with $serviceConfig.initContainers }}
-      initContainers:
-        {{- toYaml . | nindent 8 }}
-{{- end }}
       containers:
+{{- range prepend $sidecars $service }}
+{{- include "serviceContainer" (dict "service" . "values" $values "root" $root "portName" (ternary "http" . (eq . $service))) }}
+{{- end }}
+{{- if or $podVolumes $redisTLS $serviceToken $kubeApiToken }}
+      volumes:
+{{- if $serviceToken }}
+        # The pod's own identity toward the other services: short-lived, for this audience only, rotated by the kubelet.
+        - name: service-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: telark
+                  expirationSeconds: 600
+                  path: token
+{{- end }}
+{{- if $kubeApiToken }}
+        # What the kubelet's automount would add, for a pod whose ServiceAccount the chart binds to no role.
+        - name: kube-api-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  expirationSeconds: 3607
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
+{{- end }}
+{{- if $redisTLS }}
+        # Only the CA: the server's key stays out of the client pods.
+        - name: redis-tls-ca
+          secret:
+            secretName: {{ tpl $root.Values.valkey.tls.existingSecret $root }}
+            items:
+              - key: {{ $root.Values.valkey.tls.caPublicKey }}
+                path: ca.crt
+{{- end }}
+{{- range $volume := $podVolumes }}
+        - name: {{ $volume.name }}
+          {{- if $volume.configMap }}
+          configMap:
+            name: {{ $volume.configMap.name }}
+          {{- end }}
+          {{- if $volume.secret }}
+          secret:
+            secretName: {{ tpl ($volume.secret.name | toString) $root }}
+          {{- end }}
+          {{- if hasKey $volume "emptyDir" }}
+          emptyDir: {{ $volume.emptyDir | default dict | toJson }}
+          {{- end }}
+          {{- if $volume.persistentVolumeClaim }}
+          persistentVolumeClaim:
+            claimName: {{ tpl ($volume.persistentVolumeClaim.claimName | toString) $root }}
+          {{- end }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{- define "serviceContainer" }}
+{{- $service := .service -}}
+{{- $values := .values -}}
+{{- $root := .root -}}
+{{- $portName := .portName -}}
+{{- $serviceConfig := index $values.services $service -}}
+{{- $serviceDefaults := $values.app.serviceDefaults | default dict -}}
+{{- $includeSecurity := dig "includeSecurity" true $serviceConfig -}}
+{{- $useRedis := dig "useRedis" true $serviceConfig -}}
+{{- $redisTLS := and $useRedis $root.Values.valkey.tls.enabled -}}
+{{- $serviceToken := dig "serviceToken" true $serviceConfig -}}
+{{- $kubeApiToken := dig "kubeApiToken" false $serviceConfig -}}
+{{- $port := default $serviceDefaults.port $serviceConfig.port | default 8080 -}}
+{{- $containerSecurity := $values.app.shared.containerSecurityContext | default dict -}}
+{{- /* imageOf: a second binary of another service's image, started by command. */ -}}
+{{- $image := index $values.services (dig "imageOf" $service $serviceConfig) -}}
+{{- $healthCheck := mergeOverwrite (deepCopy ($values.app.shared.healthCheck | default dict)) ($serviceConfig.healthCheck | default dict) -}}
+{{- $_ := set $healthCheck "port" $portName }}
         - name: {{ include "telark.fullname" $root }}-{{ $serviceConfig.name }}-container
           image: {{ $values.app.image.registry }}/{{ $image.repository }}:{{ $image.version }}
           imagePullPolicy: {{ $values.app.image.pullPolicy | default "Always" }}
@@ -135,7 +204,7 @@ spec:
 {{- end }}
           ports:
             - containerPort: {{ $port }}
-              name: http
+              name: {{ $portName }}
           env:
 {{- if $serviceToken }}
             - name: TELARK_SERVICE_TOKEN_FILE
@@ -143,12 +212,14 @@ spec:
             - name: SESSION_COOKIE_HOST_PREFIX
               value: {{ include "telark.sessionCookieHostPrefix" $root | quote }}
 {{- end }}
-{{- with ternary $serviceConfig.signingKey "" (or (ne ($serviceConfig.signingKey | default "") "scanner") $values.services.scanner.enabled) }}
+{{- range $serviceConfig.signingKeys }}
+{{- if or (ne . "scanner") $values.services.scanner.enabled }}
             - name: TELARK_{{ upper . }}_SIGNING_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ include "telark.signingKeySecretName" (dict "root" $root "key" .) }}
                   key: key
+{{- end }}
 {{- end }}
 {{- if $useRedis }}
             - name: REDIS_USERNAME
@@ -177,38 +248,7 @@ spec:
             - name: {{ $key }}
               value: {{ tpl (printf "%v" $value) $root | quote }}
 {{- end }}
-{{- range $key, $secret := $serviceConfig.envFromSecret }}
-            - name: {{ $key }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "telark.fullname" $root }}-{{ $secret.name }}-secret
-                  key: {{ $secret.key }}
-{{- end }}
-{{- if $useNatsCreds }}
-{{- range $key, $value := $values.app.shared.nats }}
-            - name: {{ $key }}
-              value: {{ tpl ($value | toString) $root | quote }}
-{{- end }}
-{{- $natsSecret := include "telark.natsSecretName" (dict "root" $root "user" $serviceConfig.natsUser) }}
-            - name: NATS_USER
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $natsSecret }}
-                  key: username
-            - name: NATS_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $natsSecret }}
-                  key: password
-{{- end }}
-{{- range $key, $cm := $serviceConfig.envFromConfigMap }}
-            - name: {{ $key }}
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ $cm.name }}
-                  key: {{ $cm.key }}
-{{- end }}
-{{- if and $includeResources $values.app.shared.resources }}
+{{- if $values.app.shared.resources }}
 {{- $resources := mergeOverwrite (deepCopy $values.app.shared.resources) ($serviceConfig.resources | default dict) }}
           resources:
             requests:
@@ -220,7 +260,7 @@ spec:
               cpu: {{ $resources.limits.cpu }}
               ephemeral-storage: {{ index $resources.limits "ephemeral-storage" }}
 {{- end }}
-{{- if and $includeHealthCheck $healthCheck }}
+{{- if $healthCheck }}
 {{- range $probe := list "startupProbe" "livenessProbe" "readinessProbe" }}
 {{- with get $healthCheck $probe }}
           {{ $probe }}:
@@ -273,68 +313,12 @@ spec:
 {{- range $mount := $serviceConfig.volumeMounts }}
             - name: {{ $mount.name }}
               mountPath: {{ $mount.path }}
+              {{- with $mount.subPath }}
+              subPath: {{ . }}
+              {{- end }}
               {{- if $mount.readOnly }}
               readOnly: {{ $mount.readOnly }}
               {{- end }}
-{{- end }}
-{{- end }}
-{{- if or $serviceConfig.volumes $redisTLS $serviceToken $kubeApiToken }}
-      volumes:
-{{- if $serviceToken }}
-        # The pod's own identity toward the other services: short-lived, for this audience only, rotated by the kubelet.
-        - name: service-token
-          projected:
-            sources:
-              - serviceAccountToken:
-                  audience: telark
-                  expirationSeconds: 600
-                  path: token
-{{- end }}
-{{- if $kubeApiToken }}
-        # What the kubelet's automount would add, for a pod whose ServiceAccount the chart binds to no role.
-        - name: kube-api-token
-          projected:
-            sources:
-              - serviceAccountToken:
-                  expirationSeconds: 3607
-                  path: token
-              - configMap:
-                  name: kube-root-ca.crt
-                  items:
-                    - key: ca.crt
-                      path: ca.crt
-              - downwardAPI:
-                  items:
-                    - path: namespace
-                      fieldRef:
-                        fieldPath: metadata.namespace
-{{- end }}
-{{- if $redisTLS }}
-        # Only the CA: the server's key stays out of the client pods.
-        - name: redis-tls-ca
-          secret:
-            secretName: {{ tpl $root.Values.valkey.tls.existingSecret $root }}
-            items:
-              - key: {{ $root.Values.valkey.tls.caPublicKey }}
-                path: ca.crt
-{{- end }}
-{{- range $volume := $serviceConfig.volumes }}
-        - name: {{ $volume.name }}
-          {{- if $volume.configMap }}
-          configMap:
-            name: {{ $volume.configMap.name }}
-          {{- end }}
-          {{- if $volume.secret }}
-          secret:
-            secretName: {{ tpl ($volume.secret.name | toString) $root }}
-          {{- end }}
-          {{- if hasKey $volume "emptyDir" }}
-          emptyDir: {{ $volume.emptyDir | default dict | toJson }}
-          {{- end }}
-          {{- if $volume.persistentVolumeClaim }}
-          persistentVolumeClaim:
-            claimName: {{ tpl ($volume.persistentVolumeClaim.claimName | toString) $root }}
-          {{- end }}
 {{- end }}
 {{- end }}
 {{- end -}}

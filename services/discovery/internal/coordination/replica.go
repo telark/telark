@@ -47,7 +47,7 @@ func VerifiedReplicaAddress(
 ) (string, error) {
 	addr := ReplicaAddress(ctx, rdb, leaderID)
 	if addr == constants.EmptyString {
-		return constants.EmptyString, errors.New(string(constants.ErrForceSyncLeaderNotAvailable))
+		return constants.EmptyString, errors.New(string(constants.ErrLeaderNotAvailable))
 	}
 	if net.ParseIP(addr) == nil {
 		return constants.EmptyString, fmt.Errorf(string(constants.ErrLeaderAddressInvalid), leaderID, addr)

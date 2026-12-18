@@ -22,7 +22,7 @@ RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requireme
         alpine-baselayout apk-tools busybox busybox-binsh ca-certificates libapk musl-utils scanelf ssl_client
 
 FROM scratch
-LABEL org.opencontainers.image.licenses="Elastic-2.0"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
 COPY --from=build /etc /etc
 COPY --from=build /lib /lib
 COPY --from=build /usr /usr

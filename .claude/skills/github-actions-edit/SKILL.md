@@ -29,6 +29,12 @@ gh api repos/<owner>/<repo>/releases/latest --jq .tag_name    # latest release o
 
 Bump the linter deliberately: run the new version locally over every Go service and shared package and fix what it finds before changing the pin, because a linter release can add rules that break unrelated PRs.
 
+## Scripts and comments
+
+- Shell longer than about five lines lives in `.github/scripts/<area>/` (`ci`, `images`, `release`), not in the workflow; run `shellcheck -x -P SCRIPTDIR` on it. Inputs reach it through `env:`, never as `${{ }}` inside `run:`.
+- Comments say only a non-obvious why, in one line.
+- A gate runs only when its files changed. Renaming or removing a job changes the required checks in the repository's `MAIN_RULE` ruleset: tell the user which names change.
+
 ## Keep the gates
 
 - Coverage floors in `ci.yaml` only go up. Don't relax lint, tests or checks to get a run green.

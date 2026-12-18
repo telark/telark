@@ -63,7 +63,11 @@ func (s source) chart(ctx context.Context) (*chartv2.Chart, check.Result, error)
 	if err != nil {
 		return nil, check.Result{}, fmt.Errorf(constants.ErrLoadChart, ref, err)
 	}
-	return chart, verify(ctx, pulled.Manifest.Digest, chart.Metadata.Version), nil
+	// The signature only proves the version inside the chart, so an older signed chart could be served under this tag.
+	if chart.Metadata.Version != s.version {
+		return nil, check.Result{}, fmt.Errorf(constants.ErrChartVersion, ref, chart.Metadata.Version)
+	}
+	return chart, verify(ctx, pulled.Manifest.Digest, s.version), nil
 }
 
 // A checkout without make deps lacks its subcharts, and installing it would delete theirs from the release.

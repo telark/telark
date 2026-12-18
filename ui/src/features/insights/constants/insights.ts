@@ -346,7 +346,7 @@ export const CLUSTER_INSIGHTS = {
   // How long a triage stays applied locally while the list index catches up.
   TRIAGE_PENDING_MS: 45_000,
   // After this tab's own triage, list reads ask discovery to catch up first. Must exceed the
-  // chart's INSIGHTS_INDEX_REFRESH_SEC (15 s), after which the index has the write anyway.
+  // discovery's index refresh (15 s), after which the index has the write anyway.
   FRESH_READ_MS: 60_000,
   // Per-tab: a reload inside FRESH_READ_MS still reads fresh.
   WROTE_AT_STORAGE_KEY: 'insights.wroteAt',

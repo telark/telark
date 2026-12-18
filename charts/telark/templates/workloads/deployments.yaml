@@ -18,7 +18,7 @@
 {{- $_ := set $values.services.scanner "volumes" (list (dict "name" "data" "persistentVolumeClaim" (dict "claimName" (include "telark.scannerClaimName" $)))) -}}
 {{- end -}}
 {{- range $name, $svc := $values.services }}
-{{- if $svc.enabled }}
+{{- if and $svc.enabled (ne $name "scanner") }}
 ---
 {{ include "serviceDeployment" (dict "service" $name "values" $values "root" $) }}
 {{- end }}

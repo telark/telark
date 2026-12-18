@@ -19,21 +19,6 @@ const (
 	SuccessDeletion  Message = "deletion completed successfully"
 	SuccessUpdate    Message = "update completed successfully"
 
-	// NATS-related Messages.
-	SuccessNatsConnectionStatusConnected    Message = "nats status: connected"
-	SuccessNatsConnectionStatusDisconnected Message = "nats status: disconnected"
-	SuccessNatsTopicSubscribe               Message = "successfully subscribed to topic %s"
-	SuccessNatsTopicPublish                 Message = "successfully published to topic %s"
-	SuccessNatsTopicMessageReceive          Message = "received message on topic %s"
-	SuccessNatsTopicMessageSend             Message = "sending message on topic %s"
-	SuccessNatsAllSubscribersStarted        Message = "all subscribers started successfully"
-	InfoSkippingAckMessage                  Message = "skipping acknowledgment message: %s"
-	InfoProcessingMessage                   Message = "processing message: %s"
-	InfoSkippingDuplicate                   Message = "skipping duplicate message (pro %v ago)"
-	InfoAckSentForMessage                   Message = "ack sent for message: %s"
-	SuccessNatsPatchApplication             Message = "successfully patched application %s"
-	SuccessNatsDeleteApplication            Message = "successfully deleted application %s"
-
 	// Server-related Messages.
 	SuccessReceivedShutdownSig      Message = "received shutdown signal, cleaning up..."
 	SuccessContextCanceled          Message = "context canceled, cleaning up..."

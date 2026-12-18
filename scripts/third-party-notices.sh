@@ -29,7 +29,7 @@ emit() {
 go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}} {{$.Dir}}{{end}}{{end}}' "$1" | sort > "$deps"
 
 echo "Third-party software linked into $1, with the license, notice and patent files of each component."
-echo "Telark's own code is licensed under the Elastic License 2.0. These components stay under their own licenses."
+echo "Telark's own code is licensed under the Apache License 2.0. These components stay under their own licenses."
 echo
 echo "=== Go $(go env GOVERSION) (standard library and runtime)"
 emit "$(go env GOROOT)" Go "$(go env GOROOT)"

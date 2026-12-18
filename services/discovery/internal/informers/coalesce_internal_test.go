@@ -950,7 +950,7 @@ func failedApp() *applicationmodel.Application {
 }
 
 // Each flush hands its buffer to before first, which may block it or end it as a no-inputs drop:
-// reaching that drop through the real flush waits on NATS.
+// reaching that drop through the real flush waits on the publisher.
 func newDropTestCoalescer(window time.Duration, before func(map[string]*unstructured.Unstructured) (noInputs bool)) *coalescer {
 	m := newTestManager(func(string) (*applicationmodel.Application, error) { return nil, restshared.ErrNotFound })
 	m.coalesce = newCoalescer(window, window, testMaxEntries, nil, nil, nil,
@@ -1112,27 +1112,6 @@ func TestNoInputsDropSurvivesTheWindowAndALeaderChange(t *testing.T) {
 				t.Fatalf("recreate flushed without the deleted pre-image: %v", pre)
 			}
 		})
-	}
-}
-
-// A force sync restarts from live state: the drop it clears must not reach a later flush.
-func TestForceSyncForgetsTheHeldDrop(t *testing.T) {
-	mr := miniredis.RunT(t)
-	flushed := make(chan map[string]*unstructured.Unstructured, constants.TwoValue)
-	c := newDropTestCoalescer(testWindow, func(buf map[string]*unstructured.Unstructured) bool {
-		flushed <- buf
-		return true
-	})
-	c.rdb = redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	c.schedule(testAppName, testDeployKey, testWorkload(testDeletedVersion))
-	awaitDropped(t, flushed)
-	waitFor(t, func() bool { return mr.Exists(heldRedisKey(testAppName)) })
-
-	c.clearBufferRedis(testAppName)
-	testutil.Equal(t, "drop gone from Redis", mr.Exists(heldRedisKey(testAppName)), false)
-	c.schedule(testAppName, testDeployKey, nil)
-	if pre := awaitDropped(t, flushed)[testDeployKey]; pre != nil {
-		t.Fatalf("cleared drop still flushed: %v", pre)
 	}
 }
 

@@ -1,9 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import type {
-  ApplicationHealthQuickFilter,
-  ApplicationsState,
-  SyncStatusValue,
-} from '../../models';
+import type { ApplicationHealthQuickFilter, ApplicationsState } from '../../models';
 import {
   fetchAllApplicationsThunk,
   fetchAllApplicationsSilentThunk,
@@ -52,10 +48,6 @@ const initialState: ApplicationsState = {
   snapshotsLoading: false,
   snapshotsError: null,
   snapshotManifests: {},
-  syncing: {},
-  syncStatus: {},
-  syncCompletedAt: {},
-  syncLastError: {},
   searchValue: '',
   currentPage: 1,
   appliedFilters: {},
@@ -70,41 +62,6 @@ const applicationsSlice = createSlice({
   reducers: {
     clearDetails(state) {
       state.details = null;
-    },
-    startSync: (state, action: PayloadAction<string>) => {
-      const name = action.payload;
-      if (!state.syncing) state.syncing = {};
-      if (name) state.syncing[name] = true;
-    },
-    endSync: (state, action: PayloadAction<string>) => {
-      const name = action.payload;
-      if (!state.syncing) state.syncing = {};
-      if (name && state.syncing[name]) delete state.syncing[name];
-    },
-    setSyncStatus: (state, action: PayloadAction<{ name: string; status: SyncStatusValue }>) => {
-      if (!state.syncStatus) state.syncStatus = {};
-      const { name, status } = action.payload;
-      if (name) state.syncStatus[name] = status;
-    },
-    setSyncCompletedAt: (state, action: PayloadAction<{ name: string; completedAt?: string }>) => {
-      if (!state.syncCompletedAt) state.syncCompletedAt = {};
-      const { name, completedAt } = action.payload;
-      if (!name) return;
-      if (!completedAt) {
-        delete state.syncCompletedAt[name];
-        return;
-      }
-      state.syncCompletedAt[name] = completedAt;
-    },
-    setSyncLastError: (state, action: PayloadAction<{ name: string; error?: string }>) => {
-      if (!state.syncLastError) state.syncLastError = {};
-      const { name, error } = action.payload;
-      if (!name) return;
-      if (!error) {
-        delete state.syncLastError[name];
-        return;
-      }
-      state.syncLastError[name] = error;
     },
     setSearchValue: (state, action: PayloadAction<string>) => {
       state.searchValue = action.payload;
@@ -140,15 +97,6 @@ const applicationsSlice = createSlice({
         delete state.appliedFilters[key];
       }
       state.currentPage = 1;
-    },
-    downgradeOrphanedSyncStatus: (state, action: PayloadAction<string[]>) => {
-      if (!state.syncStatus) return;
-      const live = new Set(action.payload || []);
-      for (const name of Object.keys(state.syncStatus)) {
-        if (state.syncStatus[name] === 'syncing' && !live.has(name)) {
-          state.syncStatus[name] = 'failed';
-        }
-      }
     },
     setBulkMode: (state, action: PayloadAction<boolean>) => {
       state.bulkMode = action.payload;
@@ -207,17 +155,11 @@ const applicationsSlice = createSlice({
 
 export const {
   clearDetails,
-  startSync,
-  endSync,
-  setSyncStatus,
-  setSyncCompletedAt,
-  setSyncLastError,
   setSearchValue,
   setCurrentPage,
   setAppliedFilters,
   clearAllFilters,
   removeFilterValue,
-  downgradeOrphanedSyncStatus,
   setBulkMode,
   setSelectedNames,
   toggleSelectedName,

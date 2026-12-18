@@ -80,7 +80,7 @@ def test_chat_payload_omits_empty_tools():
 
 
 def test_analyzer_mode_typo_fails_import(monkeypatch):
-    assert (config.ANALYZER_MODE, config.ANALYZER_NUM_THREAD, config.ANALYZER_NARRATE_TIMEOUT_SEC) == ("fast", 2, 45)
+    assert (config.ANALYZER_MODE, config.ANALYZER_NUM_THREAD) == ("fast", 2)
     monkeypatch.setenv("ANALYZER_MODE", "turbo")
     with pytest.raises(ValueError):
         importlib.reload(config)

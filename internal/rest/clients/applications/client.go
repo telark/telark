@@ -55,11 +55,6 @@ func (c *Client) DeleteApplicationByName(name string) *response.GenericResponse 
 	return byName(c.Client, name).Delete(eps.DeleteApplicationByName)
 }
 
-func (*Client) ResetApplicationByName(name string) (*response.GenericResponse, error) {
-	discoveryClient := shared.New(base.Discovery)
-	return byName(discoveryClient, name).Post(eps.ResetApplication)
-}
-
 func byName(c *shared.Client, name string) *shared.Client {
 	return c.WithParams(map[string]string{constants.NameParam: name})
 }

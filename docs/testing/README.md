@@ -70,7 +70,7 @@ The root `Makefile` is the entry point, and `make help` lists every target.
 
 ## Commands
 
-### Go services (`auth`, `discovery`, `exporter`, `notifier`, `scanner`) and shared packages
+### Go services (`auth`, `discovery`, `exporter`, `scanner`) and shared packages
 
 All Go code is one module (the root `go.mod`, no `go.work`, no `replace`), so Go commands run from the repository root, as in CI:
 
@@ -81,7 +81,7 @@ go test -race ./...
 golangci-lint run ./services/<svc>/...   # or ./internal/<pkg>/... or ./cmd/telark/...; uses the root .golangci.yml, never --no-config
 ```
 
-CI's test leg for a service (`./internal/<pkg>/...` for a shared package, `./cmd/telark/...` for the CLI), with the floor from the `go` job matrix (auth 83, discovery 66, exporter 80, notifier 84, scanner 92, data 97, rest 63, kcore 31, x-ware 63, cli 97); every test leg uploads its profile to Codecov:
+CI's test leg for a service (`./internal/...` for the shared packages together, `./cmd/telark/...` for the CLI), with the floor from the `go` job matrix (auth 83, discovery 74, exporter 80, scanner 92, internal 64, cli 97); every test leg uploads its profile to Codecov:
 
 ```sh
 go test -race -gcflags=all=-dwarf=false -ldflags='-w -linkmode=internal' -coverpkg=./services/<svc>/... -coverprofile=coverage.out ./services/<svc>/...
@@ -89,7 +89,7 @@ go tool cover -func=coverage.out | tail -1
 ```
 
 - Tests live in `internal/tests/<area>/` (`tests/<area>/` in a shared package) as separate packages, so only `-coverpkg` coverage over the service's packages means anything.
-- The test helpers (`internal/tests/testutil`) use miniredis and an embedded NATS server; no Redis, NATS or cluster is needed.
+- The test helpers (`internal/tests/testutil`) use miniredis; no Redis or cluster is needed.
 - golangci-lint refuses to start while another golangci-lint holds its lock (`parallel golangci-lint is running`); lint services one after another.
 - The full procedure and what to report: the `go-service-change-gate` skill.
 
@@ -109,14 +109,12 @@ What makes a Go test flaky, hang or pass for the wrong reason:
 From the repository root, with `kubeconform` on `PATH`:
 
 ```sh
-helm repo add vpa https://charts.fairwinds.com/stable   # make deps doesn't add this one; CI does
 make deps              # adds the other chart repos, then helm dependency build charts/telark
 make helm-lint         # telark-crds (with the app values) and telark
 make helm-validate     # renders minimal, standard and performance; kubeconform for Kubernetes 1.34-1.37
 make values-docs       # regenerates both VALUES.md; CI fails on drift, so check git diff afterwards
 ```
 
-- In a fresh Helm config, `make deps` fails with `no repository definition for https://charts.fairwinds.com/stable` until the `vpa` repository is added. CI's list is `.github/actions/helm-add-dependency-repos/action.yaml`.
 - `make helm-validate` downloads Kubernetes and CRD schemas (cached in `/tmp/kubeconform-cache`). A pass prints `Invalid: 0, Errors: 0` for every mode and version; the skipped resources are kinds without a published schema.
 - The make target passes the placeholder class `validate`, so the renders also cover a named class. More than one exporter replica without a class fails by design (`templates/_storage_guard.tpl`).
 - The full procedure and the docs that change with a value: the `helm-chart-change` skill.
@@ -186,4 +184,4 @@ Other flows follow the same pattern: applications land in `applications.telark.i
 
 ### Dashboard UI
 
-The UI lives in `ui/`, with its own rules in [`ui/AGENTS.md`](../../ui/AGENTS.md). Its gate is `npm ci --ignore-scripts && npm run check-all-and-build` in `ui/`, the same `ui-gate` action CI's `ui` job and `build-ui.yaml` run.
+The UI lives in `ui/`, with its own rules in [`ui/AGENTS.md`](../../ui/AGENTS.md). Its gate is `npm ci --ignore-scripts && npm run check-all-and-build` in `ui/`, the same `ui-gate` action CI's `ui` job and `build-images.yaml` run.

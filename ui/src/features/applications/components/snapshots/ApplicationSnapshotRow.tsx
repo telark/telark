@@ -31,7 +31,7 @@ const ICON_BTN: React.CSSProperties = {
   color: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
 };
 
-export type RollbackDisabledReason = 'sync' | 'activeRollback' | null;
+export type RollbackDisabledReason = 'activeRollback' | null;
 
 function manifestTooltip(canViewManifest: boolean, fileMissing: boolean): string {
   const ui = APPLICATIONS_UI.SECTIONS.SNAPSHOTS;
@@ -44,14 +44,12 @@ function rollbackTooltip(
   canRollback: boolean,
   fileMissing: boolean,
   rollbackDisabled: boolean,
-  reason: RollbackDisabledReason,
 ): string {
   const ui = APPLICATIONS_UI.SECTIONS.SNAPSHOTS;
   if (!canRollback) return ui.ROLLBACK_PERMISSION_DENIED_TOOLTIP;
   if (fileMissing) return ui.ROLLBACK_FILE_MISSING_TOOLTIP;
   if (!rollbackDisabled) return ui.ROLLBACK;
-  if (reason === 'activeRollback') return ui.ROLLBACK_IN_PROGRESS_TOOLTIP;
-  return APPLICATIONS_UI.CARD.ACTIONS.SYNC_DISABLED_TOOLTIP;
+  return ui.ROLLBACK_IN_PROGRESS_TOOLTIP;
 }
 
 export interface ApplicationSnapshotRowProps {
@@ -61,7 +59,6 @@ export interface ApplicationSnapshotRowProps {
   onRollback?: (summary: ApplicationSnapshotSummary) => void;
   rollbackLoading?: boolean;
   rollbackDisabled?: boolean;
-  rollbackDisabledReason?: RollbackDisabledReason;
   compareMode?: boolean;
   compareChecked?: boolean;
   compareDisabled?: boolean;
@@ -76,7 +73,6 @@ const ApplicationSnapshotRow: React.FC<ApplicationSnapshotRowProps> = memo(
     onRollback,
     rollbackLoading = false,
     rollbackDisabled = false,
-    rollbackDisabledReason = null,
     compareMode = false,
     compareChecked = false,
     compareDisabled = false,
@@ -214,14 +210,7 @@ const ApplicationSnapshotRow: React.FC<ApplicationSnapshotRowProps> = memo(
                 disabled={!canViewManifest || fileMissing}
               />
             </Tooltip>
-            <Tooltip
-              title={rollbackTooltip(
-                canRollback,
-                fileMissing,
-                rollbackDisabled,
-                rollbackDisabledReason,
-              )}
-            >
+            <Tooltip title={rollbackTooltip(canRollback, fileMissing, rollbackDisabled)}>
               <Button
                 type="text"
                 icon={<HistoryOutlined />}

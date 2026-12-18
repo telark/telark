@@ -62,7 +62,7 @@ func (s registerStub) RoundTrip(r *http.Request) (*http.Response, error) {
 // session, naming its own email or none; naming another account is refused,
 // and without a session an account that already has passkeys is turned away.
 func TestRegisterStartForExistingUser(t *testing.T) {
-	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test", ChallengeTimeout: 60}); err != nil {
+	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test"}); err != nil {
 		t.Fatalf("InitWebAuthn: %v", err)
 	}
 	cases := []struct {
@@ -98,7 +98,7 @@ func TestRegisterStartForExistingUser(t *testing.T) {
 // presenting its token opens a registration for that user without a session, and
 // opening one spends nothing, so the same link can open another after a failed one.
 func TestEnrollLinkRegisterStart(t *testing.T) {
-	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test", ChallengeTimeout: 60}); err != nil {
+	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test"}); err != nil {
 		t.Fatalf("InitWebAuthn: %v", err)
 	}
 	stubExporter(t, registerStub{session: true})

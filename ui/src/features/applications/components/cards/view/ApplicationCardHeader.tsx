@@ -1,13 +1,6 @@
 import React, { memo, useCallback, useState } from 'react';
 import { App as AntdApp, Button, Checkbox, Dropdown, Tooltip } from 'antd';
-import {
-  CloseCircleOutlined,
-  ClearOutlined,
-  EditOutlined,
-  EyeOutlined,
-  MoreOutlined,
-  SyncOutlined,
-} from '@ant-design/icons';
+import { ClearOutlined, EditOutlined, EyeOutlined, MoreOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import {
   APP_ROUTES,
@@ -22,20 +15,15 @@ import {
   DEFAULT_COLORS,
   TRUNCATE_STYLE,
   getCardMenuButtonStyle,
-  FONT_SIZE,
 } from '../../../../../constants';
-import type { Application, ApplicationProtection, SyncStatusValue } from '../../../models';
-import { APPLICATIONS_UI, SYNC_STATUS_VALUE } from '../../../constants';
+import type { Application, ApplicationProtection } from '../../../models';
+import { APPLICATIONS_UI } from '../../../constants';
 import { CardTagList } from '../../../../../components/display/card';
 import ProtectionBadge from '../../protection/ProtectionBadge';
 import ApplicationHealthIndicator from '../../display/ApplicationHealthIndicator';
-import FancySpinner from '../../../../../components/animation/FancySpinner';
-import TimeAgo from '../../../../../components/display/time/TimeAgo';
-import { useDispatch, useSelector } from 'react-redux';
-import type { AppDispatch, RootState } from '../../../../../store';
+import { useDispatch } from 'react-redux';
+import type { AppDispatch } from '../../../../../store';
 import { resetApplicationThunk } from '../../../store';
-import { forceSyncApplication } from '../../../utils/management/sync';
-import { syncBlockedTooltip } from '../../../utils/syncTooltip';
 import ApplicationResetModal from '../../reset/ApplicationResetModal';
 import {
   usePermission,
@@ -52,22 +40,6 @@ interface ApplicationCardHeaderProps {
   protection?: ApplicationProtection | null;
 }
 
-// A finished sync shows nothing: its status stays in the store, and a lasting check mark beside
-// the protection badge read as a second badge.
-const SYNC_TAG_CONFIG: Partial<Record<SyncStatusValue, { icon: React.ReactNode; label: string }>> =
-  {
-    syncing: {
-      icon: <FancySpinner size={14} />,
-      label: APPLICATIONS_UI.CARD.SYNC_STATUS.SYNCING,
-    },
-    failed: {
-      icon: (
-        <CloseCircleOutlined style={{ fontSize: FONT_SIZE.BASE, color: DEFAULT_COLORS.DANGER }} />
-      ),
-      label: APPLICATIONS_UI.CARD.SYNC_STATUS.FAILED,
-    },
-  };
-
 const ApplicationCardHeader: React.FC<ApplicationCardHeaderProps> = memo(
   ({
     application,
@@ -80,21 +52,6 @@ const ApplicationCardHeader: React.FC<ApplicationCardHeaderProps> = memo(
     const navigate = useNavigate();
     const dispatch: AppDispatch = useDispatch();
     const { message } = AntdApp.useApp();
-    const syncingFlag = useSelector((s: RootState) =>
-      Boolean(s.applications.syncing?.[application.name]),
-    );
-    const syncStatus = useSelector(
-      (s: RootState) =>
-        s.applications.syncStatus?.[application.name] as SyncStatusValue | undefined,
-    );
-    const isSyncing = syncingFlag || syncStatus === SYNC_STATUS_VALUE.SYNCING;
-    const syncTag = syncStatus && SYNC_TAG_CONFIG[syncStatus];
-    const syncCompletedAt = useSelector(
-      (s: RootState) => s.applications.syncCompletedAt?.[application.name],
-    );
-    const syncLastError = useSelector(
-      (s: RootState) => s.applications.syncLastError?.[application.name],
-    );
     const [menuOpen, setMenuOpen] = useState(false);
     const [resetModalOpen, setResetModalOpen] = useState(false);
     const [resetLoading, setResetLoading] = useState(false);
@@ -103,11 +60,6 @@ const ApplicationCardHeader: React.FC<ApplicationCardHeaderProps> = memo(
       ACTION_PERMISSIONS.applications.edit.scope,
       ACTION_PERMISSIONS.applications.edit.level,
       ACTION_PERMISSIONS.applications.edit.deny,
-    );
-    const canForceSync = usePermission(
-      ACTION_PERMISSIONS.applications.forceSync.scope,
-      ACTION_PERMISSIONS.applications.forceSync.level,
-      ACTION_PERMISSIONS.applications.forceSync.deny,
     );
     const canReset = usePermission(
       ACTION_PERMISSIONS.applications.delete.scope,
@@ -120,12 +72,6 @@ const ApplicationCardHeader: React.FC<ApplicationCardHeaderProps> = memo(
     const handleMenuClick = useCallback(
       (info: { key: string; domEvent: React.MouseEvent | React.KeyboardEvent }) => {
         info.domEvent.stopPropagation();
-        if (
-          isSyncing &&
-          (info.key === 'edit' || info.key === 'reset' || info.key === 'forceSync')
-        ) {
-          return;
-        }
         if (info.key === 'view') {
           navigate(detailsPath);
           return;
@@ -135,19 +81,12 @@ const ApplicationCardHeader: React.FC<ApplicationCardHeaderProps> = memo(
           onEditApplication(application);
           return;
         }
-        if (info.key === 'forceSync') {
-          setMenuOpen(false);
-          void forceSyncApplication(application.name).then((err) => {
-            if (err) message.error(err);
-          });
-          return;
-        }
         if (info.key === 'reset') {
           setMenuOpen(false);
           setResetModalOpen(true);
         }
       },
-      [application, detailsPath, isSyncing, message, navigate, onEditApplication],
+      [application, detailsPath, navigate, onEditApplication],
     );
 
     const handleConfirmReset = useCallback(async () => {
@@ -215,29 +154,6 @@ const ApplicationCardHeader: React.FC<ApplicationCardHeaderProps> = memo(
             </span>
           </div>
           <div style={{ ...CARD_ASIDE_STYLE, marginTop: CARD_LAYOUT.CORNER_OFFSET_PX }}>
-            {syncTag ? (
-              <Tooltip
-                title={
-                  <>
-                    {syncTag.label}
-                    {!isSyncing && syncCompletedAt ? (
-                      <>
-                        {' · '}
-                        <TimeAgo date={syncCompletedAt} />
-                      </>
-                    ) : null}
-                    {syncStatus === 'failed' && syncLastError ? <div>{syncLastError}</div> : null}
-                  </>
-                }
-              >
-                <span
-                  aria-label={syncTag.label}
-                  style={{ display: 'inline-flex', alignItems: 'center' }}
-                >
-                  {syncTag.icon}
-                </span>
-              </Tooltip>
-            ) : null}
             {protection && <ProtectionBadge protection={protection} />}
             <ApplicationHealthIndicator status={application.health?.status} />
             <Dropdown
@@ -249,45 +165,28 @@ const ApplicationCardHeader: React.FC<ApplicationCardHeaderProps> = memo(
                 items: [
                   { key: 'view', label: APPLICATIONS_UI.CARD.ACTIONS.VIEW, icon: <EyeOutlined /> },
                   {
-                    key: 'forceSync',
-                    label: labelWithTooltip(
-                      APPLICATIONS_UI.CARD.ACTIONS.FORCE_SYNC,
-                      syncBlockedTooltip(
-                        canForceSync,
-                        APPLICATIONS_UI.CARD.ACTIONS.FORCE_SYNC_PERMISSION_DENIED_TOOLTIP,
-                        isSyncing,
-                      ),
-                    ),
-                    icon: <SyncOutlined />,
-                    disabled: !canForceSync || isSyncing,
-                  },
-                  {
                     key: 'edit',
                     label: labelWithTooltip(
                       APPLICATIONS_UI.CARD.ACTIONS.EDIT,
-                      syncBlockedTooltip(
-                        canEdit,
-                        APPLICATIONS_UI.CARD.ACTIONS.EDIT_PERMISSION_DENIED_TOOLTIP,
-                        isSyncing,
-                      ),
+                      canEdit
+                        ? undefined
+                        : APPLICATIONS_UI.CARD.ACTIONS.EDIT_PERMISSION_DENIED_TOOLTIP,
                     ),
                     icon: <EditOutlined />,
-                    disabled: !canEdit || isSyncing,
+                    disabled: !canEdit,
                   },
                   { type: 'divider' as const },
                   {
                     key: 'reset',
                     label: labelWithTooltip(
                       APPLICATIONS_UI.CARD.ACTIONS.RESET,
-                      syncBlockedTooltip(
-                        canReset,
-                        APPLICATIONS_UI.CARD.ACTIONS.RESET_PERMISSION_DENIED_TOOLTIP,
-                        isSyncing,
-                      ),
+                      canReset
+                        ? undefined
+                        : APPLICATIONS_UI.CARD.ACTIONS.RESET_PERMISSION_DENIED_TOOLTIP,
                     ),
                     icon: <ClearOutlined />,
                     danger: true,
-                    disabled: !canReset || isSyncing,
+                    disabled: !canReset,
                   },
                 ],
                 onClick: handleMenuClick,

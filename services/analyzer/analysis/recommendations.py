@@ -19,12 +19,10 @@ from datetime import UTC, datetime, timedelta
 
 from analysis import messages
 from analysis.review import ReviewInputs, Scan, WorkloadInput, sufficient
-from core.config import (
+from core.config import ANALYZER_PRODUCTION_PATTERN
+from core.constants import (
     ANALYZER_CHANGE_RISK_MIN_SPAN_SEC,
     ANALYZER_CHANGE_VELOCITY_PER_DAY,
-    ANALYZER_PRODUCTION_PATTERN,
-)
-from core.constants import (
     AND_SEPARATOR,
     CAPABILITY_ALL,
     CONDITION_FALSE_STATUS,

@@ -30,7 +30,6 @@ const (
 	EnvServiceCallers = "TELARK_SERVICE_CALLERS"
 	ServiceAuth       = "auth"
 	ServiceDiscovery  = "discovery"
-	ServiceNotifier   = "notifier"
 	ServiceAnalyzer   = "analyzer"
 	ServiceRegistry   = "registry"
 	// One key per signer of Redis entries, so reading one Secret forges only that signer's entries.

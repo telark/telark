@@ -232,7 +232,6 @@ func sendResetResponse(w http.ResponseWriter, name string) {
 func deleteRedisByPatterns(ctx context.Context, rdb *redis.Client, appName string) {
 	// Exact keys or delimited prefixes only: `<app>*` also matched an app named `<app>-2`.
 	patterns := []string{
-		constants.ForceSyncStateKeyPrefix + appName,
 		constants.KeyPrefixLockApp + appName,
 		constants.KeyPrefixDedup + appName + constants.ColonSeparator + constants.Wildcard,
 		constants.KeyPrefixGraceScale + appName,
@@ -246,7 +245,6 @@ func deleteRedisByPatterns(ctx context.Context, rdb *redis.Client, appName strin
 		constants.KeyPrefixHistoryDeferred + appName,
 		constants.KeyPrefixSnapshotPending + appName,
 		constants.KeyPrefixLockGen + appName + constants.ColonSeparator + constants.Wildcard,
-		constants.ForceSyncDedupKeyPrefix + appName,
 		constants.KeyPrefixRollbackApplying + appName,
 		constants.KeyPrefixLockRollback + appName,
 		// The analyzer's document, cooldowns and run lease, in any namespace: the stored app may list none.

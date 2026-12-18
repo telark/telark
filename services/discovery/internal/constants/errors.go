@@ -6,9 +6,10 @@ import (
 
 const (
 	// Common Errors.
-	ErrInPublishUpdate          errors.Error = "in publish update with scope: %v\n%s"
-	ErrFailedMarshalPayload     errors.Error = "failed to marshal payload: %v"
-	ErrNatsPublishRetry         errors.Error = "(%d/%d): %v"
+	ErrFailedMarshalPayload     errors.Error = "failed to marshal payload: %w"
+	ErrUpdatePublishRetry       errors.Error = "(%d/%d): %v"
+	ErrUpdatePublish            errors.Error = "failed to publish to stream %s: %w"
+	ErrUpdateUnsigned           errors.Error = "no TELARK_EVENTS_SIGNING_KEY to sign the application update with"
 	ErrFailedSendShutdownSignal errors.Error = "failed to send shutdown signal, forcing exit"
 	ErrQuitChannelNotAvailable  errors.Error = "Quit channel not available, forcing exit"
 	ErrGracefulShutdownFailed   errors.Error = "graceful shutdown failed"
@@ -16,9 +17,9 @@ const (
 	ErrServiceHealthCheckFailed errors.Error = "service health check failed - attempting restart"
 
 	// Error Messages.
-	ErrBootstrapPanicRecovered       errors.Error = "bootstrap panic recovered: %v"
-	ErrNatsTopicPublishAfterAttempts errors.Error = "gave up after %d attempts: %w"
-	ErrInternalServerError           errors.Error = "internal server error"
+	ErrBootstrapPanicRecovered    errors.Error = "bootstrap panic recovered: %v"
+	ErrUpdatePublishAfterAttempts errors.Error = "gave up after %d attempts: %w"
+	ErrInternalServerError        errors.Error = "internal server error"
 
 	// API Errors.
 	ErrPatchApplicationReturnedNilResponse errors.Error = "patch application returned nil response"
@@ -150,12 +151,8 @@ const (
 	ErrEnqueueFailed                      errors.Error = "[prewarm] Enqueue %s failed: %v"
 	ErrPrewarmBatchEnqueueDiscoveryFailed errors.Error = "[prewarm] Batch enqueue: discovery failed: %v"
 	ErrHostnameNotSet                     errors.Error = "HOSTNAME not set — coordination requires a replica identity"
-	ErrForceSyncLockNotAcquired           errors.Error = "lock not acquired for direct sync of %s"
-	ErrForceSyncLeaderNotAvailable        errors.Error = "force sync leader is not available"
+	ErrLeaderNotAvailable                 errors.Error = "leader is not available"
 	ErrAppNameRequired                    errors.Error = "app name is required"
-	ErrStoredApplicationNotFound          errors.Error = "stored application not found: %v"
-	ErrNoNamespacesFoundForApplication    errors.Error = "no namespaces found for application"
-	ErrApplicationNotFoundInComputedSet   errors.Error = "application not found in computed set"
 	ErrUnknownOperation                   errors.Error = "unknown operation: %s"
 	ErrAppResetRedisDeleteFailed          errors.Error = "failed to delete redis keys for pattern %s: %v"
 	ErrAppResetRedisScanFailed            errors.Error = "failed to scan redis keys for pattern %s: %v"

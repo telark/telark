@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	findingsURL   = "/api/v1/images/scan/findings?"
-	diffURL       = "/api/v1/images/scan/diff?"
-	scanURL       = "/api/v1/images/scan"
+	findingsURL   = "/api/v1/inventory/scan/findings?"
+	diffURL       = "/api/v1/inventory/scan/diff?"
+	scanURL       = "/api/v1/inventory/scan"
 	hiddenRepo    = "registry.example.com/hidden/repo"
 	safeLink      = "https://avd.example.com/CVE-1"
 	scannerDown   = "image scanner unreachable, retry later"

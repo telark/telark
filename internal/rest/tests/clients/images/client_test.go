@@ -12,10 +12,12 @@ import (
 )
 
 const (
-	workPath    = "/api/v1/images/registry/work"
-	resultsPath = "/api/v1/images/registry/results"
+	workPath    = "/api/v1/inventory/registry/work"
+	resultsPath = "/api/v1/inventory/registry/results"
+	pullsPath   = "/api/v1/inventory/registry/pulls"
 	workBody    = `{"status":200,"data":{"secret":{"namespace":"team-a","name":"regcred"},` +
 		`"images":[{"repository":"ghcr.io/a/b","digest":"sha256:1"}]}}`
+	repository  = "ghcr.io/a/b"
 	oneImage    = 1
 	first       = 0
 	refusedBody = `{"status":400,"message":"registry report refused: unknown access state"}`
@@ -76,5 +78,13 @@ func TestReportRegistry(t *testing.T) {
 	err := imagesclient.NewClient().ReportRegistry(report)
 	if want := "registry report refused: HTTP 400: " + refusedBody; err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %s", err, want)
+	}
+}
+
+func TestRegistryPulls(t *testing.T) {
+	got := discovery(t, pullsPath, http.StatusOK, `{"status":200,"data":{"repositories":["ghcr.io/a/b"]}}`)
+	allowed, err := imagesclient.NewClient().RegistryPulls([]string{repository, "c&d"})
+	if err != nil || got.method != http.MethodGet || len(allowed.Repositories) != oneImage || allowed.Repositories[first] != repository {
+		t.Fatalf("%s allowed = %+v (%v)", got.method, allowed, err)
 	}
 }

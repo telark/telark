@@ -3,15 +3,9 @@
 #   into the app.shared fragments. The subcharts at the bottom ignore app.mode: Helm resolves their values before it.
 # storageClass: "" is the cluster default, "-" disables provisioning, "<name>" picks that class.
 
+# The one pull-secret setting that also reaches the subcharts' pods.
 global:
   imagePullSecrets: []
-
-# Rename the rendered resources; app.name stays the identity.
-nameOverride: ""
-fullnameOverride: ""
-
-commonLabels: {}
-commonAnnotations: {}
 
 # Installs the CRD definitions; false when GitOps applies them. app.security.crdGuard guards writes either way.
 crds:
@@ -79,12 +73,12 @@ app:
     exec:
       allowedUsers: []          # the only usernames that may exec into, attach to or debug a pod of the release namespace
     networkPolicy:
-      enabled: true             # ingress policies for the telark pods and NATS; needs an enforcing CNI
+      enabled: true             # ingress policies for the telark pods; needs an enforcing CNI
     # Keys that sign Redis entries, generated on install and read back on upgrade. Cluster-less (GitOps) renders
     # name their own Secrets (key "key").
     signingKeys:
       auth: ""                  # auth's ceremony entries
-      events: ""                # the events the exporter queues for the notifier
+      events: ""                # the events the exporter and discovery queue for discovery
       scanner: ""               # the calls to the image scanner
     # Valkey's server certificate from cert-manager, into valkey.tls.existingSecret (needs valkey.tls.enabled).
     valkeyTLS:
@@ -94,19 +88,14 @@ app:
         duration: 2160h
         renewBefore: 720h
 
-  # An upgrade from a release that runs Bitnami Redis is refused until its keys are copied (telark upgrade does it).
-  upgrade:
-    startValkeyEmpty: false       # true: skip the copy and lose what Redis holds
-
-  # Exporter claims (snapshots, reports), kept on uninstall. With storageClass "" an upgrade keeps their class,
-  # and a new class moves the exporter to new claims (telark upgrade copies the data first).
+  # The exporter's claim (snapshots and reports), kept on uninstall. With storageClass "" an upgrade keeps its class,
+  # and a new class moves the exporter to a new claim (telark upgrade copies the data first).
   persistence:
     enabled: true
     storageClass: ""
-    snapshotsSize: 512Mi
-    reportsSize: 512Mi
+    size: 1Gi
 
-  # Signed notifier deliveries. URLs and secrets are credentials, so they render into a Secret (GitOps: existingSecret, key targets.json).
+  # Signed webhook deliveries by discovery. URLs and secrets are credentials, so they render into a Secret (GitOps: existingSecret, key targets.json).
   webhooks:
     existingSecret: ""
     targets: []
@@ -131,16 +120,11 @@ app:
       minReplicas: 1
       maxReplicas: 3
       targetCPUUtilizationPercentage: 80
-    # Applies only once vpa.enabled installed the operator: its CRD must exist, so VPAs appear from the next upgrade.
-    vpa:
-      updateMode: Auto
 
   shared:
     redis:
       REDIS_HOST: "{{ .Release.Name }}-valkey"
       REDIS_PORT: "6379"
-    nats:
-      NATS_HOST: "{{ .Release.Name }}-nats"
     # ephemeral-storage: logs (the kubelet keeps five 10Mi files) and disk emptyDirs. No preset sets it,
     # so a --set applies in every mode.
     resources:
@@ -154,7 +138,7 @@ app:
         ephemeral-storage: "2Gi"
     healthCheck:
       port: http
-      # The exporter, notifier and auth listen only once Redis answers, and a node loss keeps Redis
+      # The exporter and auth listen only once Redis answers, and a node loss keeps Redis
       # away while its volume moves: 5 minutes before liveness may restart them.
       startupProbe:
         path: /api/v1/status/live
@@ -204,42 +188,35 @@ services:
     replicas: 1
     autoscaling:
       enabled: false
-    signingKey: events
+    signingKeys: [events]
     env:
       CORS_ALLOWED_ORIGINS: ""
       # The ServiceAccounts whose tokens the exporter takes as these services.
-      TELARK_SERVICE_CALLERS: '{{ include "telark.serviceCallers" (dict "root" . "services" (list "auth" "discovery" "notifier" "analyzer")) }}'
-      SNAPSHOTS_PATH: &snapshotsPath "/snapshots"
-      REPORTS_PATH: &reportsPath "/reports"
-      SNAPSHOTS_PVC_NAME: '{{ include "telark.exporterSnapshotsPvcName" . }}'
+      TELARK_SERVICE_CALLERS: '{{ include "telark.serviceCallers" (dict "root" . "services" (list "auth" "discovery" "analyzer")) }}'
+      SNAPSHOTS_PVC_NAME: '{{ include "telark.exporterPvcName" . }}'
       SNAPSHOTS_PVC_NAMESPACE: '{{ .Values.app.namespace }}'
-      REPORTS_PVC_NAME: '{{ include "telark.exporterReportsPvcName" . }}'
+      REPORTS_PVC_NAME: '{{ include "telark.exporterPvcName" . }}'
       REPORTS_PVC_NAMESPACE: '{{ .Values.app.namespace }}'
       SNAPSHOT_GC_INTERVAL_SEC: "3600"   # 0 = no orphan sweep
       EXPORTER_K8S_CLIENT_QPS: "50"
       EXPORTER_K8S_CLIENT_BURST: "100"
-      EXPORTER_LIST_RENDER_CONCURRENCY: "2"
       BOOTSTRAP_ADMIN: '{{ .Values.app.auth.bootstrap.admin }}'
-      # dig: a --reuse-values upgrade from 0.2.x lacks the key, and empty means the service default (24)
-      AUTH_REQUEST_WAIT_HOURS: '{{ dig "auth" "request" "waitHours" "" .Values.app }}'
-      SESSION_EXPIRY: '{{ dig "auth" "env" "SESSION_EXPIRY" "" .Values.services }}'   # auth's value bounds the bootstrap account's sessions
-      BOOTSTRAP_DEVICE_BOUND_ONLY: '{{ dig "auth" "bootstrap" "deviceBoundOnly" false .Values.app }}'   # dig: as above
+      AUTH_REQUEST_WAIT_HOURS: '{{ .Values.app.auth.request.waitHours }}'
+      SESSION_EXPIRY: '{{ .Values.services.auth.env.SESSION_EXPIRY }}'   # auth's value bounds the bootstrap account's sessions
+      BOOTSTRAP_DEVICE_BOUND_ONLY: '{{ .Values.app.auth.bootstrap.deviceBoundOnly }}'
       AUTH_REQUEST_RETENTION_DAYS: "30"   # AuthRequest objects older than this are deleted
       OIDC_TRUST_SECRET_NAME: '{{ include "telark.oidcTrustSecretName" . }}'
     volumes:
-      - name: snapshots-storage
+      - name: exporter-storage
         persistentVolumeClaim:
-          claimName: '{{ include "telark.exporterSnapshotsPvcName" . }}'
-      - name: reports-storage
-        persistentVolumeClaim:
-          claimName: '{{ include "telark.exporterReportsPvcName" . }}'
+          claimName: '{{ include "telark.exporterPvcName" . }}'
     volumeMounts:
-      - name: snapshots-storage
-        path: *snapshotsPath
-      - name: reports-storage
-        path: *reportsPath
-    pdb:
-      enabled: false
+      - name: exporter-storage
+        path: /snapshots
+        subPath: snapshots
+      - name: exporter-storage
+        path: /reports
+        subPath: reports
   discovery:
     enabled: true
     name: "discovery-service"
@@ -247,31 +224,18 @@ services:
     # @ignore
     version: 0.3.0
     category: "discovery"
-    useNatsCreds: true
-    natsUser: publisher
-    signingKey: scanner   # only while services.scanner runs: it signs the calls to the scanner
+    signingKeys: [events, scanner]   # scanner only while services.scanner runs: it signs the calls to the scanner
     env:
       CORS_ALLOWED_ORIGINS: ""
-      # The notifier resets a deleted application here, and another replica forwards a reset to the leader.
-      TELARK_SERVICE_CALLERS: '{{ include "telark.serviceCallers" (dict "root" . "services" (list "discovery" "notifier" "registry")) }}'
+      # Another replica forwards a reset to the leader.
+      TELARK_SERVICE_CALLERS: '{{ include "telark.serviceCallers" (dict "root" . "services" (list "discovery" "registry")) }}'
       # The account a cluster admin grants get on the registry Secret; empty while the reader is off.
       DISCOVERY_REGISTRY_READER_SA: '{{ if .Values.services.registry.enabled }}{{ include "telark.serviceAccountName" (dict "root" . "serviceConfig" .Values.services.registry) }}{{ end }}'
       DISCOVERY_K8S_CLIENT_QPS: "100"
       DISCOVERY_K8S_CLIENT_BURST: "200"
-      DISCOVERY_ROLLBACK_K8S_CLIENT_QPS: "100"
-      DISCOVERY_ROLLBACK_K8S_CLIENT_BURST: "200"
-      DISCOVERY_INFORMER_RESYNC_SEC: "600"
-      DISCOVERY_ROLLBACK_INFORMER_RESYNC_SEC: "600"
-      DISCOVERY_INFORMER_RESYNC_JITTER_FRACTION: "0.2"
-      DISCOVERY_INFORMER_COALESCING_WINDOW_SEC: "5"
-      DISCOVERY_INFORMER_COALESCING_MAX_WAIT_SEC: "10"
-      DISCOVERY_COALESCE_BUFFER_MAX_ENTRIES: "500"
-      DISCOVERY_SNAPSHOT_FETCH_TIMEOUT_MS: "5000"
       DISCOVERY_AUTO_CLEANUP_ENABLED: "true"
       DISCOVERY_AUTO_CLEANUP_DELETE_ENABLED: "true"
       DISCOVERY_AUTO_CLEANUP_CYCLE_INTERVAL_SEC: "60"
-      DISCOVERY_AUTO_CLEANUP_EMPTY_CYCLES_REQUIRED: "2"
-      DISCOVERY_AUTO_CLEANUP_GRACE_PERIOD_SEC: "0"
       DISCOVERY_IMAGES_INTERVAL_SEC: "300"
       DISCOVERY_IMAGES_RETENTION_HOURS: "168"
       DISCOVERY_SCANNER_ENABLED: '{{ .Values.services.scanner.enabled }}'
@@ -279,50 +243,23 @@ services:
       DISCOVERY_IMAGES_USAGE_HOURLY_DAYS: "14"
       DISCOVERY_IMAGES_USAGE_DAILY_DAYS: "90"
       DISCOVERY_IMAGES_USAGE_MAX_SERIES: "2000"
-      DISCOVERY_KUBELET_INSECURE_TLS: "false"   # weaker: see INSTALL, "Kubelet reads"
+      DISCOVERY_KUBELET_INSECURE_TLS: "false"   # weaker: see docs/IMAGES.md, "Kubelet reads"
       DISCOVERY_KUBELET_READER_SA: '{{ include "telark.kubeletReaderAccount" . }}'
-      COORDINATION_BATCH_SIZE: "10"
-      COORDINATION_BATCH_BLOCK_SEC: "2"
-      COORDINATION_MAX_RETRY_ATTEMPTS: "5"
-      COORDINATION_LOCK_TTL_SEC: "120"
-      COORDINATION_LOCK_HEARTBEAT_SEC: "30"
-      COORDINATION_ELECTION_TTL_SEC: "15"
-      COORDINATION_ELECTION_RENEW_SEC: "5"
-      COORDINATION_DEDUP_TTL_SEC: "60"
-      COORDINATION_STALE_CLAIM_MIN_IDLE_SEC: "300"
-      COORDINATION_STALE_CLAIM_INTERVAL_SEC: "60"
-      COORDINATION_SHUTDOWN_CLEANUP_TIMEOUT_SEC: "45"
-      REDIS_RETRY_INTERVAL_SEC: "5"
-      REDIS_MAX_WAIT_SEC: "180"
-      REDIS_PING_TIMEOUT_SEC: "2"
-      # The leader's stream reads (FORCE_SYNC_WORKERS + 1) each block a pooled connection: keep the pool well above them.
       REDIS_POOL_SIZE: "20"
-      FORCE_SYNC_WORKERS: "6"
-      FORCE_SYNC_STREAM_MAX_LEN: "5000"
-      FORCE_SYNC_DEDUP_TTL_SEC: "600"
-      FORCE_SYNC_JOB_TIMEOUT_SEC: "300"
-      FORCE_SYNC_MAINTENANCE_INTERVAL_SEC: "60"
-      FORCE_SYNC_PEL_IDLE_RECLAIM_SEC: "60"
-      FORCE_SYNC_ACK_RETENTION_SEC: "3600"
-      SNAPSHOT_WRITE_MAX_ATTEMPTS: "5"
-      SNAPSHOT_WRITE_RETRY_INTERVAL_SEC: "2"
-      PROTECTION_PLAN_TICK_INTERVAL_SEC: "31"
       PROTECTION_PLAN_REPORT_MAX_VIOLATIONS: "5000"
       PROTECTION_PLAN_REPORT_CHECKPOINT_SEC: "900"
-      REST_EXPORTER_DURATION_LOG_ENABLED: "true"
-      REST_EXPORTER_DURATION_LOG_DEDUP_SEC: "10"
-      INSIGHTS_INDEX_REFRESH_SEC: "15"
-      INSIGHTS_INDEX_RESYNC_SEC: "300"
-      INSIGHTS_STALE_AFTER_SEC: "86400"
       SELF_MONITORING_ENABLED: '{{ .Values.app.selfMonitoring.enabled }}'
+      APPLICATION_APPLY_WORKERS: "8"   # one app always maps to the same worker, so its events stay ordered
+    volumes:
+      - name: webhooks
+        secret:
+          name: '{{ include "telark.webhooksSecretName" . }}'
+    volumeMounts:
+      - name: webhooks
+        path: /etc/telark/webhooks
+        readOnly: true
     topologySpread:
       enabled: true
-      maxSkew: 1
-      topologyKey: kubernetes.io/hostname
-      whenUnsatisfiable: ScheduleAnyway
-    # Off in standard: on one replica a budget only blocks node drains. performance turns it on.
-    pdb:
-      enabled: false
   analyzer:
     enabled: true
     name: "analyzer-service"
@@ -346,59 +283,14 @@ services:
       RUNTIME_GPU: '{{ dig "ollama" "gpu" "enabled" false .Values.ollama }}'
       ANALYZER_MODE: "fast"
       ANALYZER_NUM_THREAD: "2"           # = ollama.resources.limits.cpu; never above the node's vCPU
-      ANALYZER_CONTEXT_TOKENS: "4096"    # = OLLAMA_CONTEXT_LENGTH; deep: 8192
-      ANALYZER_CHARS_PER_TOKEN: "3.5"
-      ANALYZER_NARRATE_TIMEOUT_SEC: "45"
-      ANALYZER_MAX_STEPS: "8"
-      ANALYZER_MAX_TOOL_CALLS: "8"
-      ANALYZER_TOOL_RESULT_MAX_BYTES: "2048"
-      ANALYZER_WALL_SEC: "480"
-      ANALYZER_LOOP_TIMEOUT_SEC: "120"
-      ANALYZER_EMIT_TIMEOUT_SEC: "180"
-      ANALYZER_QUEUE_MAX: "100"
-      ANALYZER_AUTO_COOLDOWN_SEC: "600"
-      ANALYZER_MANUAL_COOLDOWN_SEC: "60"
-      ANALYZER_CONFIG_POLL_SEC: "30"
+      ANALYZER_CONTEXT_TOKENS: "4096"
       ANALYZER_REVIEW_INTERVAL_SEC: "7200"  # 0 = no review sweep
-      ANALYZER_REVIEW_TICK_SEC: "120"
       ANALYZER_REVIEW_APPS_PER_MIN: "20"
-      ANALYZER_REVIEW_WORKLOADS_MAX: "10"
-      ANALYZER_USAGE_MIN_SAMPLES: "12"
-      ANALYZER_USAGE_MIN_SPAN_SEC: "43200"
-      ANALYZER_CHANGE_VELOCITY_PER_DAY: "20"
-      ANALYZER_CHANGE_RISK_MIN_SPAN_SEC: "259200"
       # -- Namespaces or plan environments matching it count as production.
       # @default -- `(^\|[-_.])(prod\|production\|prd)($\|[-_.])`
       ANALYZER_PRODUCTION_PATTERN: '(^|[-_.])(prod|production|prd)($|[-_.])'
-    pdb:
-      enabled: false
-  notifier:
-    enabled: true
-    name: "notifier-service"
-    repository: "notifier"
-    # @ignore
-    version: 0.3.0
-    category: "event-streaming"
-    terminationGracePeriodSec: 30
-    useNatsCreds: true
-    natsUser: consumer
-    signingKey: events
-    automountServiceAccountToken: false
-    env:
-      NOTIFIER_APPLY_WORKERS: "8"   # one app always maps to the same worker, so its events stay ordered
-      WEBHOOK_TARGETS_FILE: "/etc/telark/webhooks/targets.json"
-    volumes:
-      - name: webhooks
-        secret:
-          name: '{{ include "telark.webhooksSecretName" . }}'
-    volumeMounts:
-      - name: webhooks
-        path: /etc/telark/webhooks
-        readOnly: true
-    pdb:
-      enabled: false
   # Reads image metadata from the registries, the only pod with egress to them and the only one that reads the
-  # registry Secret a cluster admin granted it (INSTALL, "Registry metadata"). false when air-gapped.
+  # registry Secret a cluster admin granted it (docs/IMAGES.md, "Registry metadata"). false when air-gapped.
   registry:
     enabled: true
     name: "registry-reader"
@@ -416,27 +308,19 @@ services:
     env:
       REGISTRY_READER_INTERVAL_SEC: "30"
       REGISTRY_READER_DOCKER_HUB_GAP_SEC: "600"   # Docker Hub counts each read against the quota the nodes' pulls share
-    pdb:
-      enabled: false
-    signingKey: scanner   # only while services.scanner runs: it signs the pull tokens it hands over
-  # Scans the images that run for known vulnerabilities with Trivy (INSTALL, "Image vulnerability scanning"). Off by
-  # default: it downloads a database of about 2 GB from the internet or your mirror.
+    signingKeys: [scanner]   # only while services.scanner runs: it signs the pull tokens it hands over
+  # Scans the images that run for known vulnerabilities with Trivy (docs/IMAGES.md, "Image vulnerability scanning"). Off by
+  # default: it downloads a database of about 2 GB from the internet or your mirror. On, it runs as a second container in
+  # discovery's pod, without a Kubernetes token, and discovery runs one replica (one queue, one volume).
   scanner:
     enabled: false
     name: "scanner-service"
-    repository: "scanner"
-    # @ignore
-    version: 0.1.0
+    imageOf: discovery
+    command: ["./scanner"]
     category: "image-metadata"
+    port: 8081   # discovery listens on 8080 in the same pod
     serviceToken: false
-    automountServiceAccountToken: false
-    signingKey: scanner
-    replicas: 1   # one queue, one volume
-    strategy: Recreate
-    autoscaling:
-      enabled: false
-    pdb:
-      enabled: false
+    signingKeys: [scanner]
     # Its own sizing, merged over app.shared.resources: a match takes hundreds of MB in every mode, and the disk holds
     # the databases.
     resources:
@@ -446,14 +330,12 @@ services:
       limits:
         memory: "1Gi"
         ephemeral-storage: "12Gi"
-    egressPorts: [443]   # the registries' and the databases' ports: add 5000 for such a registry or mirror
     # A claim keeps the databases and the SBOMs across restarts; without one, a new pod downloads and pulls them again.
     persistence:
       enabled: false
       storageClass: ""
       size: 12Gi
     env:
-      SCANNER_DATA_DIR: "/data"
       SCANNER_DB_REPOSITORY: ""        # a mirror of ghcr.io/aquasecurity/trivy-db:2
       SCANNER_JAVA_DB_REPOSITORY: ""   # a mirror of ghcr.io/aquasecurity/trivy-java-db:1
       SCANNER_IMAGE_TIMEOUT_SEC: "900"
@@ -473,44 +355,25 @@ services:
     version: 0.3.0
     category: "auth"
     terminationGracePeriodSec: 30
-    signingKey: auth
+    signingKeys: [auth]
     automountServiceAccountToken: false
     env:
       CORS_ALLOWED_ORIGINS: ""
       REDIS_DB: "1"
-      REDIS_RETRY_INTERVAL_SEC: "2"
-      REDIS_MAX_WAIT_SEC: "180"
-      REDIS_PING_TIMEOUT_SEC: "3"
       # 3 × CLEANUP_WORKERS_PER_TYPE stream reads each block a pooled connection: keep the pool well above them.
       REDIS_POOL_SIZE: "16"
       CLEANUP_WORKERS_PER_TYPE: "2"
-      CLEANUP_STREAM_MAXLEN: "10000"
-      CLEANUP_LAG_ALERT_THRESHOLD: "500"
-      CLEANUP_SWEEPER_INTERVAL_SECONDS: "60"
-      CLEANUP_JOB_MAX_ATTEMPTS: "5"
-      CLEANUP_DEDUP_TTL_SECONDS: "600"
-      CLEANUP_XCLAIM_MIN_IDLE_SECONDS: "60"
-      CLEANUP_LIST_TIMEOUT_SECONDS: "10"
-      CLEANUP_PATCH_TIMEOUT_SECONDS: "5"
-      CLEANUP_MAX_CONCURRENT_PATCHES: "4"
       BOOTSTRAP_ADMIN: '{{ .Values.app.auth.bootstrap.admin }}'
-      # dig: a --reuse-values upgrade from 0.2.x lacks the key, and empty means the service default (24)
-      AUTH_REQUEST_WAIT_HOURS: '{{ dig "auth" "request" "waitHours" "" .Values.app }}'
+      AUTH_REQUEST_WAIT_HOURS: '{{ .Values.app.auth.request.waitHours }}'
       ENROLL_INVITE_TTL_SEC: "3600"
       RP_ID: '{{ .Values.app.auth.passkey.id }}'
       RP_NAME: '{{ .Values.app.auth.passkey.name }}'
       RP_ORIGIN: '{{ .Values.app.auth.passkey.origin }}'
-      CHALLENGE_TIMEOUT: "60"
       SESSION_EXPIRY: "24"
       RATE_LIMIT_PER_CLIENT: "30"
       RATE_LIMIT_GLOBAL: "3000"
       # Proxies in front of the ui: the ingress or gateway is one; add one per L7 proxy in front of it.
       RATE_LIMIT_TRUSTED_HOPS: '{{ if or .Values.ingress.enabled .Values.gateway.enabled }}1{{ else }}0{{ end }}'
-      RECONCILE_TICK_SECONDS: "5"
-      RECONCILE_PASS_DEADLINE_SECONDS: "30"
-      RECONCILE_BACKOFF_INITIAL_SECONDS: "5"
-      RECONCILE_BACKOFF_MAX_SECONDS: "300"
-      OIDC_TRUST_FILE: "/etc/telark/oidc/googleJwkJson"
     volumes:
       - name: oidc-trust
         secret:
@@ -519,8 +382,6 @@ services:
       - name: oidc-trust
         path: /etc/telark/oidc
         readOnly: true
-    pdb:
-      enabled: false
   ui:
     enabled: true
     name: "ui-service"
@@ -567,7 +428,7 @@ services:
 valkey:
   auth:
     enabled: true
-    # Chart-generated (templates/shared/valkey-users-secret.yaml) and read back on upgrade. GitOps: name
+    # Chart-generated (templates/shared/valkey.yaml) and read back on upgrade. GitOps: name
     # a Secret you manage, one key per user below; the chart then generates none.
     usersExistingSecret: '{{ .Release.Name }}-valkey-users'
     # One user per service, limited to its own keys. No user gets @admin or @dangerous (CONFIG, ACL, FLUSHALL, KEYS).
@@ -577,11 +438,9 @@ valkey:
       auth:
         permissions: "resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"
       discovery:
-        permissions: "resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~forcesync:* ~force_sync:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~rollback:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~health_check ~connectivity:service:*"
+        permissions: "resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~rollback:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~webhook:* ~health_check ~connectivity:service:*"
       exporter:
         permissions: "resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"
-      notifier:
-        permissions: "resetchannels +@all -@admin -@dangerous ~webhook:* ~notif:events ~health_check ~connectivity:service:*"
       analyzer:
         permissions: "resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs %R~images:*"
       scanner:
@@ -622,137 +481,6 @@ valkey:
       memory: 512Mi
       ephemeral-storage: 2Gi
 
-nats:
-  enabled: true            # not a subchart switch: it only gates telark's NATS NetworkPolicy
-  # GitOps: Secrets you manage (keys username + password) instead of the generated ones.
-  existingSecrets:
-    publisher: ""
-    consumer: ""
-  config:
-    jetstream:
-      enabled: true
-      fileStore:
-        maxSize: 700M          # below the volume, so JetStream refuses new messages before the disk fills
-        pvc:
-          size: 1Gi
-      memoryStore:
-        enabled: true
-        maxSize: 1G
-    # The monitoring endpoint is unauthenticated, so it stays off and the probes use the client port.
-    monitor:
-      enabled: false
-    # Users come from their Secrets through container.env (rename the defaults with app.name).
-    merge:
-      authorization:
-        users:
-          - user: << $NATS_PUBLISHER_USER >>
-            password: << $NATS_PUBLISHER_PASSWORD >>
-            permissions:
-              publish: ["telark.applications.*"]
-              subscribe: ["_INBOX.>"]
-          - user: << $NATS_CONSUMER_USER >>
-            password: << $NATS_CONSUMER_PASSWORD >>
-            permissions:
-              publish: ["$JS.API.>", "$JS.ACK.>"]
-              subscribe: ["telark.applications.*", "_INBOX.>"]
-  container:
-    image:
-      registry: docker.io
-      repository: nats
-      tag: 2.12.15-scratch
-      pullPolicy: IfNotPresent
-    env:
-      NATS_PUBLISHER_USER:
-        valueFrom:
-          secretKeyRef:
-            name:
-              $tplYaml: '{{ .Values.existingSecrets.publisher | default "telark-nats-publisher-secret" }}'
-            key: username
-      NATS_PUBLISHER_PASSWORD:
-        valueFrom:
-          secretKeyRef:
-            name:
-              $tplYaml: '{{ .Values.existingSecrets.publisher | default "telark-nats-publisher-secret" }}'
-            key: password
-      NATS_CONSUMER_USER:
-        valueFrom:
-          secretKeyRef:
-            name:
-              $tplYaml: '{{ .Values.existingSecrets.consumer | default "telark-nats-consumer-secret" }}'
-            key: username
-      NATS_CONSUMER_PASSWORD:
-        valueFrom:
-          secretKeyRef:
-            name:
-              $tplYaml: '{{ .Values.existingSecrets.consumer | default "telark-nats-consumer-secret" }}'
-            key: password
-    resources:
-      requests:
-        cpu: 100m
-        memory: 128Mi
-        ephemeral-storage: 50Mi
-      limits:
-        cpu: 150m
-        memory: 192Mi
-        ephemeral-storage: 2Gi
-    merge:
-      startupProbe:
-        tcpSocket:
-          port: nats
-        periodSeconds: 10
-        timeoutSeconds: 5
-        failureThreshold: 90
-      readinessProbe:
-        tcpSocket:
-          port: nats
-        periodSeconds: 10
-        timeoutSeconds: 5
-        failureThreshold: 6
-      livenessProbe:
-        tcpSocket:
-          port: nats
-        periodSeconds: 10
-        timeoutSeconds: 5
-        failureThreshold: 6
-      securityContext:
-        allowPrivilegeEscalation: false
-        readOnlyRootFilesystem: true
-        capabilities:
-          drop: ["ALL"]
-  podTemplate:
-    configChecksumAnnotation: true   # with the reloader off, a config change restarts the pod instead
-    merge:
-      spec:
-        automountServiceAccountToken: false
-        securityContext:
-          runAsNonRoot: true
-          runAsUser: 1001
-          runAsGroup: 1001
-          fsGroup: 1001
-          seccompProfile:
-            type: RuntimeDefault
-        # The chart reads only global.image.pullSecretNames, so this hands it global.imagePullSecrets.
-        pullSecrets:
-          $tplYamlSpread: |-
-            {{- with .Values.global.imagePullSecrets }}
-            imagePullSecrets:
-            {{- range . }}
-              - name: {{ if kindIs "string" . }}{{ . }}{{ else }}{{ .name }}{{ end }}
-            {{- end }}
-            {{- end }}
-  # A new name: the Bitnami chart's StatefulSet has other selectors, which Kubernetes refuses to patch.
-  statefulSet:
-    name:
-      $tplYaml: '{{ include "nats.fullname" $ }}-server'
-  serviceAccount:
-    enabled: true
-    merge:
-      automountServiceAccountToken: false
-  reloader:
-    enabled: false
-  natsBox:
-    enabled: false
-
 kyverno:
   enabled: true            # false: telark uses a Kyverno you already run
   # true: admission never blocks while Kyverno is down, so enforce plans are best-effort.
@@ -764,9 +492,6 @@ kyverno:
     enabled: false
   admissionController:
     replicas: 2
-    podDisruptionBudget:
-      enabled: true
-      minAvailable: 1
     container:
       resources:
         requests:
@@ -829,10 +554,6 @@ metrics-server:
     limits:
       cpu: 200m
       memory: 400Mi
-
-# VPA operator for app.serviceDefaults.vpa. An upgrade that turns it on needs its CRDs applied first (INSTALL).
-vpa:
-  enabled: false
 
 # Analyzer model runtime. Nothing is pulled at start: the analyzer pulls the model chosen in Settings.
 # Off by default: Insights runs on its rules without it, and Settings > Insights shows how to install it.

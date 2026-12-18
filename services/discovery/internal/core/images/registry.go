@@ -81,6 +81,24 @@ func (c *Collector) RegistryWork(ctx context.Context) (*imagedata.RegistryWork, 
 	return work, nil
 }
 
+// Pullable keeps the repositories a scan may pull: the inventory holds them and skipRegistries doesn't name their registry.
+func (c *Collector) Pullable(ctx context.Context, asked []string) (*imagedata.ScanPulls, error) {
+	if c.settings.Scanning == nil {
+		return nil, ErrScannerOff
+	}
+	conf, err := c.settings.Scanning(ctx)
+	if err != nil {
+		return nil, fmt.Errorf(string(constants.ErrImagesRead), err)
+	}
+	listed, err := c.settings.Redis.HKeys(ctx, imagedata.SummaryKey).Result()
+	if err != nil {
+		return nil, fmt.Errorf(string(constants.ErrImagesRead), err)
+	}
+	return &imagedata.ScanPulls{Repositories: slices.DeleteFunc(asked, func(repository string) bool {
+		return skips(conf, repository) || !slices.Contains(listed, repository)
+	})}, nil
+}
+
 // wanted holds for a running registry version that was never read, or that failed more than RegistryRetryAfter ago.
 func wanted(rawVersion, rawMeta string, retryBeforeSec int64) bool {
 	version, _ := decode[imagedata.Version](rawVersion)

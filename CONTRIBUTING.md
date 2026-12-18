@@ -14,7 +14,7 @@ Everything lives in [`telark/telark`](https://github.com/telark/telark): the ser
 
 ```
 services/
-  auth  discovery  exporter  notifier  scanner   Go services
+  auth  discovery  exporter  scanner   Go services
   analyzer                              Python / FastAPI service
 internal/
   data  rest  kcore  x-ware             shared Go packages
@@ -51,7 +51,6 @@ make fmt         # gofmt
 Subchart packages (`charts/*/charts/*.tgz`) are git-ignored build artifacts; `Chart.lock` is committed. After any chart change:
 
 ```sh
-helm repo add vpa https://charts.fairwinds.com/stable   # once; make deps doesn't add it
 make deps            # once, or after editing dependencies
 make helm-lint
 make helm-validate   # renders every mode and schema-validates with kubeconform
@@ -74,4 +73,4 @@ Full rules: [CONVENTIONS.md](CONVENTIONS.md#commits-branches-prs). Who can appro
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the [Elastic License 2.0](LICENSE.md).
+By contributing, you agree that your contributions are licensed under the [Apache License 2.0](LICENSE.md).

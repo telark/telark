@@ -9,11 +9,8 @@ export type {
   ApplicationProtection,
   ApplicationCoverage,
   ApplicationCoverageIndex,
-  ApplicationLastForceSync,
   ApplicationsLastErrorMap,
   DiscoveryCycleStatus,
-  ForceSyncPhase,
-  SyncStatusValue,
 } from './application';
 export type {
   ApplicationHealth,

@@ -242,7 +242,7 @@ const VulnerabilitiesTab: React.FC<{
       <ScanEmpty title={S.ABSENT.TITLE} description={S.ABSENT.DESCRIPTION}>
         <Button
           style={{ marginTop: SPACING.MD }}
-          onClick={() => navigate(`${APP_ROUTES.SETTINGS}/images`)}
+          onClick={() => navigate(`${APP_ROUTES.SETTINGS}/inventory`)}
         >
           {T.OPEN_SETTINGS}
         </Button>
@@ -254,7 +254,7 @@ const VulnerabilitiesTab: React.FC<{
       <ScanEmpty title={S.PAUSED.TITLE} description={S.PAUSED.DESCRIPTION}>
         <Button
           style={{ marginTop: SPACING.MD }}
-          onClick={() => navigate(`${APP_ROUTES.SETTINGS}/images`)}
+          onClick={() => navigate(`${APP_ROUTES.SETTINGS}/inventory`)}
         >
           {T.OPEN_SETTINGS}
         </Button>

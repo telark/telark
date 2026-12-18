@@ -73,7 +73,6 @@ const (
 	ConfigConflictMessageOne                      = "the object has been modified"
 	ConfigConflictMessageTwo                      = "operation cannot be fulfilled"
 
-	EnvExporterDurationLogEnabled      = "REST_EXPORTER_DURATION_LOG_ENABLED"
 	EnvExporterDurationLogDedupSec     = "REST_EXPORTER_DURATION_LOG_DEDUP_SEC"
 	DefaultExporterDurationLogDedupSec = 10
 	NoStatusCode                       = -1

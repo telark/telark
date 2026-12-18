@@ -26,7 +26,6 @@ func Callers() map[string][]string {
 	for service, routes := range map[string][]string{
 		dataconstants.ServiceAuth:      authRoutes(),
 		dataconstants.ServiceDiscovery: discoveryRoutes(),
-		dataconstants.ServiceNotifier:  notifierRoutes(),
 		dataconstants.ServiceAnalyzer:  analyzerRoutes(),
 	} {
 		for _, route := range routes {
@@ -100,6 +99,7 @@ func discoveryRoutes() []string {
 
 		router.Key(base.Get, applicationendpoints.GetAllApplications),
 		router.Key(base.Get, applicationendpoints.GetApplicationByName),
+		router.Key(base.Post, applicationendpoints.CreateApplication),
 		router.Key(base.Patch, applicationendpoints.PatchApplicationByName),
 		router.Key(base.Delete, applicationendpoints.DeleteApplicationByName),
 
@@ -121,13 +121,6 @@ func discoveryRoutes() []string {
 		router.Key(base.Get, configendpoints.GetConfig),
 		router.Key(base.Patch, configendpoints.PatchCluster),
 		router.Key(base.Post, notificationsendpoints.Emit),
-	}
-}
-
-func notifierRoutes() []string {
-	return []string{
-		router.Key(base.Post, applicationendpoints.CreateApplication),
-		router.Key(base.Patch, applicationendpoints.PatchApplicationByName),
 	}
 }
 

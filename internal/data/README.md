@@ -1,18 +1,13 @@
 # data
 
-The shared data model of [Telark](https://github.com/telark/telark): the Go types behind every `telark.io/v1alpha1` custom resource, the protection-plan model, the Kyverno policy templates, and the constants and errors the services agree on.
+The types, constants and errors Telark's services share. An internal package, changed together with the services.
 
-An internal package of the Telark Go module (`github.com/telark/telark/internal/data`): only the Telark services import it, and it changes together with them.
+- `resources`, `plans`, `classification`, `auth`: the Telark custom resources
+- `metadata/v1alpha1`: their group, kinds, plurals and status projection
+- `policies`: protection-plan templates rendered into Kyverno policies
+- `insights`: the analyzer's documents
+- `images`: image inventory and scan types
+- `text`: the one check for text a person types
+- `messages`, `errors`, `logger`, `constants`, `shared`: events, typed errors, logging, constants
 
-| Package | Contents |
-|---|---|
-| `metadata/v1alpha1` | Group, version, kind, plural and status projection of the nine CRDs |
-| `resources` | `Application`, `User`, `Group`, `AccessRole`, `TelarkConfig` and finalizers |
-| `plans` | `ProtectionPlan`, phases, approval and scope |
-| `policies` | Policy templates rendered into namespaced Kyverno `Policy` objects, plus their labels |
-| `classification` | `Category` (environments, tags, group and role categories) |
-| `auth` | `Passkey`, `Session`, session naming |
-| `insights` | Insight and recommendation documents written by the analyzer |
-| `messages`, `errors`, `logger`, `constants`, `shared` | Event payloads, typed errors, logging and shared constants such as `Condition` |
-
-Used by [`rest`](../rest), [`kcore`](../kcore), [`x-ware`](../x-ware) and the Telark services.
+Used by [`rest`](../rest), [`kcore`](../kcore), [`x-ware`](../x-ware) and the services.

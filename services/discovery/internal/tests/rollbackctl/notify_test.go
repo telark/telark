@@ -56,7 +56,7 @@ func (s *sentNotifications) drained() []notifclient.Notification {
 	return s.sent
 }
 
-// The notifier host is a fixed cluster DNS name, so emits are captured by
+// The exporter host is a fixed cluster DNS name, so emits are captured by
 // swapping the default transport the rest client dials through.
 func captureNotifications(t *testing.T) *sentNotifications {
 	t.Helper()

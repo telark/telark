@@ -62,7 +62,6 @@ const (
 	StatusSnapshots          = "snapshots"
 	StatusRollbacks          = "rollbacks"
 	StatusHistory            = "history"
-	StatusLastForceSync      = "lastForceSync"
 	StatusCreatedAt          = "createdAt"
 	StatusLastUpdated        = "lastUpdated"
 	StatusCluster            = "cluster"
@@ -77,7 +76,7 @@ var ApplicationMetadata = define(KindApplication, PluralApplications, flat(
 	StatusHealth, StatusResourceCount, StatusNamespaces, StatusResourceSummary, StatusResources,
 	StatusImages, StatusPorts, StatusEnvVarKeys, StatusConfigMapRefs, StatusSecretRefs,
 	StatusServiceMappings, StatusIngressRules, StatusMetrics, StatusSnapshots, StatusRollbacks,
-	StatusHistory, StatusLastForceSync, StatusCreatedAt, StatusLastUpdated, StatusConditions,
+	StatusHistory, StatusCreatedAt, StatusLastUpdated, StatusConditions,
 ))
 
 var ProtectionPlanMetadata = define(KindProtectionPlan, PluralProtectionPlans, flat(

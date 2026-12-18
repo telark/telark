@@ -30,7 +30,6 @@ type DiffOptions struct {
 	ManifestPairs        []manifestdiff.ManifestPair
 	DeleteSnapshot       snapshot.DeleteSnapshotFn
 	FromCoalescingFlush  bool
-	FromForceSync        bool
 	Rollback             *RollbackMarker
 }
 
@@ -94,15 +93,6 @@ func authoredOutcome(ok bool) Outcome {
 	return OutcomeNoChange
 }
 
-// ponytail: force sync still publishes history-less as before; defer it too once
-// every watched kind is trusted to reach the informer flush.
-func unauthoredOutcome(diffOpts *DiffOptions) Outcome {
-	if diffOpts != nil && diffOpts.FromForceSync {
-		return OutcomeNoChange
-	}
-	return OutcomeDeferred
-}
-
 func coalesceBufferPending(ctx context.Context, rdb *redis.Client, appName string) bool {
 	if ctx == nil || rdb == nil || appName == constants.EmptyString {
 		return false
@@ -150,12 +140,6 @@ func ensureSnapshotForGeneration(ctx context.Context, a snapshotEnsureArgs) ([]a
 		return liveSnapshotForGeneration(ctx, a, fmt.Sprintf(string(constants.InfoHistoryDeferredConverged), a.fresh.Name, ticks))
 	}
 	if a.diffOpts.FromCoalescingFlush {
-		return a.prev, false
-	}
-	// Force sync has no informer-captured oldObject, so no honest pre-update
-	// snapshot can exist for nextGen. Reporting success here would record a
-	// changelog entry with nothing to roll back to.
-	if a.diffOpts.FromForceSync {
 		return a.prev, false
 	}
 	lockKey, acquired := AcquireGenProcessingLock(ctx, a.rdb, a.fresh.Name, a.nextGen)
@@ -384,11 +368,8 @@ func handleChange(
 		lg:             lg,
 	})
 	if !ok {
-		outcome := unauthoredOutcome(diffOpts)
-		if outcome == OutcomeDeferred {
-			lg.Info(fmt.Sprintf(string(constants.InfoHistoryChangeDeferred), fresh.Name, len(filtered)))
-		}
-		return noChangeHistory(stored), snapshotsNoChange(stored), outcome
+		lg.Info(fmt.Sprintf(string(constants.InfoHistoryChangeDeferred), fresh.Name, len(filtered)))
+		return noChangeHistory(stored), snapshotsNoChange(stored), OutcomeDeferred
 	}
 
 	h := changeHistory(stored, *fresh, filtered, changeEntryArgs{

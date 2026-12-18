@@ -30,7 +30,7 @@ func ExcludedNamespaces(ctx context.Context) ([]string, error) {
 }
 
 // Informer and rail call sites keep treating an unknown list as empty; the
-// derive, prewarm and force-sync passes go through ExcludedNamespaces instead.
+// derive and prewarm passes go through ExcludedNamespaces instead.
 func FetchExcludedNamespaces(ctx context.Context) []string {
 	out, _ := ExcludedNamespaces(ctx)
 	return out
@@ -44,7 +44,7 @@ func withHiddenOwnNamespace(excluded []string) []string {
 	return append(slices.Clone(excluded), own)
 }
 
-// Telark's own components (its services, redis, nats, ollama, the policy engine) are not
+// Telark's own components (its services, valkey, ollama, the policy engine) are not
 // applications unless the operator opts into self-monitoring.
 func HiddenOwnNamespace() string {
 	if config.SelfMonitoringEnabled() {

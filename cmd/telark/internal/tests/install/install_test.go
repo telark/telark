@@ -19,7 +19,7 @@ const (
 ✔ standard is the default StorageClass, for the volume claims
 ✔ No other Kyverno runs in the cluster
 ✔ No data from an earlier install
-✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for the standard mode's 1.50 CPU and 1.9 GiB
+✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for the standard mode's 1.30 CPU and 1.7 GiB
 `
 	installedPrevious = `Installed Telark 1.2.0 in namespace "telark".
 Next:
@@ -82,7 +82,7 @@ func TestInstallValues(t *testing.T) {
 	for _, line := range []string{
 		"✔ standard exists, for the volume claims\n",
 		"✔ Kyverno runs in the cluster, and Telark will use it (kyverno.enabled=false)\n",
-		"enough for the minimal mode's 1.15 CPU and 1.5 GiB\n",
+		"enough for the minimal mode's 1.00 CPU and 1.3 GiB\n",
 		"telark auth enroll --email test@example.com\n",
 	} {
 		testutil.Contains(t, stdoutLabel, result.Stdout, line)
@@ -103,7 +103,7 @@ func TestInstallChecksWhatTheValuesSet(t *testing.T) {
 		},
 		"the bundled model runtime": {
 			args: []string{setFlag, "ollama.enabled=true"},
-			line: "enough for the standard mode with Ollama's 1.75 CPU and 3.4 GiB\n",
+			line: "enough for the standard mode with Ollama's 1.55 CPU and 3.2 GiB\n",
 		},
 		"a Kyverno to use that doesn't run": {
 			args: []string{setFlag, "kyverno.enabled=false"}, code: failed,
@@ -123,7 +123,7 @@ func TestInstallChecksWhatTheValuesSet(t *testing.T) {
 func TestInstallModeFlagWins(t *testing.T) {
 	cluster, kubeconfig := start(t)
 	result := install(t, kubeconfig, previous, setFlag, "app.mode=minimal", modeFlag, "performance")
-	testutil.Contains(t, stdoutLabel, result.Stdout, "enough for the performance mode's 2.55 CPU and 4.6 GiB\n")
+	testutil.Contains(t, stdoutLabel, result.Stdout, "enough for the performance mode's 2.20 CPU and 3.9 GiB\n")
 	testutil.Equal(t, keyMode, data(cluster, keyMode), "performance")
 }
 
@@ -173,6 +173,10 @@ func TestInstallChartErrors(t *testing.T) {
 		"the CLI's own version, never published": {nil, unpublished},
 		"an archive that isn't a chart": {
 			[]string{versionFlag, broken}, "Error: load the chart from ghcr.io/telark/charts/telark:1.3.1-broken: ",
+		},
+		"an older signed chart under a newer tag": {
+			[]string{versionFlag, replaced},
+			"Error: ghcr.io/telark/charts/telark:1.3.2 holds the chart 1.2.0: the registry served another version\n",
 		},
 		"a missing chart directory": {[]string{directoryFlag, missing}, "Error: load the chart from " + missing + ": "},
 		"a chart directory without its subcharts": {[]string{directoryFlag, unbuiltDirectory},

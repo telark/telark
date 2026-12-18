@@ -62,9 +62,9 @@ func newManager(cfg Config) *Manager {
 	kc, _ := k8sclient.InitKubernetesClient()
 	m.kubeClient = kc
 	m.coalesce = newCoalescer(
-		time.Duration(config.CoalesceWindowSec())*time.Second,
-		time.Duration(config.CoalesceMaxWaitSec())*time.Second,
-		config.CoalesceBufferMaxEntries(),
+		constants.CoalesceWindowSec*time.Second,
+		constants.CoalesceMaxWaitSec*time.Second,
+		constants.CoalesceBufferMaxEntries,
 		cfg.RDB,
 		func() context.Context { return m.ctxOrBackground() },
 		cfg.LeaderFn,
@@ -86,8 +86,7 @@ func (m *Manager) run(ctx context.Context) {
 		lg.Warn(fmt.Sprintf(string(constants.WarnInformersInitFailed), err))
 		return
 	}
-	base := time.Duration(config.InformerResyncSec()) * time.Second
-	resync := kcorefactory.JitteredResync(base, config.InformerResyncJitterFraction())
+	resync := kcorefactory.JitteredResync(constants.InformerResyncSec*time.Second, constants.InformerResyncJitterFraction)
 	if m.cfg.DiscoverApps == nil {
 		return
 	}

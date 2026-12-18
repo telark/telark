@@ -85,6 +85,7 @@ const (
 	InfoImagesNoApplication   messages.Message = "application not found"
 	InfoImagesBadApplication  messages.Message = "name must be an application name of at most 253 characters"
 	InfoRegistryWork          messages.Message = "registry work listed"
+	InfoRegistryPulls         messages.Message = "registry pulls checked"
 	InfoRegistryReported      messages.Message = "registry report stored"
 	InfoRegistryAccessRead    messages.Message = "registry access read"
 	InfoRegistryBadReport     messages.Message = "registry report refused: %s"
@@ -95,6 +96,7 @@ const (
 	WarnRegistryKubeClient    messages.Message = "[registry] kube client init failed: %v"
 	WarnRegistryHealthServer  messages.Message = "[registry] health listener stopped: %v"
 	WarnRegistryPulls         messages.Message = "[registry] scanner pull tokens: %v"
+	WarnRegistryPullsCheck    messages.Message = "[registry] scanner pulls not checked, none answered: %v"
 	WarnRegistryApplications  messages.Message = "[images] applications unreadable, the list keeps its last ones: %v"
 	WarnImagesUsageUnread     messages.Message = "[images] metrics-server unreadable, the versions carry no live usage: %v"
 )

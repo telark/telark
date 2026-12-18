@@ -1,7 +1,36 @@
 {{- $values := include "telark.modeValues" $ | fromYaml -}}
-{{- range $name, $svc := $values.services }}
-{{- if $svc.enabled }}
+{{- $serviceDefaults := $values.app.serviceDefaults | default dict -}}
+{{- range $name, $serviceConfig := $values.services }}
+{{- if and $serviceConfig.enabled (ne $name "scanner") }}
+{{- $port := default $serviceDefaults.port $serviceConfig.port | default 8080 -}}
+{{- $serviceType := default $serviceDefaults.serviceType $serviceConfig.serviceType | default "ClusterIP" }}
 ---
-{{ include "serviceService" (dict "service" $name "values" $values "root" $) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "telark.fullname" $ }}-{{ $serviceConfig.name }}
+  namespace: {{ $values.app.namespace }}
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $serviceConfig.name }}
+spec:
+  selector:
+    {{- include "telark.selectorLabels" (dict "root" $ "component" $serviceConfig.name) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $port }}
+      protocol: TCP
+      targetPort: {{ $port }}
+      {{- if and (eq $serviceType "NodePort") $serviceConfig.nodePort }}
+      nodePort: {{ $serviceConfig.nodePort }}
+      {{- end }}
+    {{- if and (eq $name "discovery") $values.services.scanner.enabled }}
+    # The scanner in discovery's pod, for the registry reader's pull tokens.
+    - name: scanner
+      port: {{ $values.services.scanner.port }}
+      protocol: TCP
+      targetPort: scanner
+    {{- end }}
+  type: {{ $serviceType }}
 {{- end }}
 {{- end }}

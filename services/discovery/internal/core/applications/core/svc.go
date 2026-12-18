@@ -98,13 +98,12 @@ func historyAndSnapshotsForApp(
 
 func buildDiffOpts(app *application.Application, opts GetApplicationsOptions) *diff.DiffOptions {
 	hasPrewritten := isPrewrittenForApp(app.Name, opts)
-	if !opts.FromCoalescingFlush && !opts.FromForceSync && !hasPrewritten {
+	if !opts.FromCoalescingFlush && !hasPrewritten {
 		return nil
 	}
 	dopts := &diff.DiffOptions{
 		ManifestPairs:       opts.ManifestPairs,
 		FromCoalescingFlush: opts.FromCoalescingFlush,
-		FromForceSync:       opts.FromForceSync,
 		DeleteSnapshot:      opts.DeleteSnapshot,
 		Rollback:            opts.Rollback,
 	}
@@ -160,7 +159,8 @@ func GetApplications(
 				outcomes[i] = diff.OutcomeDeferred
 			}
 		}
-		PublishApplications(opts.NatsClient, apps, outcomes)
+		// A shutdown that cancels the job must not drop an update the diff already recorded.
+		PublishApplications(context.WithoutCancel(ctx), opts.UpdatesClient, apps, outcomes)
 	}
 
 	return response.GenericResponse{

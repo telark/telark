@@ -38,8 +38,7 @@ func TestEveryInternalRouteHasACaller(t *testing.T) {
 // A stale key grants nothing and hides a typo, and a service the chart never lists can't call.
 func TestCallersNameRealRoutesAndServices(t *testing.T) {
 	services := []string{
-		dataconstants.ServiceAuth, dataconstants.ServiceDiscovery,
-		dataconstants.ServiceNotifier, dataconstants.ServiceAnalyzer,
+		dataconstants.ServiceAuth, dataconstants.ServiceDiscovery, dataconstants.ServiceAnalyzer,
 	}
 	requirements := authz.Requirements()
 	for key, listed := range authz.Callers() {

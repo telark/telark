@@ -3,11 +3,11 @@ package redis
 import (
 	"context"
 	"sync"
+	"time"
 
 	redisv9 "github.com/redis/go-redis/v9"
 	rediscore "github.com/telark/telark/internal/x-ware/redis/core"
 	redisinit "github.com/telark/telark/internal/x-ware/redis/init"
-	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
 
@@ -42,10 +42,6 @@ func NewRedisClientWithRetry(ctx context.Context) *redisv9.Client {
 	}
 	redisMu.RUnlock()
 
-	retryInterval := config.RedisDialRetryInterval()
-	maxWait := config.RedisDialMaxWait()
-	pingTimeout := config.RedisPingTimeout()
-
 	redisMu.Lock()
 	defer redisMu.Unlock()
 
@@ -54,9 +50,9 @@ func NewRedisClientWithRetry(ctx context.Context) *redisv9.Client {
 	}
 
 	redisClient = redisinit.NewClientWithRetry(ctx, buildRedisClient, redisinit.RetryConfig{
-		RetryInterval: retryInterval,
-		MaxWait:       maxWait,
-		PingTimeout:   pingTimeout,
+		RetryInterval: constants.RedisRetryIntervalSec * time.Second,
+		MaxWait:       constants.RedisMaxWaitSec * time.Second,
+		PingTimeout:   constants.RedisPingTimeoutSec * time.Second,
 	}, lg)
 	return redisClient
 }

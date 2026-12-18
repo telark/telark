@@ -397,23 +397,6 @@ func (c *coalescer) clearBufferAfterSuccessfulFlush(appName string) {
 	}
 }
 
-func (c *coalescer) clearBufferRedis(appName string) {
-	c.mu.Lock()
-	delete(c.buf, appName)
-	delete(c.bufFirstEvent, appName)
-	if t, ok := c.timers[appName]; ok {
-		t.Stop()
-		delete(c.timers, appName)
-	}
-	c.releaseHeldLocked(appName)
-	delete(c.heldInRedis, appName)
-	rdb := c.rdb
-	c.mu.Unlock()
-	if rdb != nil {
-		_ = rdb.Del(c.ctx(), coalesceRedisKey(appName), pendingSnapshotsKey(appName), heldRedisKey(appName)).Err()
-	}
-}
-
 // inMemBuf returns the current in-memory buffer for appName without consuming it.
 func (c *coalescer) inMemBuf(appName string) map[string]*unstructured.Unstructured {
 	c.mu.Lock()

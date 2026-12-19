@@ -24,7 +24,7 @@ flowchart LR
 
 ## Dependencies
 
-- **Shared packages:** `data`, `kcore`, `rest`, `x-ware`.
+- **Shared packages:** `api`, `kcore`, `x-ware`.
 - **Infrastructure:** the Kubernetes API, a PersistentVolume, Valkey. It calls no other service.
 - **Valkey keys:**
 

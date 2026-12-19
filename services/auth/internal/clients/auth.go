@@ -3,15 +3,15 @@ package clients
 import (
 	"sync"
 
-	accessroleclient "github.com/telark/telark/internal/rest/clients/accessroles"
-	passkeyclient "github.com/telark/telark/internal/rest/clients/auth/passkey"
-	authrequestclient "github.com/telark/telark/internal/rest/clients/auth/request"
-	sessionclient "github.com/telark/telark/internal/rest/clients/auth/session"
-	bootstrapclient "github.com/telark/telark/internal/rest/clients/bootstrap"
-	configclient "github.com/telark/telark/internal/rest/clients/config"
-	groupclient "github.com/telark/telark/internal/rest/clients/groups"
-	notificationsclient "github.com/telark/telark/internal/rest/clients/notifications"
-	userclient "github.com/telark/telark/internal/rest/clients/users"
+	accessroleclient "github.com/telark/telark/internal/api/clients/accessroles"
+	passkeyclient "github.com/telark/telark/internal/api/clients/auth/passkey"
+	authrequestclient "github.com/telark/telark/internal/api/clients/auth/request"
+	sessionclient "github.com/telark/telark/internal/api/clients/auth/session"
+	bootstrapclient "github.com/telark/telark/internal/api/clients/bootstrap"
+	configclient "github.com/telark/telark/internal/api/clients/config"
+	groupclient "github.com/telark/telark/internal/api/clients/groups"
+	notificationsclient "github.com/telark/telark/internal/api/clients/notifications"
+	userclient "github.com/telark/telark/internal/api/clients/users"
 )
 
 var (

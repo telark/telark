@@ -3,7 +3,7 @@ package applications
 import (
 	"context"
 
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"

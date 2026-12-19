@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"

@@ -12,8 +12,9 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/resources/application"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/discovery/internal/circuitbreaker"
@@ -23,7 +24,7 @@ import (
 var (
 	// Held through the retries, so a newer update of the same application never lands before an older one.
 	mu          sync.Mutex
-	lg          = constants.GetLogger(constants.LoggerPrefixEventPublisher)
+	lg          = logger.GetLogger(constants.LoggerPrefixEventPublisher)
 	errUnsigned = stderrors.New(string(constants.ErrUpdateUnsigned))
 )
 
@@ -47,7 +48,7 @@ func signedUpdate(event application.UpdateEvent) (string, error) {
 	if err != nil {
 		return constants.EmptyString, fmt.Errorf(string(constants.ErrFailedMarshalPayload), err)
 	}
-	entry, ok := xauthz.SignRedisEntry(os.Getenv(dataconstants.EnvEventsSigningKey), application.UpdatesStream, string(payload))
+	entry, ok := xauthz.SignRedisEntry(os.Getenv(apiconstants.EnvEventsSigningKey), application.UpdatesStream, string(payload))
 	if !ok {
 		return constants.EmptyString, errUnsigned
 	}

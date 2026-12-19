@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
 	"github.com/telark/telark/services/discovery/internal/core/applications/insights"
@@ -34,7 +35,7 @@ func PublishApplications(ctx context.Context, rdb *redis.Client, apps []applicat
 		event := application.UpdateEvent{Name: app.Name, Spec: payload}
 		if err := publishWithRetry(ctx, rdb, event); err != nil {
 			MarkPublishFailed(app)
-			constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+			logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 				fmt.Sprintf(string(constants.WarnApplicationPublishFailed), app.Name, constants.SnapshotWriteMaxAttempts, err))
 			continue
 		}

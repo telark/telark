@@ -4,16 +4,17 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 	notifdispatch "github.com/telark/telark/services/exporter/internal/utils/notifications"
 )
 
 var (
-	lg              = constants.GetLogger(constants.PrefixBootstrap)
+	lg              = logger.GetLogger(constants.PrefixBootstrap)
 	canceledReasons = map[string]string{
 		telarkconfig.BootstrapReasonSignedIn: constants.NotifBootstrapCanceledSignedIn,
 		telarkconfig.BootstrapReasonDenied:   constants.NotifBootstrapCanceledDenied,

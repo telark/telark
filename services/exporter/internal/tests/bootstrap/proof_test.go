@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	exporterauthz "github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
@@ -144,7 +144,7 @@ func (s signIn) send(t *testing.T) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, fmt.Sprintf(sessionsPath, s.userID),
 		strings.NewReader(marshaled(t, s.spec(t))))
-	r.Header.Set(dataconstants.HeaderAuthGeneration, firstStamp)
+	r.Header.Set(apiconstants.HeaderAuthGeneration, firstStamp)
 	return serve(t, r.WithContext(xauthz.WithIdentity(r.Context(), internal)))
 }
 
@@ -152,7 +152,7 @@ func (s signIn) send(t *testing.T) *httptest.ResponseRecorder {
 func selfSession(t *testing.T, token string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, selfSessionPath, http.NoBody)
-	r.Header.Set(dataconstants.HeaderSessionToken, token)
+	r.Header.Set(apiconstants.HeaderSessionToken, token)
 	return serve(t, r.WithContext(xauthz.WithIdentity(r.Context(), internal)))
 }
 

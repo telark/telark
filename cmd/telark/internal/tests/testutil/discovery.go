@@ -7,7 +7,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/telark/telark/internal/data/metadata/base"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 )
 
 const (
@@ -29,12 +29,12 @@ var served = []servedResource{
 	{group: "apps", version: coreVersion, resource: "deployments", kind: "Deployment", namespaced: true},
 	{group: "apps", version: coreVersion, resource: "statefulsets", kind: "StatefulSet", namespaced: true},
 	{group: crdGroup, version: coreVersion, resource: crdResource, kind: crdKind},
-	{group: base.Group, version: base.V1Alpha1, resource: "categories", kind: "Category", namespaced: true},
-	{group: base.Group, version: base.V1Alpha1, resource: "authrequests", kind: "AuthRequest", namespaced: true},
-	{group: base.Group, version: base.V1Alpha1, resource: "telarkconfigs", kind: "TelarkConfig", namespaced: true},
-	{group: base.Group, version: base.V1Alpha1, resource: "users", kind: "User", namespaced: true},
-	{group: base.Group, version: base.V1Alpha1, resource: "groups", kind: "Group", namespaced: true},
-	{group: base.Group, version: base.V1Alpha1, resource: "accessroles", kind: "AccessRole", namespaced: true},
+	{group: v1alpha1.Group, version: v1alpha1.V1Alpha1, resource: "categories", kind: "Category", namespaced: true},
+	{group: v1alpha1.Group, version: v1alpha1.V1Alpha1, resource: "authrequests", kind: "AuthRequest", namespaced: true},
+	{group: v1alpha1.Group, version: v1alpha1.V1Alpha1, resource: "telarkconfigs", kind: "TelarkConfig", namespaced: true},
+	{group: v1alpha1.Group, version: v1alpha1.V1Alpha1, resource: "users", kind: "User", namespaced: true},
+	{group: v1alpha1.Group, version: v1alpha1.V1Alpha1, resource: "groups", kind: "Group", namespaced: true},
+	{group: v1alpha1.Group, version: v1alpha1.V1Alpha1, resource: "accessroles", kind: "AccessRole", namespaced: true},
 }
 
 func discovers(urlPath string, path apiPath) bool {

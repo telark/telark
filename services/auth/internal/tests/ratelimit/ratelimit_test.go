@@ -12,10 +12,10 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 
-	"github.com/telark/telark/internal/rest/base"
-	autheps "github.com/telark/telark/internal/rest/endpoints/auth"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	autheps "github.com/telark/telark/internal/api/endpoints/auth"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/services/auth/internal/constants"
 	redishelper "github.com/telark/telark/services/auth/internal/helpers/redis"
 	"github.com/telark/telark/services/auth/internal/ratelimit"

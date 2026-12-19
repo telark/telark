@@ -5,12 +5,11 @@ import (
 	"maps"
 	"net/http"
 
-	categorydata "github.com/telark/telark/internal/data/classification/category"
-	"github.com/telark/telark/internal/data/messages"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	categoryendpoints "github.com/telark/telark/internal/rest/endpoints/categories"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	categorydata "github.com/telark/telark/internal/api/classification/category"
+	categoryendpoints "github.com/telark/telark/internal/api/endpoints/categories"
+	"github.com/telark/telark/internal/api/messages"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -30,7 +29,7 @@ func CreateCategoryResourceWithCacheInvalidation(optimizer *performance.Optimize
 
 		category, err := categoryutils.ExtractCategorySpecFromRequestBody(body)
 		if err != nil {
-			responseutils.SendResponse(
+			response.SendResponse(
 				w,
 				http.StatusBadRequest,
 				response.OperationError,
@@ -60,7 +59,7 @@ func rejectBuiltinType(w http.ResponseWriter, categoryType string) bool {
 	if categoryType != string(categorydata.CategoryTypeBuiltIn) {
 		return true
 	}
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusBadRequest,
 		response.OperationError,
@@ -89,7 +88,7 @@ func createCategoryResource(w http.ResponseWriter, category *categorydata.Catego
 	}
 
 	if err := categoryutils.AddCategoryToCRD(categoryMap); err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -103,7 +102,7 @@ func createCategoryResource(w http.ResponseWriter, category *categorydata.Catego
 	categoryutils.InvalidateCategoryCaches(optimizer)
 
 	msg := fmt.Sprintf(string(messages.SuccessCreateRes), category.ID, metadata.CategoryMetadata.Kind)
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,
@@ -126,7 +125,7 @@ func GetCategoryByIDWithCacheInvalidation() func(http.ResponseWriter, *http.Requ
 		}
 
 		msg := fmt.Sprintf(string(messages.SuccessGetRes), catID, metadata.CategoryMetadata.Kind)
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusOK,
 			response.OperationSuccess,
@@ -157,7 +156,7 @@ func ListCategoriesWithCacheInvalidation() func(http.ResponseWriter, *http.Reque
 			constants.FieldItems: categories,
 		}
 
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusOK,
 			response.OperationSuccess,
@@ -193,7 +192,7 @@ func patchCategoryResource(
 	}
 
 	if err := categoryutils.UpdateCategoryInCRD(catID, updatedCategory); err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -208,7 +207,7 @@ func patchCategoryResource(
 	cache.InvalidateGetCache(optimizer, constants.ResourceCategory, catID)
 
 	msg := fmt.Sprintf(string(messages.SuccessUpdateRes), catID, metadata.CategoryMetadata.Kind)
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,
@@ -263,7 +262,7 @@ func rejectBuiltin(w http.ResponseWriter, catID string) bool {
 	if !categoryutils.IsBuiltinCategory(catID) {
 		return true
 	}
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusBadRequest,
 		response.OperationError,
@@ -307,7 +306,7 @@ func DeleteCategoryByIDWithCacheInvalidation(optimizer *performance.Optimizer) f
 		}
 
 		if err := categoryutils.DeleteCategoryFromCRD(catID); err != nil {
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w,
 				http.StatusInternalServerError,
 				response.OperationError,
@@ -322,7 +321,7 @@ func DeleteCategoryByIDWithCacheInvalidation(optimizer *performance.Optimizer) f
 		cache.InvalidateGetCache(optimizer, constants.ResourceCategory, catID)
 
 		msg := fmt.Sprintf(string(messages.SuccessDeleteRes), catID, metadata.CategoryMetadata.Kind)
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusOK,
 			response.OperationSuccess,

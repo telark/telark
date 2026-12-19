@@ -12,11 +12,12 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
-	authdata "github.com/telark/telark/internal/data/auth"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	eps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	"github.com/telark/telark/internal/rest/response"
+	authdata "github.com/telark/telark/internal/api/auth"
+	eps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	userresource "github.com/telark/telark/internal/api/resources/user"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -26,7 +27,7 @@ import (
 )
 
 var (
-	lg = constants.GetLogger(constants.LoggerPrefixHelper)
+	lg = logger.GetLogger(constants.LoggerPrefixHelper)
 	// What the pinned account signs for with no sign-in: a decision on its newest request, or its new passkey.
 	actions = []string{eps.ActionApprove, eps.ActionDeny, eps.ActionAddPasskey}
 

@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/logger"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/logger"
 	xstream "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )

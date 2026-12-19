@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	userresource "github.com/telark/telark/internal/data/resources/user"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	passkeyhandler "github.com/telark/telark/services/auth/internal/handlers/passkey"
@@ -319,7 +319,7 @@ func TestFakeExporterRefusesMalformedIdentities(t *testing.T) {
 // invite is written and no self-registration starts (500, a server fault).
 func TestLinksNeedASignatureAndAThawedAccount(t *testing.T) {
 	initWebAuthn(t)
-	unsigned := func(t *testing.T) { t.Setenv(dataconstants.EnvAuthSigningKey, constants.EmptyString) }
+	unsigned := func(t *testing.T) { t.Setenv(apiconstants.EnvAuthSigningKey, constants.EmptyString) }
 	linkFor := func(stub registerStub) func(t *testing.T) int {
 		return func(t *testing.T) int {
 			stubExporter(t, stub)

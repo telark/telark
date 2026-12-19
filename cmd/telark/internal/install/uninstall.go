@@ -12,9 +12,8 @@ import (
 	"github.com/telark/telark/cmd/telark/internal/constants"
 	"github.com/telark/telark/cmd/telark/internal/kube"
 	"github.com/telark/telark/cmd/telark/internal/output"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/finalizers"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/finalizers"
 	"helm.sh/helm/v4/pkg/action"
 	helmkube "helm.sh/helm/v4/pkg/kube"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -165,6 +164,6 @@ func (o *uninstallOptions) held(ctx context.Context, objects dynamic.Interface, 
 }
 
 func (o *uninstallOptions) resource(objects dynamic.Interface, target cleanupTarget) dynamic.ResourceInterface {
-	gvr := schema.GroupVersionResource{Group: base.Group, Version: base.V1Alpha1, Resource: target.plural}
+	gvr := schema.GroupVersionResource{Group: v1alpha1.Group, Version: v1alpha1.V1Alpha1, Resource: target.plural}
 	return objects.Resource(gvr).Namespace(o.kube.Namespace)
 }

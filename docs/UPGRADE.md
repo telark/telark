@@ -10,17 +10,17 @@
 
 2. **Read the [upgrade notes](#upgrade-notes)** of every version up to the target and do their steps.
 
-3. **Upgrade with the [CLI](CLI.md#telark-upgrade)**, which keeps the release's values, checks first, copies the exporter's data on a storage change, and moves one release at a time to its own version or `--version`:
+3. **Upgrade with Helm**, one release at a time, with `--reset-then-reuse-values` or every value you installed with. Helm copies no data ([by hand](CONFIGURATION.md#exporter-storage)):
+
+   ```sh
+   helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark --version <version> --reset-then-reuse-values
+   ```
+
+   **Or with the [CLI](CLI.md#telark-upgrade)**, which keeps the release's values, checks first, copies the exporter's data on a storage change, and moves one release at a time to its own version or `--version`:
 
    ```sh
    telark upgrade --dry-run
    telark upgrade
-   ```
-
-   **Or with Helm**, one release at a time, with `--reset-then-reuse-values` or every value you installed with. Helm copies no data ([by hand](CONFIGURATION.md#exporter-storage)):
-
-   ```sh
-   helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark --version <version> --reset-then-reuse-values
    ```
 
 4. **Check.** `telark upgrade` ends with `telark check`; run it after Helm. An exporter that won't start logs the failed [migration step](CRDS.md#migrations) (`kubectl logs -n telark deploy/telark-exporter-service`).

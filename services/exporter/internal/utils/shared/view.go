@@ -3,16 +3,14 @@ package shared
 import (
 	"maps"
 
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	"github.com/telark/telark/internal/kcore/crds/view"
 	kubeshared "github.com/telark/telark/internal/kcore/shared"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-var metadataByKind = map[string]base.Metadata{
+var metadataByKind = map[string]v1alpha1.Metadata{
 	v1alpha1.KindApplication:    v1alpha1.ApplicationMetadata,
 	v1alpha1.KindProtectionPlan: v1alpha1.ProtectionPlanMetadata,
 	v1alpha1.KindTelarkConfig:   v1alpha1.TelarkConfigMetadata,
@@ -25,18 +23,18 @@ var metadataByKind = map[string]base.Metadata{
 }
 
 // An object of an unknown kind still gets its id; it just has no status to project.
-func MetadataForKind(kind string) base.Metadata {
+func MetadataForKind(kind string) v1alpha1.Metadata {
 	return metadataByKind[kind]
 }
 
 // The REST shape of a CR: spec, the status fields its kind projects, and id = metadata.name.
 func ToView(resource *unstructured.Unstructured) map[string]any {
-	return view.ToView(resource, MetadataForKind(resource.GetKind()))
+	return api.ToView(resource, MetadataForKind(resource.GetKind()))
 }
 
 // Projected status keys, in spec or at the top level (discovery's rollbacks), must reach
 // the /status subresource: a merge patch on the main resource silently drops them.
-func PatchCustomResource(md base.Metadata, name string, payload map[string]any) kubeshared.KubernetesAPIData {
+func PatchCustomResource(md v1alpha1.Metadata, name string, payload map[string]any) kubeshared.KubernetesAPIData {
 	body := map[string]any{}
 	if specBody, isMap := payload[constants.SpecField].(map[string]any); isMap {
 		body = maps.Clone(specBody)
@@ -49,7 +47,7 @@ func PatchCustomResource(md base.Metadata, name string, payload map[string]any) 
 			main[key] = value
 		}
 	}
-	spec, status := view.SplitPatch(md, body)
+	spec, status := api.SplitPatch(md, body)
 
 	if _, hasSpec := payload[constants.SpecField]; hasSpec {
 		main[constants.SpecField] = spec

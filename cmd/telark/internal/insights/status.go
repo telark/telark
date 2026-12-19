@@ -8,9 +8,7 @@ import (
 
 	"github.com/telark/telark/cmd/telark/internal/constants"
 	"github.com/telark/telark/cmd/telark/internal/output"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/utils/ptr"
@@ -26,8 +24,8 @@ func (o *options) status(ctx context.Context, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	path := fmt.Sprintf(constants.TelarkResourcePath, base.Group, base.V1Alpha1, o.kube.Namespace, v1alpha1.PluralTelarkConfigs) +
-		constants.PathSeparator + telarkconfig.TelarkConfigResourceName
+	path := fmt.Sprintf(constants.TelarkResourcePath, v1alpha1.Group, v1alpha1.V1Alpha1, o.kube.Namespace, v1alpha1.PluralTelarkConfigs) +
+		constants.PathSeparator + v1alpha1.TelarkConfigSingleton
 	var config telarkConfigObject
 	raw, err := core.Discovery().RESTClient().Get().AbsPath(path).DoRaw(ctx)
 	if err == nil {

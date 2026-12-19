@@ -6,25 +6,24 @@ import (
 	"net/http"
 	"time"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/rest/base"
-	scannereps "github.com/telark/telark/internal/rest/endpoints/scanner"
-	statuseps "github.com/telark/telark/internal/rest/endpoints/status"
-	statushandler "github.com/telark/telark/internal/rest/handlers/status"
-	"github.com/telark/telark/internal/rest/response"
-	"github.com/telark/telark/internal/rest/router"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/base"
+	scannereps "github.com/telark/telark/internal/api/endpoints/scanner"
+	statuseps "github.com/telark/telark/internal/api/endpoints/status"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
+	"github.com/telark/telark/internal/api/router"
+	restserver "github.com/telark/telark/internal/api/server"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/scanner/constants"
 )
 
 func NewServer(settings Settings) *http.Server {
 	s := &server{settings: settings, verifier: xauthz.NewRequestVerifier(settings.SigningKey)}
-	probe := statushandler.NewProbeHandler(
+	probe := restserver.NewProbeHandler(
 		string(statuseps.ReadinessCheck),
 		func(*http.Request) bool { return settings.Ready() },
-		statushandler.Messages{Ready: string(constants.InfoReady), NotReady: string(constants.InfoNotReady)},
+		restserver.Messages{Ready: string(constants.InfoReady), NotReady: string(constants.InfoNotReady)},
 	)
 	return &http.Server{
 		Addr: constants.ServerAddr,
@@ -51,7 +50,7 @@ func (s *server) signed(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !s.verifier.Verify(r.Method, r.URL.RequestURI(), body, r.Header.Get(imagedata.ScanSignatureHeader), time.Now()) {
-			responseutils.SendResponse(w, http.StatusUnauthorized, response.OperationUnauthorized, string(constants.RefusedSignature), nil)
+			response.SendResponse(w, http.StatusUnauthorized, response.OperationUnauthorized, string(constants.RefusedSignature), nil)
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
@@ -60,9 +59,9 @@ func (s *server) signed(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func refuse(w http.ResponseWriter, status int, message messages.Message) {
-	responseutils.SendResponse(w, status, response.OperationError, string(message), nil)
+	response.SendResponse(w, status, response.OperationError, string(message), nil)
 }
 
 func send(w http.ResponseWriter, status int, message messages.Message, data any) {
-	responseutils.SendResponse(w, status, response.OperationSuccess, string(message), data)
+	response.SendResponse(w, status, response.OperationSuccess, string(message), data)
 }

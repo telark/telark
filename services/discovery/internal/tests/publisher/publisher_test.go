@@ -9,8 +9,8 @@ import (
 	"testing/synctest"
 
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/circuitbreaker"
 	"github.com/telark/telark/services/discovery/internal/publisher"
 )
@@ -29,7 +29,7 @@ var (
 
 // The retries wait minutes in all, which synctest's clock skips.
 func TestPublishUpdateGivesUpWithTheCause(t *testing.T) {
-	t.Setenv(dataconstants.EnvEventsSigningKey, signingKey)
+	t.Setenv(constants.EnvEventsSigningKey, signingKey)
 	circuitbreaker.GetManager().Reset(circuitbreaker.DependencyRedis)
 	t.Cleanup(func() { circuitbreaker.GetManager().Reset(circuitbreaker.DependencyRedis) })
 	synctest.Test(t, func(t *testing.T) {
@@ -60,7 +60,7 @@ func TestPublishUpdateRefusesWhatItCannotSign(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv(dataconstants.EnvEventsSigningKey, c.key)
+			t.Setenv(constants.EnvEventsSigningKey, c.key)
 			err := publisher.PublishUpdate(t.Context(), nil, c.event)
 			if err == nil || !strings.HasPrefix(err.Error(), failurePrefix+c.want) {
 				t.Errorf("PublishUpdate = %v, want %q", err, failurePrefix+c.want)

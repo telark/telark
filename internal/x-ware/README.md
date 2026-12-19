@@ -7,4 +7,4 @@ Middleware and Valkey clients for Telark's services. An internal package, change
 - `redis`: cache, streams, locks and leader election on Valkey, with ACL users and TLS. Clients wait for Valkey at start, so services can roll out first
 - `async`, `shared`, `constants`: worker pool, helpers
 
-Depends on [`data`](../data) and [`rest`](../rest).
+Depends on [`api`](../api).

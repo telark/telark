@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/resources/finalizers"
-	"github.com/telark/telark/internal/rest/base"
-	restconstants "github.com/telark/telark/internal/rest/constants"
-	cleanupendpoints "github.com/telark/telark/internal/rest/endpoints/cleanup"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	cleanupendpoints "github.com/telark/telark/internal/api/endpoints/cleanup"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/finalizers"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	cleanuphandler "github.com/telark/telark/services/exporter/internal/handlers/resources/cleanup"
 )
@@ -24,7 +25,7 @@ func TestListCleanupViewsReadsTypeFromRoute(t *testing.T) {
 		router.CreateRoute(base.Get, endpoint, cleanuphandler.ListCleanupViews),
 	})
 
-	path := strings.Replace(router.Pattern(endpoint), restconstants.TypeParam, "unknown-type", constants.DefaultIncrementValue)
+	path := strings.Replace(router.Pattern(endpoint), apiconstants.TypeParam, "unknown-type", constants.DefaultIncrementValue)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 
@@ -37,7 +38,7 @@ func TestListCleanupViewsReadsTypeFromRoute(t *testing.T) {
 func TestFinalizerBodyIsStrictAndBounded(t *testing.T) {
 	endpoint := cleanupendpoints.AddFinalizer
 	mux := router.NewRouter([]router.Route{router.CreateRoute(base.Update, endpoint, cleanuphandler.AddFinalizer(newOptimizer(t)))})
-	path := strings.NewReplacer(restconstants.TypeParam, finalizers.ResourceTypeUsers, restconstants.IDParam, testUserID).
+	path := strings.NewReplacer(apiconstants.TypeParam, v1alpha1.PluralUsers, apiconstants.IDParam, testUserID).
 		Replace(router.Pattern(endpoint))
 	tests := []struct {
 		name string

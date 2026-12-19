@@ -3,7 +3,7 @@ package informers
 import (
 	"context"
 
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/discovery/derivation"
 	discoveryshared "github.com/telark/telark/services/discovery/internal/discovery/shared"

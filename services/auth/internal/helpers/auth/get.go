@@ -5,16 +5,17 @@ import (
 	"fmt"
 	"strings"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
+	authdata "github.com/telark/telark/internal/api/auth"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 	"github.com/telark/telark/services/auth/internal/helpers/shared"
 )
 
-var lg = constants.GetLogger(constants.LoggerPrefixHelper)
+var lg = logger.GetLogger(constants.LoggerPrefixHelper)
 
 type UserRetrievalFunc func(string) (*userresource.User, error)
 

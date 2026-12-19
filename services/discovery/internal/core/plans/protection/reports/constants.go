@@ -1,6 +1,6 @@
 package reports
 
-import "github.com/telark/telark/internal/data/errors"
+import "github.com/telark/telark/internal/api/errors"
 
 const (
 	RunKeyLayout            = "20060102T150405Z"

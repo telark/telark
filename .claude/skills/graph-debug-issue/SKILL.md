@@ -7,7 +7,7 @@ description: Use to trace a bug to its root cause through call chains, execution
 
 Goal: find the code path that produces the symptom, the root cause behind it, and every caller of the function you'll change, so the fix lands once where all callers route through.
 
-Confirm with `list_graph_stats` that the graph covers this repository and is current; otherwise use ordinary search. `get_minimal_context(task="…")` is a cheap starting point, and `detail_level="minimal"` keeps answers compact where a tool accepts it.
+Confirm with `list_graph_stats` that the graph covers this repository and is current, else use ordinary search. Start with `get_minimal_context(task="…")`; `detail_level="minimal"` keeps answers compact.
 
 | Need | Tools |
 |---|---|

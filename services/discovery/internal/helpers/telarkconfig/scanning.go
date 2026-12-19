@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	cfgclient "github.com/telark/telark/internal/rest/clients/config"
+	cfgclient "github.com/telark/telark/internal/api/clients/config"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 

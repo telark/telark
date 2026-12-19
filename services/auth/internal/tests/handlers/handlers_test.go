@@ -11,7 +11,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
+	apiconstants "github.com/telark/telark/internal/api/constants"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhandler "github.com/telark/telark/services/auth/internal/handlers/auth"
 	authzhandler "github.com/telark/telark/services/auth/internal/handlers/authorization"
@@ -48,7 +48,7 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv("REDIS_PORT", mr.Port()); err != nil {
 		panic(err)
 	}
-	if err := os.Setenv(dataconstants.EnvAuthSigningKey, testSigningKey); err != nil {
+	if err := os.Setenv(apiconstants.EnvAuthSigningKey, testSigningKey); err != nil {
 		panic(err)
 	}
 	redishelper.NewRedisClientWithRetry(context.Background())

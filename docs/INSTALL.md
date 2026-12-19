@@ -19,6 +19,13 @@ curl -sSfL https://telark.io/install.sh | sh
 
 Both ways create the release `telark` in namespace `telark`, with your own admin email. The default install runs five pods (auth, discovery, exporter, ui, Valkey) and ten CRDs; Kyverno, metrics-server, Insights and the registry reader are opt-in.
 
+### With Helm
+
+```sh
+helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
+  --set app.auth.bootstrap.admin=test@example.com
+```
+
 ### With the telark CLI (recommended)
 
 ```sh
@@ -26,13 +33,6 @@ telark install --bootstrap-admin test@example.com
 ```
 
 It checks the cluster first, and the chart signature with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) installed. `telark check --pre` runs the checks alone; `--dry-run` previews ([flags](CLI.md#telark-install)).
-
-### With Helm
-
-```sh
-helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
-  --set app.auth.bootstrap.admin=test@example.com
-```
 
 Argo CD and Flux need a few more values ([GitOps](CONFIGURATION.md#gitops-cluster-less-renders)).
 
@@ -195,19 +195,19 @@ Other keys: [VALUES.md](../charts/telark/VALUES.md).
 
 ## Uninstall
 
-Let running rollbacks finish, then:
-
-```sh
-telark uninstall
-```
-
-It removes the services, the bundled Kyverno with its webhooks and policies (its hooks run `app.image.kubectl`), and the cleanup finalizers on users, groups and roles ([CLI](CLI.md#telark-uninstall)). With Helm, clear the finalizers once auth stops:
+Let running rollbacks finish. With Helm, clear the cleanup finalizers on users, groups and roles once auth stops:
 
 ```sh
 helm uninstall telark -n telark
 kubectl wait --for=delete pod -n telark -l app.kubernetes.io/component=auth-service --timeout=120s
 kubectl get users.telark.io,groups.telark.io,accessroles.telark.io -n telark -o name |
   xargs -r -P 16 -I{} kubectl patch -n telark {} --type merge -p '{"metadata":{"finalizers":null}}'
+```
+
+Or with the CLI, which removes the services, the bundled Kyverno with its webhooks and policies (its hooks run `app.image.kubectl`), and those finalizers ([CLI](CLI.md#telark-uninstall)):
+
+```sh
+telark uninstall
 ```
 
 Data stays for a reinstall: CRDs and custom resources, the signing-key, Valkey and OIDC Secrets, and the exporter, Valkey and Ollama volumes. With your own Kyverno, also delete the plan policies, which keep enforcing:

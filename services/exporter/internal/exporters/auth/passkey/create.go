@@ -4,9 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	authmetadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	authmetadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/exporters/generics"
 	passkeyutils "github.com/telark/telark/services/exporter/internal/utils/auth/passkey"
 	"github.com/telark/telark/services/exporter/internal/utils/concurrency"
@@ -21,7 +20,7 @@ func CreatePasskeyByUser(ctx context.Context, w http.ResponseWriter, body map[st
 
 	passkey, passkeyName, err := passkeyutils.ExtractPasskeySpec(body, userID)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -34,7 +33,7 @@ func CreatePasskeyByUser(ctx context.Context, w http.ResponseWriter, body map[st
 
 	spec, err := sharedutils.StructToSpecMap(passkey)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,

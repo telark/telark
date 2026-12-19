@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"

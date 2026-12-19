@@ -8,8 +8,8 @@ import (
 
 	"github.com/telark/telark/cmd/telark/internal/constants"
 	"github.com/telark/telark/cmd/telark/internal/output"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -22,7 +22,7 @@ func (o *options) status(ctx context.Context, w io.Writer) error {
 		return err
 	}
 	configs := objects.Resource(requestsResource.GroupVersion().WithResource(v1alpha1.PluralTelarkConfigs))
-	config, err := configs.Namespace(o.kube.Namespace).Get(ctx, telarkconfig.TelarkConfigResourceName, metav1.GetOptions{})
+	config, err := configs.Namespace(o.kube.Namespace).Get(ctx, v1alpha1.TelarkConfigSingleton, metav1.GetOptions{})
 	if err != nil {
 		return fmt.Errorf(constants.ErrReadStatus, err)
 	}

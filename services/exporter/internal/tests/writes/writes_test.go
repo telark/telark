@@ -11,13 +11,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/resources/authrequest"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/resources/authrequest"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/exporters/generics"
@@ -287,7 +286,7 @@ func TestCreateWritesStatusThroughTheSubresource(t *testing.T) {
 // id is metadata.name; a spec.id would be pruned by the schema, and trusting one
 // would let a body rename the record it describes.
 func TestNoIDInAnySpecWrite(t *testing.T) {
-	for _, md := range []base.Metadata{
+	for _, md := range []v1alpha1.Metadata{
 		v1alpha1.UserMetadata, v1alpha1.GroupMetadata, v1alpha1.AccessRoleMetadata,
 		v1alpha1.ProtectionPlanMetadata, v1alpha1.ApplicationMetadata,
 	} {

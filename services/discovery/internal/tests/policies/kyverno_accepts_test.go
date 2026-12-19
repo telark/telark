@@ -13,9 +13,9 @@ import (
 	policiesv1 "github.com/kyverno/api/api/policies.kyverno.io/v1"
 	"github.com/kyverno/sdk/extensions/cel/compiler"
 	"github.com/kyverno/sdk/extensions/cel/libs/image"
-	"github.com/telark/telark/internal/data/plans"
-	datapolicies "github.com/telark/telark/internal/data/policies"
-	_ "github.com/telark/telark/internal/data/policies/templates" // registers every renderer
+	"github.com/telark/telark/internal/api/plans"
+	datapolicies "github.com/telark/telark/internal/api/policies"
+	_ "github.com/telark/telark/internal/api/policies/templates" // registers every renderer
 	"github.com/telark/telark/services/discovery/internal/constants"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	"k8s.io/apimachinery/pkg/util/validation/field"

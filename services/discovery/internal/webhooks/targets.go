@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 

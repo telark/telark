@@ -4,12 +4,11 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	authmetadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	authmetadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	passkeyutils "github.com/telark/telark/services/exporter/internal/utils/auth/passkey"
 	"github.com/telark/telark/services/exporter/internal/utils/concurrency"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
@@ -36,7 +35,7 @@ func DeletePasskeyByCredentialID(w http.ResponseWriter, credentialID string, use
 	deleteResult := api.DeleteCustomResourceByName(passkeyName, authmetadata.PasskeyMetadata)
 	if deleteResult.Status != http.StatusOK {
 		errorMsg := sharedutils.GenerateResourceError(errors.ErrDeleteRes, passkeyName, deleteResult.Error)
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			deleteResult.Status,
 			response.OperationError,
@@ -48,7 +47,7 @@ func DeletePasskeyByCredentialID(w http.ResponseWriter, credentialID string, use
 	}
 
 	msg := fmt.Sprintf(string(messages.SuccessDeleteRes), resource.GetName(), resource.GetKind())
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

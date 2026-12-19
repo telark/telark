@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	"github.com/telark/telark/internal/rest/base"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	"github.com/telark/telark/internal/rest/router"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/base"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhandler "github.com/telark/telark/services/auth/internal/handlers/auth"
 	bootstraphandler "github.com/telark/telark/services/auth/internal/handlers/bootstrap"
@@ -189,7 +189,7 @@ func TestApprovalNeedsAFreshAssertion(t *testing.T) {
 		{"denied", func(t *testing.T) []int { return []int{decide(t, priv, flagVerified, denyAction, denyAction)} },
 			[]int{http.StatusOK}, []string{requestCall(cancelRoute, deniedReason)}},
 		{"finish without a start", func(t *testing.T) []int {
-			challenge := base64.RawURLEncoding.EncodeToString(make([]byte, dataconstants.ChallengeRandomBytes+sha256.Size))
+			challenge := base64.RawURLEncoding.EncodeToString(make([]byte, apiconstants.ChallengeRandomBytes+sha256.Size))
 			return []int{finishApproval(t, pendingRequest, approvalBody(t, priv, flagVerified, challenge, approveAction))}
 		}, []int{http.StatusUnauthorized}, nil},
 		{"replayed assertion", func(t *testing.T) []int {
@@ -205,7 +205,7 @@ func TestApprovalNeedsAFreshAssertion(t *testing.T) {
 		}, []int{http.StatusUnauthorized}, nil},
 		{"approve challenge planted in Redis", func(t *testing.T) []int {
 			challenge := base64.RawURLEncoding.EncodeToString(slices.Concat(
-				make([]byte, dataconstants.ChallengeRandomBytes), bindingOf(pendingRequest, approveAction)))
+				make([]byte, apiconstants.ChallengeRandomBytes), bindingOf(pendingRequest, approveAction)))
 			plantChallenge(t, assertKey+constants.ColonSeparator+testutil.ChallengeDigest(t, challenge))
 			return []int{finishApproval(t, pendingRequest, approvalBody(t, testutil.NewP256Key(t), flagVerified, challenge, approveAction))}
 		}, []int{http.StatusUnauthorized}, nil},
@@ -277,8 +277,8 @@ func TestSyncedPasskeyApproves(t *testing.T) {
 
 // The suffix auth binds into an approval challenge: SHA-256 of the label, the request id and the action.
 func bindingOf(id, action string) []byte {
-	sum := sha256.Sum256([]byte(strings.Join([]string{dataconstants.ChallengeBindingLabel, id, action},
-		dataconstants.ChallengeBindingSeparator)))
+	sum := sha256.Sum256([]byte(strings.Join([]string{apiconstants.ChallengeBindingLabel, id, action},
+		apiconstants.ChallengeBindingSeparator)))
 	return sum[:]
 }
 
@@ -290,7 +290,7 @@ func TestOthersCantSpoilACeremony(t *testing.T) {
 	t.Setenv(constants.EnvRPName, rpName)
 	priv := testutil.NewP256Key(t)
 	stray := func(t *testing.T, extra map[string]any) string {
-		challenge := base64.RawURLEncoding.EncodeToString(make([]byte, dataconstants.ChallengeRandomBytes))
+		challenge := base64.RawURLEncoding.EncodeToString(make([]byte, apiconstants.ChallengeRandomBytes))
 		return assertionBody(t, testutil.NewP256Key(t), flagVerified, challenge, extra)
 	}
 	email := map[string]any{"email": bootstrapEmail}

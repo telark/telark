@@ -4,9 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/helpers/shared"
 )
@@ -40,7 +39,7 @@ func Reactivate(w http.ResponseWriter, r *http.Request) {
 		respondDomainError(w, err)
 		return
 	}
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

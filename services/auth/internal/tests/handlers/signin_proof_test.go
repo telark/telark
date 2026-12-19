@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhandler "github.com/telark/telark/services/auth/internal/handlers/auth"
 	"github.com/telark/telark/services/auth/internal/tests/testutil"
@@ -35,7 +35,7 @@ const (
 // The chart's SESSION_COOKIE_HOST_PREFIX value and the name the sign-in cookie then goes by.
 var signInCookieNames = map[string]string{
 	"false": signInCookieName,
-	"true":  dataconstants.CookieSessionHostPrefix + signInCookieName,
+	"true":  apiconstants.CookieSessionHostPrefix + signInCookieName,
 }
 
 func cookieNamed(t *testing.T, cookies []*http.Cookie, name string) *http.Cookie {
@@ -84,7 +84,7 @@ func TestBootstrapSignInSignsForItsSession(t *testing.T) {
 	t.Setenv(constants.EnvRPName, rpName)
 	for hostPrefix, name := range signInCookieNames {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv(dataconstants.EnvSessionCookieHostPrefix, hostPrefix)
+			t.Setenv(apiconstants.EnvSessionCookieHostPrefix, hostPrefix)
 			priv := testutil.NewP256Key(t)
 			fake := pinnedDirectory(t, priv, telarkconfig.BootstrapStateCompleted)
 			testutil.StubBackend(t, fake)
@@ -175,7 +175,7 @@ func TestBootstrapSignInOpensNoOtherSession(t *testing.T) {
 			testutil.Equal(t, "login", rec.Code, http.StatusUnauthorized)
 			testutil.Equal(t, "sessions", fake.SessionsIssued(), constants.DefaultInitValue)
 			testutil.Equal(t, "session cookie set", slices.ContainsFunc(rec.Result().Cookies(), func(c *http.Cookie) bool {
-				return c.Name == dataconstants.CookieSession
+				return c.Name == apiconstants.CookieSession
 			}), false)
 		})
 	}
@@ -216,7 +216,7 @@ func TestUnprovenBootstrapSessionIsNamed(t *testing.T) {
 				testutil.Equal(t, "code", answer["code"], any(c.code))
 			}
 			testutil.Equal(t, "session cookie set", slices.ContainsFunc(rec.Result().Cookies(), func(cookie *http.Cookie) bool {
-				return cookie.Name == dataconstants.CookieSession && cookie.MaxAge > constants.DefaultInitValue
+				return cookie.Name == apiconstants.CookieSession && cookie.MaxAge > constants.DefaultInitValue
 			}), false)
 		})
 	}
@@ -238,7 +238,7 @@ func TestOtherAccountsSignInWithoutProof(t *testing.T) {
 	sessions := fake.Sessions()
 	testutil.Equal(t, "sessions", len(sessions), constants.DefaultIncrementValue)
 	testutil.Equal(t, "proof", sessions[constants.DefaultInitValue].Proof, constants.EmptyString)
-	expectSessionCookie(t, rec, dataconstants.CookieSession)
+	expectSessionCookie(t, rec, apiconstants.CookieSession)
 }
 
 // The pinned account's passkey, moved to an account without the bootstrap marker.

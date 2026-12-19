@@ -3,8 +3,7 @@ package shared
 import (
 	"net/http"
 
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
@@ -17,7 +16,7 @@ func HandleValidationError(w http.ResponseWriter, err error) {
 	if errStr == string(constants.ErrPasskeyNotFound) {
 		statusCode = http.StatusNotFound
 	}
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		statusCode,
 		response.OperationError,

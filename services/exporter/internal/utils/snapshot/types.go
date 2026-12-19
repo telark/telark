@@ -5,11 +5,12 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
 var (
-	lg                = constants.GetLogger(constants.PrefixMain)
+	lg                = logger.GetLogger(constants.PrefixMain)
 	ErrLatestNotFound = errors.New(string(constants.ErrSnapshotNotFound))
 	storageStats      storageStatsCache
 )

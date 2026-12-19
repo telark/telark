@@ -8,8 +8,9 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	insightsdata "github.com/telark/telark/internal/data/insights"
-	"github.com/telark/telark/internal/data/resources/application"
+	insightsdata "github.com/telark/telark/internal/api/insights"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/insights"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
@@ -43,7 +44,7 @@ func publisherEnv(t *testing.T, storedGen int64) *goredis.Client {
 	})
 	var gen atomic.Int64
 	gen.Store(storedGen)
-	insights.Default = insights.NewPublisher(rdb, constants.GetLogger(constants.LoggerPrefixDiscoveryManager), storedAt(&gen))
+	insights.Default = insights.NewPublisher(rdb, logger.GetLogger(constants.LoggerPrefixDiscoveryManager), storedAt(&gen))
 	return rdb
 }
 
@@ -128,7 +129,7 @@ func TestEnqueueWaitsForStoreToHoldTheGeneration(t *testing.T) {
 	t.Cleanup(func() { _ = rdb.Close() })
 	var gen atomic.Int64
 	gen.Store(genOld)
-	publisher := insights.NewPublisher(rdb, constants.GetLogger(constants.LoggerPrefixDiscoveryManager), storedAt(&gen))
+	publisher := insights.NewPublisher(rdb, logger.GetLogger(constants.LoggerPrefixDiscoveryManager), storedAt(&gen))
 
 	publisher.Enqueue(context.Background(), app(application.ChangeLogEntry{Generation: genNew, IsIncident: true}))
 	time.Sleep(constants.InsightsEnqueueStorePollInterval * constants.TwoValue)
@@ -152,6 +153,6 @@ func TestEnqueueNilPublisherNoop(t *testing.T) {
 		}
 	})
 	mr.Close()
-	insights.NewPublisher(rdb, constants.GetLogger(constants.LoggerPrefixDiscoveryManager), nil).
+	insights.NewPublisher(rdb, logger.GetLogger(constants.LoggerPrefixDiscoveryManager), nil).
 		Enqueue(context.Background(), app(application.ChangeLogEntry{Generation: genNew, IsIncident: true}))
 }

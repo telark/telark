@@ -3,7 +3,7 @@ package images_test
 import (
 	"testing"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	metricsv1beta1 "k8s.io/metrics/pkg/apis/metrics/v1beta1"
 )
 

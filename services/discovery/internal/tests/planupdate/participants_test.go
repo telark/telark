@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
-	userresource "github.com/telark/telark/internal/data/resources/user"
+	"github.com/telark/telark/internal/api/plans"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/update"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/validation"

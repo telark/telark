@@ -12,7 +12,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
 	kcoremanifest "github.com/telark/telark/internal/kcore/manifest"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -94,7 +95,7 @@ func BuildSnapshotEntries(
 		}
 		path, err := createSnapshot(id, scope, ns, generation, payload)
 		if err != nil {
-			constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+			logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 				fmt.Sprintf(string(constants.ErrFailedCreateExporterSnapshot), id, ns, err),
 			)
 			continue
@@ -258,7 +259,7 @@ func fetchSnapshotItem(
 	defer cancel()
 	rawManifest, err := kcoremanifest.GetRawManifest(fetchCtx, res.Kind, res.Name, res.Namespace)
 	if err != nil {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 			fmt.Sprintf(string(constants.ErrFailedFetchManifestForSnapshot),
 				res.Kind, res.Name, res.Namespace, err),
 		)
@@ -269,7 +270,7 @@ func fetchSnapshotItem(
 	}
 	var m map[string]any
 	if err := json.Unmarshal(rawManifest, &m); err != nil {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 			fmt.Sprintf(string(constants.ErrFailedDecodeManifest),
 				res.Kind, res.Name, res.Namespace, err),
 		)

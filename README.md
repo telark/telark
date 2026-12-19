@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/assets/telark-banner.svg" alt="Telark" width="320">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/telark-logo.svg">
+    <img src="docs/assets/telark-logo-on-light.svg" alt="Telark" width="240">
+  </picture>
 </p>
 
 <h3 align="center">Change freezes for Kubernetes</h3>
@@ -29,9 +32,6 @@
 <p align="center">
   <a href="https://telark.io"><img src="https://www.telark.io/readme/hero.gif" alt="Telark gate: an approved change lands with its snapshot and insights, a blocked one is pushed back" width="840"></a>
 </p>
-
-> [!NOTE]
-> **Safe to try.** The default install records changes and blocks nothing. With Kyverno, audit mode shows what a plan would block, and Telark fails open: while the policy engine is down, requests go through.
 
 ## Why Telark
 
@@ -71,13 +71,18 @@ When an application degrades, Insights writes one card per affected workload wit
 
 ## Quick start
 
-Needs Kubernetes 1.34+ and a default StorageClass.
+Needs Kubernetes 1.34+ and a default StorageClass. Install with Helm:
+
+```sh
+helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
+  --set app.auth.bootstrap.admin=test@example.com
+```
+
+Or with the `telark` CLI:
 
 ```sh
 brew install telark/tap/telark   # or: curl -sSfL https://telark.io/install.sh | sh
 telark install --bootstrap-admin test@example.com
-# or: helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
-#       --set app.auth.bootstrap.admin=test@example.com
 ```
 
 The default install runs auth, discovery, exporter, the dashboard and Valkey; Kyverno, metrics-server, Insights and the registry reader are opt-in ([Install](docs/INSTALL.md#1-install)). When pods run, enroll as first admin and open the dashboard:

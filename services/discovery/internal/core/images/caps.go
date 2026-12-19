@@ -6,17 +6,25 @@ import (
 	"slices"
 	"strings"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
 // topBy keeps the limit keys with the most pods, ties by name, so a capped list is the same on every replica.
+// Names are built once per key, not per comparison.
 func topBy[K comparable](counts map[K]int, name func(K) string, limit int) []K {
-	keys := slices.AppendSeq(make([]K, constants.DefaultInitValue, len(counts)), maps.Keys(counts))
-	slices.SortFunc(keys, func(a, b K) int {
-		return cmp.Or(cmp.Compare(counts[b], counts[a]), strings.Compare(name(a), name(b)))
+	ranked := make([]rankedKey[K], constants.DefaultInitValue, len(counts))
+	for k, n := range counts {
+		ranked = append(ranked, rankedKey[K]{key: k, name: name(k), pods: n})
+	}
+	slices.SortFunc(ranked, func(a, b rankedKey[K]) int {
+		return cmp.Or(cmp.Compare(b.pods, a.pods), strings.Compare(a.name, b.name))
 	})
-	return keys[:min(limit, len(keys))]
+	keys := make([]K, min(limit, len(ranked)))
+	for i := range keys {
+		keys[i] = ranked[i].key
+	}
+	return keys
 }
 
 func identity(s string) string { return s }
@@ -33,12 +41,13 @@ func (wk workloadKey) member() string {
 func (a *aggregate) cappedContainers() ([]containerEntry, bool) {
 	var all []containerEntry
 	for wk, containers := range a.workloads {
+		member := wk.member()
 		for field, c := range containers {
-			all = append(all, containerEntry{workload: wk, field: field, pods: c.pods()})
+			all = append(all, containerEntry{workload: wk, member: member, field: field, pods: c.pods()})
 		}
 	}
 	slices.SortFunc(all, func(x, y containerEntry) int {
-		return cmp.Or(cmp.Compare(y.pods, x.pods), strings.Compare(x.workload.member(), y.workload.member()), strings.Compare(x.field, y.field))
+		return cmp.Or(cmp.Compare(y.pods, x.pods), strings.Compare(x.member, y.member), strings.Compare(x.field, y.field))
 	})
 	kept := make([]containerEntry, constants.DefaultInitValue, min(len(all), imagedata.MaxWorkloadContainers))
 	perWorkload := map[workloadKey]int{}

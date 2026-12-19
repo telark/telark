@@ -11,12 +11,11 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	apiconstants "github.com/telark/telark/internal/api/constants"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 )
 
 const (
@@ -73,7 +72,7 @@ func NewStorage() (*Storage, error) {
 	return &Storage{rdb: rdb}, nil
 }
 
-func (s *Storage) Emit(ctx context.Context, n notiftypes.Notification) (*notiftypes.Notification, error) {
+func (s *Storage) Emit(ctx context.Context, n notifclient.Notification) (*notifclient.Notification, error) {
 	ctx, cancel := withTimeout(ctx)
 	defer cancel()
 
@@ -87,8 +86,8 @@ func (s *Storage) Emit(ctx context.Context, n notiftypes.Notification) (*notifty
 	return stored, nil
 }
 
-func (s *Storage) store(ctx context.Context, n notiftypes.Notification) (*notiftypes.Notification, error) {
-	targetID := metaString(n.Metadata, notiftypes.MetaKeyTargetID)
+func (s *Storage) store(ctx context.Context, n notifclient.Notification) (*notifclient.Notification, error) {
+	targetID := metaString(n.Metadata, notifclient.MetaKeyTargetID)
 	if targetID != constants.EmptyString {
 		existingID, err := s.rdb.Get(ctx, dedupKey(n, targetID)).Result()
 		if err == nil && existingID != constants.EmptyString {
@@ -109,9 +108,9 @@ func (s *Storage) store(ctx context.Context, n notiftypes.Notification) (*notift
 
 func (s *Storage) tryUpdateUnread(
 	ctx context.Context,
-	n notiftypes.Notification,
+	n notifclient.Notification,
 	id string,
-) (*notiftypes.Notification, bool, error) {
+) (*notifclient.Notification, bool, error) {
 	itemK := itemKey(id)
 	now := time.Now().UTC()
 	createdMs := now.UnixMilli()
@@ -135,7 +134,7 @@ func (s *Storage) tryUpdateUnread(
 		})
 		pipe.Expire(ctx, itemK, UnreadTTL)
 		pipe.ZAdd(ctx, itemsKey(n.UserID), redis.Z{Score: float64(createdMs), Member: id})
-		if targetID := metaString(n.Metadata, notiftypes.MetaKeyTargetID); targetID != constants.EmptyString {
+		if targetID := metaString(n.Metadata, notifclient.MetaKeyTargetID); targetID != constants.EmptyString {
 			pipe.Set(ctx, dedupKey(n, targetID), id, DedupTTL)
 		}
 		signalChanged(ctx, pipe, n.UserID)
@@ -155,9 +154,9 @@ func (s *Storage) tryUpdateUnread(
 
 func (s *Storage) createNew(
 	ctx context.Context,
-	n notiftypes.Notification,
+	n notifclient.Notification,
 	targetID string,
-) (*notiftypes.Notification, error) {
+) (*notifclient.Notification, error) {
 	id := newID()
 	now := time.Now().UTC()
 	createdMs := now.UnixMilli()
@@ -208,11 +207,11 @@ func signalChanged(ctx context.Context, pipe redis.Pipeliner, userID string) {
 }
 
 // The first copy queues the event; a failure is logged and not returned, since the notification itself is stored.
-func (s *Storage) queueWebhookEvent(ctx context.Context, n notiftypes.Notification) {
+func (s *Storage) queueWebhookEvent(ctx context.Context, n notifclient.Notification) {
 	if !slices.Contains(notifclient.WebhookEventTypes, n.Type) {
 		return
 	}
-	key := eventKey(n, metaString(n.Metadata, notiftypes.MetaKeyTargetID))
+	key := eventKey(n, metaString(n.Metadata, notifclient.MetaKeyTargetID))
 	entry, err := signedEvent(n)
 	first := false
 	if err == nil {
@@ -236,7 +235,7 @@ func (s *Storage) queueWebhookEvent(ctx context.Context, n notiftypes.Notificati
 }
 
 // Redis is untrusted: discovery delivers only what verifies against the key the two share.
-func signedEvent(n notiftypes.Notification) (string, error) {
+func signedEvent(n notifclient.Notification) (string, error) {
 	payload, err := json.Marshal(notifclient.QueuedEvent{
 		Type:      n.Type,
 		Timestamp: n.CreatedAt.UnixMilli(),
@@ -248,7 +247,7 @@ func signedEvent(n notiftypes.Notification) (string, error) {
 	if err != nil {
 		return constants.EmptyString, err
 	}
-	entry, ok := xauthz.SignRedisEntry(os.Getenv(dataconstants.EnvEventsSigningKey), notifclient.EventsStream, string(payload))
+	entry, ok := xauthz.SignRedisEntry(os.Getenv(apiconstants.EnvEventsSigningKey), notifclient.EventsStream, string(payload))
 	if !ok {
 		return constants.EmptyString, errEventUnsigned
 	}
@@ -287,15 +286,15 @@ func (s *Storage) List(
 	userID string,
 	limit int,
 	cursor string,
-) (*notiftypes.ListResponse, error) {
+) (*notifclient.ListResponse, error) {
 	ctx, cancel := withTimeout(ctx)
 	defer cancel()
 
 	if limit <= constants.DefaultInitValue {
-		limit = notiftypes.DefaultListLimit
+		limit = notifclient.DefaultListLimit
 	}
-	if limit > notiftypes.MaxListLimit {
-		limit = notiftypes.MaxListLimit
+	if limit > notifclient.MaxListLimit {
+		limit = notifclient.MaxListLimit
 	}
 
 	maxScore := scoreMax
@@ -318,7 +317,7 @@ func (s *Storage) List(
 		return nil, fmt.Errorf("zrevrangebyscore: %w", err)
 	}
 
-	items := make([]notiftypes.Notification, constants.DefaultInitValue, len(ids))
+	items := make([]notifclient.Notification, constants.DefaultInitValue, len(ids))
 	var lastScore int64
 	for _, id := range ids {
 		fields, err := s.rdb.HGetAll(ctx, itemKey(id)).Result()
@@ -340,7 +339,7 @@ func (s *Storage) List(
 		nextCursor = strconv.FormatInt(lastScore, base10)
 	}
 
-	return &notiftypes.ListResponse{
+	return &notifclient.ListResponse{
 		Items:       items,
 		NextCursor:  nextCursor,
 		UnreadCount: unread,
@@ -504,9 +503,9 @@ func marshalMeta(meta map[string]any) (string, error) {
 	return string(b), nil
 }
 
-func hashToNotification(fields map[string]string) notiftypes.Notification {
+func hashToNotification(fields map[string]string) notifclient.Notification {
 	createdMs, _ := strconv.ParseInt(fields[fieldCreatedAt], base10, int64BitSize)
-	n := notiftypes.Notification{
+	n := notifclient.Notification{
 		ID:        fields[fieldID],
 		UserID:    fields[fieldUserID],
 		Type:      fields[fieldType],

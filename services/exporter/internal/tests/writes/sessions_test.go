@@ -11,10 +11,10 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/rest/router"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -81,7 +81,7 @@ func TestGetSelfNamesTheSession(t *testing.T) {
 	optimizer := performance.NewOptimizer(redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()}))
 	t.Cleanup(optimizer.Close)
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, sessionsPrefix+authdata.SessionRefSelf, nil)
-	r.Header.Set(dataconstants.HeaderSessionToken, ownerToken)
+	r.Header.Set(apiconstants.HeaderSessionToken, ownerToken)
 	r = r.WithContext(xauthz.WithIdentity(r.Context(), xauthz.Identity{UserID: userID}))
 	w := httptest.NewRecorder()
 	router.NewRouter(routes.InitRoutes(optimizer, nil)).ServeHTTP(w, r)
@@ -126,7 +126,7 @@ func TestDeleteSessionByNameRouting(t *testing.T) {
 	}
 
 	selfRequest := deleteRequest(authdata.SessionRefSelf, owner)
-	selfRequest.Header.Set(dataconstants.HeaderSessionToken, secondToken)
+	selfRequest.Header.Set(apiconstants.HeaderSessionToken, secondToken)
 	self := httptest.NewRecorder()
 	rt.ServeHTTP(self, selfRequest)
 	if self.Code != http.StatusOK {

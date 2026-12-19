@@ -3,8 +3,8 @@ package constants
 import (
 	"time"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
 )
 
 // Image inventory: a leader-gated pass over Running pods; 0 turns it off, any other interval is clamped.

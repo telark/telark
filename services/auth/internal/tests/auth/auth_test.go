@@ -12,11 +12,11 @@ import (
 
 	webauthnlib "github.com/go-webauthn/webauthn/webauthn"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	authdata "github.com/telark/telark/internal/api/auth"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/bootstrap"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"

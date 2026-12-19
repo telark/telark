@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"sync/atomic"
 
-	"github.com/telark/telark/internal/data/messages"
-	plansmeta "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/messages"
+	plansmeta "github.com/telark/telark/internal/api/metadata/v1alpha1"
 
 	"github.com/telark/telark/services/discovery/internal/coordination"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"

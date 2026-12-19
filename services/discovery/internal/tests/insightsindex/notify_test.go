@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	insightsdata "github.com/telark/telark/internal/data/insights"
-	"github.com/telark/telark/internal/data/resources/application"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	insightsdata "github.com/telark/telark/internal/api/insights"
+	"github.com/telark/telark/internal/api/resources/application"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/internal/x-ware/async"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -255,12 +255,12 @@ func TestFirstLoadEverIsSilentAndRestartsCatchUp(t *testing.T) {
 func TestReplicasNotifyOnce(t *testing.T) {
 	f := newNotifyFixture(t)
 	other := f.replica()
-	if err := other.Refresh(context.Background(), f.rdb); err != nil {
+	if err := other.CatchUp(t.Context(), f.rdb, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	f.put(t, nsShop, appWeb, scoreFirst, incident(application.InsightSeverityCritical, application.InsightStatusOpen))
 	f.refresh(t)
-	if err := other.Refresh(context.Background(), f.rdb); err != nil {
+	if err := other.CatchUp(t.Context(), f.rdb, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	assertNotified(t, "two replicas, one notification each", f.rec.take())

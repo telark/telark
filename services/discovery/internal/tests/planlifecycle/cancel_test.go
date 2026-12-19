@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
-	dpolicies "github.com/telark/telark/internal/data/policies"
+	"github.com/telark/telark/internal/api/plans"
+	dpolicies "github.com/telark/telark/internal/api/policies"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	protpolicies "github.com/telark/telark/services/discovery/internal/core/plans/protection/policies"

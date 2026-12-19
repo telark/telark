@@ -1,6 +1,6 @@
 import type { ScanningStatus, ScanRollup, ScanSummary } from './scan';
 
-// Mirrors discovery's image records (internal/data/images). Timestamps are unix seconds.
+// Mirrors discovery's image records (internal/api/images). Timestamps are unix seconds.
 
 export interface WorkloadRef {
   namespace: string;

@@ -1,5 +1,8 @@
 package cleanup
 
-import "github.com/telark/telark/services/auth/internal/constants"
+import (
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/services/auth/internal/constants"
+)
 
-var lg = constants.GetLogger(constants.LoggerPrefixCleanup)
+var lg = logger.GetLogger(constants.LoggerPrefixCleanup)

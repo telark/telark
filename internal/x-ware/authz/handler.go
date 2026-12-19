@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"slices"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/rest/base"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/api/constants"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/response"
 )
 
 type middleware struct {
@@ -48,7 +48,7 @@ func validate(config Config) error {
 
 func (m *middleware) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		claimedUserID := r.Header.Get(dataconstants.HeaderUserID)
+		claimedUserID := r.Header.Get(constants.HeaderUserID)
 		stamp := ceremonyStamp(r)
 		stripSpoofableHeaders(r)
 		refusal, duplicate := sessionFromCookie(r, m.sessionCookie)
@@ -85,7 +85,7 @@ func (m *middleware) wrap(next http.Handler) http.Handler {
 }
 
 func (m *middleware) identify(r *http.Request, route string, req Requirement, claimedUserID string) (Identity, *denial) {
-	if serviceToken := r.Header.Get(dataconstants.HeaderServiceToken); serviceToken != dataconstants.EmptyString {
+	if serviceToken := r.Header.Get(constants.HeaderServiceToken); serviceToken != constants.EmptyString {
 		if rejection := m.identifyService(r, route, serviceToken); rejection != nil {
 			return Identity{}, rejection
 		}
@@ -100,8 +100,8 @@ func (m *middleware) identify(r *http.Request, route string, req Requirement, cl
 }
 
 func (m *middleware) identifyUser(r *http.Request, req Requirement) (Identity, *denial) {
-	sessionToken := r.Header.Get(dataconstants.HeaderSessionToken)
-	if sessionToken == dataconstants.EmptyString {
+	sessionToken := r.Header.Get(constants.HeaderSessionToken)
+	if sessionToken == constants.EmptyString {
 		return Identity{}, &denial{status: http.StatusUnauthorized, message: string(dataerrors.ErrAuthzMissingSessionToken)}
 	}
 
@@ -167,7 +167,7 @@ func (m *middleware) identifyService(r *http.Request, route, token string) *deni
 	case err != nil:
 		return &denial{status: http.StatusServiceUnavailable, message: string(dataerrors.ErrAuthzResolverUnavailable)}
 	case !slices.Contains(m.config.Callers[route], service):
-		base.GetLogger().Warn(fmt.Sprintf(logCallerRefused, service, route))
+		logger.NewCustomLogger(constants.LoggerPrefixRest).Warn(fmt.Sprintf(logCallerRefused, service, route))
 		return &denial{status: http.StatusForbidden, message: string(dataerrors.ErrAuthzForbidden)}
 	}
 	return nil
@@ -176,7 +176,7 @@ func (m *middleware) identifyService(r *http.Request, route, token string) *deni
 func ceremonyStamp(r *http.Request) http.Header {
 	stamp := http.Header{}
 	for _, header := range stampHeaders {
-		if value := r.Header.Get(header); value != dataconstants.EmptyString {
+		if value := r.Header.Get(header); value != constants.EmptyString {
 			stamp.Set(header, value)
 		}
 	}
@@ -195,26 +195,26 @@ func stripSpoofableHeaders(r *http.Request) {
 // install's name counts (SessionCookieName), and more than one such cookie counts as none (duplicate): a sibling
 // subdomain can plant a plain one, and servers differ on which they read.
 func sessionFromCookie(r *http.Request, name string) (refusal *denial, duplicate bool) {
-	if r.Header.Get(dataconstants.HeaderSessionToken) != dataconstants.EmptyString ||
-		r.Header.Get(dataconstants.HeaderServiceToken) != dataconstants.EmptyString {
+	if r.Header.Get(constants.HeaderSessionToken) != constants.EmptyString ||
+		r.Header.Get(constants.HeaderServiceToken) != constants.EmptyString {
 		return nil, false
 	}
-	if !slices.Contains(safeMethods, r.Method) && r.Header.Get(dataconstants.HeaderRequestedWith) == dataconstants.EmptyString {
+	if !slices.Contains(safeMethods, r.Method) && r.Header.Get(constants.HeaderRequestedWith) == constants.EmptyString {
 		return &denial{status: http.StatusForbidden, message: string(dataerrors.ErrAuthzCSRFHeaderMissing), code: refusalCSRFHeader}, false
 	}
 	cookies := r.CookiesNamed(name)
 	if len(cookies) > singleCookie {
 		return nil, true
 	}
-	if len(cookies) == singleCookie && cookies[firstCookie].Value != dataconstants.EmptyString {
-		r.Header.Set(dataconstants.HeaderSessionToken, cookies[firstCookie].Value)
+	if len(cookies) == singleCookie && cookies[firstCookie].Value != constants.EmptyString {
+		r.Header.Set(constants.HeaderSessionToken, cookies[firstCookie].Value)
 	}
 	return nil, false
 }
 
 func applyIdentity(r *http.Request, identity Identity, stamp http.Header) *http.Request {
-	if identity.UserID != dataconstants.EmptyString {
-		r.Header.Set(dataconstants.HeaderUserID, identity.UserID)
+	if identity.UserID != constants.EmptyString {
+		r.Header.Set(constants.HeaderUserID, identity.UserID)
 	}
 	if identity.Internal {
 		maps.Copy(r.Header, stamp)

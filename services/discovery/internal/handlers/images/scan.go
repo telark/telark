@@ -10,11 +10,11 @@ import (
 	"slices"
 	"strconv"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/rest/base"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/base"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/images"
@@ -77,7 +77,7 @@ func PostScan(w http.ResponseWriter, r *http.Request) {
 		scanFailed(w, r, err)
 		return
 	}
-	responseutils.SendResponse(w, http.StatusAccepted, response.OperationSuccess, string(constants.InfoImagesScanRequested), nil)
+	response.SendResponse(w, http.StatusAccepted, response.OperationSuccess, string(constants.InfoImagesScanRequested), nil)
 }
 
 func readScan(
@@ -104,14 +104,14 @@ func readScan(
 }
 
 func badScanRequest(w http.ResponseWriter, message messages.Message) {
-	responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, string(message), nil)
+	response.SendResponse(w, http.StatusBadRequest, response.OperationError, string(message), nil)
 }
 
 // scanFailed tells a refusal from a fault: an unreachable scanner never answers an empty list.
 func scanFailed(w http.ResponseWriter, r *http.Request, err error) {
 	for refusal, status := range scanRefusals {
 		if errors.Is(err, refusal) {
-			responseutils.SendResponse(w, status, response.OperationError, refusal.Error(), nil)
+			response.SendResponse(w, status, response.OperationError, refusal.Error(), nil)
 			return
 		}
 	}
@@ -119,10 +119,10 @@ func scanFailed(w http.ResponseWriter, r *http.Request, err error) {
 		readFailed(w, r, err)
 		return
 	}
-	constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+	logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 		fmt.Sprintf(string(constants.WarnImagesReadFailed), r.URL.RequestURI(), err))
 	w.Header().Set(constants.HeaderRetryAfter, strconv.Itoa(constants.ImagesRetryAfterSec))
-	responseutils.SendResponse(w, http.StatusServiceUnavailable, response.OperationError, string(constants.InfoImagesScannerDown), nil)
+	response.SendResponse(w, http.StatusServiceUnavailable, response.OperationError, string(constants.InfoImagesScannerDown), nil)
 }
 
 func findingsQuery(params url.Values) (imagedata.ScanFindingsQuery, bool) {

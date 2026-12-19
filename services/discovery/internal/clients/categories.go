@@ -1,9 +1,10 @@
 package clients
 
 import (
-	"github.com/telark/telark/internal/data/classification/category"
-	"github.com/telark/telark/internal/rest/clients/categories"
-	"github.com/telark/telark/internal/rest/clients/shared"
+	"github.com/telark/telark/internal/api/base"
+	"github.com/telark/telark/internal/api/classification/category"
+	"github.com/telark/telark/internal/api/clients/categories"
+	"github.com/telark/telark/internal/api/clients/shared"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
@@ -13,7 +14,7 @@ type CategoryClient struct {
 
 func NewCategoryClient() *CategoryClient {
 	cfg := &shared.ClientConfig{Timeout: constants.CategoryReadTimeout}
-	return &CategoryClient{client: categories.NewClientWithConfig(cfg)}
+	return &CategoryClient{client: shared.NewTyped[categories.Client](base.Exporter, cfg)}
 }
 
 func (c *CategoryClient) PlanEnvironmentRefs() ([]string, error) {

@@ -13,9 +13,9 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/plans"
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	globalshared "github.com/telark/telark/internal/data/shared"
+	"github.com/telark/telark/internal/api/plans"
+	appresource "github.com/telark/telark/internal/api/resources/application"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"

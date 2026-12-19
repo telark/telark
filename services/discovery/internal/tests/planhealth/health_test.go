@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
-	dpolicies "github.com/telark/telark/internal/data/policies"
+	"github.com/telark/telark/internal/api/plans"
+	dpolicies "github.com/telark/telark/internal/api/policies"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/health"
 	protpolicies "github.com/telark/telark/services/discovery/internal/core/plans/protection/policies"

@@ -3,9 +3,9 @@ package shared
 import (
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	metadata "github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/rest/response"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -24,7 +24,7 @@ func FilterResourcesByUserID(list *unstructured.UnstructuredList, userID string)
 }
 
 func FindResourcesByUserID(
-	resourceMetadata metadata.Metadata,
+	resourceMetadata v1alpha1.Metadata,
 	listFormatErr dataerrors.Error,
 	userID string,
 ) ([]unstructured.Unstructured, error) {

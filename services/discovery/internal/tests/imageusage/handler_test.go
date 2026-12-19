@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"testing"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/core/images"
 	"github.com/telark/telark/services/discovery/internal/core/imageusage"
 	imageshandler "github.com/telark/telark/services/discovery/internal/handlers/images"

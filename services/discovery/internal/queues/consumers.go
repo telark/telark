@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/discovery/internal/applyupdates"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -43,7 +44,7 @@ func (c *Consumers) Stop(timeout time.Duration) (wait func()) {
 		select {
 		case <-drained:
 		case <-deadline:
-			constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(constants.WarnApplyDrainTimeout)
+			logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(constants.WarnApplyDrainTimeout)
 		}
 	}
 }

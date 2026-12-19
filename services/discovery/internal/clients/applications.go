@@ -3,10 +3,11 @@ package clients
 import (
 	"time"
 
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	applicationsclient "github.com/telark/telark/internal/rest/clients/applications"
-	"github.com/telark/telark/internal/rest/clients/shared"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/api/base"
+	applicationsclient "github.com/telark/telark/internal/api/clients/applications"
+	"github.com/telark/telark/internal/api/clients/shared"
+	appresource "github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
@@ -26,13 +27,13 @@ type ExporterClient struct {
 
 func NewExporterClient() *ExporterClient {
 	return &ExporterClient{
-		client:     applicationsclient.NewClientWithConfig(&shared.ClientConfig{Timeout: storedApplicationTimeout}),
-		listClient: applicationsclient.NewClientWithConfig(&shared.ClientConfig{Timeout: listApplicationsTimeout}),
+		client:     shared.NewTyped[applicationsclient.Client](base.Exporter, &shared.ClientConfig{Timeout: storedApplicationTimeout}),
+		listClient: shared.NewTyped[applicationsclient.Client](base.Exporter, &shared.ClientConfig{Timeout: listApplicationsTimeout}),
 	}
 }
 
 func NewApplicationUpdateClient() *ExporterClient {
-	return &ExporterClient{client: applicationsclient.NewClientWithConfig(&shared.ClientConfig{Timeout: applyUpdateTimeout})}
+	return &ExporterClient{client: shared.NewTyped[applicationsclient.Client](base.Exporter, &shared.ClientConfig{Timeout: applyUpdateTimeout})}
 }
 
 func (c *ExporterClient) CreateApplication(app *appresource.Application) *response.GenericResponse {

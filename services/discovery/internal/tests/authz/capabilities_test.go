@@ -6,11 +6,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/base"
-	applicationeps "github.com/telark/telark/internal/rest/endpoints/applications"
-	imageseps "github.com/telark/telark/internal/rest/endpoints/images"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	"github.com/telark/telark/internal/api/constants"
+	applicationeps "github.com/telark/telark/internal/api/endpoints/applications"
+	imageseps "github.com/telark/telark/internal/api/endpoints/images"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/authz"
 )
@@ -28,7 +28,7 @@ func (s tokenServices) ServiceForToken(_ context.Context, token string) (string,
 	if service, found := s[token]; found {
 		return service, nil
 	}
-	return dataconstants.EmptyString, xauthz.ErrServiceTokenInvalid
+	return constants.EmptyString, xauthz.ErrServiceTokenInvalid
 }
 
 // Another replica reaches the reset and the registry reader its three routes, nothing else: a verified service on any other route,
@@ -43,8 +43,8 @@ func TestServicesReachOnlyTheReset(t *testing.T) {
 		Requirements: authz.Requirements(),
 		RouteKey:     func(r *http.Request) string { return r.Header.Get(routeHeader) },
 		Services: tokenServices{
-			tokenOfDiscovery: dataconstants.ServiceDiscovery,
-			tokenOfAuth:      dataconstants.ServiceAuth, tokenOfRegistry: dataconstants.ServiceRegistry,
+			tokenOfDiscovery: constants.ServiceDiscovery,
+			tokenOfAuth:      constants.ServiceAuth, tokenOfRegistry: constants.ServiceRegistry,
 		},
 		Callers: authz.Callers(),
 	})
@@ -70,7 +70,7 @@ func TestServicesReachOnlyTheReset(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
 			r.Header.Set(routeHeader, c.route)
-			r.Header.Set(dataconstants.HeaderServiceToken, c.token)
+			r.Header.Set(constants.HeaderServiceToken, c.token)
 			rec := httptest.NewRecorder()
 			middleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, r)
 			if rec.Code != c.want {

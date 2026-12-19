@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"regexp"
 
-	telarkconfigresource "github.com/telark/telark/internal/data/resources/telarkconfig"
-	"github.com/telark/telark/internal/data/text"
+	telarkconfigresource "github.com/telark/telark/internal/api/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/text"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 )

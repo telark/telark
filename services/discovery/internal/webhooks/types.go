@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/logger"
+	"github.com/telark/telark/internal/api/logger"
 	xstream "github.com/telark/telark/internal/x-ware/redis/stream"
 )
 

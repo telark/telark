@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/utils/plans/protection"
 )

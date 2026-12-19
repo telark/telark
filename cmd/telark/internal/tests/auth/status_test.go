@@ -7,7 +7,7 @@ import (
 	"github.com/telark/telark/cmd/telark/internal/auth"
 	"github.com/telark/telark/cmd/telark/internal/constants"
 	"github.com/telark/telark/cmd/telark/internal/tests/testutil"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 )
 
 const (

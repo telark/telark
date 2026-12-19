@@ -16,8 +16,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	applicationscore "github.com/telark/telark/services/discovery/internal/core/applications/core"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
@@ -30,6 +30,10 @@ import (
 	"golang.org/x/time/rate"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic/dynamicinformer"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/tools/cache"
 )
 
@@ -191,10 +195,7 @@ func TestResumeFlushesPastDeadlineBufferInsteadOfDropping(t *testing.T) {
 	buf := map[string]*unstructured.Unstructured{
 		testDeployKey: {Object: map[string]any{testKeyKind: testKindDeployment}},
 	}
-	raw, err := encodeCoalescePayload(buf, time.Now().Add(-time.Minute).Unix())
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := encodeCoalescePayload(buf, nil, time.Now().Add(-time.Minute).Unix())
 	key := coalesceRedisKey(testAppName)
 	if err := rdb.Set(context.Background(), key, raw, 0).Err(); err != nil {
 		t.Fatal(err)
@@ -498,12 +499,9 @@ func TestFlushWithoutBufferReadsTheRedisCopy(t *testing.T) {
 			m.cfg.RDB = rdb
 			m.coalesce = newCoalescer(testWindow, testMaxWait, testMaxEntries, rdb, nil, nil, nil)
 			if tc.persisted {
-				raw, err := encodeCoalescePayload(map[string]*unstructured.Unstructured{
+				raw := encodeCoalescePayload(map[string]*unstructured.Unstructured{
 					testDeployKey: testDeployment(testRev1, constants.DefaultAddValue),
-				}, time.Now().Unix())
-				if err != nil {
-					t.Fatal(err)
-				}
+				}, nil, time.Now().Unix())
 				if err := rdb.Set(t.Context(), coalesceRedisKey(testAppName), raw, constants.DefaultInitValue).Err(); err != nil {
 					t.Fatal(err)
 				}
@@ -1363,6 +1361,7 @@ func TestAppNamespaces(t *testing.T) {
 const (
 	benchLeaderKey, benchLeaderID      = "bench:leader", "me"
 	benchBufferSmall, benchBufferLarge = 20, 100
+	benchChangedName                   = "changed"
 )
 
 // The production leader check: one Valkey GET per call.
@@ -1400,6 +1399,30 @@ func BenchmarkScheduleBufferedKey(b *testing.B) {
 			}
 			for b.Loop() {
 				c.schedule(testAppName, resourceKey(objs[0]), objs[0])
+			}
+		})
+	}
+}
+
+// A rollout's new pods land in a window that already buffers size objects.
+func BenchmarkScheduleNewKey(b *testing.B) {
+	for _, size := range []int{benchBufferSmall, benchBufferLarge} {
+		b.Run("buffered-"+strconv.Itoa(size), func(b *testing.B) {
+			rdb, leader := benchLeader(b)
+			c := newCoalescer(time.Hour, time.Hour, testMaxEntries*size, rdb, nil, leader,
+				func(string, map[string]*unstructured.Unstructured) error { return nil })
+			b.Cleanup(c.stopAllTimers)
+			for i := range size {
+				obj := benchDeployment(i)
+				c.schedule(testAppName, resourceKey(obj), obj)
+			}
+			added := benchDeployment(size)
+			key := resourceKey(added)
+			for b.Loop() {
+				c.schedule(testAppName, key, added)
+				c.mu.Lock()
+				delete(c.buf[testAppName], key)
+				c.mu.Unlock()
 			}
 		})
 	}
@@ -1588,5 +1611,152 @@ func BenchmarkAppGroupFromCache(b *testing.B) {
 				m.appGroupFromCache(ctx, obj)
 			}
 		})
+		b.Run("changed-namespaces-"+strconv.Itoa(namespaces), func(b *testing.B) {
+			for b.Loop() {
+				m.forgetGroups(obj.GetNamespace())
+				m.appGroupFromCache(ctx, obj)
+			}
+		})
+	}
+}
+
+// Every informer update pays it, status writes included.
+func BenchmarkGroupingMoved(b *testing.B) {
+	oldObj := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	newObj := withStatus(oldObj, constants.InformerHealthStatusFields[constants.DefaultInitValue], constants.TwoValue)
+	for b.Loop() {
+		groupingMoved(oldObj, newObj)
+	}
+}
+
+// The cache keeps an entry's JSON only while the buffer holds the same object.
+func TestEncodeCoalescePayloadReusesOnlyCurrentEntries(t *testing.T) {
+	first, second := benchDeployment(constants.DefaultAddValue), benchDeployment(constants.TwoValue)
+	encoded := map[string]encodedEntry{}
+	decode := func(buf map[string]*unstructured.Unstructured) map[string]*unstructured.Unstructured {
+		t.Helper()
+		got, deadline, err := decodeCoalescePayload(string(encodeCoalescePayload(buf, encoded, int64(constants.ThreeValue))))
+		if err != nil || deadline != int64(constants.ThreeValue) {
+			t.Fatalf("decode: %v, deadline %d", err, deadline)
+		}
+		return got
+	}
+	decode(map[string]*unstructured.Unstructured{testRev1: first, testRev2: second})
+	stale := encoded[testRev1].raw
+
+	changed := first.DeepCopy()
+	changed.SetName(benchChangedName)
+	got := decode(map[string]*unstructured.Unstructured{
+		testRev1:      changed,
+		testDeployKey: nil,
+		testKeyKind:   {Object: map[string]any{testKeyKind: func() { /* json.Marshal refuses a func */ }}},
+	})
+	if len(got) != constants.DefaultAddValue || got[testRev1].GetName() != benchChangedName {
+		t.Fatalf("payload = %v, want only the changed object", got)
+	}
+	if len(encoded) != constants.DefaultAddValue || string(encoded[testRev1].raw) == string(stale) {
+		t.Fatalf("encoded kept %d entries, stale = %v", len(encoded), string(encoded[testRev1].raw) == string(stale))
+	}
+	if got := decode(nil); len(got) != constants.DefaultInitValue || len(encoded) != constants.DefaultInitValue {
+		t.Fatalf("empty buffer: payload %v, encoded %d", got, len(encoded))
+	}
+}
+
+// A namespace's grouping is reused until a change there drops it; a deleted object's
+// grouping and one listed before a change are never stored.
+func TestAppGroupFromCacheKeepsGroupingUntilNamespaceChanges(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	ctx := t.Context()
+	m := perNamespaceManager(t, constants.DefaultAddValue, constants.DefaultAddValue, namespaceIndexers())
+	ns, name := idxNeighborNS+"0", idxNeighborApp+"0"
+	idx := m.informers[ns].GetIndexer()
+	first := m.appGroupFromCache(ctx, idxObject(testKindDeployment, ns, name, name))
+	relabeled := idxObject(testKindDeployment, ns, name, benchChangedName)
+	if err := idx.Update(relabeled); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.appGroupFromCache(ctx, relabeled); first == constants.EmptyString || got != first {
+		t.Fatalf("before any event = %q, want the cached %q", got, first)
+	}
+	m.forgetGroupsOf(cache.DeletedFinalStateUnknown{Obj: relabeled})
+	if got := m.appGroupFromCache(ctx, relabeled); got == first {
+		t.Fatalf("after the event = %q, want a regrouping", got)
+	}
+	if err := idx.Delete(relabeled); err != nil {
+		t.Fatal(err)
+	}
+	m.forgetGroupsOf(relabeled)
+	m.appGroupFromCache(ctx, relabeled)
+	m.storeGroups(ns, m.groupsGen-constants.DefaultAddValue, map[string]string{})
+	m.forgetGroupsOf(ns)
+	if _, stored := m.groups[ns]; stored {
+		t.Fatal("stored the grouping of a deleted object or of a stale generation")
+	}
+}
+
+// Every event an informer delivers, synced or not, drops its namespace's grouping, as does removing its informers.
+func TestInformerEventsDropTheirNamespaceGrouping(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	gvr := schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
+	client := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{gvr: testKindDeployment + "List"})
+	factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(client, constants.DefaultInitValue, idxNeighborNS, nil)
+	m := newTestManager(nil)
+	m.informers = make(map[string]cache.SharedIndexInformer)
+	m.cfg.LeaderFn = func(context.Context) bool { return false }
+	m.attachInformer(factory, idxNeighborNS, gvr)
+	factory.Start(t.Context().Done())
+	factory.WaitForCacheSync(t.Context().Done())
+	deployments := client.Resource(gvr).Namespace(idxNeighborNS)
+	obj := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	for _, step := range []struct {
+		name string
+		run  func() error
+	}{
+		{"add", func() error { _, err := deployments.Create(t.Context(), obj, metav1.CreateOptions{}); return err }},
+		{"relabel", func() error {
+			relabeled := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, benchChangedName)
+			_, err := deployments.Update(t.Context(), relabeled, metav1.UpdateOptions{})
+			return err
+		}},
+		{"delete", func() error { return deployments.Delete(t.Context(), idxNeighborApp, metav1.DeleteOptions{}) }},
+		{"informers removed", func() error { m.removeInformersForNamespace(idxNeighborNS); return nil }},
+	} {
+		m.storeGroups(idxNeighborNS, m.groupsGen, map[string]string{})
+		if err := step.run(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		for deadline := time.Now().Add(testBackoffDeadline); ; time.Sleep(time.Millisecond) {
+			m.groupsMu.Lock()
+			_, stored := m.groups[idxNeighborNS]
+			m.groupsMu.Unlock()
+			if !stored {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s left the grouping cached", step.name)
+			}
+		}
+	}
+}
+
+func TestGroupingMoved(t *testing.T) {
+	base := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	status := withStatus(base, constants.InformerHealthStatusFields[constants.DefaultInitValue], constants.TwoValue)
+	owned := base.DeepCopy()
+	owned.SetOwnerReferences([]metav1.OwnerReference{{Kind: testKindDeployment, Name: idxApp}})
+	for _, tc := range []struct {
+		name     string
+		old, new any
+		want     bool
+	}{
+		{"status write", base, status, false},
+		{"relabeled", base, idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, benchChangedName), true},
+		{"new owner", base, owned, true},
+		{"not an object", base, idxNeighborNS, true},
+	} {
+		if got := groupingMoved(tc.old, tc.new); got != tc.want {
+			t.Errorf("%s: moved = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

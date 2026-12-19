@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	roleutil "github.com/telark/telark/services/exporter/internal/utils/resources/role"
 )

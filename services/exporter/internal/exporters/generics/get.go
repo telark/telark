@@ -6,22 +6,21 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	globalerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	metadata "github.com/telark/telark/internal/data/metadata/base"
+	globalerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )
 
-func GenericGetCustomResource(w http.ResponseWriter, name string, md metadata.Metadata) {
+func GenericGetCustomResource(w http.ResponseWriter, name string, md v1alpha1.Metadata) {
 	result := api.GetCustomResourceByName(name, md)
 	if status := sharedutils.StatusForResult(result); status != http.StatusOK {
 		errorMsg := sharedutils.GenerateResourceError(globalerrors.ErrGetRes, name, result.Error)
 		if status != http.StatusNotFound {
-			responseutils.LogAndSendResponse(w, status, response.OperationError, errorMsg, nil, result.Error)
+			response.LogAndSendResponse(w, status, response.OperationError, errorMsg, nil, result.Error)
 			return
 		}
 		lg.Debug(fmt.Sprintf(string(constants.InfExternalDeletionResourceNotFound), name))
@@ -43,7 +42,7 @@ func GenericGetCustomResource(w http.ResponseWriter, name string, md metadata.Me
 func sendFilteredResourceResponse(w http.ResponseWriter, data any, name, kind string) {
 	filteredResource, err := sharedutils.FilterData(data)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationUnprocessed,
@@ -55,7 +54,7 @@ func sendFilteredResourceResponse(w http.ResponseWriter, data any, name, kind st
 	}
 
 	msg := fmt.Sprintf(string(messages.SuccessGetRes), name, kind)
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,
@@ -65,12 +64,12 @@ func sendFilteredResourceResponse(w http.ResponseWriter, data any, name, kind st
 	)
 }
 
-func GenericListCustomResources(w http.ResponseWriter, resourceMetadata metadata.Metadata) {
+func GenericListCustomResources(w http.ResponseWriter, resourceMetadata v1alpha1.Metadata) {
 	GenericListCustomResourcesKeeping(w, resourceMetadata, nil)
 }
 
 // keep sees each raw item before filtering and may edit it; false drops it.
-func GenericListCustomResourcesKeeping(w http.ResponseWriter, resourceMetadata metadata.Metadata, keep func(*unstructured.Unstructured) bool) {
+func GenericListCustomResourcesKeeping(w http.ResponseWriter, resourceMetadata v1alpha1.Metadata, keep func(*unstructured.Unstructured) bool) {
 	result := api.ListCustomResources(resourceMetadata)
 
 	if list, ok := result.Data.(*unstructured.UnstructuredList); ok && keep != nil {
@@ -85,7 +84,7 @@ func GenericListCustomResourcesKeeping(w http.ResponseWriter, resourceMetadata m
 
 	filteredList, err := sharedutils.FilterData(result.Data)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationUnprocessed,

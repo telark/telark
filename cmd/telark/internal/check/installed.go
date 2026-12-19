@@ -12,10 +12,9 @@ import (
 
 	"github.com/telark/telark/cmd/telark/internal/constants"
 	"github.com/telark/telark/cmd/telark/internal/version"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -83,7 +82,7 @@ func (r *runner) crds(ctx context.Context) Result {
 	}
 	var missing, versions []string
 	for _, plural := range expectedCRDs {
-		name := qualified(plural, base.Group)
+		name := qualified(plural, v1alpha1.Group)
 		crd, ok := found[name]
 		if !ok || !established(crd) {
 			missing = append(missing, name)
@@ -114,7 +113,7 @@ func (r *runner) telarkCRDs(ctx context.Context) (map[string]*apiextensionsv1.Cu
 	}
 	found := make(map[string]*apiextensionsv1.CustomResourceDefinition)
 	for i := range list.Items {
-		if list.Items[i].Spec.Group == base.Group {
+		if list.Items[i].Spec.Group == v1alpha1.Group {
 			found[list.Items[i].Name] = &list.Items[i]
 		}
 	}
@@ -238,7 +237,7 @@ func RecoveryRequest(ctx context.Context, client kubernetes.Interface, namespace
 // The bootstrap and the recovery request are two checks on one read, so a failed read fails once.
 func (r *runner) bootstrap(ctx context.Context, telark []appsv1.Deployment) []Result {
 	var config telarkConfigObject
-	path := telarkPath(r.namespace, v1alpha1.PluralTelarkConfigs) + constants.PathSeparator + telarkconfig.TelarkConfigResourceName
+	path := telarkPath(r.namespace, v1alpha1.PluralTelarkConfigs) + constants.PathSeparator + v1alpha1.TelarkConfigSingleton
 	err := r.get(ctx, path, &config)
 	if apierrors.IsNotFound(err) {
 		return []Result{Fail(constants.CheckBootstrap, constants.MsgConfigMissing)}
@@ -304,7 +303,7 @@ func (r *runner) plans(ctx context.Context) Result {
 }
 
 func telarkPath(namespace, plural string) string {
-	return fmt.Sprintf(constants.TelarkResourcePath, base.Group, base.V1Alpha1, namespace, plural)
+	return fmt.Sprintf(constants.TelarkResourcePath, v1alpha1.Group, v1alpha1.V1Alpha1, namespace, plural)
 }
 
 // Telark's CRDs and custom resources are read raw through the clientset, so the CLI needs no dynamic client.

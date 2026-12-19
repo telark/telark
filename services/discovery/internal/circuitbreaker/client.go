@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
@@ -48,7 +49,7 @@ func (m *Manager) initialize() {
 
 func (*Manager) createStateChangeHandler(depType DependencyType) func(from, to State) {
 	return func(from, to State) {
-		logger := constants.GetLogger(constants.LoggerCircuitBreaker)
+		logger := logger.GetLogger(constants.LoggerCircuitBreaker)
 
 		switch to {
 		case StateOpen:

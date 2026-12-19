@@ -17,16 +17,17 @@ import (
 	_ "time/tzdata"
 
 	goredis "github.com/redis/go-redis/v9"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/messages"
+	"github.com/telark/telark/internal/api/clients/scanner"
+	"github.com/telark/telark/internal/api/connectivity"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/router"
+	restserver "github.com/telark/telark/internal/api/server"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/internal/kcore/kubelet"
-	metricsclient "github.com/telark/telark/internal/kcore/metrics/client"
-	"github.com/telark/telark/internal/rest/clients/scanner"
-	"github.com/telark/telark/internal/rest/connectivity"
-	"github.com/telark/telark/internal/rest/router"
-	restserver "github.com/telark/telark/internal/rest/server"
+	kcoremetrics "github.com/telark/telark/internal/kcore/metrics"
 	"github.com/telark/telark/internal/x-ware/async"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/internal/x-ware/cors"
@@ -65,7 +66,7 @@ import (
 
 var (
 	server          *http.Server
-	lg              = constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg              = logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	authzMiddleware func(http.Handler) http.Handler
 )
 
@@ -305,7 +306,7 @@ func startImageInventory(ctx context.Context, rdb *goredis.Client) {
 		Namespace: tcfghelper.OwnNamespace(), Applications: clients.NewExporterClient().GetAllApplications,
 		Application: clients.NewExporterClient().GetApplicationByName,
 	}
-	if metrics, err := metricsclient.InitMetricsClient(); err == nil {
+	if metrics, err := kcoremetrics.InitMetricsClient(); err == nil {
 		settings.Metrics = metrics.Client
 	}
 	if config.ScannerEnabled() {
@@ -346,7 +347,7 @@ func startImageUsage(ctx context.Context, rdb *goredis.Client) {
 		Kube: kubeClient, Redis: rdb, Excluded: tcfghelper.ExcludedNamespaces, Logger: lg,
 		Interval: interval, Hourly: hourly, Daily: daily, MaxSeries: series,
 	}
-	metrics, err := metricsclient.InitMetricsClient()
+	metrics, err := kcoremetrics.InitMetricsClient()
 	if err != nil {
 		lg.Warn(fmt.Sprintf(string(constants.WarnImagesUsageNoMetrics), err))
 		settings.Interval = constants.ImagesUsageOff

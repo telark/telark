@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/shared"
 	appshared "github.com/telark/telark/services/discovery/internal/core/applications/shared"

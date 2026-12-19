@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/internal/kcore/kubelet"
 	"github.com/telark/telark/services/discovery/internal/core/imageusage"
 	corev1 "k8s.io/api/core/v1"

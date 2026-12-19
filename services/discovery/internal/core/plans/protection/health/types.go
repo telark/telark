@@ -4,8 +4,8 @@ import (
 	"time"
 
 	policiesv1 "github.com/kyverno/api/api/policies.kyverno.io/v1"
-	"github.com/telark/telark/internal/data/plans"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )

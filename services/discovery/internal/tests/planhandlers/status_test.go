@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/gorilla/mux"
-	"github.com/telark/telark/internal/data/plans"
-	dpolicies "github.com/telark/telark/internal/data/policies"
-	_ "github.com/telark/telark/internal/data/policies/templates" // registers the renderers the check compares against
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
+	dpolicies "github.com/telark/telark/internal/api/policies"
+	_ "github.com/telark/telark/internal/api/policies/templates" // registers the renderers the check compares against
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"

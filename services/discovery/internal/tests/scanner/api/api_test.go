@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	scannerclient "github.com/telark/telark/internal/rest/clients/scanner"
+	scannerclient "github.com/telark/telark/internal/api/clients/scanner"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/scanner/api"
 	"github.com/telark/telark/services/discovery/internal/tests/scanner/testutil"

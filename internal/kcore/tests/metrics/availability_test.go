@@ -3,23 +3,22 @@ package metrics
 import (
 	"testing"
 
-	"github.com/telark/telark/internal/kcore/metrics/metricstypes"
-	"github.com/telark/telark/internal/kcore/metrics/shared"
-	"github.com/telark/telark/internal/kcore/resilience/ratelimiting"
+	"github.com/telark/telark/internal/kcore/metrics"
+	"github.com/telark/telark/internal/kcore/resilience"
 )
 
 func TestIsClientAvailable_Nil(t *testing.T) {
-	var mc *metricstypes.MetricsClient
-	if shared.IsClientAvailable(mc) {
+	var mc *metrics.MetricsClient
+	if metrics.IsClientAvailable(mc) {
 		t.Error(ExpectedFalseForNilMetricsClient)
 	}
 }
 
 func TestIsClientAvailable_Default(t *testing.T) {
-	mc := &metricstypes.MetricsClient{
-		RateLimiter: ratelimiting.NewRateLimiter(TestRateLimitInterval),
+	mc := &metrics.MetricsClient{
+		RateLimiter: resilience.NewRateLimiter(TestRateLimitInterval),
 	}
-	if shared.IsClientAvailable(mc) {
+	if metrics.IsClientAvailable(mc) {
 		t.Error(ExpectedFalseForUnreachableMetricsAPI)
 	}
 }

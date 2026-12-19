@@ -15,9 +15,8 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	requestdata "github.com/telark/telark/internal/data/resources/authrequest"
-	restconstants "github.com/telark/telark/internal/rest/constants"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	requestdata "github.com/telark/telark/internal/api/resources/authrequest"
 	"github.com/telark/telark/services/auth/internal/authrequest"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -87,7 +86,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	// Enrollment tokens are stored signed with it.
-	if err := os.Setenv(dataconstants.EnvAuthSigningKey, signingKey); err != nil {
+	if err := os.Setenv(apiconstants.EnvAuthSigningKey, signingKey); err != nil {
 		panic(err)
 	}
 	// Bound outside any synctest bubble: a client a bubble created would panic when the next bubble used it.
@@ -260,7 +259,7 @@ func refuse(fake http.Handler, method, part string, status int) http.Handler {
 }
 
 // A 5xx read keeps the exporter's body out, as a refused write does: its reason names the status alone.
-var failedRead = fmt.Sprintf(string(restconstants.HTTPStatus), http.StatusInternalServerError, restconstants.PeerServerErrorMessage)
+var failedRead = fmt.Sprintf(string(apiconstants.HTTPStatus), http.StatusInternalServerError, apiconstants.PeerServerErrorMessage)
 
 func writeRefusal(w http.ResponseWriter, status int) {
 	w.WriteHeader(status)

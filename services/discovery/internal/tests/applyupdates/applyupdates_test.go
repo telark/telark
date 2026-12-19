@@ -11,9 +11,9 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	"github.com/telark/telark/internal/rest/response"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	appresource "github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/applyupdates"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -96,7 +96,7 @@ type env struct {
 
 func newEnv(t *testing.T, answer func(int, call) *response.GenericResponse) env {
 	t.Helper()
-	t.Setenv(dataconstants.EnvEventsSigningKey, signingKey)
+	t.Setenv(apiconstants.EnvEventsSigningKey, signingKey)
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
 	t.Cleanup(func() { _ = rdb.Close() })

@@ -3,9 +3,8 @@ package role
 import (
 	"net/http"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	resourcesshared "github.com/telark/telark/services/exporter/internal/utils/resources/shared"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
@@ -26,7 +25,7 @@ func ExtractAndMergeRoleForPatch(existingRole *roledata.AccessRole, body map[str
 	delete(body, constants.FieldVersion)
 	newRole, err := ExtractRoleSpecFromRequestBody(body)
 	if err != nil {
-		responseutils.SendResponse(
+		response.SendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -45,7 +44,7 @@ func ExtractAndMergeRoleForPatch(existingRole *roledata.AccessRole, body map[str
 	// the merge above keeps the scopes on [] and reads an omitted validity as permanent.
 	written, err := patchedRoleLevels(existingRole, body)
 	if err != nil {
-		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
+		response.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
 		return nil, false
 	}
 	mergedRole.ScopesAndPermissions, mergedRole.Status, mergedRole.Validity = written.ScopesAndPermissions, written.Status, written.Validity

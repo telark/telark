@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/gorilla/mux"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	basemeta "github.com/telark/telark/internal/data/metadata/base"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -160,7 +160,7 @@ func TestFilterDataList(t *testing.T) {
 }
 
 func TestConvertToCRDTemplate(t *testing.T) {
-	md := basemeta.Metadata{BaseGroup: "telark.io", Kind: "AccessRole", Version: "v1alpha1"}
+	md := v1alpha1.Metadata{BaseGroup: "telark.io", Kind: "AccessRole", Version: "v1alpha1"}
 	tmpl := sharedutils.ConvertToCRDTemplate(md, testAppName, map[string]any{valueX: constants.DefaultIncrementValue})
 	if tmpl.Object["apiVersion"] != "telark.io/v1alpha1" || tmpl.Object["kind"] != "AccessRole" {
 		t.Errorf("bad envelope: %v", tmpl.Object)

@@ -6,12 +6,13 @@ import (
 	"strings"
 	"time"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/plans"
-	protectionclient "github.com/telark/telark/internal/rest/clients/plans/protection"
-	"github.com/telark/telark/internal/rest/clients/shared"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/api/base"
+	protectionclient "github.com/telark/telark/internal/api/clients/plans/protection"
+	"github.com/telark/telark/internal/api/clients/shared"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/response"
 
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
@@ -28,7 +29,7 @@ type ProtectionPlanClient struct {
 func NewProtectionPlanClient() *ProtectionPlanClient {
 	cfg := &shared.ClientConfig{Timeout: protectionPlanTimeout}
 	return &ProtectionPlanClient{
-		client: protectionclient.NewClientWithConfig(cfg),
+		client: shared.NewTyped[protectionclient.Client](base.Exporter, cfg),
 	}
 }
 

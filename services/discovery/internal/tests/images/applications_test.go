@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	imagedata "github.com/telark/telark/internal/api/images"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/core/images"
 	imageshandler "github.com/telark/telark/services/discovery/internal/handlers/images"
 	corev1 "k8s.io/api/core/v1"

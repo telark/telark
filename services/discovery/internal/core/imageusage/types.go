@@ -5,7 +5,7 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/internal/kcore/kubelet"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"

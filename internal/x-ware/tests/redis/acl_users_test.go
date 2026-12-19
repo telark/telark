@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/insights"
-	"github.com/telark/telark/internal/data/resources/application"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
-	restconstants "github.com/telark/telark/internal/rest/constants"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/insights"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/internal/x-ware/redis/stream"
 	"sigs.k8s.io/yaml"
 )
@@ -58,32 +58,32 @@ func keyOwners(t *testing.T) map[string][]string {
 	insightUsers := []string{userAnalyzer, userDiscover}
 	owners := map[string][]string{
 		"health_check": goServices,
-		restconstants.ConnectivityKeyPrefix + userExporter: goServices,
-		"auth:webauthn:challenge:u-1:abc":                  {userAuth},
-		"auth:bootstrap:passkey:cred":                      {userAuth},
-		"auth:cleanup:users":                               {userAuth},
-		"auth:ratelimit:POST /api/v1/auth/login/start":     {userAuth},
-		insights.DocumentKeyPrefix + insightApp:            insightUsers,
-		insights.IndexKey:                                  insightUsers,
-		insights.InflightKeyPrefix + insightApp:            insightUsers,
-		insights.CooldownManualKeyPrefix + insightApp:      insightUsers,
-		insights.CooldownAutoKeyPrefix + insightApp:        insightUsers,
-		insights.StreamJobs:                                insightUsers,
-		"insights:notified:billing/invoices":               {userDiscover},
-		"insights:notified-seeded":                         {userDiscover},
-		notifclient.EventsStream:                           {userDiscover, userExporter},
-		"notif:user:u-1:items":                             {userExporter},
-		"notif:changed":                                    {userExporter},
-		"exporter:snapshot:gc":                             {userExporter},
-		"authz:generation":                                 {userExporter},
-		"cache:list:generation:users":                      {userExporter},
-		"get:users:u-1":                                    {userExporter},
-		"list:users:3:user:u-1":                            {userExporter},
-		"webhook:retry-after:ops:1-0":                      {userDiscover},
-		application.UpdatesStream:                          {userDiscover},
-		"apps:applied:invoices":                            {userDiscover},
-		"config":                                           nil,
-		"session:u-1":                                      nil,
+		constants.ConnectivityKeyPrefix + userExporter: goServices,
+		"auth:webauthn:challenge:u-1:abc":              {userAuth},
+		"auth:bootstrap:passkey:cred":                  {userAuth},
+		"auth:cleanup:users":                           {userAuth},
+		"auth:ratelimit:POST /api/v1/auth/login/start": {userAuth},
+		insights.DocumentKeyPrefix + insightApp:        insightUsers,
+		insights.IndexKey:                              insightUsers,
+		insights.InflightKeyPrefix + insightApp:        insightUsers,
+		insights.CooldownManualKeyPrefix + insightApp:  insightUsers,
+		insights.CooldownAutoKeyPrefix + insightApp:    insightUsers,
+		insights.StreamJobs:                            insightUsers,
+		"insights:notified:billing/invoices":           {userDiscover},
+		"insights:notified-seeded":                     {userDiscover},
+		notifclient.EventsStream:                       {userDiscover, userExporter},
+		"notif:user:u-1:items":                         {userExporter},
+		"notif:changed":                                {userExporter},
+		"exporter:snapshot:gc":                         {userExporter},
+		"authz:generation":                             {userExporter},
+		"cache:list:generation:users":                  {userExporter},
+		"get:users:u-1":                                {userExporter},
+		"list:users:3:user:u-1":                        {userExporter},
+		"webhook:retry-after:ops:1-0":                  {userDiscover},
+		application.UpdatesStream:                      {userDiscover},
+		"apps:applied:invoices":                        {userDiscover},
+		"config":                                       nil,
+		"session:u-1":                                  nil,
 	}
 	discovery := []string{"lock:app:invoices", "ops:invoices:1", "replica:pod-1:addr",
 		"election:prewarm", "prewarm:cycle", "reset:cooldown:invoices",

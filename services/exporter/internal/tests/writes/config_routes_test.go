@@ -10,9 +10,9 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/rest/router"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -70,21 +70,21 @@ func TestConfigRoutesKeepEachServiceToItsOwnFields(t *testing.T) {
 		name, service, path, body string
 		want                      int
 	}{
-		{"discovery, oidc on config", dataconstants.ServiceDiscovery, configPath, oidcBody, http.StatusForbidden},
-		{"discovery, cluster on config", dataconstants.ServiceDiscovery, configPath, clusterBody, http.StatusForbidden},
-		{"discovery, oidc on the cluster route", dataconstants.ServiceDiscovery, clusterPath, oidcBody, http.StatusForbidden},
-		{"discovery, oidc beside cluster", dataconstants.ServiceDiscovery, clusterPath, clusterOIDCBody, http.StatusForbidden},
-		{"discovery, cluster on the cluster route", dataconstants.ServiceDiscovery, clusterPath, clusterBody, http.StatusOK},
-		{"auth, cluster on the cluster route", dataconstants.ServiceAuth, clusterPath, clusterBody, http.StatusForbidden},
-		{"auth, cluster on config", dataconstants.ServiceAuth, configPath, clusterBody, http.StatusForbidden},
-		{"auth, self-registration on config", dataconstants.ServiceAuth, configPath, registerBody, http.StatusOK},
-		{"the analyzer, cluster on the cluster route", dataconstants.ServiceAnalyzer, clusterPath, clusterBody, http.StatusForbidden},
+		{"discovery, oidc on config", apiconstants.ServiceDiscovery, configPath, oidcBody, http.StatusForbidden},
+		{"discovery, cluster on config", apiconstants.ServiceDiscovery, configPath, clusterBody, http.StatusForbidden},
+		{"discovery, oidc on the cluster route", apiconstants.ServiceDiscovery, clusterPath, oidcBody, http.StatusForbidden},
+		{"discovery, oidc beside cluster", apiconstants.ServiceDiscovery, clusterPath, clusterOIDCBody, http.StatusForbidden},
+		{"discovery, cluster on the cluster route", apiconstants.ServiceDiscovery, clusterPath, clusterBody, http.StatusOK},
+		{"auth, cluster on the cluster route", apiconstants.ServiceAuth, clusterPath, clusterBody, http.StatusForbidden},
+		{"auth, cluster on config", apiconstants.ServiceAuth, configPath, clusterBody, http.StatusForbidden},
+		{"auth, self-registration on config", apiconstants.ServiceAuth, configPath, registerBody, http.StatusOK},
+		{"the analyzer, cluster on the cluster route", apiconstants.ServiceAnalyzer, clusterPath, clusterBody, http.StatusForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			client := installFake(t, defaultConfig())
 			r := httptest.NewRequestWithContext(t.Context(), http.MethodPatch, tt.path, strings.NewReader(tt.body))
-			r.Header.Set(dataconstants.HeaderServiceToken, tt.service)
+			r.Header.Set(apiconstants.HeaderServiceToken, tt.service)
 			w := httptest.NewRecorder()
 			guardedConfigRouter(t).ServeHTTP(w, r)
 
@@ -102,7 +102,7 @@ func TestConfigRoutesKeepEachServiceToItsOwnFields(t *testing.T) {
 func TestClusterRouteWritesTheStatus(t *testing.T) {
 	client := installFake(t, defaultConfig())
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPatch, clusterPath, strings.NewReader(clusterBody))
-	r.Header.Set(dataconstants.HeaderServiceToken, dataconstants.ServiceDiscovery)
+	r.Header.Set(apiconstants.HeaderServiceToken, apiconstants.ServiceDiscovery)
 	w := httptest.NewRecorder()
 	guardedConfigRouter(t).ServeHTTP(w, r)
 	if w.Code != http.StatusOK {

@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	kcoremanifest "github.com/telark/telark/internal/kcore/manifest"
-	"github.com/telark/telark/internal/kcore/resilience/retry"
+	"github.com/telark/telark/internal/kcore/resilience"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -36,7 +36,7 @@ func ReplaceUnstructured(
 		if ns := res.GetNamespace(); ns != constants.EmptyString {
 			ri = dyn.Resource(mapping.Resource).Namespace(ns)
 		}
-		err = retry.OnTransient(ctx, retry.DefaultApply(), func() error {
+		err = resilience.OnTransient(ctx, resilience.DefaultApply(), func() error {
 			return replaceOne(ctx, ri, &res, dryRun)
 		})
 		if err != nil {

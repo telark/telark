@@ -76,7 +76,7 @@ export interface PlanViolation {
   result: ViolationResult;
   message: string;
   timestamp: string;
-  // The Kubernetes username of the admission request; absent on Events from before 0.2.0.
+  // The Kubernetes username of the admission request.
   requestedBy?: string;
 }
 

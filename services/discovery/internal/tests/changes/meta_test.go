@@ -3,7 +3,7 @@ package changes
 import (
 	"testing"
 
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/changes"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )

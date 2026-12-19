@@ -11,15 +11,15 @@ import (
 	"sync"
 	"time"
 
-	restconstants "github.com/telark/telark/internal/rest/constants"
-	"github.com/telark/telark/internal/rest/response"
-	"github.com/telark/telark/internal/rest/utils/request"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/request"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
 var (
-	lg = constants.GetLogger(constants.PrefixOptimizer)
+	lg = logger.GetLogger(constants.PrefixOptimizer)
 	// Built from the same GenericResponse the live path encodes, so a hit and a
 	// render differ only in the message.
 	cachedEnvelope = sync.OnceValues(func() (prefix, suffix []byte) {
@@ -79,7 +79,7 @@ func (clh *CachedListHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	r = r.WithContext(ctx)
 	// An untagged no-cache read is fresh, since CRs are also written outside this service.
 	// Browsers add no-cache to every request that sets If-None-Match: a tagged one revalidates.
-	if r.Header.Get(restconstants.HeaderCacheControl) == restconstants.CacheControlNoCache &&
+	if r.Header.Get(apiconstants.HeaderCacheControl) == apiconstants.CacheControlNoCache &&
 		r.Header.Get(constants.HeaderIfNoneMatch) == constants.EmptyString {
 		clh.handler(w, r)
 		return
@@ -87,7 +87,7 @@ func (clh *CachedListHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	cacheKey := clh.cacheKey(r)
 	if etag := clh.etag(cacheKey); etag != constants.EmptyString {
 		w.Header().Set(constants.HeaderETag, etag)
-		w.Header().Set(restconstants.HeaderCacheControl, restconstants.CacheControlNoCache)
+		w.Header().Set(apiconstants.HeaderCacheControl, apiconstants.CacheControlNoCache)
 		// An expired blob is rebuilt: writes past this service never move the generation.
 		if request.MatchesIfNoneMatch(r.Header.Get(constants.HeaderIfNoneMatch), etag) && clh.blobCached(cacheKey) {
 			w.WriteHeader(http.StatusNotModified)
@@ -241,7 +241,7 @@ func refuseRender(w http.ResponseWriter, requestID, cacheKey string) {
 	lg.Warn(fmt.Sprintf(string(constants.WarnOptimizerRenderRefused), requestID, cacheKey))
 	w.Header().Del(constants.HeaderETag)
 	w.Header().Set(constants.HeaderRetryAfter, constants.ListRenderRetryAfter)
-	responseutils.LogAndSendResponse(w, http.StatusServiceUnavailable, response.OperationUnavailable,
+	response.LogAndSendResponse(w, http.StatusServiceUnavailable, response.OperationUnavailable,
 		string(constants.ErrOptimizerRenderBusy), nil, nil)
 }
 

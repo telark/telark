@@ -96,6 +96,6 @@ sweep due=12 reviewed=12 removed=0
 - **Order of writes.** The index is written after the document and removed after it, so it never lists a document that isn't there yet.
 - **Versions.** Every write raises the document's `version`, and the UI refetches on a newer one. A rebuilt document starts from the clock, so it never falls below what an open page holds.
 - **Card identity.** The id hashes the application, the workload's kind and name, and its namespace, so `web` in two namespaces gets two cards.
-- **The contract is Go's** (`internal/data/insights`, `internal/rest/endpoints/insights`). `core/constants.py` and `core/models.py` mirror its names.
+- **The contract is Go's** (`internal/api/insights`, `internal/api/endpoints/insights`). `core/constants.py` and `core/models.py` mirror its names.
 - **Read-only by construction.** The Kubernetes client has only a `get` method, and the ClusterRole grants no write and no ConfigMap or Secret read ([privileges](../../docs/security/README.md#kubernetes-privileges)).
 - **One replica.** Document writes share one in-process lock. More replicas would need a lock in Valkey.

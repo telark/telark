@@ -9,8 +9,9 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	userclient "github.com/telark/telark/internal/rest/clients/users"
+	userclient "github.com/telark/telark/internal/api/clients/users"
+	"github.com/telark/telark/internal/api/logger"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -18,7 +19,7 @@ import (
 	"github.com/telark/telark/services/auth/internal/helpers/shared"
 )
 
-var jitLg = constants.GetLogger(constants.LoggerPrefixAuthService)
+var jitLg = logger.GetLogger(constants.LoggerPrefixAuthService)
 
 func checkSelfRegistration(email string) error {
 	if !config.IsSelfRegistrationEnabled() {

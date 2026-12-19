@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/changes"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/gate"
@@ -208,7 +209,7 @@ func liveSnapshotForGeneration(ctx context.Context, a snapshotEnsureArgs, logged
 	}
 	merged := snapshot.MergeSnapshots(a.prev, snaps, snapshot.MaxSnapshots())
 	snapshot.DiscardSnapshots(snapshot.Pruned(a.prev, merged), deleteSnapshotFn(a.diffOpts))
-	constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Info(logged)
+	logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Info(logged)
 	return merged, hasValidSnapshotForGeneration(merged, a.nextGen)
 }
 
@@ -342,7 +343,7 @@ func handleChange(
 	}
 	normalizeApplicationChangeDescriptions(filtered)
 
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 
 	class := changes.ClassifyChanges(filtered)
 	severity := changes.DetermineSeverity(class, filtered)
@@ -421,7 +422,7 @@ func maybeAddSnapshotBestEffort(
 		ctx, createSnapshot, fresh, generation, application.ChangeClassInitial, historyshared.SeverityLow, takenAt,
 	)
 	if err != nil {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Error(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Error(
 			fmt.Sprintf(string(constants.ErrSnapshotBaselineCreateFailed), err),
 		)
 		return prev, err

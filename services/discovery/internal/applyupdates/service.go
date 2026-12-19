@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/logger"
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/logger"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	xstream "github.com/telark/telark/internal/x-ware/redis/stream"
 	xshared "github.com/telark/telark/internal/x-ware/shared"
 	"github.com/telark/telark/services/discovery/internal/constants"

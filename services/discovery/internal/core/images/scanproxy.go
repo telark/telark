@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )

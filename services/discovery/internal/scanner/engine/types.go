@@ -3,7 +3,7 @@ package engine
 import (
 	"time"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 )
 
 type (

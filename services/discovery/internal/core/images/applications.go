@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	imagedata "github.com/telark/telark/internal/api/images"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	corev1 "k8s.io/api/core/v1"
 )

@@ -3,8 +3,8 @@ package config
 import (
 	"testing"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"

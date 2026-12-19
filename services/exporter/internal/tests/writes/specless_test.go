@@ -6,8 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	k8stesting "k8s.io/client-go/testing"
@@ -43,7 +42,7 @@ func TestSpeclessRecordsAnswerEveryVerbAlike(t *testing.T) {
 func TestDecodableRecordsStillRead(t *testing.T) {
 	tests := []struct {
 		path string
-		md   base.Metadata
+		md   v1alpha1.Metadata
 		id   string
 	}{
 		{groupsPrefix + storedGroupID, groupMD, storedGroupID},
@@ -63,7 +62,7 @@ func TestSpeclessRecordsLeaveListsUp(t *testing.T) {
 	const kept = "kept-record"
 	tests := []struct {
 		path string
-		md   base.Metadata
+		md   v1alpha1.Metadata
 	}{
 		{strings.TrimSuffix(usersPrefix, pathSep), v1alpha1.UserMetadata},
 		{strings.TrimSuffix(groupsPrefix, pathSep), groupMD},

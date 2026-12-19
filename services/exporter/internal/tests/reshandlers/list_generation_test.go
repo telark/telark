@@ -10,8 +10,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/gorilla/mux"
 	"github.com/redis/go-redis/v9"
-	basemetadata "github.com/telark/telark/internal/data/metadata/base"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/services/exporter/internal/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	resshared "github.com/telark/telark/services/exporter/internal/handlers/resources/shared"
@@ -26,7 +25,7 @@ const (
 	writeResourceTy = constants.ResourceApplication
 )
 
-func noopDelete(http.ResponseWriter, basemetadata.Metadata, string) {}
+func noopDelete(http.ResponseWriter, metadata.Metadata, string) {}
 
 func namedReq(method string) *http.Request {
 	r := httptest.NewRequestWithContext(context.Background(), method, "/resource/"+testAppName, strings.NewReader(emptyJSONBody))

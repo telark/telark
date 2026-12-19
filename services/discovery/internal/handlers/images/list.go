@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"sync/atomic"
 
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/rest/response"
-	"github.com/telark/telark/internal/rest/utils/request"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/request"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/images"
 )
@@ -45,18 +45,18 @@ func send(w http.ResponseWriter, r *http.Request, data any, message messages.Mes
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(message), data, nil)
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(message), data, nil)
 }
 
 // Fails closed: without the excluded namespaces or Valkey the answer is a 503, never a partial inventory.
 func readFailed(w http.ResponseWriter, r *http.Request, err error) {
-	constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+	logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 		fmt.Sprintf(string(constants.WarnImagesReadFailed), r.URL.RequestURI(), err))
 	unavailable(w)
 }
 
 func unavailable(w http.ResponseWriter) {
 	w.Header().Set(constants.HeaderRetryAfter, strconv.Itoa(constants.ImagesRetryAfterSec))
-	responseutils.SendResponse(w, http.StatusServiceUnavailable, response.OperationError,
+	response.SendResponse(w, http.StatusServiceUnavailable, response.OperationError,
 		string(constants.InfoImagesUnavailable), nil)
 }

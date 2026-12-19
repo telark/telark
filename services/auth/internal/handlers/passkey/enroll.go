@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
+	dataerrors "github.com/telark/telark/internal/api/errors"
 	"github.com/telark/telark/services/auth/internal/authz"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"

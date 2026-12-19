@@ -7,14 +7,13 @@ import (
 	"slices"
 	"strings"
 
-	categorydata "github.com/telark/telark/internal/data/classification/category"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	userdata "github.com/telark/telark/internal/data/resources/user"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	categorydata "github.com/telark/telark/internal/api/classification/category"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	userdata "github.com/telark/telark/internal/api/resources/user"
+	"github.com/telark/telark/internal/api/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sessionutils "github.com/telark/telark/services/exporter/internal/utils/auth/session"
@@ -81,7 +80,7 @@ func callerIdentity(w http.ResponseWriter, r *http.Request) (xauthz.Identity, bo
 
 // A refusal is an expected answer, not a failure: like the route middleware's, it logs nothing.
 func denyForbidden(w http.ResponseWriter, message string) {
-	responseutils.SendResponse(w, http.StatusForbidden, response.OperationForbidden, message, nil)
+	response.SendResponse(w, http.StatusForbidden, response.OperationForbidden, message, nil)
 }
 
 // GuardUserPatch separates a profile edit from a privilege edit, and refuses
@@ -293,7 +292,7 @@ func noBootstrapMembers(w http.ResponseWriter, userIDs []string) bool {
 			continue
 		}
 		if err != nil {
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w, http.StatusServiceUnavailable, response.OperationUnavailable, string(constants.ErrResourceLookupFailed), nil, err,
 			)
 			return false
@@ -332,7 +331,7 @@ func groupsWithinCaller(w http.ResponseWriter, identity xauthz.Identity, groupID
 			continue
 		}
 		if err != nil {
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w, http.StatusServiceUnavailable, response.OperationUnavailable, string(constants.ErrResourceLookupFailed), nil, err,
 			)
 			return false
@@ -361,7 +360,7 @@ func guardReferences(w http.ResponseWriter, kind string, ids []string, hidden ma
 	for _, id := range ids {
 		deletion, err := lookupDeletion(kind, id)
 		if err != nil && !errors.Is(err, xauthz.ErrNotFound) {
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w, http.StatusServiceUnavailable, response.OperationUnavailable, string(constants.ErrResourceLookupFailed), nil, err,
 			)
 			return false
@@ -374,7 +373,7 @@ func guardReferences(w http.ResponseWriter, kind string, ids []string, hidden ma
 		return true
 	}
 	message := fmt.Sprintf(constants.ErrAuthzUnknownReferences, kind, strings.Join(missing, constants.ListSeparator))
-	responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, message, nil)
+	response.SendResponse(w, http.StatusBadRequest, response.OperationError, message, nil)
 	return false
 }
 
@@ -419,7 +418,7 @@ func GuardNotTerminating(w http.ResponseWriter, r *http.Request, deletionTimesta
 		return true
 	}
 
-	responseutils.LogAndSendResponse(w, http.StatusGone, response.OperationError, constants.ErrAuthzResourceBeingDeleted, nil, nil)
+	response.LogAndSendResponse(w, http.StatusGone, response.OperationError, constants.ErrAuthzResourceBeingDeleted, nil, nil)
 	return false
 }
 
@@ -433,7 +432,7 @@ func rolesWithinCaller(w http.ResponseWriter, identity xauthz.Identity, roleIDs 
 			continue
 		}
 		if err != nil {
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w, http.StatusServiceUnavailable, response.OperationUnavailable, string(constants.ErrResourceLookupFailed), nil, err,
 			)
 			return false
@@ -667,7 +666,7 @@ func GuardSelfSessionToken(w http.ResponseWriter, r *http.Request, token string)
 // cannot be used to probe which sessions exist.
 func GuardOwnSessionName(w http.ResponseWriter, r *http.Request, name string) bool {
 	return guardSessionOwner(w, r, name, func(w http.ResponseWriter) {
-		responseutils.LogAndSendResponse(w, http.StatusNotFound, response.OperationNotFound,
+		response.LogAndSendResponse(w, http.StatusNotFound, response.OperationNotFound,
 			string(constants.ErrSessionNotFound), nil, nil)
 	})
 }

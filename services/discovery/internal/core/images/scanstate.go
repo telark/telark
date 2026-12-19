@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 

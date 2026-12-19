@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/gorilla/mux"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"

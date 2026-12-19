@@ -4,7 +4,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	categorydata "github.com/telark/telark/internal/data/classification/category"
+	categorydata "github.com/telark/telark/internal/api/classification/category"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	categoryutil "github.com/telark/telark/services/exporter/internal/utils/classification/category"
 )

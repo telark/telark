@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )

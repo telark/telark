@@ -66,7 +66,7 @@ A client adds a pending rollback to the `Application`, and the controller replac
 
 ## Dependencies
 
-- **Shared packages:** `data`, `kcore`, `rest`, `x-ware`.
+- **Shared packages:** `api`, `kcore`, `x-ware`.
 - **Peers:** the exporter, the scanner, the registry reader, metrics-server and the kubelets.
 - **Valkey:** the streams `apps:updates`, `insights:jobs` and `images:scan`, and the [`images:*` keys](#image-inventory). It reads `notif:events`, `analyzer:*` and `images:vuln`. Coordination keys: [Valkey keys](../../docs/architecture/README.md#valkey-keys).
 

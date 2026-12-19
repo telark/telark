@@ -1,5 +1,5 @@
 GO_SERVICES := auth discovery exporter
-GO_PACKAGES := data rest kcore x-ware
+GO_PACKAGES := api kcore x-ware
 GO_CMDS     := telark
 GO_DIRS      := $(addprefix services/,$(GO_SERVICES)) $(addprefix internal/,$(GO_PACKAGES)) $(addprefix cmd/,$(GO_CMDS))
 CHART_DIR    := charts/telark

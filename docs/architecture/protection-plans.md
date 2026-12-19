@@ -4,7 +4,7 @@ How plans are implemented, for contributors and reviewers. [Concepts](../concept
 
 ## The resource
 
-The Go type is in `internal/data/plans/protectionplan.go`. The plan's id is its `metadata.name`.
+The Go type is in `internal/api/plans/protectionplan.go`. The plan's id is its `metadata.name`.
 
 - `scope`: `applications` or `namespaces`, with `exclusions` (kinds for both, named resources for applications only).
 - `policies`: ids and params of the [templates](../concepts.md#what-a-plan-contains).
@@ -40,7 +40,7 @@ The Go type is in `internal/data/plans/protectionplan.go`. The plan's id is its 
 
 ## Admission policies
 
-- **One policy per template and scope namespace**: a `NamespacedValidatingPolicy` (`policies.kyverno.io/v1`), which Kyverno evaluates only in its own namespace. `internal/data/policies/renderer.go` renders them.
+- **One policy per template and scope namespace**: a `NamespacedValidatingPolicy` (`policies.kyverno.io/v1`), which Kyverno evaluates only in its own namespace. `internal/api/policies/renderer.go` renders them.
 - **CEL conditions** hold the scope, the exclusions, and exemptions for controllers and platform writes. Audit plans skip server dry runs, which Kyverno would record as violations. Every user or cluster string goes through one literal encoder (`cel.go`), so it can't inject CEL.
 - **Kinds** are listed under their own API version, because Kyverno's report controller can't resolve a `*` version.
 - **Messages** name the plan and the requester, in the denial and in the Event.

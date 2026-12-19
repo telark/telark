@@ -3,9 +3,9 @@ package session
 import (
 	"net/http"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	authendpoints "github.com/telark/telark/internal/rest/endpoints/auth"
-	"github.com/telark/telark/internal/rest/response"
+	authdata "github.com/telark/telark/internal/api/auth"
+	authendpoints "github.com/telark/telark/internal/api/endpoints/auth"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sessionexp "github.com/telark/telark/services/exporter/internal/exporters/auth/session"

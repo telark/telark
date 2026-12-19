@@ -5,8 +5,8 @@ import (
 	"slices"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/policies"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/policies"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/coordination"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/validation"

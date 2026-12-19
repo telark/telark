@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/core/insightsindex"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )
@@ -33,7 +33,7 @@ func TestCatchUpServesAWriteAcknowledgedBeforeTheRequest(t *testing.T) {
 	f := newFixture(t)
 	open := card(idC1, application.InsightSeverityCritical, time.Hour)
 	f.put(t, nsShop, appWeb, scoreFirst, open)
-	f.resync(t)
+	f.refresh(t)
 
 	f.put(t, nsShop, appWeb, scoreSecond, dismissed(open))
 	testutil.Equal(t, "the index lags the write", triageOf(f.list(t, triageAll)), defaultView)
@@ -50,7 +50,7 @@ func TestCatchUpSkipsRedisWhenAReadStartedAfterTheRequest(t *testing.T) {
 	open := card(idC1, application.InsightSeverityCritical, time.Hour)
 	f.put(t, nsShop, appWeb, scoreFirst, open)
 	arrived := time.Now()
-	f.resync(t)
+	f.refresh(t)
 
 	f.put(t, nsShop, appWeb, scoreSecond, dismissed(open))
 	if err := f.idx.CatchUp(context.Background(), f.rdb, arrived); err != nil {

@@ -12,9 +12,9 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/plans"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	restmapper "github.com/telark/telark/internal/rest/mappers"
+	"github.com/telark/telark/internal/api/clients/shared"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/reports"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
@@ -151,7 +151,7 @@ func TestLedgerJSONRoundTripsThroughRealMapperAndKeysAreCamelCase(t *testing.T) 
 		}
 	}
 
-	mapped := restmapper.MapToJSONPayload(ledger)
+	mapped := shared.MapToJSONPayload(ledger)
 	if _, bad := mapped[""]; bad {
 		t.Fatalf("mapper produced an empty key: %v", mapped)
 	}

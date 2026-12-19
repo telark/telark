@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"

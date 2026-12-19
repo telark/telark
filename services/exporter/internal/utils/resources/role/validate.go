@@ -6,10 +6,9 @@ import (
 	"net/http"
 	"slices"
 
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	roleconstants "github.com/telark/telark/services/exporter/internal/utils/compute/role/constants"
@@ -50,7 +49,7 @@ func validateDenyRulesOrRespond(w http.ResponseWriter, scopes []roledata.ScopeAn
 		for _, rule := range *scope.Rules {
 			if !isKnownDenyRule(scope.Scope, rule) {
 				err := fmt.Errorf(string(constants.ErrRoleDenyRuleUnknown), rule, scope.Scope)
-				responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
+				response.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
 				return err
 			}
 		}
@@ -73,7 +72,7 @@ func isKnownDenyRule(scope, rule string) bool {
 
 func validateRoleName(role *roledata.AccessRole, w http.ResponseWriter) error {
 	if err := sharedutils.ValidateRequiredField(role.Name, string(constants.ErrRoleNameCannotBeEmpty)); err != nil {
-		responseutils.SendResponse(
+		response.SendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -87,7 +86,7 @@ func validateRoleName(role *roledata.AccessRole, w http.ResponseWriter) error {
 
 func validateRoleBasicFields(role *roledata.AccessRole, w http.ResponseWriter) error {
 	if role.Description == constants.EmptyString {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -99,7 +98,7 @@ func validateRoleBasicFields(role *roledata.AccessRole, w http.ResponseWriter) e
 	}
 
 	if role.CategoryRef == constants.EmptyString {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -111,7 +110,7 @@ func validateRoleBasicFields(role *roledata.AccessRole, w http.ResponseWriter) e
 	}
 
 	if len(role.ScopesAndPermissions) == constants.DefaultInitValue {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -127,7 +126,7 @@ func validateRoleBasicFields(role *roledata.AccessRole, w http.ResponseWriter) e
 
 func validateRoleComplexFields(role *roledata.AccessRole, w http.ResponseWriter) error {
 	if role.Validity == nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -139,7 +138,7 @@ func validateRoleComplexFields(role *roledata.AccessRole, w http.ResponseWriter)
 	}
 
 	if role.Protection == nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -155,7 +154,7 @@ func validateRoleComplexFields(role *roledata.AccessRole, w http.ResponseWriter)
 
 func ValidatePriorityCapOrRespond(w http.ResponseWriter, priority int) error {
 	if priority >= roleconstants.BuiltInRolePriorityBoost {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -174,7 +173,7 @@ func setRoleID(role *roledata.AccessRole, w http.ResponseWriter) error {
 		constants.RoleIDConfig,
 	)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,

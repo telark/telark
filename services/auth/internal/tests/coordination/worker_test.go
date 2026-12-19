@@ -8,7 +8,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/telark/telark/internal/data/resources/finalizers"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/auth/internal/constants"
 	"github.com/telark/telark/services/auth/internal/coordination/cleanup"
@@ -54,7 +54,7 @@ func workerNameFor(replicaID string) string {
 func waitForDLQ(rdb *redis.Client) bool {
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if rdb.XLen(context.Background(), constants.CleanupDLQStreamPrefix+finalizers.ResourceTypeUsers).Val() > constants.DefaultInitValue {
+		if rdb.XLen(context.Background(), constants.CleanupDLQStreamPrefix+v1alpha1.PluralUsers).Val() > constants.DefaultInitValue {
 			return true
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -68,7 +68,7 @@ func enqueueJob(t *testing.T, stream *cleanup.StreamOps, id string) {
 		t.Fatalf("EnsureGroup: %v", err)
 	}
 	_, err := stream.Enqueue(context.Background(), map[string]any{
-		constants.CleanupFieldResourceType: finalizers.ResourceTypeUsers,
+		constants.CleanupFieldResourceType: v1alpha1.PluralUsers,
 		constants.CleanupFieldResourceID:   id,
 	})
 	if err != nil {
@@ -81,7 +81,7 @@ func enqueueJob(t *testing.T, stream *cleanup.StreamOps, id string) {
 func TestManagerDrainsFailingJobToDLQ(t *testing.T) {
 	rdb, _ := testutil.RedisClient(t)
 	cfg := fastConfig()
-	resourceType := finalizers.ResourceTypeUsers
+	resourceType := v1alpha1.PluralUsers
 	stream := cleanup.NewStreamOps(xwareredis.NewStreamClient(rdb), resourceType, cfg.StreamMaxLen, cfg.XClaimMinIdle)
 	enqueueJob(t, stream, "u1")
 
@@ -101,7 +101,7 @@ func TestManagerReclaimsStalePendingJob(t *testing.T) {
 	rdb, mr := testutil.RedisClient(t)
 	cfg := fastConfig()
 	cfg.XClaimMinIdle = testCallTimeout
-	resourceType := finalizers.ResourceTypeUsers
+	resourceType := v1alpha1.PluralUsers
 	stream := cleanup.NewStreamOps(xwareredis.NewStreamClient(rdb), resourceType, cfg.StreamMaxLen, cfg.XClaimMinIdle)
 	enqueueJob(t, stream, "u3")
 
@@ -128,7 +128,7 @@ func TestManagerBacksOffBetweenAttempts(t *testing.T) {
 	cfg := fastConfig()
 	cfg.BackoffInitial = testBackoffInitial
 	cfg.BackoffMax = time.Second
-	resourceType := finalizers.ResourceTypeUsers
+	resourceType := v1alpha1.PluralUsers
 	stream := cleanup.NewStreamOps(xwareredis.NewStreamClient(rdb), resourceType, cfg.StreamMaxLen, cfg.XClaimMinIdle)
 	enqueueJob(t, stream, "u4")
 
@@ -155,7 +155,7 @@ func TestManagerBacksOffWhileRedisFails(t *testing.T) {
 	cfg := fastConfig()
 	cfg.BackoffInitial = testBackoffInitial
 	cfg.BackoffMax = time.Minute
-	resourceType := finalizers.ResourceTypeUsers
+	resourceType := v1alpha1.PluralUsers
 	stream := cleanup.NewStreamOps(xwareredis.NewStreamClient(rdb), resourceType, cfg.StreamMaxLen, cfg.XClaimMinIdle)
 
 	m := cleanup.NewManager(cfg, resourceType, stream, cleanup.NewDedup(rdb, cfg.DedupTTL), newReconciler(cfg), testReplicaID)
@@ -186,7 +186,7 @@ func TestManagerBacksOffWhileRedisFails(t *testing.T) {
 func TestLeaderLoopStartsManagers(t *testing.T) {
 	rdb, _ := testutil.RedisClient(t)
 	cfg := fastConfig()
-	resourceType := finalizers.ResourceTypeUsers
+	resourceType := v1alpha1.PluralUsers
 	stream := cleanup.NewStreamOps(xwareredis.NewStreamClient(rdb), resourceType, cfg.StreamMaxLen, cfg.XClaimMinIdle)
 	enqueueJob(t, stream, "u2")
 

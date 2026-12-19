@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	confighandler "github.com/telark/telark/services/exporter/internal/handlers/config"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

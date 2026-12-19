@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	reportsutil "github.com/telark/telark/services/exporter/internal/utils/reports"
 )

@@ -1,7 +1,7 @@
 package group
 
 import (
-	groupdata "github.com/telark/telark/internal/data/resources/group"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
 	resourcesshared "github.com/telark/telark/services/exporter/internal/utils/resources/shared"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )

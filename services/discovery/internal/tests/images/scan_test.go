@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	corev1 "k8s.io/api/core/v1"
 )
 

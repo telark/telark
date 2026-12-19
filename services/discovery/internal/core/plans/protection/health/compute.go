@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	policiesv1 "github.com/kyverno/api/api/policies.kyverno.io/v1"
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/policies"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/policies"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	protpolicies "github.com/telark/telark/services/discovery/internal/core/plans/protection/policies"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"

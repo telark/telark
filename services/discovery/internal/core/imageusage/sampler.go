@@ -11,8 +11,8 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/messages"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/messages"
 	kimages "github.com/telark/telark/internal/kcore/images"
 	"github.com/telark/telark/internal/kcore/resources/workload"
 	"github.com/telark/telark/services/discovery/internal/constants"

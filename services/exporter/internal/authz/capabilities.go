@@ -1,22 +1,22 @@
 package authz
 
 import (
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/base"
-	roleendpoints "github.com/telark/telark/internal/rest/endpoints/accessroles"
-	applicationendpoints "github.com/telark/telark/internal/rest/endpoints/applications"
-	authendpoints "github.com/telark/telark/internal/rest/endpoints/auth"
-	bootstrapendpoints "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	categoryendpoints "github.com/telark/telark/internal/rest/endpoints/categories"
-	cleanupendpoints "github.com/telark/telark/internal/rest/endpoints/cleanup"
-	configendpoints "github.com/telark/telark/internal/rest/endpoints/config"
-	groupendpoints "github.com/telark/telark/internal/rest/endpoints/groups"
-	notificationsendpoints "github.com/telark/telark/internal/rest/endpoints/notifications"
-	plansendpoints "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportsendpoints "github.com/telark/telark/internal/rest/endpoints/reports"
-	snapshotendpoints "github.com/telark/telark/internal/rest/endpoints/snapshots"
-	userendpoints "github.com/telark/telark/internal/rest/endpoints/users"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	"github.com/telark/telark/internal/api/constants"
+	roleendpoints "github.com/telark/telark/internal/api/endpoints/accessroles"
+	applicationendpoints "github.com/telark/telark/internal/api/endpoints/applications"
+	authendpoints "github.com/telark/telark/internal/api/endpoints/auth"
+	bootstrapendpoints "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	categoryendpoints "github.com/telark/telark/internal/api/endpoints/categories"
+	cleanupendpoints "github.com/telark/telark/internal/api/endpoints/cleanup"
+	configendpoints "github.com/telark/telark/internal/api/endpoints/config"
+	groupendpoints "github.com/telark/telark/internal/api/endpoints/groups"
+	notificationsendpoints "github.com/telark/telark/internal/api/endpoints/notifications"
+	plansendpoints "github.com/telark/telark/internal/api/endpoints/plans"
+	reportsendpoints "github.com/telark/telark/internal/api/endpoints/reports"
+	snapshotendpoints "github.com/telark/telark/internal/api/endpoints/snapshots"
+	userendpoints "github.com/telark/telark/internal/api/endpoints/users"
+	"github.com/telark/telark/internal/api/router"
 )
 
 // A service is Internal, and names the user it acts for, only on the routes it calls: its token is refused on
@@ -24,9 +24,9 @@ import (
 func Callers() map[string][]string {
 	callers := map[string][]string{}
 	for service, routes := range map[string][]string{
-		dataconstants.ServiceAuth:      authRoutes(),
-		dataconstants.ServiceDiscovery: discoveryRoutes(),
-		dataconstants.ServiceAnalyzer:  analyzerRoutes(),
+		constants.ServiceAuth:      authRoutes(),
+		constants.ServiceDiscovery: discoveryRoutes(),
+		constants.ServiceAnalyzer:  analyzerRoutes(),
 	} {
 		for _, route := range routes {
 			callers[route] = append(callers[route], service)

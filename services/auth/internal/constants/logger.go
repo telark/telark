@@ -1,7 +1,5 @@
 package constants
 
-import "github.com/telark/telark/internal/data/logger"
-
 const (
 	LoggerPrefixAuthService = "AuthService: "
 	LoggerPrefixHandler     = "Handler: "
@@ -11,7 +9,3 @@ const (
 	LoggerPrefixAsync       = "Async: "
 	LoggerPrefixCleanup     = "Cleanup: "
 )
-
-func GetLogger(prefix string) *logger.CustomLogger {
-	return logger.GetLogger(prefix)
-}

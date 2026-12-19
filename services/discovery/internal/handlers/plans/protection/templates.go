@@ -3,14 +3,13 @@ package protection
 import (
 	"net/http"
 
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/response"
 )
 
 func GetTemplates(w http.ResponseWriter, _ *http.Request) {
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

@@ -1,6 +1,6 @@
 # Security model
 
-How Telark authenticates people and services, authorizes each request, and what it may do in the cluster. To report a vulnerability, see [SECURITY.md](../../SECURITY.md). Paths starting `x-ware/`, `data/` or `rest/` are under `internal/`.
+How Telark authenticates people and services, authorizes each request, and what it may do in the cluster. To report a vulnerability, see [SECURITY.md](../../SECURITY.md). Paths starting `x-ware/` or `api/` are under `internal/`.
 
 ## Trust boundaries
 
@@ -54,7 +54,7 @@ Four public starts write to Valkey before the caller proves anything, so auth li
 
 The pinned account's passkey signs the session it opens, so a session written straight to the API server, or created on auth's word, resolves to nobody (`services/exporter/internal/bootstrap/proof.go`).
 
-- **Start.** Auth creates the session, its token and times at the start and keeps them until the finish in a 60-second cookie, `telark_signin` (same attributes and host prefix), never in Valkey. The challenge binds the session's name and both times (`BindingOf` in `data/auth/webauthn.go`).
+- **Start.** Auth creates the session, its token and times at the start and keeps them until the finish in a 60-second cookie, `telark_signin` (same attributes and host prefix), never in Valkey. The challenge binds the session's name and both times (`BindingOf` in `api/auth/webauthn.go`).
 - **Finish.** It refuses a cookie naming another session than the signed challenge.
 - **Create.** The exporter requires a valid assertion of an anchored passkey for that binding, read on the API server's status, with a start within 5 minutes of its clock and a lifetime of at most `SESSION_EXPIRY` (403 otherwise).
 - **Each use.** The exporter checks the proof again whenever it resolves the session: an unproven one is expired (410), and an unreadable status is a fault. A passkey that leaves the anchor therefore ends its sessions at their next request.
@@ -153,7 +153,7 @@ auth, discovery and the exporter wrap their router with the same middleware (`ha
 - The user must be active. Their own roles and their groups' roles count only while `Active` and unexpired, and an expiry that doesn't parse counts as expired. Records being deleted grant nothing. A missing group or role is skipped, while a backend error fails the request.
 - **Deny first.** A deny rule (`<scope>.<action>.deny`) on the route's scope or on `ALL` refuses whatever any role grants. Then the stronger of the scope's level and the `ALL` level must cover the route.
 
-### Peer calls (`rest/clients`)
+### Peer calls (`api/clients`)
 
 - Path parameters are escaped and redirects never followed, so a crafted name can't steer a service-token call to another route.
 - Lookups that feed authorization skip the response cache, so a planted entry can't change a grant.
@@ -312,7 +312,7 @@ With `app.auth.bootstrap.deviceBoundOnly` (off by default, [settings](../CONFIGU
 
 ## Input validation
 
-Typed text goes through one shared check (`internal/data/text`), which trims, refuses invalid UTF-8, control characters and invisible format characters (zero-width, bidi overrides), and enforces length, character set and item count. A refusal is a 400 naming the field. Text nobody typed, such as session device metadata, is cleaned and cut instead.
+Typed text goes through one shared check (`internal/api/text`), which trims, refuses invalid UTF-8, control characters and invisible format characters (zero-width, bidi overrides), and enforces length, character set and item count. A refusal is a 400 naming the field. Text nobody typed, such as session device metadata, is cleaned and cut instead.
 
 - **Two layers.** Handler limits are constants in each service (the exporter's in `services/exporter/internal/constants/inputs.go`), and the CRD schemas in `charts/telark-crds` mirror them, so a write that skips the handler is still refused (422, or 400 on the config route).
 - **Names.** Usernames, group and role names take `[a-zA-Z0-9_-]`, and namespaces are DNS-1123 labels.

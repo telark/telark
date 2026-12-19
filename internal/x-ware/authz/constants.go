@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/telark/telark/internal/data/constants"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/rest/clients/shared"
+	"github.com/telark/telark/internal/api/clients/shared"
+	"github.com/telark/telark/internal/api/constants"
+	dataerrors "github.com/telark/telark/internal/api/errors"
 )
 
 // Stripped from every request before routing: they name an identity, so a

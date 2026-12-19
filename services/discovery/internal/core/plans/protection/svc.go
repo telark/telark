@@ -10,11 +10,11 @@ import (
 
 	policiesv1 "github.com/kyverno/api/api/policies.kyverno.io/v1"
 
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/policies"
-	globalshared "github.com/telark/telark/internal/data/shared"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/policies"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"

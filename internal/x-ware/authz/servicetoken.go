@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	globalshared "github.com/telark/telark/internal/data/shared"
+	"github.com/telark/telark/internal/api/constants"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	authenticationclient "k8s.io/client-go/kubernetes/typed/authentication/v1"
@@ -20,11 +20,11 @@ import (
 // The API server stays the authority on a caller's token: this side only maps the ServiceAccount it
 // names, in the release namespace, to the service the chart listed for it.
 func NewServiceVerifierFromEnv(reviews authenticationclient.TokenReviewInterface) (ServiceVerifier, error) {
-	callers := os.Getenv(dataconstants.EnvServiceCallers)
+	callers := os.Getenv(constants.EnvServiceCallers)
 	accounts := map[string]string{}
 	for pair := range strings.SplitSeq(callers, callerSeparator) {
 		service, account, found := strings.Cut(strings.TrimSpace(pair), callerAssignment)
-		if !found || service == dataconstants.EmptyString || account == dataconstants.EmptyString {
+		if !found || service == constants.EmptyString || account == constants.EmptyString {
 			return nil, fmt.Errorf(string(dataerrors.ErrAuthzServiceCallerUnset), callers)
 		}
 		user := fmt.Sprintf(accountUserFormat, globalshared.ReleaseNamespace(), account)
@@ -42,17 +42,17 @@ func (v *tokenReviewVerifier) ServiceForToken(ctx context.Context, token string)
 	service, cached := v.cachedVerdict(key)
 	if !cached {
 		review, err := v.reviews.Create(ctx, &authenticationv1.TokenReview{
-			Spec: authenticationv1.TokenReviewSpec{Token: token, Audiences: []string{dataconstants.ServiceTokenAudience}},
+			Spec: authenticationv1.TokenReviewSpec{Token: token, Audiences: []string{constants.ServiceTokenAudience}},
 		}, metav1.CreateOptions{})
 		if err != nil {
-			return dataconstants.EmptyString, fmt.Errorf(string(dataerrors.ErrAuthzTokenReviewFailed), err)
+			return constants.EmptyString, fmt.Errorf(string(dataerrors.ErrAuthzTokenReviewFailed), err)
 		}
 		service = v.serviceFor(review.Status)
 		v.storeVerdict(key, service)
 	}
 
-	if service == dataconstants.EmptyString {
-		return dataconstants.EmptyString, ErrServiceTokenInvalid
+	if service == constants.EmptyString {
+		return constants.EmptyString, ErrServiceTokenInvalid
 	}
 	return service, nil
 }
@@ -60,8 +60,8 @@ func (v *tokenReviewVerifier) ServiceForToken(ctx context.Context, token string)
 // An API server that ignores audiences answers with none, so a token minted for another audience
 // would pass as ours unless the answer names it.
 func (v *tokenReviewVerifier) serviceFor(status authenticationv1.TokenReviewStatus) string {
-	if !status.Authenticated || !slices.Contains(status.Audiences, dataconstants.ServiceTokenAudience) {
-		return dataconstants.EmptyString
+	if !status.Authenticated || !slices.Contains(status.Audiences, constants.ServiceTokenAudience) {
+		return constants.EmptyString
 	}
 	return v.accounts[status.User.Username]
 }
@@ -71,7 +71,7 @@ func (v *tokenReviewVerifier) cachedVerdict(key [sha256.Size]byte) (string, bool
 	defer v.mu.Unlock()
 	verdict, found := v.verdicts[key]
 	if !found || !time.Now().Before(verdict.expires) {
-		return dataconstants.EmptyString, false
+		return constants.EmptyString, false
 	}
 	return verdict.service, true
 }

@@ -1,28 +1,20 @@
 package workload
 
 import (
-	"fmt"
+	"context"
 
 	"github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	"github.com/telark/telark/internal/kcore/resilience/timeout"
 	k8sbatchv1 "k8s.io/api/batch/v1"
 	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 )
 
 func GetJobsByNamespace(namespace string) ([]k8sbatchv1.Job, error) {
-	client, err := k8sclient.InitKubernetesClient()
-	if err != nil {
-		return nil, err
-	}
-
-	ctx, cancel := timeout.ContextWithTimeoutCause(constants.WorkloadListTimeout)
-	defer cancel()
-
-	jobs, err := client.BatchV1().Jobs(namespace).List(ctx, k8smetav1.ListOptions{})
-	if err != nil {
-		k8sclient.GetLogger().Error(fmt.Sprintf(string(constants.ErrFailedToFetchJobs), namespace, err))
-		return nil, err
-	}
-	return jobs.Items, nil
+	return k8sclient.List(constants.WorkloadListTimeout,
+		func(ctx context.Context, c *kubernetes.Clientset) (*k8sbatchv1.JobList, error) {
+			return c.BatchV1().Jobs(namespace).List(ctx, k8smetav1.ListOptions{})
+		},
+		func(l *k8sbatchv1.JobList) []k8sbatchv1.Job { return l.Items },
+		constants.ErrFailedToFetchJobs, namespace)
 }

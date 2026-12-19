@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/constants"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/auth/internal/authz"
 	"github.com/telark/telark/services/auth/internal/tests/testutil"
@@ -21,7 +21,7 @@ const (
 
 // The exporter knows a session only by the name the token hashes to.
 func sessionByName(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get(dataconstants.HeaderSessionToken) != authdata.SessionName(liveToken) {
+	if r.Header.Get(constants.HeaderSessionToken) != authdata.SessionName(liveToken) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}

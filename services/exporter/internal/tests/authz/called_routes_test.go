@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/base"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	"github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/services/exporter/internal/authz"
 )
 
@@ -27,10 +27,10 @@ const (
 	testsDir     = "tests"
 	goSuffix     = ".go"
 	testSuffix   = "_test.go"
-	clientsPath  = modulePath + "/internal/rest/clients/"
+	clientsPath  = modulePath + "/internal/api/clients/"
 	authzPath    = modulePath + "/services/exporter/internal/authz"
-	endpointType = modulePath + "/internal/rest/base.Endpoint"
-	routerKey    = modulePath + "/internal/rest/router.Key"
+	endpointType = modulePath + "/internal/api/base.Endpoint"
+	routerKey    = modulePath + "/internal/api/router.Key"
 	keyArguments = 2
 )
 
@@ -261,7 +261,7 @@ func (m *module) nameOf(expr ast.Expr) string {
 func TestEveryRouteAServiceCallsIsInItsMap(t *testing.T) {
 	m := newModule()
 	routes, callers := m.routes(t), authz.Callers()
-	for _, service := range []string{dataconstants.ServiceAuth, dataconstants.ServiceDiscovery} {
+	for _, service := range []string{constants.ServiceAuth, constants.ServiceDiscovery} {
 		called := false
 		for endpoint := range m.endpoints(t, service) {
 			for _, key := range routes[endpoint] {

@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	policiesv1 "github.com/kyverno/api/api/policies.kyverno.io/v1"
-	"github.com/telark/telark/internal/data/plans"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 

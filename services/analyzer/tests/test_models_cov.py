@@ -30,7 +30,7 @@ from core.models import (  # noqa: E402
     to_json,
 )
 
-# internal/data/resources/application/insights.go:42-81
+# internal/api/resources/application/insights.go:42-81
 GO_INSIGHT_TAGS = [
     "id", "kind", "subject", "title", "summary", "confidence", "severity", "status",
     "evidence", "firstSeenAt", "lastSeenAt", "resolvedAt", "runs",

@@ -571,7 +571,7 @@ export const PLAN_CARD_MAX_TAGS = 2;
 // Health states that earn a filled pill on a running plan; the rest are a dot and muted text.
 export const PLAN_LOUD_HEALTH: readonly PlanHealth[] = ['drifted', 'degraded'];
 
-// mirrors internal/data constants.CategoryIDEnvProduction
+// mirrors internal/api constants.CategoryIDEnvProduction
 export const PLAN_APPROVAL = {
   PRODUCTION_ENVIRONMENT_ID: 'cat-00002-0001-0001',
 } as const;

@@ -5,8 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -64,7 +63,7 @@ func (n jsonNamespace) Create(
 func TestCreatesLand(t *testing.T) {
 	cases := []struct {
 		name, path, body string
-		md               base.Metadata
+		md               v1alpha1.Metadata
 	}{
 		{"user", usersPath, newUser, v1alpha1.UserMetadata},
 		{"group", groupsPath, newGroup, v1alpha1.GroupMetadata},
@@ -91,7 +90,7 @@ func TestCreatesLand(t *testing.T) {
 
 // Before any pin, a marked account the service creates takes the marker off every other account.
 func TestAMarkedCreateBeforeThePinMovesTheMarker(t *testing.T) {
-	config := object(v1alpha1.TelarkConfigMetadata, constants.TelarkConfigResourceName, map[string]any{}, nil)
+	config := object(v1alpha1.TelarkConfigMetadata, v1alpha1.TelarkConfigSingleton, map[string]any{}, nil)
 	client := installFake(t, crSeed(v1alpha1.TelarkConfigMetadata, config), adminUser(t, bootstrapUser, nil, nil, true))
 	k8sclient.SetDynamicClient(jsonCreates{client})
 

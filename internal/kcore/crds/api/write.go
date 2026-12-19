@@ -3,11 +3,11 @@ package api
 import (
 	"context"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/data/metadata/base"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/constants"
-	"github.com/telark/telark/internal/kcore/resilience/timeout"
+	"github.com/telark/telark/internal/kcore/resilience"
 	"github.com/telark/telark/internal/kcore/shared"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -18,13 +18,13 @@ import (
 
 type writeFn func(ctx context.Context, client dynamic.ResourceInterface) (*unstructured.Unstructured, error)
 
-func performRetryingWrite(name string, metadata base.Metadata, op writeFn) shared.KubernetesAPIData {
+func performRetryingWrite(name string, metadata v1alpha1.Metadata, op writeFn) shared.KubernetesAPIData {
 	return performWrite(name, metadata, retry.DefaultRetry, k8serrors.IsConflict, op)
 }
 
 func performWrite(
 	name string,
-	metadata base.Metadata,
+	metadata v1alpha1.Metadata,
 	backoff wait.Backoff,
 	retriable func(error) bool,
 	op writeFn,
@@ -33,7 +33,7 @@ func performWrite(
 	if !prep.ok {
 		return prep.errEnvelope
 	}
-	ctx, cancel := timeout.ContextWithTimeoutCause(constants.CrdPatchTimeout)
+	ctx, cancel := resilience.ContextWithTimeoutCause(constants.CrdPatchTimeout)
 	defer cancel()
 
 	var resource *unstructured.Unstructured

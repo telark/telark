@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	restbase "github.com/telark/telark/internal/rest/base"
-	"github.com/telark/telark/internal/rest/router"
+	restbase "github.com/telark/telark/internal/api/base"
+	"github.com/telark/telark/internal/api/constants"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/internal/x-ware/authz"
 )
 
@@ -45,10 +45,10 @@ type stubResolver struct {
 
 func (s stubResolver) UserIDForToken(token string) (string, error) {
 	if s.userErr != nil {
-		return dataconstants.EmptyString, s.userErr
+		return constants.EmptyString, s.userErr
 	}
 	if token != testSessionToken {
-		return dataconstants.EmptyString, authz.ErrNotFound
+		return constants.EmptyString, authz.ErrNotFound
 	}
 	return s.userID, nil
 }
@@ -66,7 +66,7 @@ func (s stubServices) ServiceForToken(_ context.Context, token string) (string, 
 	if service, found := s[token]; found {
 		return service, nil
 	}
-	return dataconstants.EmptyString, authz.ErrServiceTokenInvalid
+	return constants.EmptyString, authz.ErrServiceTokenInvalid
 }
 
 var errStub = &stubError{}
@@ -117,7 +117,7 @@ func serve(t *testing.T, config authz.Config, r *http.Request) (*httptest.Respon
 
 	next := http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
 		got.called = true
-		got.userID = req.Header.Get(dataconstants.HeaderUserID)
+		got.userID = req.Header.Get(constants.HeaderUserID)
 		got.identity, _ = authz.FromContext(req.Context())
 	})
 
@@ -130,7 +130,7 @@ func serve(t *testing.T, config authz.Config, r *http.Request) (*httptest.Respon
 func request(routeKey string) *http.Request {
 	r := httptest.NewRequestWithContext(context.Background(), http.MethodPatch, "/v1/users/u-1", nil)
 	r.Header.Set(testRouteHeader, routeKey)
-	r.Header.Set(dataconstants.HeaderRequestedWith, "XMLHttpRequest")
+	r.Header.Set(constants.HeaderRequestedWith, "XMLHttpRequest")
 	return r
 }
 
@@ -139,7 +139,7 @@ func request(routeKey string) *http.Request {
 // read, a header token or the service token needs none.
 func TestSessionCookieAndCSRF(t *testing.T) {
 	resolver := stubResolver{userID: testUserID, grants: authz.Grants{Levels: levels(roledata.ScopeUsers, roledata.PermissionLevelOwner)}}
-	cookie := &http.Cookie{Name: dataconstants.CookieSession, Value: testSessionToken, Secure: true, HttpOnly: true,
+	cookie := &http.Cookie{Name: constants.CookieSession, Value: testSessionToken, Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteStrictMode}
 	cases := []struct {
 		name   string
@@ -151,24 +151,24 @@ func TestSessionCookieAndCSRF(t *testing.T) {
 	}{
 		{"cookie change with the header", http.MethodPatch, testRouteKey, func(r *http.Request) {
 			r.AddCookie(cookie)
-			r.Header.Set(dataconstants.HeaderRequestedWith, "XMLHttpRequest")
+			r.Header.Set(constants.HeaderRequestedWith, "XMLHttpRequest")
 		}, http.StatusOK, testUserID},
 		{"cookie change without it", http.MethodPatch, testRouteKey, func(r *http.Request) { r.AddCookie(cookie) },
-			http.StatusForbidden, dataconstants.EmptyString},
+			http.StatusForbidden, constants.EmptyString},
 		{"cookie read", http.MethodGet, testAuthedKey, func(r *http.Request) { r.AddCookie(cookie) }, http.StatusOK, testUserID},
 		{"header token change", http.MethodPatch, testRouteKey, func(r *http.Request) {
-			r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
+			r.Header.Set(constants.HeaderSessionToken, testSessionToken)
 		}, http.StatusOK, testUserID},
 		{"header beats cookie", http.MethodGet, testAuthedKey, func(r *http.Request) {
 			r.AddCookie(cookie)
-			r.Header.Set(dataconstants.HeaderSessionToken, "st-other")
-		}, http.StatusUnauthorized, dataconstants.EmptyString},
+			r.Header.Set(constants.HeaderSessionToken, "st-other")
+		}, http.StatusUnauthorized, constants.EmptyString},
 		{"service token change", http.MethodPost, testInternalKey, func(r *http.Request) {
-			r.Header.Set(dataconstants.HeaderServiceToken, testServiceToken)
-		}, http.StatusOK, dataconstants.EmptyString},
+			r.Header.Set(constants.HeaderServiceToken, testServiceToken)
+		}, http.StatusOK, constants.EmptyString},
 		{"public change without the header", http.MethodPost, testPublicKey, func(*http.Request) {}, http.StatusForbidden,
-			dataconstants.EmptyString},
-		{"public read", http.MethodGet, testPublicKey, func(*http.Request) {}, http.StatusOK, dataconstants.EmptyString},
+			constants.EmptyString},
+		{"public read", http.MethodGet, testPublicKey, func(*http.Request) {}, http.StatusOK, constants.EmptyString},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -198,18 +198,18 @@ func TestDuplicateSessionCookies(t *testing.T) {
 		header string
 		want   int
 	}{
-		{testAuthedKey, dataconstants.EmptyString, http.StatusUnauthorized},
-		{testPublicKey, dataconstants.EmptyString, http.StatusOK},
+		{testAuthedKey, constants.EmptyString, http.StatusUnauthorized},
+		{testPublicKey, constants.EmptyString, http.StatusOK},
 		{testAuthedKey, testSessionToken, http.StatusOK},
 	}
 	for _, c := range cases {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/users/u-1", nil)
 		r.Header.Set(testRouteHeader, c.route)
-		if c.header != dataconstants.EmptyString {
-			r.Header.Set(dataconstants.HeaderSessionToken, c.header)
+		if c.header != constants.EmptyString {
+			r.Header.Set(constants.HeaderSessionToken, c.header)
 		}
 		for _, value := range []string{testSessionToken, "planted"} {
-			r.AddCookie(&http.Cookie{Name: dataconstants.CookieSession, Value: value, Secure: true, HttpOnly: true,
+			r.AddCookie(&http.Cookie{Name: constants.CookieSession, Value: value, Secure: true, HttpOnly: true,
 				SameSite: http.SameSiteStrictMode})
 		}
 		rec, got := serve(t, newTestConfig(resolver), r)
@@ -225,9 +225,9 @@ func TestDuplicateSessionCookies(t *testing.T) {
 // An https install reads only __Host-telark_session: it signs in, a plain cookie alone is no session, and a plain one
 // beside it (planted by a sibling host) is no duplicate.
 func TestHostPrefixedSessionCookie(t *testing.T) {
-	t.Setenv(dataconstants.EnvSessionCookieHostPrefix, "true")
+	t.Setenv(constants.EnvSessionCookieHostPrefix, "true")
 	resolver := stubResolver{userID: testUserID, grants: authz.Grants{Levels: levels(roledata.ScopeUsers, roledata.PermissionLevelOwner)}}
-	hostCookie := dataconstants.CookieSessionHostPrefix + dataconstants.CookieSession
+	hostCookie := constants.CookieSessionHostPrefix + constants.CookieSession
 	if name := authz.SessionCookieName(); name != hostCookie {
 		t.Fatalf("SessionCookieName() = %q, want %q", name, hostCookie)
 	}
@@ -237,8 +237,8 @@ func TestHostPrefixedSessionCookie(t *testing.T) {
 		want    int
 	}{
 		{"host-prefixed", map[string]string{hostCookie: testSessionToken}, http.StatusOK},
-		{"plain alone", map[string]string{dataconstants.CookieSession: testSessionToken}, http.StatusUnauthorized},
-		{"plain beside it", map[string]string{hostCookie: testSessionToken, dataconstants.CookieSession: "planted"}, http.StatusOK},
+		{"plain alone", map[string]string{constants.CookieSession: testSessionToken}, http.StatusUnauthorized},
+		{"plain beside it", map[string]string{hostCookie: testSessionToken, constants.CookieSession: "planted"}, http.StatusOK},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -281,7 +281,7 @@ func TestNewRejectsIncompleteConfig(t *testing.T) {
 func TestUnmappedRouteIsDenied(t *testing.T) {
 	config := newTestConfig(stubResolver{})
 	r := request("route:never-registered")
-	r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
+	r.Header.Set(constants.HeaderSessionToken, testSessionToken)
 
 	rec, got := serve(t, config, r)
 
@@ -306,7 +306,7 @@ func TestMissingSessionTokenIsUnauthorized(t *testing.T) {
 
 func TestInvalidSessionTokenIsUnauthorized(t *testing.T) {
 	r := request(testRouteKey)
-	r.Header.Set(dataconstants.HeaderSessionToken, "st-bogus")
+	r.Header.Set(constants.HeaderSessionToken, "st-bogus")
 
 	rec, got := serve(t, newTestConfig(stubResolver{userID: testUserID}), r)
 
@@ -338,7 +338,7 @@ func TestResolverErrorsAreVerdictsOrOutages(t *testing.T) {
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			r := request(testRouteKey)
-			r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
+			r.Header.Set(constants.HeaderSessionToken, testSessionToken)
 
 			rec, got := serve(t, newTestConfig(tc.resolver), r)
 
@@ -361,14 +361,14 @@ func TestOnlySuspensionCarriesRefusalCode(t *testing.T) {
 		wantCode string
 	}{
 		"user suspended":     {stubResolver{userID: testUserID, grantsErr: authz.ErrUserSuspended}, "account_suspended"},
-		"user not active":    {stubResolver{userID: testUserID, grantsErr: authz.ErrUserNotActive}, dataconstants.EmptyString},
-		"missing permission": {stubResolver{userID: testUserID, grants: readOnly}, dataconstants.EmptyString},
+		"user not active":    {stubResolver{userID: testUserID, grantsErr: authz.ErrUserNotActive}, constants.EmptyString},
+		"missing permission": {stubResolver{userID: testUserID, grants: readOnly}, constants.EmptyString},
 	}
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			r := request(testRouteKey)
-			r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
+			r.Header.Set(constants.HeaderSessionToken, testSessionToken)
 
 			rec, _ := serve(t, newTestConfig(tc.resolver), r)
 
@@ -391,7 +391,7 @@ func TestInsufficientLevelIsForbidden(t *testing.T) {
 		grants: authz.Grants{Levels: levels(roledata.ScopeUsers, roledata.PermissionLevelReadOnly)},
 	}
 	r := request(testRouteKey)
-	r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
+	r.Header.Set(constants.HeaderSessionToken, testSessionToken)
 
 	rec, got := serve(t, newTestConfig(resolver), r)
 
@@ -409,7 +409,7 @@ func TestSufficientLevelIsAllowed(t *testing.T) {
 		grants: authz.Grants{Levels: levels(roledata.ScopeUsers, roledata.PermissionLevelOwner)},
 	}
 	r := request(testRouteKey)
-	r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
+	r.Header.Set(constants.HeaderSessionToken, testSessionToken)
 
 	rec, got := serve(t, newTestConfig(resolver), r)
 
@@ -430,7 +430,7 @@ func TestWildcardScopeGrantsAccess(t *testing.T) {
 		grants: authz.Grants{Levels: levels(roledata.ScopeAll, roledata.PermissionLevelAdmin)},
 	}
 	r := request(testRouteKey)
-	r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
+	r.Header.Set(constants.HeaderSessionToken, testSessionToken)
 
 	rec, _ := serve(t, newTestConfig(resolver), r)
 
@@ -448,7 +448,7 @@ func TestDenyRuleBeatsGrantedLevel(t *testing.T) {
 		},
 	}
 	r := request(testRouteKey)
-	r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
+	r.Header.Set(constants.HeaderSessionToken, testSessionToken)
 
 	rec, got := serve(t, newTestConfig(resolver), r)
 
@@ -473,7 +473,7 @@ func TestUnrelatedDenyRuleDoesNotBlockScope(t *testing.T) {
 		},
 	}
 	r := request(testRouteKey)
-	r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
+	r.Header.Set(constants.HeaderSessionToken, testSessionToken)
 
 	rec, got := serve(t, newTestConfig(resolver), r)
 
@@ -501,10 +501,10 @@ func TestClientSuppliedUserIDIsOverwritten(t *testing.T) {
 		grants: authz.Grants{Levels: levels(roledata.ScopeUsers, roledata.PermissionLevelOwner)},
 	}
 	r := request(testRouteKey)
-	r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
-	r.Header.Set(dataconstants.HeaderUserID, spoofedUserID)
-	r.Header.Set(dataconstants.HeaderUsername, "attacker")
-	r.Header.Set(dataconstants.HeaderEmail, "attacker@example.com")
+	r.Header.Set(constants.HeaderSessionToken, testSessionToken)
+	r.Header.Set(constants.HeaderUserID, spoofedUserID)
+	r.Header.Set(constants.HeaderUsername, "attacker")
+	r.Header.Set(constants.HeaderEmail, "attacker@example.com")
 
 	_, got := serve(t, newTestConfig(resolver), r)
 
@@ -515,7 +515,7 @@ func TestClientSuppliedUserIDIsOverwritten(t *testing.T) {
 
 func TestSpoofedHeadersStrippedOnDeniedRequest(t *testing.T) {
 	r := request(testRouteKey)
-	r.Header.Set(dataconstants.HeaderUserID, spoofedUserID)
+	r.Header.Set(constants.HeaderUserID, spoofedUserID)
 
 	rec, got := serve(t, newTestConfig(stubResolver{}), r)
 
@@ -540,18 +540,18 @@ func TestPublicRouteSkipsAuthentication(t *testing.T) {
 
 func TestPublicRouteStillStripsSpoofedHeaders(t *testing.T) {
 	r := request(testPublicKey)
-	r.Header.Set(dataconstants.HeaderUserID, spoofedUserID)
+	r.Header.Set(constants.HeaderUserID, spoofedUserID)
 
 	_, got := serve(t, newTestConfig(stubResolver{}), r)
 
-	if got.userID != dataconstants.EmptyString {
+	if got.userID != constants.EmptyString {
 		t.Errorf("public route forwarded spoofed user %q", got.userID)
 	}
 }
 
 func TestInternalRouteRequiresServiceToken(t *testing.T) {
 	r := request(testInternalKey)
-	r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
+	r.Header.Set(constants.HeaderSessionToken, testSessionToken)
 
 	rec, got := serve(t, newTestConfig(stubResolver{userID: testUserID}), r)
 
@@ -565,7 +565,7 @@ func TestInternalRouteRequiresServiceToken(t *testing.T) {
 
 func TestValidServiceTokenAllowsInternalRoute(t *testing.T) {
 	r := request(testInternalKey)
-	r.Header.Set(dataconstants.HeaderServiceToken, testServiceToken)
+	r.Header.Set(constants.HeaderServiceToken, testServiceToken)
 
 	rec, got := serve(t, newTestConfig(stubResolver{}), r)
 
@@ -580,7 +580,7 @@ func TestValidServiceTokenAllowsInternalRoute(t *testing.T) {
 // A receiver no service calls has no verifier, so it refuses every service token, a valid one included.
 func TestServiceTokenWithoutVerifierIsUnauthorized(t *testing.T) {
 	r := request(testInternalKey)
-	r.Header.Set(dataconstants.HeaderServiceToken, testServiceToken)
+	r.Header.Set(constants.HeaderServiceToken, testServiceToken)
 	config := newTestConfig(stubResolver{})
 	config.Services = nil
 
@@ -593,7 +593,7 @@ func TestServiceTokenWithoutVerifierIsUnauthorized(t *testing.T) {
 
 func TestWrongServiceTokenIsUnauthorized(t *testing.T) {
 	r := request(testInternalKey)
-	r.Header.Set(dataconstants.HeaderServiceToken, "svc-wrong")
+	r.Header.Set(constants.HeaderServiceToken, "svc-wrong")
 
 	rec, got := serve(t, newTestConfig(stubResolver{}), r)
 
@@ -624,8 +624,8 @@ func TestServiceOutsideItsRoutesIsForbidden(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			r := request(c.route)
-			r.Header.Set(dataconstants.HeaderServiceToken, c.token)
-			r.Header.Set(dataconstants.HeaderUserID, testUserID)
+			r.Header.Set(constants.HeaderServiceToken, c.token)
+			r.Header.Set(constants.HeaderUserID, testUserID)
 
 			var rec *httptest.ResponseRecorder
 			var got *captured
@@ -666,7 +666,7 @@ func captureStdout(t *testing.T, fn func()) string {
 // A receiver that lists no callers refuses every service, a verified one included.
 func TestServiceWithoutCallersIsForbidden(t *testing.T) {
 	r := request(testInternalKey)
-	r.Header.Set(dataconstants.HeaderServiceToken, testServiceToken)
+	r.Header.Set(constants.HeaderServiceToken, testServiceToken)
 	config := newTestConfig(stubResolver{})
 	config.Callers = nil
 
@@ -691,7 +691,7 @@ func TestNewFromEnvListsCallersByRoutedPattern(t *testing.T) {
 
 	for token, want := range map[string]int{testServiceToken: http.StatusOK, testPeerToken: http.StatusForbidden} {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, router.Pattern(endpoint), nil)
-		r.Header.Set(dataconstants.HeaderServiceToken, token)
+		r.Header.Set(constants.HeaderServiceToken, token)
 		rec := httptest.NewRecorder()
 		routed.ServeHTTP(rec, r)
 		if rec.Code != want {
@@ -704,8 +704,8 @@ func TestNewFromEnvListsCallersByRoutedPattern(t *testing.T) {
 // only once the service token proves the caller is a peer.
 func TestInternalCallerKeepsClaimedUserID(t *testing.T) {
 	r := request(testInternalKey)
-	r.Header.Set(dataconstants.HeaderServiceToken, testServiceToken)
-	r.Header.Set(dataconstants.HeaderUserID, testUserID)
+	r.Header.Set(constants.HeaderServiceToken, testServiceToken)
+	r.Header.Set(constants.HeaderUserID, testUserID)
 
 	_, got := serve(t, newTestConfig(stubResolver{}), r)
 
@@ -716,7 +716,7 @@ func TestInternalCallerKeepsClaimedUserID(t *testing.T) {
 
 func TestServiceTokenBypassesScopeCheck(t *testing.T) {
 	r := request(testRouteKey)
-	r.Header.Set(dataconstants.HeaderServiceToken, testServiceToken)
+	r.Header.Set(constants.HeaderServiceToken, testServiceToken)
 
 	rec, got := serve(t, newTestConfig(stubResolver{}), r)
 
@@ -733,7 +733,7 @@ func TestServiceTokenBypassesScopeCheck(t *testing.T) {
 func TestAuthenticatedRouteNeedsNoScope(t *testing.T) {
 	resolver := stubResolver{userID: testUserID, grants: authz.Grants{}}
 	r := request(testAuthedKey)
-	r.Header.Set(dataconstants.HeaderSessionToken, testSessionToken)
+	r.Header.Set(constants.HeaderSessionToken, testSessionToken)
 
 	rec, got := serve(t, newTestConfig(resolver), r)
 

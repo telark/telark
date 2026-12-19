@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"

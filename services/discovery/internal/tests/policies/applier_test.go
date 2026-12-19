@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
-	datapolicies "github.com/telark/telark/internal/data/policies"
+	"github.com/telark/telark/internal/api/plans"
+	datapolicies "github.com/telark/telark/internal/api/policies"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	protpolicies "github.com/telark/telark/services/discovery/internal/core/plans/protection/policies"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"

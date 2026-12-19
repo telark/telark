@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/http"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/rest/clients/scanner"
-	"github.com/telark/telark/internal/rest/clients/shared"
+	"github.com/telark/telark/internal/api/clients/scanner"
+	"github.com/telark/telark/internal/api/clients/shared"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 

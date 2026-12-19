@@ -7,12 +7,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/policies"
-	globalshared "github.com/telark/telark/internal/data/shared"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
-	restmapper "github.com/telark/telark/internal/rest/mappers"
+	"github.com/telark/telark/internal/api/clients/shared"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/policies"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
@@ -385,7 +385,7 @@ func applyPatch(
 	if !approvalTouched && !park && patch.Scope == nil {
 		return deps.Exporter.PatchOrError(userID, plan.ID, patch)
 	}
-	body := restmapper.MapToJSONPayload(patch)
+	body := shared.MapToJSONPayload(patch)
 	if scope, ok := body[protection.FieldScope].(map[string]any); ok && patch.Scope != nil {
 		scope[protection.FieldScopeExclusions] = protection.ExclusionsPatchValue(patch.Scope.Exclusions)
 	}

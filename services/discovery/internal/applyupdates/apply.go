@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	"github.com/telark/telark/internal/rest/response"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	appresource "github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
@@ -124,7 +124,7 @@ func (s *Service) finish(ctx context.Context, name, id string) {
 func readUpdate(entry redis.XMessage) (appresource.UpdateEvent, error) {
 	var event appresource.UpdateEvent
 	raw, isString := entry.Values[appresource.UpdateField].(string)
-	payload, ok := xauthz.VerifyRedisEntry(os.Getenv(dataconstants.EnvEventsSigningKey), appresource.UpdatesStream, raw)
+	payload, ok := xauthz.VerifyRedisEntry(os.Getenv(apiconstants.EnvEventsSigningKey), appresource.UpdatesStream, raw)
 	if !isString || !ok {
 		return event, errUnsigned
 	}

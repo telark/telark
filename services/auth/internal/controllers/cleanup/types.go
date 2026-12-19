@@ -3,14 +3,14 @@ package cleanup
 import (
 	"context"
 
-	"github.com/telark/telark/internal/data/logger"
-	resourcesshared "github.com/telark/telark/internal/data/resources/shared"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/finalizers"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/auth/internal/config"
 )
 
 type (
-	ListFn            func(ctx context.Context) ([]*resourcesshared.CleanupView, error)
+	ListFn            func(ctx context.Context) ([]*finalizers.CleanupView, error)
 	PatchFn           func(ctx context.Context, id string, body map[string]any) *response.GenericResponse
 	AddFinalizerFn    func(ctx context.Context, id, finalizer string) *response.GenericResponse
 	RemoveFinalizerFn func(ctx context.Context, id, finalizer string) *response.GenericResponse

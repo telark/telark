@@ -6,11 +6,10 @@ import (
 	"fmt"
 	"net/http"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/rest/base"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/base"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/images"
 )
@@ -45,7 +44,7 @@ func sendRegistry[T any](
 		readFailed(w, r, err)
 		return
 	}
-	responseutils.SendResponse(w, http.StatusOK, response.OperationSuccess, string(message), data)
+	response.SendResponse(w, http.StatusOK, response.OperationSuccess, string(message), data)
 }
 
 func PostRegistryResults(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +66,7 @@ func PostRegistryResults(w http.ResponseWriter, r *http.Request) {
 		err = images.CheckRegistryReport(&report, issued)
 	}
 	if err != nil {
-		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError,
+		response.SendResponse(w, http.StatusBadRequest, response.OperationError,
 			fmt.Sprintf(string(constants.InfoRegistryBadReport), err), nil)
 		return
 	}
@@ -75,13 +74,13 @@ func PostRegistryResults(w http.ResponseWriter, r *http.Request) {
 		readFailed(w, r, err)
 		return
 	}
-	responseutils.SendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.InfoRegistryReported), nil)
+	response.SendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.InfoRegistryReported), nil)
 }
 
 func GetApplication(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get(constants.ImagesNameParam)
 	if name == constants.EmptyString || len(name) > constants.ImagesApplicationMax {
-		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, string(constants.InfoImagesBadApplication), nil)
+		response.SendResponse(w, http.StatusBadRequest, response.OperationError, string(constants.InfoImagesBadApplication), nil)
 		return
 	}
 	svc := service.Load()
@@ -97,7 +96,7 @@ func GetApplication(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if data == nil {
-		responseutils.SendResponse(w, http.StatusNotFound, response.OperationError, string(constants.InfoImagesNoApplication), nil)
+		response.SendResponse(w, http.StatusNotFound, response.OperationError, string(constants.InfoImagesNoApplication), nil)
 		return
 	}
 	send(w, r, data, constants.InfoImagesApplicationRead)

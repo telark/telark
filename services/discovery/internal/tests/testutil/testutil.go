@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"
 )
 

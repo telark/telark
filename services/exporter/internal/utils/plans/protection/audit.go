@@ -3,8 +3,8 @@ package protection
 import (
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
-	globalshared "github.com/telark/telark/internal/data/shared"
+	"github.com/telark/telark/internal/api/plans"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 

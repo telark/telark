@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
 	"github.com/telark/telark/services/exporter/internal/constants"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 	notifdiff "github.com/telark/telark/services/exporter/internal/utils/notifications"
 )
 

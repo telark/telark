@@ -14,7 +14,7 @@ The cross-service map: who calls whom, what Valkey holds, and how the main flows
 | scanner (optional) | vulnerability database, SBOMs and findings | Valkey, the registries |
 | ui | none | the service APIs |
 
-Shared Go packages under `internal/`: `data` (CRD types, policy rendering), `rest` (HTTP clients, endpoints, router), `kcore` (informers, Kubernetes client), `x-ware` (authorization, CORS, Valkey streams, election, locks).
+Shared Go packages under `internal/`: `api` (CRD types, policy rendering, HTTP clients, endpoints, router), `kcore` (informers, Kubernetes client), `x-ware` (authorization, CORS, Valkey streams, election, locks).
 
 ## Service-to-service calls
 

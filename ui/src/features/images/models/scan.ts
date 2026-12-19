@@ -1,4 +1,4 @@
-// Mirrors discovery's scan records (internal/data/images). Timestamps are unix seconds.
+// Mirrors discovery's scan records (internal/api/images). Timestamps are unix seconds.
 
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
 export type ScanState = 'scanned' | 'failed' | 'unsupported' | 'skipped';

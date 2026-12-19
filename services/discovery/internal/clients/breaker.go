@@ -8,15 +8,15 @@ import (
 	"net/http"
 	"strings"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	restconstants "github.com/telark/telark/internal/rest/constants"
-	"github.com/telark/telark/internal/rest/response"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/circuitbreaker"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
 var connectivityNotReadyPrefix, _, _ = strings.Cut(
-	string(restconstants.ErrConnectivityServiceNotReady),
+	string(apiconstants.ErrConnectivityServiceNotReady),
 	constants.FormatVerbPrefix,
 )
 
@@ -109,13 +109,3 @@ func guardedExporterGet[T any](op func() (T, error)) (T, error) {
 	})
 	return out, err
 }
-
-// The breaker suite lives under internal/tests; these wrappers are the only way
-// it can drive the guard and its classification without exporting either.
-func GuardStatusError(failFormat dataerrors.Error, op func() *response.GenericResponse) error {
-	return guardedStatusError(failFormat, op)
-}
-
-func ClassifyForBreaker(err error) error { return classifyTransport(err) }
-
-func ConnectivityNotReadyPrefix() string { return connectivityNotReadyPrefix }

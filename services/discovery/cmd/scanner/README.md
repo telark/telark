@@ -24,7 +24,7 @@ The `SCANNER_*` limits and database mirrors: [chart README](../../../../charts/t
 
 ## Contract
 
-Types: [`internal/data/images/scan.go`](../../../../internal/data/images/scan.go). Client: `internal/rest/clients/scanner`.
+Types: [`internal/api/images/scan.go`](../../../../internal/api/images/scan.go). Client: `internal/api/clients/scanner`.
 
 ### Valkey
 

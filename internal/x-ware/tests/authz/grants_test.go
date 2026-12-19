@@ -4,10 +4,10 @@ import (
 	"errors"
 	"testing"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	"github.com/telark/telark/internal/api/constants"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/internal/x-ware/authz"
 )
 
@@ -89,12 +89,12 @@ func TestCollectGrantsIgnoresTerminatingRecords(t *testing.T) {
 
 	terminatingGroup := &groupdata.Group{ID: grantsGroupID, RoleRefs: []string{grantsRoleID}, DeletionTimestamp: &deleted}
 	grants, err = authz.CollectGrants(sourceWith(activeUser(nil), terminatingGroup, ownerRole(nil)), nil, grantsUserID)
-	if err != nil || len(grants.Levels) != dataconstants.DefaultInitValue {
+	if err != nil || len(grants.Levels) != constants.DefaultInitValue {
 		t.Fatalf("terminating group: grants = %+v, err = %v, want none", grants, err)
 	}
 
 	grants, err = authz.CollectGrants(sourceWith(activeUser(nil), group, ownerRole(&deleted)), nil, grantsUserID)
-	if err != nil || len(grants.Levels) != dataconstants.DefaultInitValue {
+	if err != nil || len(grants.Levels) != constants.DefaultInitValue {
 		t.Fatalf("terminating role: grants = %+v, err = %v, want none", grants, err)
 	}
 }
@@ -130,7 +130,7 @@ func TestDenyRulesMatchRegardlessOfCase(t *testing.T) {
 	const action = "deleteuser"
 	rules := []string{"Users.DeleteUser.Deny"}
 	role := ownerRole(nil)
-	role.ScopesAndPermissions[dataconstants.DefaultInitValue].Rules = &rules
+	role.ScopesAndPermissions[constants.DefaultInitValue].Rules = &rules
 	group := &groupdata.Group{ID: grantsGroupID, RoleRefs: []string{grantsRoleID}}
 
 	grants, err := authz.CollectGrants(sourceWith(activeUser(nil), group, role), nil, grantsUserID)

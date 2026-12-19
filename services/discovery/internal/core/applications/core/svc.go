@@ -11,9 +11,10 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/resources/workload"
-	"github.com/telark/telark/internal/rest/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
 	"github.com/telark/telark/services/discovery/internal/core/applications/metrics"
@@ -68,7 +69,7 @@ func historyAndSnapshotsForApp(
 ) (h application.ApplicationHistory, snaps []application.ApplicationSnapshot, outcome diff.Outcome, stored *application.Application) {
 	defer func() {
 		if r := recover(); r != nil {
-			constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+			logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 				fmt.Sprintf(string(constants.ErrApplicationHistoryDiffPanic), app.Name, r),
 			)
 			h = diff.NewApplicationHistory()
@@ -201,7 +202,7 @@ func buildApplications(
 				if errors.Is(err, ErrNotJobTarget) {
 					continue
 				}
-				constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+				logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 					fmt.Sprintf(string(constants.WarnHistoryStoredLookupFailed), name, err))
 				continue
 			}
@@ -220,7 +221,7 @@ func validAppName(name string) bool {
 		return true
 	}
 	if _, warned := invalidAppNamesWarned.LoadOrStore(name, struct{}{}); !warned {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 			fmt.Sprintf(string(constants.WarnHistoryAppNameInvalid), name))
 	}
 	return false

@@ -12,11 +12,12 @@ import (
 	_ "time/tzdata"
 
 	goredis "github.com/redis/go-redis/v9"
-	dataerrors "github.com/telark/telark/internal/data/errors"
+	"github.com/telark/telark/internal/api/connectivity"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/router"
+	restserver "github.com/telark/telark/internal/api/server"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	"github.com/telark/telark/internal/rest/connectivity"
-	"github.com/telark/telark/internal/rest/router"
-	restserver "github.com/telark/telark/internal/rest/server"
 	"github.com/telark/telark/internal/x-ware/async"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/internal/x-ware/cors"
@@ -42,7 +43,7 @@ import (
 )
 
 var (
-	lg = constants.GetLogger(constants.PrefixMain)
+	lg = logger.GetLogger(constants.PrefixMain)
 	// Package level so a failed listener can signal shutdown from the goroutine
 	// serving it, rather than leaving the process alive with no listener.
 	getQuitChannel = restserver.SignalQuit()
@@ -67,7 +68,7 @@ func main() {
 		lg.Error(err.Error())
 		os.Exit(constants.ExitCodeFailure)
 	}
-	// At every start rather than as a one-time step: a rollback to 0.1.x can leave a second marked account.
+	// At every start rather than as a one-time step, so a second marked account never outlives a restart.
 	if err := bootstrap.PinEnrolled(optimizer); err != nil {
 		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapReconcileFailed), err))
 	}

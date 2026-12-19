@@ -14,12 +14,12 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/constants"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	notifhandler "github.com/telark/telark/services/exporter/internal/handlers/notifications"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
 	notifstorage "github.com/telark/telark/services/exporter/internal/redis/notifications"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 )
 
 const (
@@ -57,9 +57,9 @@ func (stubError) Error() string { return "stub outage" }
 func (s stubResolver) UserIDForToken(string) (string, error) {
 	switch {
 	case s.outage:
-		return dataconstants.EmptyString, stubError{}
+		return constants.EmptyString, stubError{}
 	case s.revoked != nil && s.revoked.Load():
-		return dataconstants.EmptyString, xauthz.ErrNotFound
+		return constants.EmptyString, xauthz.ErrNotFound
 	}
 	return testUserID, nil
 }
@@ -325,7 +325,7 @@ func openStream(t *testing.T, srv *httptest.Server) (<-chan string, http.Header)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set(dataconstants.HeaderSessionToken, testToken)
+	req.Header.Set(constants.HeaderSessionToken, testToken)
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)

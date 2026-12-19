@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/discovery/cache"
 	"github.com/telark/telark/services/discovery/internal/handlers/insights"
@@ -119,7 +119,8 @@ func TestReadPendingWhenMissing(t *testing.T) {
 	testutil.Equal(t, "pending", slices.Equal(got.Pending, []string{visibleKey}), true)
 }
 
-// A multi-namespace app's card about a workload in an excluded namespace must not leak through its visible document.
+// A multi-namespace app's card about a workload in an excluded namespace must not leak through its visible document,
+// and each answer lands on its own key when skipped and missing keys come before it.
 func TestReadDropsCardsInExcludedWorkloadNamespaces(t *testing.T) {
 	reset(t)
 	raw, err := json.Marshal(application.AppInsights{
@@ -136,7 +137,11 @@ func TestReadDropsCardsInExcludedWorkloadNamespaces(t *testing.T) {
 	if err := mr.Set(cache.CacheKey(visibleNS, visibleApp), string(raw)); err != nil {
 		t.Fatal(err)
 	}
-	doc := read(t, visibleKey).Results[visibleKey]
+	store(t, hiddenNS, hiddenApp)
+	missingKey := visibleNS + "/missing"
+	got := read(t, hiddenKey+","+missingKey+","+visibleKey)
+	testutil.Equal(t, "missing key pending", slices.Equal(got.Pending, []string{missingKey}), true)
+	doc := got.Results[visibleKey]
 	testutil.Equal(t, "cards left", len(doc.Insights), oneCard)
 	testutil.Equal(t, "visible card kept", doc.Insights[constants.DefaultInitValue].ID, idVisibleCard)
 	testutil.Equal(t, "version unchanged", doc.Version, storedVersion)

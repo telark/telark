@@ -165,7 +165,7 @@ _VALIDATE_STATUS = {
 
 
 def envelope(status_code: int, data: BaseModel | dict | None = None, message: str = "") -> JSONResponse:
-    """The Go response envelope (internal/rest/response/base.go:29-34); message and data are omitempty."""
+    """The Go response envelope (GenericResponse, internal/api/response/base.go); message and data are omitempty."""
     body: dict = {
         ENVELOPE_STATUS: status_code,
         ENVELOPE_OPERATION: OPERATION_SUCCESS if status_code < status.HTTP_400_BAD_REQUEST else OPERATION_ERROR,

@@ -1,6 +1,6 @@
 package constants
 
-import "github.com/telark/telark/internal/data/errors"
+import "github.com/telark/telark/internal/api/errors"
 
 const (
 	// General Errors.

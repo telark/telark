@@ -27,6 +27,9 @@ const (
 	// each costs a stored GET through the flush limiter plus a manifest GET per namespace.
 	InformerReconcileBackfillPerTick = 100
 	KeyPrefixCoalesceBuffer          = "coalesce:buf:"
+	// The stored buffer's JSON frame, matching coalesceRedisPayload's tags.
+	CoalescePayloadHead, CoalescePayloadEntries, CoalescePayloadTail = `{"dl":`, `,"e":{`, `}}`
+	CoalescePayloadDeadlineDigits                                    = 20
 	// Last generation this leader published per app; a stored copy behind it is stale.
 	KeyPrefixHistoryFloor = "history:floor:"
 	HistoryFloorTTL       = 10 * time.Minute

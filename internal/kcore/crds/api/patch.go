@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/metadata/base"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/shared"
 	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -13,7 +13,7 @@ import (
 	"k8s.io/client-go/dynamic"
 )
 
-func PatchCustomResource(metadata base.Metadata, name string, payload map[string]any) shared.KubernetesAPIData {
+func PatchCustomResource(metadata v1alpha1.Metadata, name string, payload map[string]any) shared.KubernetesAPIData {
 	patchBytes, err := json.Marshal(payload)
 	if err != nil {
 		return errorEnvelopeNoName(errors.ErrRestMarshalPayload, err)

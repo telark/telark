@@ -3,8 +3,8 @@ package constants
 import (
 	"time"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
 )
 
 // Image usage: the leader samples PodMetrics into hourly and daily rollups; a sample interval of 0 turns it off.

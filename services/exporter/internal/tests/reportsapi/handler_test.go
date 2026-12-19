@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/gorilla/mux"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
-	"github.com/telark/telark/internal/rest/router"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	reportshandler "github.com/telark/telark/services/exporter/internal/handlers/reports"

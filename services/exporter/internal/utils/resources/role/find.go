@@ -3,7 +3,7 @@ package role
 import (
 	"net/http"
 
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	resourcesshared "github.com/telark/telark/services/exporter/internal/utils/resources/shared"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

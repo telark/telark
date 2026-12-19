@@ -4,8 +4,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/telark/telark/internal/data/resources/application"
-	datashared "github.com/telark/telark/internal/data/shared"
+	"github.com/telark/telark/internal/api/resources/application"
+	datashared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 

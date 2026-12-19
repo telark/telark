@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/scanner/engine"
 	"github.com/telark/telark/services/discovery/internal/tests/scanner/testutil"
 )

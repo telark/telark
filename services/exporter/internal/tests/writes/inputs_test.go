@@ -7,11 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	categorydata "github.com/telark/telark/internal/data/classification/category"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	categorydata "github.com/telark/telark/internal/api/classification/category"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/exporters/generics"
@@ -129,7 +128,7 @@ func TestOverLimitFieldsAnswer400BeforeAnyWrite(t *testing.T) {
 	}
 }
 
-func onlyObject(t *testing.T, client *dynamicfake.FakeDynamicClient, md base.Metadata) map[string]any {
+func onlyObject(t *testing.T, client *dynamicfake.FakeDynamicClient, md v1alpha1.Metadata) map[string]any {
 	t.Helper()
 	list, err := client.Resource(gvrOf(md)).Namespace(md.Namespace).List(t.Context(), metav1.ListOptions{})
 	if err != nil || len(list.Items) != constants.DefaultIncrementValue {
@@ -145,7 +144,7 @@ func TestWritesStoreTrimmedValues(t *testing.T) {
 	cases := []struct {
 		name, method, path, body string
 		seeds                    []seed
-		md                       base.Metadata
+		md                       v1alpha1.Metadata
 		keys                     []string
 		want                     any
 	}{

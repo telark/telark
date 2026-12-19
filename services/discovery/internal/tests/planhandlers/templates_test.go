@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	protpolicies "github.com/telark/telark/services/discovery/internal/core/plans/protection/policies"
 	handlers "github.com/telark/telark/services/discovery/internal/handlers/plans/protection"

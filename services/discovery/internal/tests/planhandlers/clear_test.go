@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	handlers "github.com/telark/telark/services/discovery/internal/handlers/plans/protection"

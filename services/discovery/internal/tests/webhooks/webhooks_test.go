@@ -22,8 +22,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/constants"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/webhooks"
 )
@@ -193,7 +193,7 @@ func always(status int) func(int, http.ResponseWriter) int {
 
 func newEnv(t *testing.T) env {
 	t.Helper()
-	t.Setenv(dataconstants.EnvEventsSigningKey, signingKey)
+	t.Setenv(constants.EnvEventsSigningKey, signingKey)
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
@@ -696,7 +696,7 @@ func TestATargetStartedDuringAnOutageRecovers(t *testing.T) {
 	e.mr.SetError(noGroupError)
 	e.run(t)
 	time.Sleep(quietFor)
-	e.mr.SetError(dataconstants.EmptyString)
+	e.mr.SetError(constants.EmptyString)
 	e.waitGroups(t, opsName)
 	e.publish(t, approval)
 	waitUntil(t, "the delivery after the outage", func() bool { return recv.count() == one })
@@ -723,7 +723,7 @@ func TestARefusedAckKeepsTheEntryPending(t *testing.T) {
 	e.publish(t, approval)
 	waitUntil(t, firstAttempt, func() bool { return recv.count() == one })
 	time.Sleep(quietFor)
-	e.mr.SetError(dataconstants.EmptyString)
+	e.mr.SetError(constants.EmptyString)
 	if pending := e.pending(t, opsName); pending != one {
 		t.Errorf("pending after a refused ack = %d, want %d", pending, one)
 	}

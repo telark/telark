@@ -5,25 +5,25 @@ description: Use when writing, changing, moving or reviewing any hand-written do
 
 # Docs change
 
-Goal: each fact is written once, in its home, matches the code, and every link to it resolves.
+Each fact written once, in its home, matching the code, every link to it resolving.
 
 ## 1. Find the home
 
-Write the fact in its home. Everywhere else gets one sentence and a link, never a second explanation.
+Elsewhere: one sentence and a link, never a second explanation.
 
 | Concept | Home |
 |---|---|
 | What Telark is, benefits, quick start, compatibility | `README.md` |
-| First run, for GitHub readers | `docs/getting-started.md` |
+| First run (GitHub readers) | `docs/getting-started.md` |
 | Product concepts, one screen | `docs/concepts.md` |
-| Installing with the CLI and Helm, first admin, exposing the dashboard, uninstall | `docs/INSTALL.md` |
-| Configuration by topic: bootstrap account, storage, analyzer, webhooks, network and security | `docs/CONFIGURATION.md` |
-| Image inventory, registry metadata, vulnerability scanning and version comparison | `docs/IMAGES.md` |
-| Upgrade procedure, backups, notes per version | `docs/UPGRADE.md` |
-| Chart values, key by key | `charts/telark/README.md` (`VALUES.md` is the generated index) |
+| CLI and Helm install, first admin, exposing the dashboard, uninstall | `docs/INSTALL.md` |
+| Configuration by topic: bootstrap account, storage, analyzer, webhooks, network, security | `docs/CONFIGURATION.md` |
+| Image inventory, registry metadata, vulnerability scanning, version comparison | `docs/IMAGES.md` |
+| Upgrade procedure, backups, per-version notes | `docs/UPGRADE.md` |
+| Chart values, key by key | `charts/telark/README.md` (`VALUES.md` = generated index) |
 | CLI commands, flags, exit codes | `docs/CLI.md` |
 | CRD schemas, change rules, migrations | `docs/CRDS.md` |
-| Security guarantees, protocols, RBAC, bootstrap | `docs/security/README.md` (`SECURITY.md` is the summary and the reporting channel) |
+| Security guarantees, protocols, RBAC, bootstrap | `docs/security/README.md` (`SECURITY.md` = summary and reporting channel) |
 | Architecture and flows | `docs/architecture.md`, `docs/architecture/` |
 | Service internals, routes, env vars | `services/<svc>/README.md` |
 | Build, test, make targets, coverage floors | `docs/testing/README.md` |
@@ -31,37 +31,36 @@ Write the fact in its home. Everywhere else gets one sentence and a link, never 
 | Coding standards | `CONVENTIONS.md` |
 | Insight rule catalog and count, troubleshooting, backups, policy template catalog, task guides | The website, docs.telark.io |
 
-If no row fits, extend the closest existing file. A new doc file needs the user's agreement.
+No row fits: extend the closest file. A new doc file needs the user's agreement.
 
 ## 2. Check the claim against the code
 
-- Open the code, template or `values.yaml` key behind every claim you write or reword. Another doc is not evidence.
-- For a flag, read the command's definition in `cmd/telark`. For a default, read `values.yaml`. For a route or limit, read the handler.
-- If the code and the doc disagree, fix the doc. If the code looks wrong, report it and leave it alone.
+- Open the code, template or `values.yaml` key behind every claim you write or reword; another doc is not evidence. Flag: its definition in `cmd/telark`. Default: `values.yaml`. Route or limit: the handler.
+- Code and doc disagree: fix the doc. Code looks wrong: report it, leave it.
 
 ## 3. Write it
 
-- State a count or a default in one place, its home. Elsewhere write it without the number ("the setup rules", "off by default" with a link), so a change needs one edit.
-- A command that installs, upgrades or removes Telark shows the `telark` CLI first and Helm second. A setting is shown once, as YAML for `values.yaml`, not as a full command again, since both tools take it.
-- The notes of every version in `docs/UPGRADE.md` use the same headings in the same order, and a long by-hand procedure sits at the end of its version, so an operator finds the steps that apply.
-- Keep paragraphs to about three sentences. Use numbered steps for a procedure, a table for flags and keys, and one fact per bullet.
-- Say what is true now. History belongs in the upgrade notes, and incident stories belong nowhere.
-- When you cut text, check that its home holds every command, value, limit and caveat before you remove it.
-- Renaming or removing a heading breaks inbound anchors. Grep for `#<old-anchor>` first. The website links to anchors here too, so name each changed heading in your report.
-- The "Docs" section of `AGENTS.md` has the rules on names, placeholders, generated files and security docs.
+- A count or default lives only in its home; elsewhere no number ("the setup rules", "off by default" with a link), so a change is one edit.
+- Install, upgrade or remove commands: Helm first, `telark` CLI second, separate blocks (non-CLI users start from a known command). A setting shows once, as `values.yaml` YAML (both tools take it), not as another full command.
+- Every version's notes in `docs/UPGRADE.md` use the same headings in the same order; a long by-hand procedure goes at the end of its version, so operators find what applies.
+- Paragraphs of about three sentences; numbered steps for procedures, tables for flags and keys, one fact per bullet.
+- Say what is true now. History goes in upgrade notes; incident stories nowhere.
+- Before cutting text, check its home holds every command, value, limit and caveat.
+- Renaming or removing a heading breaks inbound anchors (the website links here too): grep `#<old-anchor>` first; name each changed heading in your report.
+- Names, placeholders, generated files, security docs: `AGENTS.md` "Docs".
 
-The website mirrors `docs/CLI.md` and follows the upgrade notes in `docs/UPGRADE.md` at each release. Write both so they can be copied as they are: no links that only make sense inside the repository where a plain name would do.
+The website mirrors `docs/CLI.md` and follows `docs/UPGRADE.md` each release: write both copyable as-is, no repo-only links where a plain name would do.
 
 ## 4. Agent instructions
 
-Put a new rule in the narrowest place that still loads when it is needed:
+A new rule goes in the narrowest place that still loads when needed:
 
-1. A step in a procedure, or detail for one kind of change: that skill.
+1. A procedure step, or detail for one kind of change: that skill.
 2. UI work only: `ui/AGENTS.md`.
 3. Every change, or authentication, security, CLI and upgrade work: root `AGENTS.md`.
-4. A coding standard that people follow too: `CONVENTIONS.md`.
+4. A coding standard people follow too: `CONVENTIONS.md`.
 
-Search all four for the rule first and sharpen the existing line rather than adding another. Write the rule and the reason in one or two sentences, with no dates and no incident history. A new skill gets its row in the "Skills index" of `AGENTS.md`.
+Search all four first and sharpen the existing line rather than adding one. Rule and reason in one or two sentences, no dates, no incident history. A new skill gets a row in `AGENTS.md` "Skills index".
 
 ## 5. Before reporting done
 
@@ -96,8 +95,8 @@ git grep -nE '[0-9]+ ([a-z-]+ )?rules' -- '*.md'
 git grep -n '<old value, flag or heading>'
 ```
 
-The link check prints nothing when all links resolve. Then:
+The link check prints nothing when all resolve. Then:
 
-- A chart README or `values.yaml` comment changed: `make helm-lint` passes, and `make values-docs` leaves no diff.
-- The analyzer's model catalog changed: `make models-docs` leaves no diff.
-- Read your own diff once for a lost fact. In the report, list what moved and where, the changed headings, and any claim you could not verify.
+- Chart README or `values.yaml` comment changed: `make helm-lint` passes, `make values-docs` leaves no diff.
+- Analyzer model catalog changed: `make models-docs` leaves no diff.
+- Read your diff once for a lost fact. Report what moved where, changed headings, any claim you couldn't verify.

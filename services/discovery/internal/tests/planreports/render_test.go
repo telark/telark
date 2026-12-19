@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/reports"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )

@@ -35,7 +35,7 @@ Rules a change must keep:
 
 ## Dependencies
 
-- **Shared packages:** `data`, `rest`, `x-ware`. Never `kcore`, since custom resources go through the exporter.
+- **Shared packages:** `api`, `x-ware`. Never `kcore`, since custom resources go through the exporter.
 - **Peers:** the exporter, and Google when egress is allowed.
 - **Valkey:** its own database (`REDIS_DB`, `1` in the chart) and these keys, all short-lived but the streams:
 

@@ -4,8 +4,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 )
 
 const (

@@ -3,9 +3,9 @@ package constants
 import (
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
 )
 
 const (

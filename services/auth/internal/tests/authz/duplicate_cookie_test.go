@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/base"
-	autheps "github.com/telark/telark/internal/rest/endpoints/auth"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	"github.com/telark/telark/internal/api/constants"
+	autheps "github.com/telark/telark/internal/api/endpoints/auth"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/auth/internal/authz"
 	authhandler "github.com/telark/telark/services/auth/internal/handlers/auth"
@@ -37,9 +37,9 @@ func TestDuplicateSessionCookies(t *testing.T) {
 	rt.Use(middleware)
 	send := func(method string, endpoint base.Endpoint) *httptest.ResponseRecorder {
 		r := httptest.NewRequestWithContext(t.Context(), method, router.Pattern(endpoint), nil)
-		r.Header.Set(dataconstants.HeaderRequestedWith, "XMLHttpRequest")
+		r.Header.Set(constants.HeaderRequestedWith, "XMLHttpRequest")
 		for _, value := range []string{"real", "planted"} {
-			r.AddCookie(&http.Cookie{Name: dataconstants.CookieSession, Value: value, Secure: true, HttpOnly: true,
+			r.AddCookie(&http.Cookie{Name: constants.CookieSession, Value: value, Secure: true, HttpOnly: true,
 				SameSite: http.SameSiteStrictMode})
 		}
 		rec := httptest.NewRecorder()
@@ -48,10 +48,10 @@ func TestDuplicateSessionCookies(t *testing.T) {
 	}
 	logout := send(http.MethodPost, autheps.Logout)
 	cleared := slices.ContainsFunc(logout.Result().Cookies(), func(c *http.Cookie) bool {
-		return c.Name == dataconstants.CookieSession && c.MaxAge < 0
+		return c.Name == constants.CookieSession && c.MaxAge < 0
 	})
 	if logout.Code != http.StatusOK || !cleared {
-		t.Fatalf("logout = %d, cookies %+v, want 200 clearing %s", logout.Code, logout.Result().Cookies(), dataconstants.CookieSession)
+		t.Fatalf("logout = %d, cookies %+v, want 200 clearing %s", logout.Code, logout.Result().Cookies(), constants.CookieSession)
 	}
 	permissions := send(http.MethodGet, autheps.GetMyPermissions)
 	if permissions.Code != http.StatusUnauthorized || reached || !strings.Contains(permissions.Body.String(), "session_cookie_duplicate") {

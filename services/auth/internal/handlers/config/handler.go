@@ -4,9 +4,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	telarkconfigresource "github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	telarkconfigresource "github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/auth/internal/authz"
 	"github.com/telark/telark/services/auth/internal/clients"
 	authconfig "github.com/telark/telark/services/auth/internal/config"
@@ -15,7 +16,7 @@ import (
 	"github.com/telark/telark/services/auth/internal/helpers/shared"
 )
 
-var lg = constants.GetLogger(constants.LoggerPrefixHandler)
+var lg = logger.GetLogger(constants.LoggerPrefixHandler)
 
 // Unauthenticated, so it carries only what the login form needs, read from the
 // cached config: page loads never reach the exporter more than once per TTL.

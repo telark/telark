@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/auth/internal/bootstrap"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
@@ -284,7 +284,7 @@ func TestHoldFailsClosed(t *testing.T) {
 			t.Cleanup(func() { redisServer.SetError(constants.EmptyString) })
 		},
 		"no signing key": func(t *testing.T, _ *testutil.FakeExporter) {
-			t.Setenv(dataconstants.EnvAuthSigningKey, constants.EmptyString)
+			t.Setenv(apiconstants.EnvAuthSigningKey, constants.EmptyString)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

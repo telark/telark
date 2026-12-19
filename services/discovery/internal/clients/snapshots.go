@@ -8,8 +8,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/telark/telark/internal/rest/clients/shared"
-	snapshotsclient "github.com/telark/telark/internal/rest/clients/snapshots"
+	"github.com/telark/telark/internal/api/base"
+	"github.com/telark/telark/internal/api/clients/shared"
+	snapshotsclient "github.com/telark/telark/internal/api/clients/snapshots"
 	"github.com/telark/telark/services/discovery/internal/circuitbreaker"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -28,7 +29,7 @@ type SnapshotClient struct {
 func NewSnapshotClient() *SnapshotClient {
 	cfg := &shared.ClientConfig{Timeout: createSnapshotTimeout}
 	return &SnapshotClient{
-		client: snapshotsclient.NewClientWithConfig(cfg),
+		client: shared.NewTyped[snapshotsclient.Client](base.Exporter, cfg),
 	}
 }
 

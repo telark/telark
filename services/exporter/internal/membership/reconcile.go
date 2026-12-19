@@ -8,8 +8,7 @@ import (
 	"net/http"
 	"slices"
 
-	metadatabase "github.com/telark/telark/internal/data/metadata/base"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -80,7 +79,7 @@ func Plan(userGroups, groupMembers map[string][]string) (users, groups map[strin
 }
 
 // Terminating records are left to the cleanup cascade, so they count as absent.
-func listSide(md metadatabase.Metadata, field string) (map[string][]string, error) {
+func listSide(md metadata.Metadata, field string) (map[string][]string, error) {
 	result := api.ListCustomResources(md)
 	if result.Status != http.StatusOK {
 		return nil, result.Error
@@ -102,7 +101,7 @@ func listSide(md metadatabase.Metadata, field string) (map[string][]string, erro
 	return side, nil
 }
 
-func apply(ctx context.Context, optimizer *performance.Optimizer, md metadatabase.Metadata, field string, patches map[string][]string) {
+func apply(ctx context.Context, optimizer *performance.Optimizer, md metadata.Metadata, field string, patches map[string][]string) {
 	for id, list := range patches {
 		lock := concurrency.GetLock(id)
 		lock.Lock()

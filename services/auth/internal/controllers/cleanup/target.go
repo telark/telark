@@ -1,7 +1,7 @@
 package cleanup
 
 import (
-	"github.com/telark/telark/internal/data/resources/finalizers"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
 
@@ -11,24 +11,24 @@ type refSpec struct {
 }
 
 var targetRefs = map[string][]refSpec{
-	finalizers.ResourceTypeUsers: {
-		{ResourceType: finalizers.ResourceTypeGroups, ArrayField: constants.SpecFieldUserRefs},
+	v1alpha1.PluralUsers: {
+		{ResourceType: v1alpha1.PluralGroups, ArrayField: constants.SpecFieldUserRefs},
 	},
-	finalizers.ResourceTypeGroups: {
-		{ResourceType: finalizers.ResourceTypeUsers, ArrayField: constants.SpecFieldGroupRefs},
+	v1alpha1.PluralGroups: {
+		{ResourceType: v1alpha1.PluralUsers, ArrayField: constants.SpecFieldGroupRefs},
 	},
-	finalizers.ResourceTypeRoles: {
-		{ResourceType: finalizers.ResourceTypeUsers, ArrayField: constants.SpecFieldRoleRefs},
-		{ResourceType: finalizers.ResourceTypeGroups, ArrayField: constants.SpecFieldRoleRefs},
+	v1alpha1.PluralAccessRoles: {
+		{ResourceType: v1alpha1.PluralUsers, ArrayField: constants.SpecFieldRoleRefs},
+		{ResourceType: v1alpha1.PluralGroups, ArrayField: constants.SpecFieldRoleRefs},
 	},
 }
 
 var targetPurges = map[string]PurgeFn{
-	finalizers.ResourceTypeUsers: purgeUser,
+	v1alpha1.PluralUsers: purgeUser,
 }
 
 var targetLastPurges = map[string]PurgeFn{
-	finalizers.ResourceTypeUsers: purgeUserNotifications,
+	v1alpha1.PluralUsers: purgeUserNotifications,
 }
 
 func DefaultTargets() map[string]Target {

@@ -1,3 +1,0 @@
-package images
-
-const queryMark = "?"

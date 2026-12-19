@@ -17,13 +17,13 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func exporterAnswers(t *testing.T, body string) *int {
+func exporterAnswers(t *testing.T, status int, body string) *int {
 	t.Helper()
 	calls := new(int)
 	prev := http.DefaultTransport
 	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 		*calls++
-		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
 	t.Cleanup(func() { http.DefaultTransport = prev })
 	return calls
@@ -47,7 +47,7 @@ func TestCreateSnapshotNamesWhatTheAnswerLacks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				resetExporter(t)
-				calls := exporterAnswers(t, tc.body)
+				calls := exporterAnswers(t, http.StatusOK, tc.body)
 				start := time.Now()
 				_, err := clients.NewSnapshotClient().CreateSnapshotAndReturnPath("id", "scope", "ns", constants.DefaultAddValue, nil)
 				if err == nil || err.Error() != tc.want {

@@ -82,8 +82,8 @@ ANALYZER_CHANGE_RISK_MIN_SPAN_SEC = 259200
 DEFAULT_ANALYZER_PRODUCTION_PATTERN = r"(^|[-_.])(prod|production|prd)($|[-_.])"
 
 # -----------------------------------------------------------------------------
-# Frozen contract, copied verbatim from the Go sources
-# internal/data/insights/constants.go:5-33
+# Frozen contract: what Go shares is copied verbatim from internal/api/insights/constants.go;
+# the consumer group, the events and the model pattern are the analyzer's own.
 # -----------------------------------------------------------------------------
 STREAM_JOBS = "insights:jobs"
 CONSUMER_GROUP = "analyzer"
@@ -117,7 +117,7 @@ EVENT_RESYNC = "resync"
 # Must stay identical to spec.ai.model's pattern in the TelarkConfig CRD.
 MODEL_NAME_PATTERN = r"^[a-z0-9][a-z0-9._-]*(:[a-z0-9._-]+)?$"
 
-# internal/data/insights/types.go:3-14
+# Triggers: internal/api/insights/types.go; the runtime states are the analyzer's own.
 TRIGGER_MANUAL = "manual"
 TRIGGER_INCIDENT = "incident"
 TRIGGER_RECOVERY = "recovery"
@@ -129,7 +129,7 @@ RUNTIME_STATE_PULLING = "pulling"
 RUNTIME_STATE_UNSUPPORTED = "unsupported"
 RUNTIME_STATE_READY = "ready"
 
-# internal/data/resources/application/insights.go (constants block)
+# internal/api/resources/application/insights.go; evidence types, triage actions and caps are the analyzer's own.
 INSIGHT_KIND_CRASHLOOP = "crashloop"
 INSIGHT_KIND_OOM = "oom"
 INSIGHT_KIND_IMAGE_PULL = "image_pull"
@@ -184,10 +184,10 @@ MAX_RECOMMENDATIONS_PER_APP = 40
 MAX_INSIGHT_PARAMS = 16
 MAX_INSIGHT_PARAM_LENGTH = 120
 
-# internal/data/constants/builtin.go:5
+# internal/api/constants/builtin.go:5
 DEFAULT_ANALYZER_MODEL = "granite4:350m-h"
 
-# '/api/v1/' + internal/rest/endpoints/insights/def.go:7-11
+# '/api/v1/' + internal/api/endpoints/insights/def.go:7-11
 API_V1_PREFIX = "/api/v1/"
 ANALYZE_PATH = API_V1_PREFIX + "insights/applications/{namespace}/{name}/analyze"
 EVENTS_PATH = API_V1_PREFIX + "insights/events"
@@ -195,10 +195,10 @@ RUNTIME_PATH = API_V1_PREFIX + "insights/runtime"
 RUNTIME_VALIDATE_PATH = API_V1_PREFIX + "insights/runtime/validate"
 RUNTIME_PULL_PATH = API_V1_PREFIX + "insights/runtime/pull"
 RUNTIME_MODELS_PATH = API_V1_PREFIX + "insights/runtime/models"
-# internal/rest/endpoints/insights/def.go Triage
+# internal/api/endpoints/insights/def.go Triage
 TRIAGE_PATH = API_V1_PREFIX + "insights/applications/{namespace}/{name}/insights/{id}/triage"
 
-# The Go response envelope, internal/rest/response/base.go:16,26,29-34
+# The Go response envelope, internal/api/response/base.go (OperationSuccess, OperationError, GenericResponse)
 ENVELOPE_STATUS = "status"
 ENVELOPE_OPERATION = "operation"
 ENVELOPE_MESSAGE = "message"
@@ -409,7 +409,7 @@ ROLE_STATUS_ACTIVE = "Active"
 
 # x-ware authz.RuleKey (rule.go:5-7): lower('<scope>.<action>.deny').
 RULE_KEY_TEMPLATE = "{scope}.{action}.deny"
-# internal/data/resources/role/rules.go
+# internal/api/resources/role/rules.go
 ACTION_CONTROL_AI_INSIGHTS = "controlainsights"
 ACTION_ANALYZE_INSIGHTS = "analyzeinsights"
 ACTION_TRIAGE_INSIGHTS = "triageinsights"
@@ -960,7 +960,7 @@ USAGE_SAMPLE_TIME = "t"
 USAGE_SAMPLE_CONTAINERS = "containers"
 USAGE_CPU_MILLI = "cpu_m"
 USAGE_MEM_BYTES = "mem_b"
-# Discovery's image inventory (read-only here): mirrors internal/data/images' keys and record fields.
+# Discovery's image inventory (read-only here): mirrors internal/api/images' keys and record fields.
 IMAGES_WORKLOAD_TEMPLATE = "{namespace}/{kind}/{name}"
 IMAGES_WC_KEY = "images:wc:" + IMAGES_WORKLOAD_TEMPLATE
 IMAGES_META_KEY = "images:meta"
@@ -972,7 +972,7 @@ IMAGES_TAG_MOVED_WINDOW_S = 7 * 86400
 IMAGES_STALE_S = 1800
 IMAGES_MOVED_LOOKBACK_S = 86400
 IMAGES_SHORT_DIGEST = 12
-# Discovery's usage rollups and its before-and-after verdicts (read-only here): mirror internal/data/images' usage keys.
+# Discovery's usage rollups and its before-and-after verdicts (read-only here): mirror internal/api/images' usage keys.
 IMAGES_USAGE_HOURLY_KEY = "images:ru:h:{repository}|{digest}|{namespace}|{kind}|{name}|{container}"
 IMAGES_USAGE_META_KEY = "images:ru:meta"
 IMAGES_USAGE_LAST_SAMPLE = "lastSampleAt"
@@ -993,7 +993,7 @@ VARINT_SHIFT = 7
 BASE64_QUANTUM = 4
 IMAGES_VERDICT_HIGHER = "higher"
 IMAGES_VERDICT_LOWER = "lower"
-# The vulnerability scans (read-only here): mirror internal/data/images' scan keys.
+# The vulnerability scans (read-only here): mirror internal/api/images' scan keys.
 IMAGES_REPOSITORY_KEY = "images:repo:{repository}"
 IMAGES_SCAN_SUMMARY_KEY = "images:vuln"
 IMAGES_SCAN_META_KEY = "images:scanmeta"

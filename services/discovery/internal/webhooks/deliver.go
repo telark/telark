@@ -21,8 +21,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	apiconstants "github.com/telark/telark/internal/api/constants"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
@@ -322,7 +322,7 @@ func errorText(err error) string {
 func readEvent(msg redis.XMessage) (notifclient.QueuedEvent, error) {
 	var event notifclient.QueuedEvent
 	raw, isString := msg.Values[notifclient.EventField].(string)
-	payload, ok := xauthz.VerifyRedisEntry(os.Getenv(dataconstants.EnvEventsSigningKey), notifclient.EventsStream, raw)
+	payload, ok := xauthz.VerifyRedisEntry(os.Getenv(apiconstants.EnvEventsSigningKey), notifclient.EventsStream, raw)
 	if !isString || !ok {
 		return event, errUnsignedEntry
 	}

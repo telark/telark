@@ -19,9 +19,9 @@ Run `check-all` after every change set and `check-all-and-build` before handing 
 
 ## Fixing failures
 
-- Fix the code, not the rule: no `eslint-disable` comments, no `--no-eslintrc`, `--config` or `--rule` flags, and no edits to `eslint.config.mjs` that relax a rule (for example `no-console`). The checked-in config is what CI runs; when output is unclear, read the config.
-- Prettier findings are auto-fixable warnings. Fix them in the files you touched with `npx eslint --fix <those files>`. `npm run lint:f` and `npm run format` rewrite the whole repo, which breaks the surgical-change rule. If one edited line makes prettier want a whole block reflowed (a `memo(({ … }) =>` signature pushed past `printWidth` 100 re-indents the entire component), shorten that line instead of accepting hundreds of whitespace-only hunks.
-- `@typescript-eslint/no-explicit-any` is only a warning, so a new `any` passes `check-all`. Check your diff for `any` and give it a real type (`ui/AGENTS.md` → Types lists the known ones).
+- Fix the code, not the rule: no `eslint-disable` comments, no `--no-eslintrc`, `--config` or `--rule` flags, no edits to `eslint.config.mjs` that relax a rule (such as `no-console`). The checked-in config is what CI runs: read it when output is unclear.
+- Prettier findings are auto-fixable warnings: run `npx eslint --fix <files you touched>`. `npm run lint:f` and `npm run format` rewrite the whole repo, which breaks the surgical-change rule. If one edited line makes prettier want a whole block reflowed (a `memo(({ … }) =>` signature pushed past `printWidth` 100 re-indents the entire component), shorten that line instead of accepting hundreds of whitespace-only hunks.
+- `@typescript-eslint/no-explicit-any` is only a warning, so a new `any` passes `check-all`: check your diff for `any` and give it a real type (`ui/AGENTS.md` → Types lists the known ones).
 
 ## Build side effects
 
@@ -29,7 +29,7 @@ The build scripts regenerate the tracked `public/licenses.json` from the install
 
 ## Cognitive complexity
 
-No repo check measures S3776, so measure what Sonar will: eslint-plugin-sonarjs's `cognitive-complexity` rule, installed in a scratch folder and run with a scratch flat config (`eslint --no-config-lookup -c <config>`, `settings: { sonarRuntime: true }` to list every increment), never as a dependency or in `eslint.config.mjs`. It scores each function on its own: a callback, a `useMemo` body or a hook inside a component counts apart, so a component's score is the ternaries, `&&` and `||` runs and `if`s in its render. Before picking what to move out, read which of those branches `coverage/lcov.info` already hits, because every moved line is a patch line (`ui/AGENTS.md` → Testing) and a branch no test reaches needs a test first.
+No repo check measures S3776, so measure what Sonar will: eslint-plugin-sonarjs's `cognitive-complexity` rule, installed in a scratch folder and run with a scratch flat config (`eslint --no-config-lookup -c <config>`, `settings: { sonarRuntime: true }` to list every increment), never as a dependency or in `eslint.config.mjs`. It scores each function on its own: a callback, a `useMemo` body or a hook inside a component counts apart, so a component's score is the ternaries, `&&` and `||` runs and `if`s in its render. Before choosing what to move out, read which of those branches `coverage/lcov.info` already hits: every moved line is a patch line (`ui/AGENTS.md` → Testing), and a branch no test reaches needs a test first.
 
 ## What the checks don't cover
 

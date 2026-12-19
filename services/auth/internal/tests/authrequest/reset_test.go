@@ -7,9 +7,9 @@ import (
 	"testing"
 	"testing/synctest"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	requestdata "github.com/telark/telark/internal/data/resources/authrequest"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	authdata "github.com/telark/telark/internal/api/auth"
+	requestdata "github.com/telark/telark/internal/api/resources/authrequest"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
 	"github.com/telark/telark/services/auth/internal/tests/testutil"

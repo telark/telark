@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/plans"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/validation"
@@ -91,7 +91,7 @@ func requireNil(t *testing.T, patch map[string]any, key string) {
 // asserted the bypass this replaces.
 func TestResolveApprovalMode(t *testing.T) {
 	automatic, required := strptr(plans.ApprovalModeAutomatic), strptr(plans.ApprovalModeRequired)
-	prod := dataconstants.CategoryIDEnvProduction
+	prod := apiconstants.CategoryIDEnvProduction
 	cases := []struct {
 		name  string
 		req   *string
@@ -433,8 +433,8 @@ func TestValidateDecision(t *testing.T) {
 func TestContributorAutomaticOnProductionIsParked(t *testing.T) {
 	plan := &plans.ProtectionPlan{
 		CreatedBy:      requester,
-		EnvironmentRef: dataconstants.CategoryIDEnvProduction,
-		ApprovalMode:   protection.ResolveApprovalMode(strptr(plans.ApprovalModeAutomatic), dataconstants.CategoryIDEnvProduction, false),
+		EnvironmentRef: apiconstants.CategoryIDEnvProduction,
+		ApprovalMode:   protection.ResolveApprovalMode(strptr(plans.ApprovalModeAutomatic), apiconstants.CategoryIDEnvProduction, false),
 	}
 	protection.InitialPhase(plan, testNow)
 	testutil.Equal(t, labelPhase, plan.Phase, plans.PhasePendingApproval)

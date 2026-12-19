@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
-	"github.com/telark/telark/internal/rest/response"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/circuitbreaker"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"

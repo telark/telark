@@ -3,7 +3,7 @@ package shared
 import (
 	"fmt"
 
-	"github.com/telark/telark/internal/data/errors"
+	"github.com/telark/telark/internal/api/errors"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 )

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	userresource "github.com/telark/telark/internal/data/resources/user"
+	authdata "github.com/telark/telark/internal/api/auth"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhandler "github.com/telark/telark/services/auth/internal/handlers/auth"

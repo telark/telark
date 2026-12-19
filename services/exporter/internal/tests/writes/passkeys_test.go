@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	passkeyexporter "github.com/telark/telark/services/exporter/internal/exporters/auth/passkey"
 	passkeyutils "github.com/telark/telark/services/exporter/internal/utils/auth/passkey"

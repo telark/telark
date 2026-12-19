@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/core/images"
 	imageshandler "github.com/telark/telark/services/discovery/internal/handlers/images"

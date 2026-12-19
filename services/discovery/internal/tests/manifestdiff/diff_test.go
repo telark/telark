@@ -13,6 +13,7 @@ import (
 const (
 	keyKind             = "kind"
 	keyMetadata         = "metadata"
+	keyStatus           = "status"
 	keyName             = "name"
 	keySpec             = "spec"
 	keyReplicas         = "replicas"
@@ -49,7 +50,7 @@ func deployment(replicas int64, image string, probePeriod int64, args []any, ann
 				},
 			},
 		},
-		"status": map[string]any{keyReplicas: replicas},
+		keyStatus: map[string]any{keyReplicas: replicas},
 	}}
 }
 
@@ -111,7 +112,7 @@ func TestNamespacedTargetNamesTheNamespace(t *testing.T) {
 func TestCuratedPathsAndStatusAreSkipped(t *testing.T) {
 	old := deployment(constants.DefaultAddValue, image1, probePeriod, []any{"a"}, nil)
 	cur := deployment(constants.ThreeValue, "img:2", probePeriod, []any{"a"}, nil)
-	cur.Object["status"] = map[string]any{keyReplicas: int64(statusReplicas)}
+	cur.Object[keyStatus] = map[string]any{keyReplicas: int64(statusReplicas)}
 	if out := run(old, cur); len(out) != constants.DefaultInitValue {
 		t.Fatalf("replicas, image and status must be skipped, got %+v", out)
 	}
@@ -202,4 +203,32 @@ func BenchmarkChanges(b *testing.B) {
 			manifestdiff.Fingerprint(cur)
 		}
 	})
+	live, liveCur := withServerFields(old), withServerFields(cur)
+	b.Run("changes-live", func(b *testing.B) {
+		for b.Loop() {
+			manifestdiff.Changes([]manifestdiff.ManifestPair{{Old: live, New: liveCur}})
+		}
+	})
+	b.Run("root-values-live", func(b *testing.B) {
+		for b.Loop() {
+			manifestdiff.RootValues(liveCur)
+		}
+	})
+}
+
+// What an informer object carries beyond the compared roots: managedFields and status conditions.
+func withServerFields(u *unstructured.Unstructured) *unstructured.Unstructured {
+	out := u.DeepCopy()
+	fields := map[string]any{"f:spec": map[string]any{"f:replicas": map[string]any{}, "f:template": map[string]any{
+		"f:spec": map[string]any{"f:containers": map[string]any{`k:{"name":"app"}`: map[string]any{"f:image": map[string]any{}}}},
+	}}}
+	managed := make([]any, constants.ThreeValue)
+	conditions := make([]any, constants.ThreeValue)
+	for i := range managed {
+		managed[i] = map[string]any{"manager": "kube-controller-manager", "operation": "Update", "fieldsV1": fields}
+		conditions[i] = map[string]any{"type": "Available", keyStatus: "True", "reason": "MinimumReplicasAvailable", "message": "ok"}
+	}
+	out.Object[keyMetadata].(map[string]any)["managedFields"] = managed
+	out.Object[keyStatus].(map[string]any)["conditions"] = conditions
+	return out
 }

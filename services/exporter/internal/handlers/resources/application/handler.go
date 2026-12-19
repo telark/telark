@@ -9,14 +9,13 @@ import (
 	"net/http"
 	"slices"
 
-	basemetadata "github.com/telark/telark/internal/data/metadata/base"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/base"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/logger"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	"github.com/telark/telark/internal/rest/base"
-	restconstants "github.com/telark/telark/internal/rest/constants"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	applicationexp "github.com/telark/telark/services/exporter/internal/exporters/application"
@@ -31,7 +30,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
-var lg = constants.GetLogger(constants.PrefixMain)
+var lg = logger.GetLogger(constants.PrefixMain)
 
 func CreateApplicationResourceWithCacheInvalidation(optimizer *performance.Optimizer) func(http.ResponseWriter, *http.Request) {
 	return shared.CreateResourceWithCacheInvalidation(optimizer, metadata.ApplicationMetadata, constants.ResourceApplication)
@@ -43,7 +42,7 @@ func GetApplicationResourceWithCacheInvalidation() func(http.ResponseWriter, *ht
 
 func ListApplicationResourcesWithCacheInvalidation() func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		fresh := r.Header.Get(restconstants.HeaderCacheControl) == restconstants.CacheControlNoCache
+		fresh := r.Header.Get(apiconstants.HeaderCacheControl) == apiconstants.CacheControlNoCache
 		applicationexp.ListApplications(w, r.URL.Query().Get(constants.ViewParam), fresh)
 	}
 }
@@ -73,7 +72,7 @@ func guardEditableFields(w http.ResponseWriter, r *http.Request) bool {
 		target = spec
 	}
 	if err := applicationutils.ValidateEditableFields(target); err != nil {
-		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
+		response.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
 		return false
 	}
 	// The check trims in place, so a body carrying a user field is re-sent.
@@ -194,7 +193,7 @@ func DeleteApplicationResourceWithCacheInvalidation(optimizer *performance.Optim
 	)
 }
 
-func deleteApplicationAndSnapshots(w http.ResponseWriter, md basemetadata.Metadata, resourceName string) {
+func deleteApplicationAndSnapshots(w http.ResponseWriter, md metadata.Metadata, resourceName string) {
 	spec, _ := getApplicationSpec(resourceName)
 	sharedexp.DeleteResource(w, md, resourceName)
 	if spec != nil && applicationGone(resourceName) {
@@ -233,7 +232,7 @@ func GetRollbacks() func(http.ResponseWriter, *http.Request) {
 		if out == nil {
 			out = []application.RollbackEntry{}
 		}
-		responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, "rollbacks fetched", out, nil)
+		response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, "rollbacks fetched", out, nil)
 	}
 }
 
@@ -254,11 +253,11 @@ func GetRollback() func(http.ResponseWriter, *http.Request) {
 		}
 		for _, rb := range spec.Rollbacks {
 			if rb.ID == rollbackID {
-				responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, "rollback fetched", rb, nil)
+				response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, "rollback fetched", rb, nil)
 				return
 			}
 		}
-		responseutils.LogAndSendResponse(w, http.StatusNotFound, response.OperationNotFound, "rollback not found", nil, nil)
+		response.LogAndSendResponse(w, http.StatusNotFound, response.OperationNotFound, "rollback not found", nil, nil)
 	}
 }
 

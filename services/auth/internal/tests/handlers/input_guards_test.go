@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhandler "github.com/telark/telark/services/auth/internal/handlers/auth"
 	passkeyhandler "github.com/telark/telark/services/auth/internal/handlers/passkey"

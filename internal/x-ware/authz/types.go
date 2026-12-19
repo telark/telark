@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	authenticationclient "k8s.io/client-go/kubernetes/typed/authentication/v1"
 )
 

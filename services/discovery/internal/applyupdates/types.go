@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/logger"
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/api/logger"
+	appresource "github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/response"
 	xstream "github.com/telark/telark/internal/x-ware/redis/stream"
 )
 

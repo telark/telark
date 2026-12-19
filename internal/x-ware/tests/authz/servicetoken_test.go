@@ -10,8 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	globalshared "github.com/telark/telark/internal/data/shared"
+	"github.com/telark/telark/internal/api/constants"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/internal/x-ware/authz"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -45,7 +45,7 @@ type reviewServer struct {
 }
 
 func newReviewServer() *reviewServer {
-	telark := []string{dataconstants.ServiceTokenAudience}
+	telark := []string{constants.ServiceTokenAudience}
 	account := func(name string, audiences []string) authenticationv1.TokenReviewStatus {
 		return authenticationv1.TokenReviewStatus{Authenticated: true, Audiences: audiences,
 			User: authenticationv1.UserInfo{Username: name}}
@@ -63,7 +63,7 @@ func newReviewServer() *reviewServer {
 func (s *reviewServer) verifier(t *testing.T) authz.ServiceVerifier {
 	t.Helper()
 	t.Setenv(globalshared.EnvPodNamespace, reviewNamespace)
-	t.Setenv(dataconstants.EnvServiceCallers, reviewCallers)
+	t.Setenv(constants.EnvServiceCallers, reviewCallers)
 
 	client := fake.NewClientset()
 	client.PrependReactor("create", "tokenreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
@@ -72,7 +72,7 @@ func (s *reviewServer) verifier(t *testing.T) authz.ServiceVerifier {
 		if !ok || review.Spec.Token == tokenOutage {
 			return true, nil, errors.New("the API server is away")
 		}
-		if len(review.Spec.Audiences) != 1 || review.Spec.Audiences[0] != dataconstants.ServiceTokenAudience {
+		if len(review.Spec.Audiences) != 1 || review.Spec.Audiences[0] != constants.ServiceTokenAudience {
 			return true, nil, fmt.Errorf("review asked for the audiences %v", review.Spec.Audiences)
 		}
 		review.Status = s.statuses[review.Spec.Token]
@@ -182,7 +182,7 @@ func TestTokenReviewOutageIsNoVerdict(t *testing.T) {
 
 func TestServiceCallersMustNameAccounts(t *testing.T) {
 	for _, callers := range []string{"", "auth", "auth=", "=telark-auth-service", "auth=telark-auth-service,"} {
-		t.Setenv(dataconstants.EnvServiceCallers, callers)
+		t.Setenv(constants.EnvServiceCallers, callers)
 		_, err := authz.NewServiceVerifierFromEnv(fake.NewClientset().AuthenticationV1().TokenReviews())
 		want := fmt.Sprintf("TELARK_SERVICE_CALLERS names no service account: %q", callers)
 		if err == nil || err.Error() != want {
@@ -193,7 +193,7 @@ func TestServiceCallersMustNameAccounts(t *testing.T) {
 
 // Two services on one ServiceAccount can't be told apart, so the receiver refuses to start.
 func TestServiceCallersMustNotShareAnAccount(t *testing.T) {
-	t.Setenv(dataconstants.EnvServiceCallers, "auth=telark-shared,discovery=telark-shared")
+	t.Setenv(constants.EnvServiceCallers, "auth=telark-shared,discovery=telark-shared")
 	_, err := authz.NewServiceVerifierFromEnv(fake.NewClientset().AuthenticationV1().TokenReviews())
 	want := `TELARK_SERVICE_CALLERS gives the service account "telark-shared" to two services`
 	if err == nil || err.Error() != want {
@@ -218,8 +218,8 @@ func TestMiddlewareVerifiesServiceTokens(t *testing.T) {
 			config := newTestConfig(stubResolver{})
 			config.Services = newReviewServer().verifier(t)
 			r := request(testInternalKey)
-			r.Header.Set(dataconstants.HeaderServiceToken, tc.token)
-			r.Header.Set(dataconstants.HeaderUserID, testUserID)
+			r.Header.Set(constants.HeaderServiceToken, tc.token)
+			r.Header.Set(constants.HeaderUserID, testUserID)
 
 			rec, got := serve(t, config, r)
 

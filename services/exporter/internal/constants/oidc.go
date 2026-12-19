@@ -3,7 +3,7 @@ package constants
 import (
 	"time"
 
-	"github.com/telark/telark/internal/data/errors"
+	"github.com/telark/telark/internal/api/errors"
 )
 
 const (

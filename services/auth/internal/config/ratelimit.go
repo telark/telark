@@ -3,10 +3,11 @@ package config
 import (
 	"fmt"
 
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
 
-var rateLimitLg = constants.GetLogger(constants.LoggerPrefixAuthService)
+var rateLimitLg = logger.GetLogger(constants.LoggerPrefixAuthService)
 
 func RateLimitPerClient() int64 {
 	return positiveOrDefault(constants.EnvRateLimitPerClient, constants.DefaultRateLimitPerClient)

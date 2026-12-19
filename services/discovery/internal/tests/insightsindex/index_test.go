@@ -6,13 +6,14 @@ import (
 	"net/url"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	insightsdata "github.com/telark/telark/internal/data/insights"
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/resources/application"
+	insightsdata "github.com/telark/telark/internal/api/insights"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/core/insightsindex"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )
@@ -98,16 +99,20 @@ func (f *fixture) put(t *testing.T, namespace, name string, score float64, cards
 
 func (f *fixture) refresh(t *testing.T) {
 	t.Helper()
-	if err := f.idx.Refresh(context.Background(), f.rdb); err != nil {
+	if err := f.idx.CatchUp(t.Context(), f.rdb, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 }
 
+// Run starts with a full walk of the index, so one pass inside a bubble is a resync.
 func (f *fixture) resync(t *testing.T) {
 	t.Helper()
-	if err := f.idx.Resync(context.Background(), f.rdb); err != nil {
-		t.Fatal(err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go f.idx.Run(ctx, f.rdb, func() ([]plans.ProtectionPlan, error) { return nil, nil })
+		synctest.Wait()
+	})
 }
 
 func (f *fixture) list(t *testing.T, raw string, excluded ...string) insightsindex.Page {

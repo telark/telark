@@ -7,10 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	categorydata "github.com/telark/telark/internal/data/classification/category"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	categorydata "github.com/telark/telark/internal/api/classification/category"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -41,11 +40,11 @@ func twoCategories(scope string) seed {
 	return crSeed(md, object(md, constants.CategoriesCRDName, spec, nil))
 }
 
-func referrer(md base.Metadata, name, field string, ref any) seed {
+func referrer(md v1alpha1.Metadata, name, field string, ref any) seed {
 	return crSeed(md, object(md, name, map[string]any{field: ref}, nil))
 }
 
-func oneReferrer(md base.Metadata, field string, ref any) []seed {
+func oneReferrer(md v1alpha1.Metadata, field string, ref any) []seed {
 	return []seed{referrer(md, firstReferrer, field, ref)}
 }
 

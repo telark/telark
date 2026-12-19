@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/resources/workload"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	analyzeshared "github.com/telark/telark/services/discovery/internal/handlers/analyze/shared"
 	sharedhelper "github.com/telark/telark/services/discovery/internal/helpers/shared"
@@ -30,7 +29,7 @@ func ListNamespaceWorkloads(w http.ResponseWriter, r *http.Request) {
 
 	result, err := listWorkloadNames(namespace)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,

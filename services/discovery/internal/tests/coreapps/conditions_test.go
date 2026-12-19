@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	goredis "github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/resources/application"
-	datashared "github.com/telark/telark/internal/data/shared"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/resources/application"
+	datashared "github.com/telark/telark/internal/api/shared"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/core"
@@ -39,7 +39,7 @@ func TestPublishedCondition(t *testing.T) {
 // The payload was built before MarkPublished, so no CR ever carried the condition and the
 // UI Published row never rendered; the app itself reads published only once the publish landed.
 func TestPublishedPayloadCarriesCondition(t *testing.T) {
-	t.Setenv(dataconstants.EnvEventsSigningKey, signingKey)
+	t.Setenv(apiconstants.EnvEventsSigningKey, signingKey)
 	rdb := goredis.NewClient(&goredis.Options{Addr: testutil.RedisEnv(t).Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
 	apps := []application.Application{{Name: "shop"}}

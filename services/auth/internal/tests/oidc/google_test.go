@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	telarkconfigresource "github.com/telark/telark/internal/data/resources/telarkconfig"
+	telarkconfigresource "github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/auth/internal/helpers/oidc"
 	"github.com/telark/telark/services/auth/internal/tests/testutil"
 )

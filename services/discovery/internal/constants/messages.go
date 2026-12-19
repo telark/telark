@@ -1,6 +1,6 @@
 package constants
 
-import "github.com/telark/telark/internal/data/messages"
+import "github.com/telark/telark/internal/api/messages"
 
 const (
 	// Main Service.

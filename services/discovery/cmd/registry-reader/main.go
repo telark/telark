@@ -9,16 +9,17 @@ import (
 	"os/signal"
 	"syscall"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagesclient "github.com/telark/telark/internal/api/clients/images"
+	scannerclient "github.com/telark/telark/internal/api/clients/scanner"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	imagesclient "github.com/telark/telark/internal/rest/clients/images"
-	scannerclient "github.com/telark/telark/internal/rest/clients/scanner"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/registry"
 )
 
-var lg = constants.GetLogger(constants.LoggerPrefixRegistryReader)
+var lg = logger.GetLogger(constants.LoggerPrefixRegistryReader)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

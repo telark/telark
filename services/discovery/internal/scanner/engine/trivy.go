@@ -11,7 +11,7 @@ import (
 	"runtime"
 	"time"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	kimages "github.com/telark/telark/internal/kcore/images"
 	"github.com/telark/telark/services/discovery/internal/scanner/constants"
 )

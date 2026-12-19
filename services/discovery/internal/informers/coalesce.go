@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	kcorefactory "github.com/telark/telark/internal/kcore/informers/factory"
+	"github.com/telark/telark/internal/api/logger"
+	kcoreinformers "github.com/telark/telark/internal/kcore/informers"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -37,6 +39,7 @@ type coalescer struct {
 	held          map[string]map[string]*unstructured.Unstructured // pre-images of a no-inputs drop, for one window
 	heldTimers    map[string]*time.Timer
 	heldInRedis   map[string]struct{} // apps whose dropped pre-images wait in Redis past the window
+	encoded       map[string]map[string]encodedEntry
 	flush         func(string, map[string]*unstructured.Unstructured) error
 }
 
@@ -64,6 +67,7 @@ func newCoalescer(
 		held:          make(map[string]map[string]*unstructured.Unstructured),
 		heldTimers:    make(map[string]*time.Timer),
 		heldInRedis:   make(map[string]struct{}),
+		encoded:       make(map[string]map[string]encodedEntry),
 		flush:         flush,
 	}
 }
@@ -83,20 +87,42 @@ func heldRedisKey(appName string) string {
 	return constants.KeyPrefixCoalesceHeld + appName
 }
 
-func encodeCoalescePayload(buf map[string]*unstructured.Unstructured, deadline int64) ([]byte, error) {
-	e := make(map[string]json.RawMessage, len(buf))
+// cache keeps each entry's `"key":{...}` fragment while its object stays, so a new key
+// marshals only itself and the payload is a join that decodeCoalescePayload reads as JSON.
+func encodeCoalescePayload(buf map[string]*unstructured.Unstructured, cache map[string]encodedEntry, deadline int64) []byte {
+	if cache == nil {
+		cache = make(map[string]encodedEntry, len(buf))
+	}
 	for k, v := range buf {
-		if v == nil {
+		if hit, ok := cache[k]; v == nil || ok && hit.obj == v {
 			continue
 		}
-		b, err := json.Marshal(v)
+		obj, err := json.Marshal(v)
 		if err != nil {
 			continue
 		}
-		e[k] = json.RawMessage(b)
+		key, _ := json.Marshal(k) // a string always marshals
+		cache[k] = encodedEntry{obj: v, raw: append(append(key, ':'), obj...)}
 	}
-	p := coalesceRedisPayload{Deadline: deadline, Entries: e}
-	return json.Marshal(p)
+	size := len(constants.CoalescePayloadHead) + len(constants.CoalescePayloadEntries) +
+		len(constants.CoalescePayloadTail) + constants.CoalescePayloadDeadlineDigits
+	for k, e := range cache {
+		if v := buf[k]; v == nil || v != e.obj {
+			delete(cache, k)
+			continue
+		}
+		size += len(e.raw) + constants.DefaultAddValue
+	}
+	out := append(make([]byte, constants.DefaultInitValue, size), constants.CoalescePayloadHead...)
+	out = strconv.AppendInt(out, deadline, constants.IntBase10)
+	out = append(out, constants.CoalescePayloadEntries...)
+	for _, e := range cache {
+		if out[len(out)-constants.DefaultAddValue] != '{' {
+			out = append(out, ',')
+		}
+		out = append(out, e.raw...)
+	}
+	return append(out, constants.CoalescePayloadTail...)
 }
 
 func decodeCoalescePayload(raw string) (map[string]*unstructured.Unstructured, int64, error) {
@@ -128,10 +154,10 @@ func (c *coalescer) persistBufferLocked(appName string) error {
 	if len(buf) == constants.DefaultInitValue {
 		return nil
 	}
-	raw, err := encodeCoalescePayload(buf, time.Now().Add(c.window).Unix())
-	if err != nil {
-		return err
+	if c.encoded[appName] == nil {
+		c.encoded[appName] = make(map[string]encodedEntry, len(buf))
 	}
+	raw := encodeCoalescePayload(buf, c.encoded[appName], time.Now().Add(c.window).Unix())
 	return c.rdb.Set(c.ctx(), coalesceRedisKey(appName), raw, constants.CoalesceBufferPersistTTL).Err()
 }
 
@@ -215,7 +241,7 @@ func (c *coalescer) fireFlush(appName string) {
 	}
 	if errors.Is(err, errFlushStoredMissing) || errors.Is(err, errFlushNoInputs) {
 		c.forgetRetries(appName)
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 			fmt.Sprintf(string(constants.WarnInformersFlushFailed), appName, err),
 		)
 		c.discardUnlessPending(appName, flushing, errors.Is(err, errFlushNoInputs))
@@ -230,7 +256,7 @@ func (c *coalescer) fireFlush(appName string) {
 		base = constants.InformerFlushStaleRetry
 	}
 	delay := c.retryDelay(appName, base)
-	constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+	logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 		fmt.Sprintf(string(constants.WarnInformersFlushRetry), appName, err, delay),
 	)
 	c.rearm(appName, delay)
@@ -266,6 +292,7 @@ func (c *coalescer) discardUnlessPending(appName string, flushing map[string]*un
 	if hold && len(flushing) > constants.DefaultInitValue {
 		c.holdLocked(appName, flushing)
 	}
+	delete(c.encoded, appName)
 	if c.rdb != nil {
 		_ = c.rdb.Del(c.ctx(), coalesceRedisKey(appName), pendingSnapshotsKey(appName)).Err()
 	}
@@ -292,10 +319,7 @@ func (c *coalescer) persistHeldLocked(appName string, dropped map[string]*unstru
 	if c.rdb == nil || c.leaderFn != nil && !c.leaderFn(c.ctx()) {
 		return
 	}
-	raw, err := encodeCoalescePayload(dropped, time.Now().Add(constants.CoalesceHeldTTL).Unix())
-	if err != nil {
-		return
-	}
+	raw := encodeCoalescePayload(dropped, c.encoded[appName], time.Now().Add(constants.CoalesceHeldTTL).Unix())
 	if c.rdb.Set(c.ctx(), heldRedisKey(appName), raw, constants.CoalesceHeldTTL).Err() == nil {
 		c.heldInRedis[appName] = struct{}{}
 	}
@@ -345,7 +369,7 @@ func (c *coalescer) retryDelay(appName string, base time.Duration) time.Duration
 	if delay < constants.InformerFlushMaxRetryDelay {
 		c.attempts[appName]++
 	}
-	jittered := kcorefactory.JitteredResync(delay, constants.InformerFlushRetryJitterFraction)
+	jittered := kcoreinformers.JitteredResync(delay, constants.InformerFlushRetryJitterFraction)
 	return min(jittered, constants.InformerFlushMaxRetryDelay)
 }
 
@@ -395,6 +419,7 @@ func (c *coalescer) clearBufferAfterSuccessfulFlush(appName string) {
 		c.mu.Unlock()
 		return
 	}
+	delete(c.encoded, appName)
 	rdb := c.rdb
 	c.mu.Unlock()
 	if rdb != nil {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/migrations"
@@ -66,7 +66,7 @@ func config(record migrationRecord) *unstructured.Unstructured {
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": md.GetAPIVersion(),
 		"kind":       md.Kind,
-		"metadata":   map[string]any{"name": constants.TelarkConfigResourceName, "namespace": md.Namespace},
+		"metadata":   map[string]any{"name": v1alpha1.TelarkConfigSingleton, "namespace": md.Namespace},
 		"spec":       map[string]any{},
 	}}
 	status := map[string]any{}
@@ -140,7 +140,7 @@ func readField(t *testing.T, obj map[string]any, field string) int64 {
 
 func storedRecord(t *testing.T, client *dynamicfake.FakeDynamicClient) migrationRecord {
 	t.Helper()
-	obj, err := client.Resource(configGVR).Namespace(md.Namespace).Get(context.Background(), constants.TelarkConfigResourceName, metav1.GetOptions{})
+	obj, err := client.Resource(configGVR).Namespace(md.Namespace).Get(context.Background(), v1alpha1.TelarkConfigSingleton, metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

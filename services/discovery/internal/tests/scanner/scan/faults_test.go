@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/tests/scanner/testutil"
 )
 

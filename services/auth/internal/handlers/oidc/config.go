@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	telarkconfigresource "github.com/telark/telark/internal/data/resources/telarkconfig"
+	telarkconfigresource "github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/auth/internal/authz"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"

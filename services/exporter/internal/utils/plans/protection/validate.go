@@ -3,8 +3,8 @@ package protection
 import (
 	"errors"
 
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/text"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/text"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 

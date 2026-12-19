@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	globalshared "github.com/telark/telark/internal/data/shared"
-	cfgclient "github.com/telark/telark/internal/rest/clients/config"
+	cfgclient "github.com/telark/telark/internal/api/clients/config"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/startup"

@@ -11,9 +11,9 @@ import (
 	"syscall"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/logger"
-	"github.com/telark/telark/internal/rest/connectivity"
+	"github.com/telark/telark/internal/api/connectivity"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/logger"
 	rediscore "github.com/telark/telark/internal/x-ware/redis/core"
 	redisinit "github.com/telark/telark/internal/x-ware/redis/init"
 	"github.com/telark/telark/services/discovery/internal/scanner/api"

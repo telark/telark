@@ -4,13 +4,13 @@ import (
 	"slices"
 	"time"
 
-	resourcesshared "github.com/telark/telark/internal/data/resources/shared"
+	"github.com/telark/telark/internal/api/resources/finalizers"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-func projectCleanupView(obj *unstructured.Unstructured, refKeys []string, hidden map[string]bool) resourcesshared.CleanupView {
-	view := resourcesshared.CleanupView{
+func projectCleanupView(obj *unstructured.Unstructured, refKeys []string, hidden map[string]bool) finalizers.CleanupView {
+	view := finalizers.CleanupView{
 		Name:            obj.GetName(),
 		ResourceVersion: obj.GetResourceVersion(),
 		Finalizers:      obj.GetFinalizers(),

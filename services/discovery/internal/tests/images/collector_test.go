@@ -5,10 +5,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -288,27 +289,31 @@ func TestExcludedNamespacesAreSkipped(t *testing.T) {
 }
 
 // A stored version, its tags and its first sighting may come from a namespace that is excluded now.
+// Inside a bubble the clock stands still between passes, so FirstSeen never crosses a second.
 func TestNewlyExcludedNamespaceLeavesNothingBehind(t *testing.T) {
-	e := newEnv(t)
-	e.pass(t, webPod(one, nginx127, one), deployed(nsSystem, proxy, one, app(nginx125, two)), deployed(nsSystem, proxy, two, app(nginx127, one)))
-	e.mr.HSet(imagedata.RepositoryKey(nginx), digest(one), mustJSON(t, imagedata.Version{Digest: digest(one), FirstSeen: one, Tags: []string{"old"}}))
-	e.mr.HSet(imagedata.SummaryKey, nginx, mustJSON(t, imagedata.RepositorySummary{Repository: nginx, LastChangedAt: one}))
-	e.excluded = []string{nsSystem}
-	e.pass(t, webPod(one, nginx127, one))
+	synctest.Test(t, func(t *testing.T) {
+		e := newEnv(t)
+		e.pass(t, webPod(one, nginx127, one), deployed(nsSystem, proxy, one, app(nginx125, two)), deployed(nsSystem, proxy, two, app(nginx127, one)))
+		e.mr.HSet(imagedata.RepositoryKey(nginx), digest(one),
+			mustJSON(t, imagedata.Version{Digest: digest(one), FirstSeen: one, Tags: []string{"old"}}))
+		e.mr.HSet(imagedata.SummaryKey, nginx, mustJSON(t, imagedata.RepositorySummary{Repository: nginx, LastChangedAt: one}))
+		e.excluded = []string{nsSystem}
+		e.pass(t, webPod(one, nginx127, one))
 
-	versions := e.hash(t, imagedata.RepositoryKey(nginx))
-	same(t, "versions: the one only the excluded namespace ran is gone", []any{len(versions), versions[digest(two)]}, []any{one, ""})
-	v := e.version(t, nginx, digest(one))
-	same(t, "version rebuilt from this pass", []any{v.Pods, v.Tags, v.FirstSeen}, []any{one, []string{tag127}, e.web(t).FirstSeen})
-	sum := e.summary(t, nginx)
-	same(t, "row rebuilt from this pass", []any{sum.Versions, sum.Pods, sum.Tags, sum.Namespaces, sum.LastChangedAt},
-		[]any{one, one, []string{tag127}, []string{nsShop}, int64(none)})
+		versions := e.hash(t, imagedata.RepositoryKey(nginx))
+		same(t, "versions: the one only the excluded namespace ran is gone", []any{len(versions), versions[digest(two)]}, []any{one, ""})
+		v := e.version(t, nginx, digest(one))
+		same(t, "version rebuilt from this pass", []any{v.Pods, v.Tags, v.FirstSeen}, []any{one, []string{tag127}, e.web(t).FirstSeen})
+		sum := e.summary(t, nginx)
+		same(t, "row rebuilt from this pass", []any{sum.Versions, sum.Pods, sum.Tags, sum.Namespaces, sum.LastChangedAt},
+			[]any{one, one, []string{tag127}, []string{nsShop}, int64(none)})
 
-	// The same list again keeps what is stored, as any other pass does.
-	mark := e.meta(t)[imagedata.MetaExcluded]
-	e.pass(t)
-	same(t, "the version of a workload that is gone", e.version(t, nginx, digest(one)).Pods, none)
-	same(t, "mark", e.meta(t)[imagedata.MetaExcluded], mark)
+		// The same list again keeps what is stored, as any other pass does.
+		mark := e.meta(t)[imagedata.MetaExcluded]
+		e.pass(t)
+		same(t, "the version of a workload that is gone", e.version(t, nginx, digest(one)).Pods, none)
+		same(t, "mark", e.meta(t)[imagedata.MetaExcluded], mark)
+	})
 }
 
 func TestPassSkippedWithoutExcludedNamespaces(t *testing.T) {

@@ -11,9 +11,10 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/rest/router"
-	restserver "github.com/telark/telark/internal/rest/server"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/router"
+	restserver "github.com/telark/telark/internal/api/server"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/internal/x-ware/cors"
 	"github.com/telark/telark/services/auth/internal/authrequest"
@@ -35,7 +36,7 @@ var (
 	server         *http.Server
 	serverMutex    sync.RWMutex
 	getQuitChannel = restserver.SignalQuit()
-	lg             = constants.GetLogger(constants.LoggerPrefixAuthService)
+	lg             = logger.GetLogger(constants.LoggerPrefixAuthService)
 )
 
 func main() {
@@ -177,7 +178,7 @@ func startCleanupSystem(rdb *goredis.Client) {
 	}
 	cfg := config.LoadCleanupConfig()
 	targets := cleanupctrl.DefaultTargets()
-	reconciler := cleanupctrl.NewReconciler(cfg, targets, constants.GetLogger(constants.LoggerPrefixCleanup))
+	reconciler := cleanupctrl.NewReconciler(cfg, targets, logger.GetLogger(constants.LoggerPrefixCleanup))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cleanupSystemCancel = cancel

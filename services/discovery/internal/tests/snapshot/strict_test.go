@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	historyshared "github.com/telark/telark/services/discovery/internal/core/applications/history/shared"
 	"github.com/telark/telark/services/discovery/internal/core/applications/snapshot"

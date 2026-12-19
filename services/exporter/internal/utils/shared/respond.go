@@ -4,15 +4,15 @@ import (
 	"errors"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/response"
 	kshared "github.com/telark/telark/internal/kcore/shared"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 )
 
-var lg = constants.GetLogger(constants.PrefixShared)
+var lg = logger.GetLogger(constants.PrefixShared)
 
 func (e *UpstreamError) Error() string {
 	if e.Err == nil {
@@ -75,10 +75,10 @@ func LogByStatusAndSend(
 	err error,
 ) {
 	if err != nil && status < http.StatusInternalServerError {
-		lg.Warn(responseutils.WithCause(message, err))
+		lg.Warn(response.WithCause(message, err))
 		err = nil
 	}
-	responseutils.LogAndSendResponse(w, status, operation, message, data, err)
+	response.LogAndSendResponse(w, status, operation, message, data, err)
 }
 
 func LogDebugAndSend(
@@ -90,7 +90,7 @@ func LogDebugAndSend(
 	err error,
 ) {
 	if err != nil {
-		lg.Debug(responseutils.WithCause(message, err))
+		lg.Debug(response.WithCause(message, err))
 	}
-	responseutils.LogAndSendResponse(w, status, operation, message, data, nil)
+	response.LogAndSendResponse(w, status, operation, message, data, nil)
 }

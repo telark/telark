@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/messages"
+	"github.com/telark/telark/internal/api/messages"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	cleanupctrl "github.com/telark/telark/services/auth/internal/controllers/cleanup"

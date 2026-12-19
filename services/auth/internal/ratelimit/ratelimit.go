@@ -13,10 +13,11 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/rest/base"
-	autheps "github.com/telark/telark/internal/rest/endpoints/auth"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	autheps "github.com/telark/telark/internal/api/endpoints/auth"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	redishelper "github.com/telark/telark/services/auth/internal/helpers/redis"
@@ -24,7 +25,7 @@ import (
 )
 
 var (
-	lg = constants.GetLogger(constants.LoggerPrefixAuthService)
+	lg = logger.GetLogger(constants.LoggerPrefixAuthService)
 	// The public starts: each stores a challenge, a nonce or a pending user before the caller proves anything.
 	limited = []string{
 		router.Key(base.Post, autheps.StartLogin),

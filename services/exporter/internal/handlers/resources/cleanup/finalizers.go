@@ -5,12 +5,11 @@ import (
 	"net/http"
 	"slices"
 
-	globalerrors "github.com/telark/telark/internal/data/errors"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	cleanupeps "github.com/telark/telark/internal/api/endpoints/cleanup"
+	globalerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	restconstants "github.com/telark/telark/internal/rest/constants"
-	cleanupeps "github.com/telark/telark/internal/rest/endpoints/cleanup"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/utils/concurrency"
 	"github.com/telark/telark/services/exporter/internal/utils/performance"
@@ -51,21 +50,21 @@ func mutateFinalizer(w http.ResponseWriter, r *http.Request, optimizer *performa
 	getResult := api.GetCustomResourceByName(id, target.Metadata)
 	if getResult.Status != http.StatusOK {
 		// A record that is already gone is done, not a failure to retry.
-		responseutils.LogAndSendResponse(w, sharedutils.StatusForResult(getResult), response.OperationError,
+		response.LogAndSendResponse(w, sharedutils.StatusForResult(getResult), response.OperationError,
 			getResult.Message, nil, getResult.Error)
 		return
 	}
 
 	current, ok := extractFinalizers(getResult.Data)
 	if !ok {
-		responseutils.LogAndSendResponse(w, http.StatusInternalServerError,
+		response.LogAndSendResponse(w, http.StatusInternalServerError,
 			response.OperationError, fmt.Sprintf(string(globalerrors.ErrGetRes), id, constants.ErrInvalidResourceTypeReturned), nil, nil)
 		return
 	}
 
 	next, changed := applyFinalizerMutation(current, name, op)
 	if !changed {
-		responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess,
+		response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess,
 			messageNoChange, map[string]any{constants.FieldFinalizers: current}, nil)
 		return
 	}
@@ -76,12 +75,12 @@ func mutateFinalizer(w http.ResponseWriter, r *http.Request, optimizer *performa
 	// a list cached while it was terminating would keep showing it until its TTL.
 	resourcesshared.InvalidateResourceCaches(optimizer, target.CacheType, id)
 	if patchResult.Status != http.StatusOK {
-		responseutils.LogAndSendResponse(w, patchResult.Status, response.OperationError,
+		response.LogAndSendResponse(w, patchResult.Status, response.OperationError,
 			patchResult.Message, nil, patchResult.Error)
 		return
 	}
 
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess,
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess,
 		messageFinalizersUpdated, map[string]any{constants.FieldFinalizers: next}, nil)
 }
 
@@ -101,9 +100,9 @@ func extractFinalizerInputs(
 	if err != nil {
 		return resourceTarget{}, constants.EmptyString, constants.EmptyString, false
 	}
-	rawName, isString := body[restconstants.FieldFinalizerName].(string)
+	rawName, isString := body[apiconstants.FieldFinalizerName].(string)
 	if !isString || rawName == constants.EmptyString {
-		responseutils.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
+		response.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
 			messageFinalizerNameRequired, nil, nil)
 		return resourceTarget{}, constants.EmptyString, constants.EmptyString, false
 	}

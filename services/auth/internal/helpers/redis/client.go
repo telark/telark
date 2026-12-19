@@ -6,6 +6,7 @@ import (
 	"time"
 
 	redisv9 "github.com/redis/go-redis/v9"
+	"github.com/telark/telark/internal/api/logger"
 	rediscore "github.com/telark/telark/internal/x-ware/redis/core"
 	redisinit "github.com/telark/telark/internal/x-ware/redis/init"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -31,7 +32,7 @@ func buildRedisClient() (*redisv9.Client, error) {
 	return wrapped.Client, nil
 }
 
-var lg = constants.GetLogger(constants.LoggerPrefixRedis)
+var lg = logger.GetLogger(constants.LoggerPrefixRedis)
 
 func NewRedisClientWithRetry(ctx context.Context) *redisv9.Client {
 	redisMu.RLock()

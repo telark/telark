@@ -9,8 +9,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/queues"
@@ -52,7 +52,7 @@ func (h *heldExporter) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func newEnv(t *testing.T) (*redis.Client, *heldExporter) {
 	t.Helper()
-	t.Setenv(dataconstants.EnvEventsSigningKey, signingKey)
+	t.Setenv(apiconstants.EnvEventsSigningKey, signingKey)
 	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
 	exporter := &heldExporter{reached: make(chan string, constants.ApplyWorkerQueueSize), release: make(chan struct{})}

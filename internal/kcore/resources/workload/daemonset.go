@@ -1,30 +1,20 @@
 package workload
 
 import (
+	"context"
+
 	"github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	k8sappsv1 "k8s.io/api/apps/v1"
+	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 )
 
 func GetDaemonSetsByNamespace(namespace string) ([]k8sappsv1.DaemonSet, error) {
-	client, err := k8sclient.InitKubernetesClient()
-	if err != nil {
-		return nil, err
-	}
-
-	daemons, err := getDaemonOrStatefulWithTimeout(daemonItems(client, namespace))
-	if err != nil {
-		logWorkloadFetchError(constants.ErrFailedToFetchDaemonsets, namespace, err)
-		return nil, err
-	}
-	return daemons, nil
-}
-
-func CheckDaemonSetExists(namespace, name string) (bool, error) {
-	client, err := k8sclient.InitKubernetesClient()
-	if err != nil {
-		return false, err
-	}
-
-	return isWorkloadPresent(daemonGet(client, namespace, name))
+	return k8sclient.List(constants.WorkloadListTimeout,
+		func(ctx context.Context, c *kubernetes.Clientset) (*k8sappsv1.DaemonSetList, error) {
+			return c.AppsV1().DaemonSets(namespace).List(ctx, k8smetav1.ListOptions{})
+		},
+		func(l *k8sappsv1.DaemonSetList) []k8sappsv1.DaemonSet { return l.Items },
+		constants.ErrFailedToFetchDaemonsets, namespace)
 }

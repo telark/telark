@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"k8s.io/client-go/kubernetes"
 )
 

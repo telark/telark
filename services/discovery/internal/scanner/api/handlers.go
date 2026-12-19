@@ -9,9 +9,8 @@ import (
 	"strconv"
 
 	"github.com/gorilla/mux"
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/scanner/constants"
 	"github.com/telark/telark/services/discovery/internal/scanner/scan"
 )
@@ -79,9 +78,9 @@ func (s *server) queue(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case err != nil:
-		responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, string(constants.FailedQueue), nil, err)
+		response.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, string(constants.FailedQueue), nil, err)
 	case !held:
-		responseutils.SendResponse(w, http.StatusNotFound, response.OperationNotFound, string(constants.RefusedInventory), nil)
+		response.SendResponse(w, http.StatusNotFound, response.OperationNotFound, string(constants.RefusedInventory), nil)
 	default:
 		send(w, http.StatusAccepted, constants.InfoQueued, nil)
 	}
@@ -111,7 +110,7 @@ func (s *server) report(w http.ResponseWriter, digest string) (*imagedata.ScanRe
 	}
 	report, err := s.settings.Reports.Report(digest)
 	if err != nil {
-		responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, string(constants.FailedRead), nil, err)
+		response.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, string(constants.FailedRead), nil, err)
 		return nil, false
 	}
 	if report == nil {
@@ -122,7 +121,7 @@ func (s *server) report(w http.ResponseWriter, digest string) (*imagedata.ScanRe
 }
 
 func unscanned(w http.ResponseWriter, digest string) {
-	responseutils.SendResponse(w, http.StatusNotFound, response.OperationNotFound, fmt.Sprintf(string(constants.RefusedUnscanned), digest), nil)
+	response.SendResponse(w, http.StatusNotFound, response.OperationNotFound, fmt.Sprintf(string(constants.RefusedUnscanned), digest), nil)
 }
 
 func pageOf(query url.Values) (page, bool) {

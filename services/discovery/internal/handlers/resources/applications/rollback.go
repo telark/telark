@@ -11,11 +11,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/x-ware/async"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -136,7 +135,7 @@ func TriggerRollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,
@@ -197,7 +196,7 @@ func AbortRollback(w http.ResponseWriter, r *http.Request) {
 
 	emitRollbackAborted(&updated[idx], name, userID)
 
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,
@@ -277,7 +276,7 @@ func decodeTriggerRollbackBody(w http.ResponseWriter, r *http.Request) (*trigger
 		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
 			status = http.StatusRequestEntityTooLarge
 		}
-		responseutils.SendResponse(
+		response.SendResponse(
 			w,
 			status,
 			response.OperationError,
@@ -287,7 +286,7 @@ func decodeTriggerRollbackBody(w http.ResponseWriter, r *http.Request) (*trigger
 		return nil, false
 	}
 	if body.SnapshotGeneration <= constants.DefaultInitValue {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -338,7 +337,7 @@ func writeError(
 	msg string,
 	err error,
 ) {
-	responseutils.LogAndSendResponse(w, status, op, msg, nil, err)
+	response.LogAndSendResponse(w, status, op, msg, nil, err)
 }
 
 // A missing app is the caller's answer; any other lookup failure is still logged.

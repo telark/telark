@@ -1,13 +1,13 @@
 package routes
 
 import (
-	"github.com/telark/telark/internal/rest/base"
-	applicationeps "github.com/telark/telark/internal/rest/endpoints/applications"
-	clustereps "github.com/telark/telark/internal/rest/endpoints/cluster"
-	imageseps "github.com/telark/telark/internal/rest/endpoints/images"
-	insightseps "github.com/telark/telark/internal/rest/endpoints/insights"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	applicationeps "github.com/telark/telark/internal/api/endpoints/applications"
+	clustereps "github.com/telark/telark/internal/api/endpoints/cluster"
+	imageseps "github.com/telark/telark/internal/api/endpoints/images"
+	insightseps "github.com/telark/telark/internal/api/endpoints/insights"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	resourceslist "github.com/telark/telark/services/discovery/internal/handlers/analyze/resources"
 	workloadslist "github.com/telark/telark/services/discovery/internal/handlers/analyze/workloads"

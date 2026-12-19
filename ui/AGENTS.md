@@ -36,14 +36,14 @@ Rules for agents in `ui/` (`CLAUDE.md` imports this file), on top of root [`AGEN
 - A fetching effect cancels on cleanup (`canceled` flag), then sets no state and toasts nothing.
 - Toasts come from `App.useApp()` (`APP_CONFIGS.MESSAGE`), never static `message.config` or a per-toast `duration`.
 - Pollers use `pollWhileVisible` in their effect, one per source (other consumers share its data). A state-dependent rate gets its own effect (`useApplicationDetails`); an unchanged answer keeps the old state object (`useDiscoveryStatus`).
-- Server-sent events use `keepEventStream`, never `EventSource` or a URL token; 401 or 403 raises `SESSION_CHECK_EVENT`. Streams close while hidden (one origin, 6 connections), reconnect as the refetch, and poll while down (`useNotifications`); insights streams stay open.
-- The session is auth's HttpOnly cookie; no JS touches a token. Requests use `src/api/client/instances.ts`; a raw `fetch` adds `credentials: 'include'`, plus `X-Requested-With` for a change. Signed in = `isSignedIn`; this device's session = `GET auth/sessions/self`. Logout clears local state only once auth answers.
-- Permission checks (`usePermission`, `PermissionGate`) use the last known permissions, never `permissions.loading`; `ProtectedRoute` holds gated routes until `ready`.
+- Server-sent events use `keepEventStream`, never `EventSource` or a URL token; 401 or 403 raises `SESSION_CHECK_EVENT`. Streams close while hidden (a port-forward puts every API on one origin, and browsers allow 6 HTTP/1.1 connections per origin), reconnect as the refetch, and poll while down (`useNotifications`); insights streams stay open.
+- The session is auth's HttpOnly cookie; no JS touches a token. Requests use `src/api/client/instances.ts`; a raw `fetch` adds `credentials: 'include'`, plus `X-Requested-With` for a change. Signed in = `isSignedIn`; this device's session = `GET auth/sessions/self`. Only auth can clear the cookie, so logout clears local state only once auth answers; a failed one keeps the user signed in and shows a retry error.
+- Permission checks (`usePermission`, `PermissionGate`) use the last known permissions, never `permissions.loading`; `ProtectedRoute` holds gated routes until `ready`. A refetch after an access change that reads as denied swaps the route for `NoPermissionCard`, unmounting the page and any open panel.
 - A PATCH sends only changed fields, never a spread stored record (`{ ...user.status, phase }`): the exporter refuses service-only fields.
 - Repeatable saves of one record run serially and store every answer for rollback (`useSaveThemePreference`).
 - People show as usernames (`useUsernamesByIds`, `ActorDisplay`); raw ids only in a hover `title`.
 - Clear a one-shot `navigate` state after reading it: `navigate(location, { replace: true, state: null })`.
-- `AuthLayout` uses `useOutlet()`, not `<Outlet/>`.
+- `AuthLayout` uses `useOutlet()`: `<Outlet/>` renders the incoming page inside the exiting card mid-animation.
 - The rendered settings nav is `SettingsMenuItems.tsx`, not `SETTINGS_CONSTANTS.SECTIONS`.
 - An nginx location with `add_header` repeats the server's full header set and serves its file without a `try_files` redirect.
 
@@ -61,7 +61,7 @@ Rules for agents in `ui/` (`CLAUDE.md` imports this file), on top of root [`AGEN
 - Known typings: antd `Rule` from `antd/es/form`; DiceBear `Style<object>`; form values as an interface or `Record<string, unknown>`; request errors `ExtendedAxiosError`; actions `PayloadAction<T>`. No `ReturnType<typeof genericFn>` without type arguments.
 - Shared interfaces in `src/interfaces/`, feature types in `models/`.
 - Fallbacks (`?? []`, `|| ''`, `?.`) only on types that can be missing: elsewhere Codecov counts a dead partial branch.
-- A flag map read key by key is typed `as const` (`MENU_TAGS`), never `Partial<Record<…>>` over another map's keys.
+- A flag map read key by key is typed `as const` (`MENU_TAGS`), never `Partial<Record<…>>` over another map's keys, which type-checks an entry no code reads.
 
 ## Styling & theme
 
@@ -83,7 +83,7 @@ Rules for agents in `ui/` (`CLAUDE.md` imports this file), on top of root [`AGEN
 - A shared control on both surfaces reads a `BUTTON_COLORS` `var()` re-pointed by `.app-panel-surface`, never a `light` prop. Portals use light tokens directly.
 - Pills are `<Tag color={getPillColor(accent)}>`, varied only by `TAG_CLASS` modifiers, never call-site styling; pill rows set `align-items`.
 - Status → color mappings live only in `STATUS_COLORS`.
-- One meaning per color (user decision). Teal (`SUCCESS`): logo, primary actions, success; selection and decoration are neutral, except the green "New" tag. Red (`DANGER`): down, failed, refused, incident. Amber (`WARNING`): degraded, drifted, pending, "Beta" tags. Scheduled, in progress: `NEUTRAL`.
+- One meaning per color (user decision). Teal (`SUCCESS`): logo, primary actions, success; selection and decoration are neutral, except the green "New" tag. Red (`DANGER`): down, failed, refused, incident. Amber (`WARNING`): degraded, drifted, pending, "Beta" tags (a sidebar `MENU_TAGS` tag fades with its label). Scheduled, in progress: `NEUTRAL`.
 - Red is never text on the dark page (under 4:1): a red dot or icon beside `TEXT_PRIMARY` (`INCIDENT_DOT_STYLE`, `CloseCircleFilled`).
 - Headings skip no level and are styled inline: h1 page title; h2 `SettingsCard` and `PAGE` empty-state titles; h3 `SettingsSubsectionHeader` and `SECTION` empty-state titles.
 - Empty states: antd `Empty` with an `EMPTY_CLASS` (`PAGE`, `PANEL`, `SECTION`), icon in `image`, title and text in `description`, buttons as children. A page-ending `PAGE` empty state centers in the content pane, at least 24px below the list toolbar.

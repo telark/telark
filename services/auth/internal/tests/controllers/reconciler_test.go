@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	resourcesshared "github.com/telark/telark/internal/data/resources/shared"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/finalizers"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	cleanupctrl "github.com/telark/telark/services/auth/internal/controllers/cleanup"
@@ -38,12 +39,12 @@ func TestReconcileOne(t *testing.T) {
 		BackRefs: []cleanupctrl.BackRef{{
 			ResourceType: "group",
 			ArrayField:   usersField,
-			List: func(_ context.Context) ([]*resourcesshared.CleanupView, error) {
+			List: func(_ context.Context) ([]*finalizers.CleanupView, error) {
 				members := []string{userID}
 				if patched {
 					members = nil
 				}
-				return []*resourcesshared.CleanupView{
+				return []*finalizers.CleanupView{
 					{Name: "g1", Refs: map[string][]string{usersField: members}},
 				}, nil
 			},
@@ -58,7 +59,7 @@ func TestReconcileOne(t *testing.T) {
 	}
 
 	cfg := config.CleanupConfig{ReconcilePassDeadline: time.Second, MaxConcurrentPatches: maxConcurrentPatches}
-	r := cleanupctrl.NewReconciler(cfg, map[string]cleanupctrl.Target{userType: target}, constants.GetLogger(constants.LoggerPrefixCleanup))
+	r := cleanupctrl.NewReconciler(cfg, map[string]cleanupctrl.Target{userType: target}, logger.GetLogger(constants.LoggerPrefixCleanup))
 
 	out, err := r.ReconcileOne(context.Background(), userType, userID, constants.DefaultIncrementValue)
 	if err != nil || out.Requeue {
@@ -92,7 +93,7 @@ func TestReconcileOnePurgesOwnedRecordsFirst(t *testing.T) {
 		BackRefs: []cleanupctrl.BackRef{{
 			ResourceType: "group",
 			ArrayField:   usersField,
-			List: func(_ context.Context) ([]*resourcesshared.CleanupView, error) {
+			List: func(_ context.Context) ([]*finalizers.CleanupView, error) {
 				order = append(order, stepList)
 				return nil, nil
 			},
@@ -103,7 +104,7 @@ func TestReconcileOnePurgesOwnedRecordsFirst(t *testing.T) {
 		},
 	}
 	cfg := config.CleanupConfig{ReconcilePassDeadline: time.Second, MaxConcurrentPatches: maxConcurrentPatches}
-	r := cleanupctrl.NewReconciler(cfg, map[string]cleanupctrl.Target{userType: target}, constants.GetLogger(constants.LoggerPrefixCleanup))
+	r := cleanupctrl.NewReconciler(cfg, map[string]cleanupctrl.Target{userType: target}, logger.GetLogger(constants.LoggerPrefixCleanup))
 
 	out, err := r.ReconcileOne(context.Background(), userType, userID, constants.DefaultIncrementValue)
 	if !errors.Is(err, purgeErr) || !out.Requeue {
@@ -132,7 +133,7 @@ func TestReconcileOnePurgesLastAfterRefsClear(t *testing.T) {
 		ResourceType: userType,
 		BackRefs: []cleanupctrl.BackRef{{
 			ArrayField: usersField,
-			List: func(_ context.Context) ([]*resourcesshared.CleanupView, error) {
+			List: func(_ context.Context) ([]*finalizers.CleanupView, error) {
 				order = append(order, stepList)
 				return nil, nil
 			},
@@ -147,7 +148,7 @@ func TestReconcileOnePurgesLastAfterRefsClear(t *testing.T) {
 		},
 	}
 	cfg := config.CleanupConfig{ReconcilePassDeadline: time.Second, MaxConcurrentPatches: maxConcurrentPatches}
-	r := cleanupctrl.NewReconciler(cfg, map[string]cleanupctrl.Target{userType: target}, constants.GetLogger(constants.LoggerPrefixCleanup))
+	r := cleanupctrl.NewReconciler(cfg, map[string]cleanupctrl.Target{userType: target}, logger.GetLogger(constants.LoggerPrefixCleanup))
 
 	out, err := r.ReconcileOne(context.Background(), userType, userID, constants.DefaultIncrementValue)
 	if !errors.Is(err, lastErr) || !out.Requeue || !slices.Equal(order, []string{stepList, stepList, stepPurgeLast}) {

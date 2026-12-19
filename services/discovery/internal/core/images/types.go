@@ -5,9 +5,10 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	imagedata "github.com/telark/telark/internal/api/images"
+	appresource "github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	kimages "github.com/telark/telark/internal/kcore/images"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	metricsclient "k8s.io/metrics/pkg/client/clientset/versioned"
@@ -72,6 +73,7 @@ type (
 		workloads  map[workloadKey]map[string]*containerAgg
 		tagged     map[string]map[string]map[workloadKey]bool
 		pulls      map[workloadKey]map[string]int
+		parsed     map[string]parsedRef // pods of one workload share their images: each is parsed once per pass
 		// What metrics-server reported for each pod's containers; nil when it was not read.
 		readings map[types.NamespacedName]map[string]imagedata.Resources
 	}
@@ -146,8 +148,20 @@ type (
 
 	containerEntry struct {
 		workload workloadKey
+		member   string
 		field    string
 		pods     int
+	}
+
+	parsedRef struct {
+		ref kimages.Reference
+		ok  bool
+	}
+
+	rankedKey[K comparable] struct {
+		key  K
+		name string
+		pods int
 	}
 
 	// What one hash needs: the changed fields, the fields to drop, and the bytes of every field it keeps.

@@ -8,14 +8,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/telark/telark/internal/data/resources/authrequest"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/authrequest"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
 	"github.com/telark/telark/services/auth/internal/helpers/shared"
 )
 
-var lg = constants.GetLogger(constants.LoggerPrefixAuthRequest)
+var lg = logger.GetLogger(constants.LoggerPrefixAuthRequest)
 
 // Auth holds no Kubernetes permission: the exporter watches the AuthRequest objects, and auth asks it for the pending
 // ones and reports each step back.

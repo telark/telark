@@ -7,7 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
+	"github.com/telark/telark/internal/api/plans"
 	protectionctl "github.com/telark/telark/services/discovery/internal/controllers/plans/protection"
 )
 

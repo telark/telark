@@ -22,8 +22,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	redishelper "github.com/telark/telark/services/auth/internal/helpers/redis"
@@ -95,7 +95,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	// Ceremony entries are signed with it.
-	if err := os.Setenv(dataconstants.EnvAuthSigningKey, testSigningKey); err != nil {
+	if err := os.Setenv(apiconstants.EnvAuthSigningKey, testSigningKey); err != nil {
 		panic(err)
 	}
 	redishelper.NewRedisClientWithRetry(context.Background())
@@ -507,7 +507,7 @@ func TestCeremonyEndsBeforeItsChallenge(t *testing.T) {
 	if err := finish(cut); err == nil || err.Error() != unread {
 		t.Fatalf("a body that can't be read = %v, want %q", err, unread)
 	}
-	t.Setenv(dataconstants.EnvAuthSigningKey, constants.EmptyString)
+	t.Setenv(apiconstants.EnvAuthSigningKey, constants.EmptyString)
 	err := webauthnhelper.StoreChallenge(testChalUser, registrationChallengeB64, constants.EmptyString)
 	if err == nil || err.Error() != string(constants.ErrRedisEntryUnsigned) {
 		t.Fatalf("an unsigned entry = %v, want %q", err, constants.ErrRedisEntryUnsigned)

@@ -15,9 +15,9 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/gorilla/mux"
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	insightsdata "github.com/telark/telark/internal/data/insights"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	insightsdata "github.com/telark/telark/internal/api/insights"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/coordination"
@@ -260,10 +260,10 @@ func TestBuildLeaderResetRequestDropsInboundHeaders(t *testing.T) {
 	if err := os.WriteFile(tokenFile, []byte(serviceToken), tokenMode); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(dataconstants.EnvServiceTokenFile, tokenFile)
+	t.Setenv(apiconstants.EnvServiceTokenFile, tokenFile)
 	inbound := httptest.NewRequestWithContext(t.Context(), http.MethodPost, forwardPath, http.NoBody)
-	inbound.Header.Set(dataconstants.HeaderSessionToken, "user-session")
-	inbound.Header.Set(dataconstants.HeaderServiceToken, "caller-service-token")
+	inbound.Header.Set(apiconstants.HeaderSessionToken, "user-session")
+	inbound.Header.Set(apiconstants.HeaderServiceToken, "caller-service-token")
 	inbound.Header.Set(constants.HeaderUserID, "spoofed")
 	inbound.Header.Set("Authorization", "Bearer x")
 	inbound.Header.Set("Cookie", "a=b")
@@ -273,7 +273,7 @@ func TestBuildLeaderResetRequestDropsInboundHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	testutil.Equal(t, "service token", req.Header.Get(dataconstants.HeaderServiceToken), serviceToken)
+	testutil.Equal(t, "service token", req.Header.Get(apiconstants.HeaderServiceToken), serviceToken)
 	testutil.Equal(t, "user id", req.Header.Get(constants.HeaderUserID), callerID)
 	testutil.Equal(t, "header count", len(req.Header), constants.TwoValue)
 }

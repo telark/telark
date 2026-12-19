@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	"github.com/telark/telark/internal/rest/base"
-	restconstants "github.com/telark/telark/internal/rest/constants"
-	autheps "github.com/telark/telark/internal/rest/endpoints/auth"
-	"github.com/telark/telark/internal/rest/router"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/base"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	autheps "github.com/telark/telark/internal/api/endpoints/auth"
+	userresource "github.com/telark/telark/internal/api/resources/user"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/auth/internal/authz"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -150,7 +150,7 @@ func TestDeletePasskeyRouteReplacesSpoofedUserID(t *testing.T) {
 		constants.HeaderUserID:       victimUserID,
 		constants.HeaderSessionToken: sessionToken,
 	}, "")
-	r.URL.Path = strings.ReplaceAll(router.Pattern(endpoint), restconstants.CredentialIDParam, credentialID)
+	r.URL.Path = strings.ReplaceAll(router.Pattern(endpoint), apiconstants.CredentialIDParam, credentialID)
 	mux.ServeHTTP(httptest.NewRecorder(), r)
 
 	testutil.Equal(t, "user id seen by handler", seenUserID, attackerUserID)

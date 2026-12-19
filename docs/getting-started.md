@@ -6,14 +6,21 @@ You need a Kubernetes cluster (1.34 or newer) with a default StorageClass, `kube
 
 ## 1. Install Telark
 
-Use your own email in place of `test@example.com`:
+Use your own email in place of `test@example.com`. With Helm:
+
+```sh
+helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
+  --set app.auth.bootstrap.admin=test@example.com
+```
+
+Or with the `telark` CLI, which checks your cluster first and says what to fix:
 
 ```sh
 brew install telark/tap/telark   # or: curl -sSfL https://telark.io/install.sh | sh
 telark install --bootstrap-admin test@example.com
 ```
 
-It checks your cluster first and says what to fix. If the cluster already runs Kyverno, Telark uses it ([what it needs](INSTALL.md#a-cluster-that-already-runs-kyverno)). You can also install [with Helm](INSTALL.md#with-helm).
+If the cluster already runs Kyverno, Telark uses it ([what it needs](INSTALL.md#a-cluster-that-already-runs-kyverno)).
 
 Wait until every pod is `Running` and ready:
 

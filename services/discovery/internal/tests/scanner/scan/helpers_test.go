@@ -9,7 +9,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/scanner/engine"
 	"github.com/telark/telark/services/discovery/internal/scanner/scan"
 	"github.com/telark/telark/services/discovery/internal/scanner/store"

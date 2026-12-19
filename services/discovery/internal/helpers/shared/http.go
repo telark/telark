@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	requestutils "github.com/telark/telark/internal/rest/utils/request"
+	requestutils "github.com/telark/telark/internal/api/request"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 

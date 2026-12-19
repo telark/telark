@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/base"
-	authendpoints "github.com/telark/telark/internal/rest/endpoints/auth"
-	configendpoints "github.com/telark/telark/internal/rest/endpoints/config"
-	userendpoints "github.com/telark/telark/internal/rest/endpoints/users"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	"github.com/telark/telark/internal/api/constants"
+	authendpoints "github.com/telark/telark/internal/api/endpoints/auth"
+	configendpoints "github.com/telark/telark/internal/api/endpoints/config"
+	userendpoints "github.com/telark/telark/internal/api/endpoints/users"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 )
@@ -38,7 +38,7 @@ func TestEveryInternalRouteHasACaller(t *testing.T) {
 // A stale key grants nothing and hides a typo, and a service the chart never lists can't call.
 func TestCallersNameRealRoutesAndServices(t *testing.T) {
 	services := []string{
-		dataconstants.ServiceAuth, dataconstants.ServiceDiscovery, dataconstants.ServiceAnalyzer,
+		constants.ServiceAuth, constants.ServiceDiscovery, constants.ServiceAnalyzer,
 	}
 	requirements := authz.Requirements()
 	for key, listed := range authz.Callers() {
@@ -61,11 +61,11 @@ func TestCallersNameRealRoutesAndServices(t *testing.T) {
 func TestAnalyzerOnlyReadsAndCredentialRoutesAnswerAuthAlone(t *testing.T) {
 	requirements := authz.Requirements()
 	for key, listed := range authz.Callers() {
-		if slices.Contains(listed, dataconstants.ServiceAnalyzer) && !strings.HasPrefix(key, string(base.Get)+" ") {
+		if slices.Contains(listed, constants.ServiceAnalyzer) && !strings.HasPrefix(key, string(base.Get)+" ") {
 			t.Errorf("the analyzer is listed on the write route %q", key)
 		}
 		credential := strings.Contains(key, "/auth/") || strings.Contains(key, "/bootstrap/")
-		if credential && requirements[key].Access == xauthz.AccessInternal && !slices.Equal(listed, []string{dataconstants.ServiceAuth}) {
+		if credential && requirements[key].Access == xauthz.AccessInternal && !slices.Equal(listed, []string{constants.ServiceAuth}) {
 			t.Errorf("credential route %q lists %v, want auth alone", key, listed)
 		}
 	}
@@ -76,8 +76,8 @@ func TestAnalyzerOnlyReadsAndCredentialRoutesAnswerAuthAlone(t *testing.T) {
 func TestEachConfigWriteAnswersOneService(t *testing.T) {
 	callers := authz.Callers()
 	for endpoint, service := range map[base.Endpoint]string{
-		configendpoints.PatchConfig:  dataconstants.ServiceAuth,
-		configendpoints.PatchCluster: dataconstants.ServiceDiscovery,
+		configendpoints.PatchConfig:  constants.ServiceAuth,
+		configendpoints.PatchCluster: constants.ServiceDiscovery,
 	} {
 		key := router.Key(base.Patch, endpoint)
 		if listed := callers[key]; !slices.Equal(listed, []string{service}) {

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	requestdata "github.com/telark/telark/internal/data/resources/authrequest"
-	userresource "github.com/telark/telark/internal/data/resources/user"
+	authdata "github.com/telark/telark/internal/api/auth"
+	requestdata "github.com/telark/telark/internal/api/resources/authrequest"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/constants"
 	"github.com/telark/telark/services/auth/internal/tests/testutil"
 )

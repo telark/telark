@@ -3,7 +3,7 @@ package constants
 import (
 	"time"
 
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
 )
 
 const (
@@ -124,7 +124,6 @@ const (
 	SnapshotBytesPerKilobyte                    = 1024
 	SnapshotKilobytesPerMegabyte                = 1024
 	SnapshotPercentScale                        = 100
-	TelarkConfigResourceName                    = "default"
 	ManifestOrderServiceAccount                 = 1
 	ManifestOrderConfigMap                      = 2
 	ManifestOrderSecret                         = 3

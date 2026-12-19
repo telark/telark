@@ -65,7 +65,7 @@ For a new or changed chart value or flag:
 1. `docs/CONFIGURATION.md`: usage (the `--set` example) and non-obvious gotchas.
 2. `charts/<chart>/README.md`: a value-reference row linking that CONFIGURATION section, anchor checked (GitHub lowercases the heading, spaces → hyphens, drops punctuation).
 3. `VALUES.md`: `make values-docs`, never by hand.
-4. Sweep `README.md`, `docs/concepts.md`, `docs/PUBLISHING.md`, `CONTRIBUTING.md`, service READMEs and the website for stale references (a changed default above all: grep the component's name, not only the key).
+4. Sweep `README.md`, `docs/concepts.md`, `docs/PUBLISHING.md`, `CONTRIBUTING.md`, service READMEs and the website for stale references (a changed default above all: grep the component's name, not only the key). Write them per `AGENTS.md` "Docs": literal `telark` names, procedures as inline command blocks.
 
 ## Report
 

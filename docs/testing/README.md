@@ -157,7 +157,7 @@ A protection plan crosses every layer. After each step, check the layer below in
 
 1. **UI → discovery.** Create and start a plan from the UI, or through the discovery plan routes with a session token. Expect a 2xx and the plan in the list.
 2. **discovery → exporter → CRD.** `kubectl -n telark get protectionplans.telark.io -o yaml` shows the plan under `spec` and its phase under `.status`. A field the API accepted but missing here was pruned by the CRD schema ([AGENTS.md](../../AGENTS.md#go-services), CRDs).
-3. **discovery → Kyverno.** While the plan is active, `kubectl get namespacedvalidatingpolicies -A -l telark.io/protection-plan=<plan-id>` lists its `NamespacedValidatingPolicy` objects.
+3. **discovery → Kyverno.** With Kyverno running (`kyverno.enabled=true` or your own; without it the query below is empty and health reads `recording_only`), while the plan is active, `kubectl get namespacedvalidatingpolicies -A -l telark.io/protection-plan=<plan-id>` lists its `NamespacedValidatingPolicy` objects.
 4. **Admission.** Make a change one of the plan's templates blocks: the API server rejects it when the plan enforces (audit mode only records it). Violations are read from Kubernetes Events, which expire ([Protection plans](../architecture/protection-plans.md)).
 5. **Terminate or cancel.** The step 3 query returns nothing and the finished plan reports zero live violations, by design; its history is in the reports.
 

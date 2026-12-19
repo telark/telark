@@ -18,13 +18,14 @@ go test -race ./...
 
 # last, after every edit and after deleting scratch files; once per service or shared package you touched
 golangci-lint run ./services/<svc>/...   # or ./internal/<pkg>/... or ./cmd/telark/...
+GOOS=linux golangci-lint run ./services/<svc>/...   # on macOS too: CI lints on Linux, and a plain run skips *_linux.go files
 ```
 
 A shared package in `internal/` is compiled into every service that imports it, so build, vet and test always cover the whole module. `make check` runs lint per service and shared package and `go test ./...`, plus `helm lint` (which needs `make deps` once).
 
 ## What to check
 
-- **Coverage.** Tests live in `internal/tests/<area>/`, so only cross-package coverage means anything. When a change could move the coverage of a service or shared package, run CI's test leg for it ([docs/testing](../../../docs/testing/README.md#go-services-auth-discovery-exporter-scanner-and-shared-packages) has the command) and compare with its floor in `ci.yaml`. Raise the floor when coverage clearly improves; never lower it.
+- **Coverage.** Tests live in `internal/tests/<area>/`, so only cross-package coverage means anything. When a change could move the coverage of a service or shared package, run CI's test leg for it ([docs/testing](../../../docs/testing/README.md#go-services-auth-discovery-exporter-and-shared-packages) has the command) and compare with its floor in `ci.yaml`. Raise the floor when coverage clearly improves; never lower it.
 - **Test placement.** Move any test you or a sub-agent created outside `internal/tests/` (a shared package's `tests/`) before reporting done; the placement and no-test-seam rules are in `AGENTS.md` under "Tests and verification".
 - **Lint result.** Zero errors with the root `.golangci.yml`: no `--no-config`, override flags or `//nolint`; when a finding is unclear, read the config. Read the linter's summary instead of grepping for `file:line:col`, since output can group issues by file. Pre-existing errors in files you didn't touch: flag them, don't fix them silently.
 - **Linter version.** Lint with the version CI pins (`version:` in `.github/actions/go-ci/action.yaml`), not whichever is installed: newer releases add checks, so an older local linter can report 0 issues on code CI then fails. Compare with `golangci-lint version`; when they differ, install the pinned one into a temporary directory (`GOBIN=<dir> go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<version>`) and run that binary.

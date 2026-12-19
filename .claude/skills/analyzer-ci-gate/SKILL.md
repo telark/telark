@@ -5,7 +5,7 @@ description: Use when changing anything in the Python analyzer service (services
 
 # Analyzer CI gate
 
-Pass the `analyzer` job in `.github/workflows/ci.yaml`, the source of truth for Python version, test file lists and coverage floor (copy from it where it differs from below).
+`services/analyzer` passes the `analyzer` job in `.github/workflows/ci.yaml`, the source of truth for Python version, test file lists and coverage floor (copy from it where it differs from below).
 
 ## Analyzer rules
 
@@ -36,6 +36,6 @@ python3 -m venv "$VENV"
 
 ## What to check
 
-- Stub-based suites (`tests/test_*_cov.py`) run in their own process, apart from real-dependency suites; `--cov-append` combines both into one coverage gate. No suite replaces `sys.modules` entries, so one pytest process gives the same result.
+- Stub-based suites (`tests/test_*_cov.py`) run in their own process, apart from real-dependency suites; `--cov-append` combines both into one coverage gate. The split is historical: no suite replaces `sys.modules` entries, so one pytest process gives the same result.
 - The glob picks up new `test_*_cov.py` files; a new real-dependency suite runs in CI only once added to the explicit list in `ci.yaml`.
 - Raise the coverage floor as coverage improves; never lower it.

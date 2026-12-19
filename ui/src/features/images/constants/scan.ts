@@ -13,7 +13,7 @@ export const SEVERITY_KEYS: Record<Severity, keyof ScanCounts> = {
   UNKNOWN: 'unknown',
 };
 
-// Two reds and an amber, the neutral pill for the rest (user decision).
+// Two reds and an amber, the neutral pill for the rest.
 export const SEVERITY_ACCENTS: Partial<Record<Severity, string>> = {
   CRITICAL: DEFAULT_COLORS.DANGER_STRONG,
   HIGH: DEFAULT_COLORS.DANGER,

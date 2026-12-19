@@ -59,7 +59,7 @@ helm template t ./charts/telark --set app.auth.bootstrap.admin=test@example.com
 
 - After changing `values.yaml`, run `make values-docs` to refresh each chart's `VALUES.md`; CI fails if it drifts.
 - `CHANGELOG.md` is generated from Conventional Commits by the release workflow; preview it with `make changelog`.
-- Packaging, pushing and signing the charts: [docs/PUBLISHING.md](docs/PUBLISHING.md).
+- Packaging, pushing and signing the charts: [docs/PUBLISHING.md](docs/PUBLISHING.md). Chart conventions: [CONVENTIONS.md](CONVENTIONS.md#helm-charts).
 
 ## Branches, commits and pull requests
 

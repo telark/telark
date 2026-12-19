@@ -6,11 +6,11 @@ The rulebook for coding standards. [AGENTS.md](AGENTS.md) adds the agent workflo
 
 The directory map is in [CONTRIBUTING.md](CONTRIBUTING.md#repository-layout).
 
-Each Go service is `services/<svc>/main.go` plus `internal/` split into single-purpose packages (such as `constants config routes handlers clients helpers controllers authz tests`), import path `github.com/telark/telark/services/<svc>`. The CLI, `cmd/telark/main.go`, has the same layout, with tests under `internal/tests/`.
+Each Go service is `services/<svc>/main.go` plus `internal/` split into single-purpose packages (such as `constants config routes handlers clients helpers controllers coordination authz tests`), import path `github.com/telark/telark/services/<svc>`. The CLI, `cmd/telark/main.go`, has the same layout, with tests under `internal/tests/`.
 
 **Shared Go packages** (`api`, `x-ware`, `kcore`) live in `internal/` of the same module (`github.com/telark/telark`, one root `go.mod`, **no `go.work`, no `replace` directives**), so a change lands together with its callers. No service-specific logic in them.
 
-The dashboard SPA lives in [`ui/`](ui/), with its conventions in [`ui/AGENTS.md`](ui/AGENTS.md).
+The dashboard SPA lives in [`ui/`](ui/), with its conventions in [`ui/AGENTS.md`](ui/AGENTS.md); the chart references its built image (`services.ui`).
 
 ## Go
 

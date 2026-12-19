@@ -70,7 +70,7 @@ const MainPage: React.FC = () => {
     closeManageGroupPanel,
   } = useUserPanelState();
 
-  // The bootstrap account is never listed here (user decision, 2026-10-20). Pickers and actor names still show it.
+  // The bootstrap account is never listed here. Pickers and actor names still show it.
   const usersExcludingSelf = useMemo(() => {
     const currentUserId = getCurrentUser()?.id;
     return users.filter((u) => !u.bootstrap && u.id !== currentUserId);

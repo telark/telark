@@ -60,7 +60,7 @@ A new rule goes in the narrowest place that still loads when needed:
 3. Every change, or authentication, security, CLI and upgrade work: root `AGENTS.md`.
 4. A coding standard people follow too: `CONVENTIONS.md`.
 
-Search all four first and sharpen the existing line rather than adding one. Rule and reason in one or two sentences, no dates, no incident history. A new skill gets a row in `AGENTS.md` "Skills index".
+Search all four first and sharpen the existing line rather than adding one. Rule and reason in one or two sentences, no dates, no incident history, and no "(user decision)" marker, in docs and code comments alike: state the reason instead. A new skill gets a row in `AGENTS.md` "Skills index".
 
 ## 5. Before reporting done
 

@@ -26,7 +26,7 @@ helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namesp
   --set app.auth.bootstrap.admin=test@example.com
 ```
 
-### With the telark CLI (recommended)
+### With the telark CLI
 
 ```sh
 telark install --bootstrap-admin test@example.com

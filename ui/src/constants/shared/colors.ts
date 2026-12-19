@@ -63,7 +63,7 @@ export const DEFAULT_COLORS = {
   DANGER: '#DA3633',
   // One step past DANGER, for critical vulnerabilities only: white text on it is 7.9:1.
   DANGER_STRONG: '#A40E26',
-  // Atlassian's bold warning yellow (`background.warning.bold`), user decision, 2026-12-08.
+  // Atlassian's bold warning yellow (`background.warning.bold`).
   WARNING: '#FBC828',
   INFO: '#bfdbfe',
   INFO_STRONG: '#2563eb', // info blue that reads on white (5.17:1)
@@ -192,12 +192,12 @@ interface PillSurface {
   color: string;
 }
 
-// A pill is the declared case color itself (user decision, 2026-10-01).
+// A pill is the declared case color itself.
 // INFO is too light for a solid fill, so its pill uses the declared INFO_STRONG.
 const PILL_NEUTRAL = '#374151';
 
-// White fails AA on these light fills, so their text is dark (user decision, 2026-10-16). The green is
-// the exception: every SUCCESS pill has white text, though it is 2.1:1 (user decision, 2026-11-11).
+// White fails AA on these light fills, so their text is dark. The green is
+// the exception: every SUCCESS pill has white text, though it is 2.1:1.
 const PILL_DARK_TEXT_FILLS: ReadonlySet<string> = new Set([MUTED_FILL, DEFAULT_COLORS.NEUTRAL]);
 
 const PILL_CASES: Record<string, string> = {

@@ -280,16 +280,14 @@ func TestInstallSignature(t *testing.T) {
 	}
 }
 
-// A chart before 0.3.0 was signed from a branch: only the digest the CLI pins passes, and a cosign that would pass changes nothing.
-func TestInstallPinnedCharts(t *testing.T) {
-	mismatch := "× The 0.2.3 chart's digest is " + registry.Digest(pinned) + ", not the " +
-		"sha256:90b9f3fa735890966c70a8c174657350a933757d4b67c5ab021e67577fed237a this CLI pins for it: it isn't the published chart\n"
-	unlisted := "× 0.1.2 predates the charts signed on their release tag, and this CLI pins no digest for it: pick a newer release\n"
-	cases := map[string]pinCase{
-		"a pinned version at another digest":                   {version: pinned, line: mismatch},
-		"a pinned version at another digest, cosign installed": {version: pinned, cosign: true, line: mismatch},
-		"an older version":                   {version: unpinned, line: unlisted},
-		"an older version, cosign installed": {version: unpinned, cosign: true, line: unlisted},
+// A chart before 0.3.0 wasn't signed on its tag, so it is refused, and a cosign that would pass changes nothing.
+func TestInstallRefusesChartsBeforeTagSigning(t *testing.T) {
+	refused := "× %s predates the charts signed on their release tag: pick a newer release\n"
+	cases := map[string]unsignedCase{
+		"a branch-signed release":                   {version: branchSigned},
+		"a branch-signed release, cosign installed": {version: branchSigned, cosign: true},
+		"an older version":                          {version: unsigned},
+		"an older version, cosign installed":        {version: unsigned, cosign: true},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -298,7 +296,7 @@ func TestInstallPinnedCharts(t *testing.T) {
 			}
 			cluster, kubeconfig := start(t)
 			result := install(t, kubeconfig, c.version)
-			testutil.Equal(t, stdoutLabel, result.Stdout, preChecks+c.line)
+			testutil.Equal(t, stdoutLabel, result.Stdout, preChecks+fmt.Sprintf(refused, c.version))
 			testutil.Equal(t, stderrLabel, result.Stderr, "Error: 1 of 1 checks failed\n")
 			testutil.Equal(t, codeLabel, result.Code, failed)
 			testutil.Equal(t, writesLabel, len(cluster.Writes()), none)

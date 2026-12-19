@@ -124,7 +124,6 @@ func (g *Generator) coverage(plan *plans.ProtectionPlan, ledger *PlanReportLedge
 			fmt.Sprintf(SentenceRetention, violations.RetentionWindow),
 			SentenceCountsAreFloors,
 			fmt.Sprintf(SentenceMessagesCapped, MaxMessageRunes),
-			SentenceNoRequester,
 		},
 	}
 	if n := len(ledger.Checkpoints); n > constants.DefaultInitValue {

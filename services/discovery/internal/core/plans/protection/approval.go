@@ -128,8 +128,16 @@ func BuildApprovePatch(
 	now string,
 ) map[string]any {
 	patch := reactivateShape(targetPhase, plan.RenderedPolicies, approver, now)
+	keepRecording(patch, plan)
 	patch[FieldApproval] = decidedApproval(plan.Approval, plans.ApprovalStateApproved, approver, comment, now)
 	return patch
+}
+
+// A plan deployed without Kyverno is stored as recording, the health it reads until Kyverno is back.
+func keepRecording(patch map[string]any, plan *plans.ProtectionPlan) {
+	if plan.Health == plans.HealthRecordingOnly {
+		patch[FieldHealth] = plans.HealthRecordingOnly
+	}
 }
 
 func BuildRejectPatch(plan *plans.ProtectionPlan, approver, comment, now string) map[string]any {

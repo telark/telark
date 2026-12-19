@@ -3,6 +3,7 @@ package planhealth
 import (
 	"context"
 	"encoding/json"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -340,4 +341,32 @@ func TestComputeWithoutPolicyKind(t *testing.T) {
 	testutil.Equal(t, "patched health", store.health(plan.ID), plans.HealthRecordingOnly)
 	testutil.Equal(t, "errors logged", len(logger.errors), constants.DefaultInitValue)
 	testutil.Equal(t, "reason logged", len(logger.infos), constants.DefaultAddValue)
+}
+
+// A plan stored as recording while Kyverno was gone gets its policies on the first health tick
+// after Kyverno serves the kind again.
+func TestHealthLoopDeploysRecordingPlanOnceKyvernoIsBack(t *testing.T) {
+	plan, policyName := renderedPlan(t, plans.PhaseActive)
+	plan.Health = plans.HealthRecordingOnly
+	dyn := withApplyCreate(fakeDyn())
+	var kyvernoGone atomic.Bool
+	kyvernoGone.Store(true)
+	dyn.PrependReactor("list", protpolicies.KyvernoPolicyGVR.Resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+		if !kyvernoGone.Load() {
+			return false, nil, nil
+		}
+		return true, nil, k8serrors.NewNotFound(protpolicies.KyvernoPolicyGVR.GroupResource(), "")
+	})
+	store := &fakePlanStore{phase: plans.PhaseActive}
+	deps := repairDeps(dyn, &recordingLogger{})
+	deps.Exporter = store
+	deps.Clock = func() time.Time { return sweepNow }
+
+	health.ReconcileForActive(context.Background(), deps, []plans.ProtectionPlan{*plan})
+	testutil.Equal(t, "health while Kyverno is gone", store.health(plan.ID), plans.HealthRecordingOnly)
+	testutil.Equal(t, "deployed while Kyverno is gone", getPolicy(t, dyn, policyName) != nil, false)
+
+	kyvernoGone.Store(false)
+	health.ReconcileForActive(context.Background(), deps, []plans.ProtectionPlan{*plan})
+	testutil.Equal(t, "deployed once Kyverno is back", getPolicy(t, dyn, policyName) != nil, true)
 }

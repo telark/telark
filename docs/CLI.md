@@ -16,7 +16,7 @@ Built for Linux, macOS and Windows, amd64 and arm64. Match the CLI to your relea
 The release workflow signs `checksums.txt` keyless with cosign 2.6+ on the tag:
 
 ```sh
-VERSION=0.3.1
+VERSION=X.Y.Z   # the release you downloaded, without the v
 cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
   --certificate-identity "https://github.com/telark/telark/.github/workflows/release-charts.yaml@refs/tags/v$VERSION" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
@@ -235,7 +235,7 @@ telark scan enable [--chart-directory <dir>]
 telark scan disable [--chart-directory <dir>]
 ```
 
-Toggles the [image vulnerability scanner](IMAGES.md#image-vulnerability-scanning) (`services.scanner.enabled`, off by default), an optional second container in the discovery pod, as `insights` does. `disable` also deletes its cache claim. Settings → Images pauses scanning without removing it.
+Toggles the [image vulnerability scanner](IMAGES.md#image-vulnerability-scanning) (`services.scanner.enabled`, off by default), an optional pod of its own, as `insights` does. `disable` also deletes its cache claim. Settings → Images pauses scanning without removing it.
 
 ## telark completion
 

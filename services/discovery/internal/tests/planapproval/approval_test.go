@@ -224,6 +224,10 @@ func TestBuildApprovePatchActiveAndScheduled(t *testing.T) {
 	requireNil(t, scheduled, protection.FieldStartedAt)
 	requireNil(t, scheduled, protection.FieldStartedBy)
 	requireNil(t, approvalOf(t, scheduled), protection.FieldApprovalComment)
+
+	plan.Health = plans.HealthRecordingOnly
+	recording := protection.BuildApprovePatch(plan, plans.PhaseActive, approver, nil, decidedAt)
+	testutil.Equal(t, "health deployed without Kyverno", recording[protection.FieldHealth], any(plans.HealthRecordingOnly))
 }
 
 func TestBuildRejectPatch(t *testing.T) {

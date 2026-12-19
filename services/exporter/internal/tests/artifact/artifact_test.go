@@ -3,10 +3,12 @@ package artifact
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -37,6 +39,11 @@ const (
 	updatedRel     = "updated.json"
 	wantCopiedTree = 2
 	wantCopiedNew  = 1
+	fileLinkRel    = "file-link.json"
+	dirLinkRel     = "dir-link"
+	fifoRel        = "pipe.json"
+	linkedDirRel   = "apps"
+	copyTreeWant   = "CopyTree = (%d, %v), want (%d, nil)"
 )
 
 var errSentinel = errors.New("writer failed")
@@ -179,7 +186,7 @@ func TestCopyTreeCopiesDataOnceAndKeepsModTimes(t *testing.T) {
 
 	copied, err := artifact.CopyTree(src, dst)
 	if err != nil || copied != wantCopiedTree {
-		t.Fatalf("CopyTree = (%d, %v), want (%d, nil)", copied, err, wantCopiedTree)
+		t.Fatalf(copyTreeWant, copied, err, wantCopiedTree)
 	}
 	for _, rel := range []string{snapshotRel, ledgerRel} {
 		path := filepath.Join(dst, rel)
@@ -216,10 +223,56 @@ func TestCopyTreeNewerSideWins(t *testing.T) {
 
 	copied, err := artifact.CopyTree(src, dst)
 	if err != nil || copied != wantCopiedNew {
-		t.Fatalf("CopyTree = (%d, %v), want (%d, nil)", copied, err, wantCopiedNew)
+		t.Fatalf(copyTreeWant, copied, err, wantCopiedNew)
 	}
 	assertBody(t, filepath.Join(dst, keptRel), targetBody)
 	assertBody(t, filepath.Join(dst, updatedRel), sourceBody)
+}
+
+func TestCopyTreeSkipsLinksAndSpecialFiles(t *testing.T) {
+	src, dst, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	older := time.Now().Add(-olderAge)
+	writeFileAt(t, filepath.Join(src, keptRel), sourceBody, older)
+	writeFileAt(t, filepath.Join(outside, keptRel), targetBody, older)
+	if err := os.Symlink(filepath.Join(outside, keptRel), filepath.Join(src, fileLinkRel)); err != nil {
+		t.Fatalf("file symlink: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(src, dirLinkRel)); err != nil {
+		t.Fatalf("dir symlink: %v", err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(src, fifoRel), testFilePerm); err != nil {
+		t.Fatalf("mkfifo: %v", err)
+	}
+
+	copied, err := artifact.CopyTree(src, dst)
+	if err != nil || copied != wantCopiedNew {
+		t.Fatalf(copyTreeWant, copied, err, wantCopiedNew)
+	}
+	assertBody(t, filepath.Join(dst, keptRel), sourceBody)
+	for _, rel := range []string{fileLinkRel, dirLinkRel, fifoRel} {
+		if _, statErr := os.Lstat(filepath.Join(dst, rel)); !errors.Is(statErr, os.ErrNotExist) {
+			t.Fatalf("%s must not be copied, lstat: %v", rel, statErr)
+		}
+	}
+}
+
+func TestCopyTreeRefusesLinkedDestinationDir(t *testing.T) {
+	src, dst, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	writeFileAt(t, filepath.Join(src, snapshotRel), sourceBody, time.Now())
+	linked := filepath.Join(dst, linkedDirRel)
+	if err := os.Symlink(outside, linked); err != nil {
+		t.Fatalf("dir symlink: %v", err)
+	}
+
+	copied, err := artifact.CopyTree(src, dst)
+	want := fmt.Sprintf(string(constants.ErrCopyTreeNotDir), linked)
+	if err == nil || err.Error() != want || copied != constants.DefaultInitValue {
+		t.Fatalf("CopyTree = (%d, %v), want (0, %q)", copied, err, want)
+	}
+	entries, readErr := os.ReadDir(outside)
+	if readErr != nil || len(entries) != constants.DefaultInitValue {
+		t.Fatalf("written through the link: %v (%v)", entries, readErr)
+	}
 }
 
 func TestTickAllowedSecondCallerWithinTTLIsDenied(t *testing.T) {

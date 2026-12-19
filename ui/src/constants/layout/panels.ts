@@ -92,8 +92,8 @@ export const SEGMENTED_THEME = {
   boxShadowTertiary: `0 0 0 1px ${DEFAULT_COLORS.SURFACE_BORDER}, 0 1px 2px ${withAlpha(DEFAULT_COLORS.TEXT_ON_SURFACE, 0.08)}`,
 } as const;
 
-// Date and time pickers and their popups. Selection keeps the brand green of colorPrimary (user
-// decision, 2026-10-22), and hover and range take a 10% tint of it.
+// Date and time pickers and their popups. Selection keeps the brand green of colorPrimary, and hover
+// and range take a 10% tint of it.
 export const DATE_PICKER_THEME = {
   cellHoverBg: withAlpha(DEFAULT_COLORS.SUCCESS, 0.1),
   cellActiveWithRangeBg: withAlpha(DEFAULT_COLORS.SUCCESS, 0.1),

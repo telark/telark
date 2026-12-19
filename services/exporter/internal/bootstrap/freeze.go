@@ -179,24 +179,9 @@ func refusal(userID string, stamped authdata.Stamp) error {
 	}
 	at := time.Now().UTC()
 	switch {
-	case stamped.Generation == constants.EmptyString:
-		return refuseUnstamped(status, at)
 	case stamped.Generation != status.Stamp():
 		return ErrStale
 	case status.Frozen(at) && !status.FrozenFor(at, stamped.Link):
-		return ErrFrozen
-	}
-	return nil
-}
-
-// An auth replica from before the stamp (a rolling upgrade) knows of no freeze, so its write may have begun during
-// one: refused until BootstrapUnstampedGrace after the freeze ended. An end that doesn't parse never passes.
-func refuseUnstamped(status *telarkconfig.BootstrapStatus, at time.Time) error {
-	if status.Freeze == nil {
-		return nil
-	}
-	ended, err := time.Parse(time.RFC3339, status.Freeze.ExpiresAt)
-	if err != nil || at.Before(ended.Add(constants.BootstrapUnstampedGrace)) {
 		return ErrFrozen
 	}
 	return nil

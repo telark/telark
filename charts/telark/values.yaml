@@ -73,6 +73,8 @@ app:
       allowedUsers: []          # the only usernames that may exec into, attach to or debug a pod of the release namespace
     networkPolicy:
       enabled: true             # ingress policies for the telark pods; needs an enforcing CNI
+      # -- Private registry and mirror ranges (at most /8 IPv4, /32 IPv6) the scanner and registry reader reach on their egressPorts.
+      privateRegistryCIDRs: []
     # Keys that sign Redis entries, generated on install and read back on upgrade. Cluster-less (GitOps) renders
     # name their own Secrets (key "key").
     signingKeys:
@@ -316,24 +318,33 @@ services:
     replicas: 1
     autoscaling:
       enabled: false
-    egressPorts: [443, 6443]   # the registries' and the API server's ports: add 5000 for such a registry, 8443 on minikube
-    clusterCIDRs: ["10.244.0.0/16", "10.96.0.0/12"]   # never reached on those ports nor by ollama's pulls: set your cluster's pod and service CIDRs
+    egressPorts: [443]   # the registries' ports on internet addresses: add 5000 for such a registry
+    # -- The API server's address:port pairs (IPv6 in brackets), looked up on install and upgrade when empty: set them for a render without a cluster.
+    apiServerEndpoints: []
     env:
       REGISTRY_READER_INTERVAL_SEC: "30"
       REGISTRY_READER_DOCKER_HUB_GAP_SEC: "600"   # Docker Hub counts each read against the quota the nodes' pulls share
     signingKeys: [scanner]   # only while services.scanner runs: it signs the pull tokens it hands over
   # Scans the images that run for known vulnerabilities with Trivy (docs/IMAGES.md, "Image vulnerability scanning"). Off by
-  # default: it downloads a database of about 2 GB from the internet or your mirror. On, it runs as a second container in
-  # discovery's pod, without a Kubernetes token, and discovery runs one replica (one queue, one volume).
+  # default: it downloads a database of about 2 GB from the internet or your mirror. On, it runs in its own pod, without a
+  # Kubernetes token, and reaches only DNS, Valkey and the registries outside the cluster (scanner-networkpolicy).
   scanner:
     enabled: false
     name: "scanner-service"
     imageOf: discovery
     command: ["./scanner"]
     category: "image-metadata"
-    port: 8081   # discovery listens on 8080 in the same pod
+    port: 8081
     serviceToken: false
+    automountServiceAccountToken: false
     signingKeys: [scanner]
+    replicas: 1   # one queue, one volume
+    strategy: Recreate
+    autoscaling:
+      enabled: false
+    pdb:
+      enabled: false
+    egressPorts: [443]   # the registries' and the databases' ports: add 5000 for such a registry or mirror
     # A match takes hundreds of MB, and the disk holds the databases.
     resources:
       requests:

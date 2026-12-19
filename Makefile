@@ -83,7 +83,8 @@ K8S_VERSIONS ?= 1.34.0 1.35.0 1.36.0 1.37.0
 
 # The optional components the defaults leave off, so the full render validates their templates too.
 OPTIONAL_SET := --set kyverno.enabled=true --set metrics-server.enabled=true --set ollama.enabled=true \
-	--set services.analyzer.enabled=true --set services.registry.enabled=true --set services.scanner.enabled=true
+	--set services.analyzer.enabled=true --set services.registry.enabled=true --set services.scanner.enabled=true \
+	--set services.registry.apiServerEndpoints={192.0.2.1:6443,[2001:db8::1]:6443} --set app.security.networkPolicy.privateRegistryCIDRs={10.20.0.0/16}
 
 helm-validate: deps ## Schema-validate the default and full renders for every supported k8s version (kubeconform)
 	@mkdir -p /tmp/kubeconform-cache

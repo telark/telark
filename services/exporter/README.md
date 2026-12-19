@@ -15,7 +15,7 @@ flowchart LR
 ## Responsibilities
 
 - **Custom resources.** Reads return `id` (the object's name) and the status fields at the top level ([CRDS.md](../../docs/CRDS.md)). At most 10 creates run at once. One that waits too long answers 503 and creates nothing.
-- **Startup.** Runs pending [migrations](../../docs/CRDS.md#migrations) before it serves, refuses data two or more releases newer, seeds the built-ins, and aligns group membership to the user side, which is the one that grants.
+- **Startup.** Seeds the built-ins before it serves, and aligns group membership to the user side, which is the one that grants.
 - **Bootstrap account** (`internal/bootstrap`). Holds the [pin](../../docs/security/README.md#the-pin), the [anchor](../../docs/security/README.md#the-anchor), the [fence](../../docs/security/README.md#the-freeze-and-its-fence) and the [auth requests](../../docs/security/README.md#the-auth-request). It verifies every proof itself against the API server's status, never on auth's word, so a compromised auth can't take the account over.
 - **`AuthRequest` objects.** Serves them to auth, which has no Kubernetes access, writes their status, and deletes old ones ([operator view](../../docs/CONFIGURATION.md#authrequest-objects)).
 - **Snapshots and reports.** Files on the volume. A sweep, one replica at a time, deletes what no application or plan references. Reports kept after a plan's deletion stay until a user deletes them.

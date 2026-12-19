@@ -78,9 +78,8 @@ func newSigner(t *testing.T, name string) signer {
 	return signer{priv: priv, credential: base64.RawURLEncoding.EncodeToString([]byte(name))}
 }
 
-// The COSE key as authData carries it, followed by trailing extension bytes. The map's
-// encoding order varies, so a test takes the key once.
-func (s signer) publicKey(t *testing.T, trailing ...byte) string {
+// The COSE key as authData carries it. The map's encoding order varies, so a test takes the key once.
+func (s signer) publicKey(t *testing.T) string {
 	t.Helper()
 	x, y := make([]byte, coordinateBytes), make([]byte, coordinateBytes)
 	key, err := cbor.Marshal(map[int]any{coseKeyType: coseEC2, coseAlgorithm: coseES256, coseCurve: coseP256,
@@ -88,7 +87,7 @@ func (s signer) publicKey(t *testing.T, trailing ...byte) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return base64.StdEncoding.EncodeToString(append(key, trailing...))
+	return base64.StdEncoding.EncodeToString(key)
 }
 
 func (s signer) stored(t *testing.T, userID, publicKey string) seed {
@@ -189,29 +188,21 @@ func pinnedPasskeys(t *testing.T, client *dynamicfake.FakeDynamicClient) int {
 	}))
 }
 
-// A passkey an anchored one signed for joins the anchor and is stored, whether the anchored key is stored alone or
-// followed by extension bytes.
+// A passkey an anchored one signed for joins the anchor and is stored.
 func TestCoSignedPasskeyJoinsTheAnchor(t *testing.T) {
-	for name, anchoredKey := range map[string]func(*testing.T, signer) string{
-		"an anchored key as stored today":         asStored,
-		"an anchored key with bytes after itself": func(t *testing.T, s signer) string { return s.publicKey(t, extensionByte) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			client, add := anchoredAccount(t, anchoredKey)
-			w := add.send(t)
-			if w.Code != http.StatusOK {
-				t.Fatalf("add = %d %s", w.Code, w.Body.String())
-			}
-			status := storedStatus(t, client)
-			equal(t, anchoredLabel, len(status.Passkeys), two)
-			equal(t, "the anchored entry", status.Passkeys[one], telarkconfig.BootstrapPasskey{CredentialID: add.credential,
-				PublicKey: add.publicKey, AddedAt: status.Passkeys[one].AddedAt, AddedBy: telarkconfig.BootstrapAddedByCoSign,
-				BackupEligible: true})
-			equal(t, passkeyLabel, pinnedPasskeys(t, client), two)
-			equal(t, "the same co-sign again", add.send(t).Code, http.StatusConflict)
-			equal(t, anchoredLabel, len(storedStatus(t, client).Passkeys), two)
-		})
+	client, add := anchoredAccount(t, asStored)
+	w := add.send(t)
+	if w.Code != http.StatusOK {
+		t.Fatalf("add = %d %s", w.Code, w.Body.String())
 	}
+	status := storedStatus(t, client)
+	equal(t, anchoredLabel, len(status.Passkeys), two)
+	equal(t, "the anchored entry", status.Passkeys[one], telarkconfig.BootstrapPasskey{CredentialID: add.credential,
+		PublicKey: add.publicKey, AddedAt: status.Passkeys[one].AddedAt, AddedBy: telarkconfig.BootstrapAddedByCoSign,
+		BackupEligible: true})
+	equal(t, passkeyLabel, pinnedPasskeys(t, client), two)
+	equal(t, "the same co-sign again", add.send(t).Code, http.StatusConflict)
+	equal(t, anchoredLabel, len(storedStatus(t, client).Passkeys), two)
 }
 
 // The exporter takes no passkey on auth's word: whatever doesn't prove that an anchored passkey signed for this key,
@@ -285,6 +276,14 @@ func TestAddNeedsAUsableAnchor(t *testing.T) {
 	}{
 		{"an anchored key that is no COSE key", func(_ *testing.T, anchored telarkconfig.BootstrapPasskey) []telarkconfig.BootstrapPasskey {
 			anchored.PublicKey = notAKey
+			return []telarkconfig.BootstrapPasskey{anchored}
+		}, http.StatusForbidden, string(constants.ErrBootstrapCoSign)},
+		{"an anchored key with bytes after itself", func(t *testing.T, anchored telarkconfig.BootstrapPasskey) []telarkconfig.BootstrapPasskey {
+			key, err := base64.StdEncoding.DecodeString(anchored.PublicKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			anchored.PublicKey = base64.StdEncoding.EncodeToString(append(key, extensionByte))
 			return []telarkconfig.BootstrapPasskey{anchored}
 		}, http.StatusForbidden, string(constants.ErrBootstrapCoSign)},
 		{"a full anchor", func(_ *testing.T, anchored telarkconfig.BootstrapPasskey) []telarkconfig.BootstrapPasskey {

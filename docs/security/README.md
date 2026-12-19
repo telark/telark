@@ -16,7 +16,7 @@ How Telark authenticates people and services, authorizes each request, and what 
 | Services → Valkey | one ACL user per service, TLS optional | Valkey ACLs and NetworkPolicy, and signatures on what drives a decision ([Valkey](#valkey)) |
 | analyzer → Ollama | none | NetworkPolicy: only analyzer pods reach port 11434 |
 | auth → Google (optional) | none, Google's JWKS verifies ID tokens | only when `TelarkConfig.oidc.egressAllowed` is set |
-| discovery → webhook targets (optional) | HMAC-SHA256 per delivery, keyed by the target's `whsec_` secret | the receiver. Discovery's dial-time guard always refuses loopback and link-local, and private addresses unless the target sets `allowPrivate` ([webhooks](../CONFIGURATION.md#webhooks)) |
+| discovery → webhook targets (optional) | HMAC-SHA256 per delivery, keyed by the target's `whsec_` secret | the receiver. Discovery's dial-time guard always refuses loopback, link-local and the NAT64 and 6to4 prefixes, and private addresses unless the target sets `allowPrivate` ([webhooks](../CONFIGURATION.md#webhooks)) |
 
 The chart exposes only the UI through Ingress or HTTPRoute.
 
@@ -223,7 +223,7 @@ A recovery freezes the account in the exporter for 2 minutes at a time, extended
 
 - **While frozen**, the account starts and finishes no sign-in or registration, no session mints a link, and the exporter refuses its passkey, identity and session writes.
 - **The fence.** A freeze raises a generation under a lock those writes hold to their end, so none is in flight once it returns. Auth stamps each write with the generation its ceremony began under, and the exporter answers 409 to any other.
-- **Unstamped writes** on the pinned account are refused while it is frozen and for 45 seconds after. At other times the fence doesn't stop them.
+- **Unstamped writes** on the pinned account are always refused as stale.
 - **The link's way through.** Once the link is issued, only the registration it opens passes the freeze, for the link's 10 minutes plus one ceremony.
 - **If auth stops while it waits**, the account stays frozen until that window ends.
 
@@ -346,6 +346,7 @@ No service can create RBAC objects, escalate, bind or impersonate. But discovery
 - Only the exporter and `extraAllowedUsers` write, plus discovery for `applications/status`. Creating an `AuthRequest` in the release namespace is left to its own policy.
 - A second policy guards the OIDC trust Secret, so namespace `edit` can't plant a key set and mint logins.
 - Both let anyone delete in a terminating namespace.
+- The CRD schemas also pin `Session` names to `session-<64 hex>` and `User` `spec.status.phase` to `active`, `inactive` or `suspended`.
 
 **Auth requests** (`templates/policies/auth-request-policy.yaml`):
 
@@ -370,10 +371,10 @@ No service can create RBAC objects, escalate, bind or impersonate. But discovery
 **Network** (`app.security.networkPolicy.enabled`, on by default). **None of it applies without a CNI that enforces NetworkPolicy.**
 
 - Ingress is denied by default. The service APIs accept only Telark pods of the release, ui any source on its port, Ollama only analyzer pods, Valkey only its clients.
-- **Registry reader egress**: DNS, discovery and `services.registry.egressPorts` outside `services.registry.clusterCIDRs`, so a redirect reaches no pod or service address.
-- **Scanner**: a second container in discovery's pod, so it shares discovery's policy: no egress limit, and only the registry reader reaches its port `8081` (discovery calls it on localhost). Trivy parses public images and follows redirects unchecked, and no policy now keeps it off cluster services: its container mounts no Kubernetes token. It runs without the Valkey password or the signing key in its environment.
-- **Ollama egress**: DNS, plus 443 outside those ranges while `app.ollama.autoPull` is on.
-- **Set `services.registry.clusterCIDRs`** to the cluster's pod, service and node ranges. The default is kubeadm's pod and service ranges, so ports served on node addresses stay reachable, and wrong ranges let the scanner reach internal hosts on 443.
+- **Registry reader egress**: DNS, discovery, the scanner, the API server's own addresses and port (the `kubernetes` EndpointSlice, looked up only on install and upgrade, so a changed control-plane address blocks its Secret read until the next `helm upgrade` or a pinned `services.registry.apiServerEndpoints`) and `services.registry.egressPorts` on internet addresses only.
+- **Scanner**: its own pod and policy (`scanner-networkpolicy`). Only discovery and the registry reader reach its port `8081`; it reaches DNS, Valkey and `services.scanner.egressPorts` (443) on internet addresses only, so a redirect Trivy follows from a public image reaches no cluster service and not the cloud metadata address on port 80. Its pod mounts no Kubernetes token, and its environment holds only its own Valkey user's password and `TELARK_SCANNER_SIGNING_KEY`: no service token, events key or webhooks secret. Trivy runs as a child process with an allowlisted environment, so it gets neither of those two.
+- **Ollama egress**: DNS, plus 443 on internet addresses only while `app.ollama.autoPull` is on.
+- **Internet addresses** are `0.0.0.0/0` minus `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `127.0.0.0/8`, `0.0.0.0/8`, `168.63.129.16/32` (Azure WireServer), `198.18.0.0/15`, `192.0.0.0/24` and `224.0.0.0/3`, and `::/0` minus `fc00::/7`, `fe80::/10`, `fec0::/10`, `::1/128`, `64:ff9b::/96`, `64:ff9b:1::/48`, `2002::/16`, `2001::/32` and `ff00::/8`, fixed in the chart. Pods, nodes or services on other addresses (EKS IPv6 pods, a public pod CIDR) are not excepted. Private registries are unreachable unless listed in `app.security.networkPolicy.privateRegistryCIDRs`, which the scanner and registry reader reach on their `egressPorts`, never Ollama; an entry wider than `/8` (IPv4) or `/32` (IPv6) fails the render.
 
 **Chart-generated secrets** are kept on uninstall. A render without cluster access (GitOps) generates new values each time, so set `app.security.signingKeys` and `valkey.auth.usersExistingSecret` there ([GitOps](../CONFIGURATION.md#gitops-cluster-less-renders)).
 
@@ -390,7 +391,7 @@ Discovery reads usage from each kubelet on port 10250. Every kubelet sees the to
 The registry reader reads image metadata in its own pod, so discovery, with its wide role, never contacts a registry. The reader holds no Valkey user and only its three discovery routes. The per-Secret grant limits the reader only: discovery can already read every Secret.
 
 - **By reference.** `TelarkConfig.spec.images.registrySecret` names a Secret, never its contents. Owner and Admin on `settings` set it, no service may, and the exporter logs who did.
-- **Read in place.** The reader gets that one Secret each cycle and keeps nothing of it. It can't until a cluster admin grants `get` with a Role and RoleBinding to `telark-registry-reader-sa`, and deleting the binding revokes it.
+- **Read in place.** The reader gets that one Secret each cycle and keeps nothing of it. It can't until a cluster admin grants `get` with a Role and RoleBinding to `telark-registry-reader-sa`, and deleting the binding revokes it. Only a `kubernetes.io/dockerconfigjson` Secret whose `.dockerconfigjson` is at most 1 MiB is parsed.
 - **Where a credential goes.** Over https, only to the registry host its `auths` key names and to a token service in the same registrable domain. Redirects never carry it elsewhere, and the dialer refuses loopback, link-local (cloud metadata), multicast and unspecified addresses.
 - **Reports.** Discovery refuses metadata for a version it didn't ask for.
 - **Pull tokens for the scanner.** The reader mints one only for a repository discovery confirms is in the inventory. **Accepted risk:** ghcr.io is known to return the login itself as the pull token, so the scanner receives the credential of a private ghcr.io image. Use a classic personal access token with `read:packages` only.
@@ -400,7 +401,7 @@ The registry reader reads image metadata in its own pod, so discovery, with its 
 
 The env vars keep their `REDIS_*` names.
 
-- **One user per service** (`valkey.auth.aclUsers`), each with a random password in the Secret `telark-valkey-users` and only its own mounted. No user has admin or dangerous commands or pub/sub. `SCAN` lists key names of every prefix, so a key name is never a secret. The chart refuses `valkey.auth.enabled=false`.
+- **One user per service** (`valkey.auth.aclUsers` in [`values.yaml`](../../charts/telark/values.yaml), the source of truth for each service's key prefixes), each with a random password in the Secret `telark-valkey-users` and only its own mounted. Valkey keeps only SHA-256 hashes of them, in a memory-backed file. Every service user has `+@all -@admin -@dangerous` and no pub/sub channel, and `default` is `-@all +ping`, for the pod's probes. `SCAN` lists key names of every prefix, so a key name is never a secret. The chart refuses `valkey.auth.enabled=false`.
 
   | User | Keys |
   |---|---|
@@ -442,11 +443,11 @@ Every released image, chart and CLI archive carries a SLSA v1.0 Build Level 3 pr
 - **No login lockout**, and no rate limit beyond the four sign-in starts. A flood from many addresses can hold a start at its route limit, so sign-in answers 429 to everyone meanwhile. A wrong `RATE_LIMIT_TRUSTED_HOPS` weakens the per-client limit.
 - **`POST auth/login/start` shows which email is the bootstrap account**, since only its start sets the `telark_signin` cookie. Accepted: the email is no credential.
 - **Valkey traffic is in clear text** unless you turn TLS on.
-- **Valkey's users don't separate databases**: only the key prefixes keep services apart.
+- **Valkey's users don't separate databases**: auth uses database 1, but only the key prefixes keep services apart.
 - **Whoever may delete ValidatingAdmissionPolicies** can remove the CRD guard and the other Telark policies. No Telark ServiceAccount can.
 - **A compromised auth can create a session for any account but the pinned one**, and so can whoever holds auth's signing key and writes its Valkey keys.
 - **The exporter can't check an assertion's relying party or origin**, since they follow the request's host when `RP_ID` is unset. A compromised auth can relay a real sign-in, approval or co-sign of the bootstrap account while its owner is at the keyboard, and the bound times are auth's, held to within 5 minutes of the exporter's clock.
 - **The policies leave with the release.** Between an uninstall and a reinstall, whoever may edit the namespace can delete the `TelarkConfig` or plant a `Passkey` that seeds the next anchor. Finish with the [full teardown](../INSTALL.md#full-teardown).
 - **The bundled Kyverno fails open** unless `kyverno.features.forceFailurePolicyIgnore.enabled=false`: while its webhook is down, requests pass, enforcing plans included ([settings](../CONFIGURATION.md#policy-engine-fail-open)).
-- **Egress is restricted for the registry reader, the scanner and Ollama only.** Only webhook deliveries and the registry reader check the address they dial.
+- **Egress is restricted for the registry reader (DNS, discovery, the scanner, the API server and registries on internet addresses), the scanner (DNS, Valkey and registries on internet addresses) and Ollama only.** Only webhook deliveries and the registry reader check the address they dial.
 - **CORS** sends no headers unless `CORS_ALLOWED_ORIGINS` lists exact origins. An entry with `*` is ignored.

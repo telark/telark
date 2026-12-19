@@ -28,9 +28,6 @@ const (
 	BootstrapFreezeTTL = 2 * time.Minute
 	// The longest a link's freeze may last, whatever auth asks for.
 	BootstrapFreezeMaxWindow = 15 * time.Minute
-	// An auth replica from before the stamp sends none and knows of no freeze, so a write of its own may reach the
-	// exporter this long after a freeze ended. One release only: the next refuses every unstamped write on the account.
-	BootstrapUnstampedGrace = 45 * time.Second
 	// How far from the exporter's clock the time a co-sign or a sign-in binds may be, so a kept proof opens nothing later.
 	BootstrapCoSignWindow = 5 * time.Minute
 )

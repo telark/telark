@@ -43,10 +43,7 @@ func TestClientSignsAndSendsNoServiceToken(t *testing.T) {
 }
 
 func TestURLs(t *testing.T) {
-	if got := scanner.URL(); got != "http://telark-discovery-service:8081" {
+	if got := scanner.URL(); got != "http://telark-scanner-service:8081" {
 		t.Fatalf("url = %q", got)
-	}
-	if got := scanner.LocalURL(); got != "http://localhost:8081" {
-		t.Fatalf("local url = %q", got)
 	}
 }

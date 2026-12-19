@@ -18,13 +18,7 @@
 {{- $tolerations := $serviceConfig.tolerations | default $serviceDefaults.tolerations -}}
 {{- $affinity := $serviceConfig.affinity | default $serviceDefaults.affinity -}}
 {{- $podSecurity := $values.app.shared.podSecurityContext | default dict -}}
-{{- $sidecars := list -}}
 {{- $podVolumes := $serviceConfig.volumes | default list -}}
-{{- if and (eq $service "discovery") $values.services.scanner.enabled -}}
-{{- /* The scanner parses untrusted images: it runs beside discovery without its tokens, its webhook keys or its port. */ -}}
-{{- $sidecars = list "scanner" -}}
-{{- $podVolumes = concat $podVolumes $values.services.scanner.volumes -}}
-{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -109,9 +103,7 @@ spec:
             - pod-template-hash
 {{- end }}
       containers:
-{{- range prepend $sidecars $service }}
-{{- include "serviceContainer" (dict "service" . "values" $values "root" $root "portName" (ternary "http" . (eq . $service))) }}
-{{- end }}
+{{- include "serviceContainer" (dict "service" $service "values" $values "root" $root) }}
 {{- if or $podVolumes $redisTLS $serviceToken $kubeApiToken }}
       volumes:
 {{- if $serviceToken }}
@@ -177,7 +169,6 @@ spec:
 {{- $service := .service -}}
 {{- $values := .values -}}
 {{- $root := .root -}}
-{{- $portName := .portName -}}
 {{- $serviceConfig := index $values.services $service -}}
 {{- $serviceDefaults := $values.app.serviceDefaults | default dict -}}
 {{- $includeSecurity := dig "includeSecurity" true $serviceConfig -}}
@@ -189,8 +180,7 @@ spec:
 {{- $containerSecurity := $values.app.shared.containerSecurityContext | default dict -}}
 {{- /* imageOf: a second binary of another service's image, started by command. */ -}}
 {{- $image := index $values.services (dig "imageOf" $service $serviceConfig) -}}
-{{- $healthCheck := mergeOverwrite (deepCopy ($values.app.shared.healthCheck | default dict)) ($serviceConfig.healthCheck | default dict) -}}
-{{- $_ := set $healthCheck "port" $portName }}
+{{- $healthCheck := mergeOverwrite (deepCopy ($values.app.shared.healthCheck | default dict)) ($serviceConfig.healthCheck | default dict) }}
         - name: {{ include "telark.fullname" $root }}-{{ $serviceConfig.name }}-container
           image: {{ $values.app.image.registry }}/{{ $image.repository }}:{{ $image.version }}
           imagePullPolicy: {{ $values.app.image.pullPolicy | default "Always" }}
@@ -204,7 +194,7 @@ spec:
 {{- end }}
           ports:
             - containerPort: {{ $port }}
-              name: {{ $portName }}
+              name: http
           env:
 {{- if $serviceToken }}
             - name: TELARK_SERVICE_TOKEN_FILE

@@ -434,5 +434,25 @@ func TestActivateRecordsOnlyWithoutKyverno(t *testing.T) {
 	testutil.Equal(t, "recording-only phase", patch[protection.FieldPhase], any(plans.PhaseActive))
 	names, ok := patch["renderedPolicies"].([]any)
 	testutil.Equal(t, "policy names kept", ok && len(names) > 0, true)
+	testutil.Equal(t, "stored as recording", patch[protection.FieldHealth], any(plans.HealthRecordingOnly))
 	testutil.Equal(t, "enforcement", svc.EnforcementAvailable(), false)
+}
+
+// Reactivated without Kyverno, the plan goes active and is stored as recording too.
+func TestReactivateRecordsOnlyWithoutKyverno(t *testing.T) {
+	testutil.ExcludedNamespaces(t)
+	plan := series(plans.PhaseTerminated, true)
+	stub := &planStub{plan: plan}
+	stub.install(t)
+	dyn := windowCluster()
+	presence := protpolicies.NewPresence(&discoveryfake.FakeDiscovery{Fake: &k8stesting.Fake{}})
+
+	svc := windowServiceWith(dyn, &ledgerStore{dyn: dyn}, presence)
+	if _, err := svc.Reactivate(context.Background(), protection.SystemActor, plan.ID); err != nil {
+		t.Fatalf("reactivate without Kyverno: %v", err)
+	}
+
+	patch := stub.onlyPatch(t)
+	testutil.Equal(t, "reactivated phase", patch[protection.FieldPhase], any(plans.PhaseActive))
+	testutil.Equal(t, "stored as recording", patch[protection.FieldHealth], any(plans.HealthRecordingOnly))
 }

@@ -56,6 +56,7 @@ Kubernetes: `>=1.34.0-0`
 | app.security.crdGuard.extraAllowedUsers | list | `[]` |  |
 | app.security.exec.allowedUsers | list | `[]` |  |
 | app.security.networkPolicy.enabled | bool | `true` |  |
+| app.security.networkPolicy.privateRegistryCIDRs | list | `[]` | Private registry and mirror ranges (at most /8 IPv4, /32 IPv6) the scanner and registry reader reach on their egressPorts. |
 | app.security.signingKeys.auth | string | `""` |  |
 | app.security.signingKeys.events | string | `""` |  |
 | app.security.signingKeys.scanner | string | `""` |  |
@@ -313,14 +314,12 @@ Kubernetes: `>=1.34.0-0`
 | services.exporter.volumeMounts[1].subPath | string | `"reports"` |  |
 | services.exporter.volumes[0].name | string | `"exporter-storage"` |  |
 | services.exporter.volumes[0].persistentVolumeClaim.claimName | string | `"{{ include \"telark.exporterPvcName\" . }}"` |  |
+| services.registry.apiServerEndpoints | list | `[]` | The API server's address:port pairs (IPv6 in brackets), looked up on install and upgrade when empty: set them for a render without a cluster. |
 | services.registry.automountServiceAccountToken | bool | `false` |  |
 | services.registry.autoscaling.enabled | bool | `false` |  |
 | services.registry.category | string | `"image-metadata"` |  |
-| services.registry.clusterCIDRs[0] | string | `"10.244.0.0/16"` |  |
-| services.registry.clusterCIDRs[1] | string | `"10.96.0.0/12"` |  |
 | services.registry.command[0] | string | `"./registry-reader"` |  |
 | services.registry.egressPorts[0] | int | `443` |  |
-| services.registry.egressPorts[1] | int | `6443` |  |
 | services.registry.enabled | bool | `false` |  |
 | services.registry.env.REGISTRY_READER_DOCKER_HUB_GAP_SEC | string | `"600"` |  |
 | services.registry.env.REGISTRY_READER_INTERVAL_SEC | string | `"30"` |  |
@@ -330,8 +329,11 @@ Kubernetes: `>=1.34.0-0`
 | services.registry.replicas | int | `1` |  |
 | services.registry.signingKeys[0] | string | `"scanner"` |  |
 | services.registry.useRedis | bool | `false` |  |
+| services.scanner.automountServiceAccountToken | bool | `false` |  |
+| services.scanner.autoscaling.enabled | bool | `false` |  |
 | services.scanner.category | string | `"image-metadata"` |  |
 | services.scanner.command[0] | string | `"./scanner"` |  |
+| services.scanner.egressPorts[0] | int | `443` |  |
 | services.scanner.enabled | bool | `false` |  |
 | services.scanner.env.SCANNER_DB_REPOSITORY | string | `""` |  |
 | services.scanner.env.SCANNER_IMAGE_TIMEOUT_SEC | string | `"900"` |  |
@@ -339,16 +341,19 @@ Kubernetes: `>=1.34.0-0`
 | services.scanner.env.SCANNER_MAX_IMAGE_MB | string | `"1024"` |  |
 | services.scanner.imageOf | string | `"discovery"` |  |
 | services.scanner.name | string | `"scanner-service"` |  |
+| services.scanner.pdb.enabled | bool | `false` |  |
 | services.scanner.persistence.enabled | bool | `false` |  |
 | services.scanner.persistence.size | string | `"8Gi"` |  |
 | services.scanner.persistence.storageClass | string | `""` |  |
 | services.scanner.port | int | `8081` |  |
+| services.scanner.replicas | int | `1` |  |
 | services.scanner.resources.limits.ephemeral-storage | string | `"8Gi"` |  |
 | services.scanner.resources.limits.memory | string | `"1Gi"` |  |
 | services.scanner.resources.requests.ephemeral-storage | string | `"2Gi"` |  |
 | services.scanner.resources.requests.memory | string | `"256Mi"` |  |
 | services.scanner.serviceToken | bool | `false` |  |
 | services.scanner.signingKeys[0] | string | `"scanner"` |  |
+| services.scanner.strategy | string | `"Recreate"` |  |
 | services.scanner.volumeMounts[0].name | string | `"data"` |  |
 | services.scanner.volumeMounts[0].path | string | `"/data"` |  |
 | services.scanner.volumes[0].emptyDir.sizeLimit | string | `"8Gi"` |  |

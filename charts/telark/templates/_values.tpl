@@ -13,9 +13,5 @@ Callers: {{- $values := include "telark.values" $ | fromYaml -}}
 {{- $_ := set $exporter "replicas" $replicas -}}
 {{- $_ := set $exporter "strategy" (ternary "RollingUpdate" "Recreate" (gt $replicas 1)) -}}
 {{- if le $replicas 1 }}{{ $_ := set $exporter "pdb" (dict "enabled" false) }}{{ end -}}
-{{- if $v.services.scanner.enabled -}}
-{{- /* The scanner runs in discovery's pod (one queue, one volume): the pod mounts no API token, discovery's container mounts it. */ -}}
-{{- $_ := mergeOverwrite $v.services.discovery (dict "replicas" 1 "strategy" "Recreate" "autoscaling" (dict "enabled" false) "pdb" (dict "enabled" false) "automountServiceAccountToken" false "kubeApiToken" true) -}}
-{{- end -}}
 {{- toYaml $v -}}
 {{- end -}}

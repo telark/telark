@@ -1,14 +1,12 @@
 package auth
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"slices"
 	"testing"
 
-	"github.com/fxamacker/cbor/v2"
 	"github.com/telark/telark/internal/api/auth"
 	"github.com/telark/telark/internal/api/constants"
 )
@@ -22,9 +20,6 @@ const (
 	issuedAt   = "2026-01-01T00:00:00Z"
 	laterIssue = "2026-01-01T00:00:01Z"
 )
-
-// An empty CBOR map and one more byte, as extension outputs follow a key in authData.
-var extension = []byte{0xa0, 0x01}
 
 func challengeFor(binding [sha256.Size]byte, random int) string {
 	return base64.RawURLEncoding.EncodeToString(append(make([]byte, random), binding[:]...))
@@ -71,24 +66,5 @@ func TestBoundNeedsTheBindingAfterTheRandomPart(t *testing.T) {
 				t.Fatalf("bound = %t, want %t", got, c.want)
 			}
 		})
-	}
-}
-
-// A key stored with the extension outputs that followed it in authData is cut back to the key alone.
-func TestCOSEKeyOnlyDropsWhatFollowsTheKey(t *testing.T) {
-	key, err := cbor.Marshal(map[int]int{1: 2, 3: -7})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, stored := range map[string][]byte{"the key alone": key, "the key and extension bytes": append(bytes.Clone(key), extension...)} {
-		t.Run(name, func(t *testing.T) {
-			got, err := auth.COSEKeyOnly(stored)
-			if err != nil || !bytes.Equal(got, key) {
-				t.Fatalf("key = %x, %v, want %x", got, err, key)
-			}
-		})
-	}
-	if _, err := auth.COSEKeyOnly(nil); err == nil || err.Error() != "failed to unmarshal CBOR: EOF" {
-		t.Fatalf("no bytes = %v, want the CBOR failure", err)
 	}
 }

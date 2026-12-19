@@ -311,7 +311,7 @@ func startImageInventory(ctx context.Context, rdb *goredis.Client) {
 	}
 	if config.ScannerEnabled() {
 		settings.Scanning = tcfghelper.ImagesScanning
-		settings.Scanner = clients.NewScannerClient(scanner.LocalURL(), os.Getenv(imagedata.EnvScannerSigningKey))
+		settings.Scanner = clients.NewScannerClient(scanner.URL(), os.Getenv(imagedata.EnvScannerSigningKey))
 	}
 	collector := images.New(settings)
 	imageshandler.InitService(collector)

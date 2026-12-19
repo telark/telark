@@ -185,32 +185,21 @@ func TestLinkRegistrationPassesTheFreeze(t *testing.T) {
 	writesAnswer(t, "the link once the run froze the account anew", pinnedID, link, http.StatusConflict, frozen)
 }
 
-// An auth replica from before the stamp sends none: its writes on the pinned account pass only when no freeze holds
-// and none ended within the grace, and an end that doesn't parse never lets one in.
-func TestUnstampedWritesWaitOutAFreeze(t *testing.T) {
-	frozen := string(constants.ErrBootstrapFrozen)
-	client, generation := frozenAccount(t)
-	writesAnswer(t, "while frozen", pinnedID, authdata.Stamp{}, http.StatusConflict, frozen)
+// A write on the pinned account without its generation is stale, whether a freeze holds, ended or never began.
+func TestUnstampedWritesAreStale(t *testing.T) {
+	stale := string(constants.ErrBootstrapStale)
+	_, generation := frozenAccount(t)
+	writesAnswer(t, "while frozen", pinnedID, authdata.Stamp{}, http.StatusConflict, stale)
 	freezeCall(t, http.MethodDelete, fmt.Sprintf(generationBody, generation))
-	writesAnswer(t, "right after the thaw", pinnedID, authdata.Stamp{}, http.StatusConflict, frozen)
-
-	ended := func(expiresAt string) {
-		status := storedStatus(t, client)
-		status.Freeze.ExpiresAt = expiresAt
-		setStatus(t, client, status)
-	}
-	ended(stamp(time.Now().Add(-constants.BootstrapUnstampedGrace - time.Second)))
-	writesPassTheFence(t, "after the grace", authdata.Stamp{}, http.StatusOK)
-	ended(garbledStamp)
-	writesAnswer(t, "an unreadable end", pinnedID, authdata.Stamp{}, http.StatusConflict, frozen)
-	writesAnswer(t, "an unreadable end, stamped", pinnedID, stampOf(generation), http.StatusConflict, frozen)
+	writesAnswer(t, "after the thaw", pinnedID, authdata.Stamp{}, http.StatusConflict, stale)
 }
 
-// An account never frozen takes unstamped writes, and before any pin nothing is fenced.
+// Another account takes any write, and before any pin nothing is fenced.
 func TestOnlyThePinnedAccountIsFenced(t *testing.T) {
 	installFake(t, append(directory(t), configWith(t, pinned()), active(pinnedID, pinnedEmail, true).seed(t),
 		active(otherID, otherEmail, false).seed(t))...)
-	writesPassTheFence(t, "pinned, never frozen", authdata.Stamp{}, http.StatusOK)
+	writesAnswer(t, "pinned, never frozen, unstamped", pinnedID, authdata.Stamp{}, http.StatusConflict,
+		string(constants.ErrBootstrapStale))
 	writesAnswer(t, "another account with a stamp", otherID, stampOf(three), http.StatusOK, constants.EmptyString)
 
 	installFake(t, append(directory(t), configWith(t, nil), active(pinnedID, pinnedEmail, false).seed(t))...)
@@ -450,7 +439,9 @@ func TestFirstPasskeyAnchorsWithThePin(t *testing.T) {
 	equal(t, pinnedLabel, status.UserID, pinnedID)
 	equal(t, anchoredLabel, len(status.Passkeys), one)
 	equal(t, "public key", status.Passkeys[none].PublicKey, "AQID")
-	equal(t, "a later passkey with no co-sign", postPasskey(t, pinnedID).Code, http.StatusConflict)
+	unsigned := postPasskey(t, pinnedID)
+	equal(t, "a later passkey with no co-sign", unsigned.Code, http.StatusConflict)
+	equal(t, "co-sign refusal", message(t, unsigned), string(constants.ErrBootstrapUnsigned))
 	equal(t, "anchored after it", len(storedStatus(t, client).Passkeys), one)
 }
 

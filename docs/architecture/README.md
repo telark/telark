@@ -84,7 +84,7 @@ analyzer        -> exporter         config, applications, plans, categories (rea
 
 | Service | Order | Probes (`/api/v1/status/...`) |
 |---|---|---|
-| exporter | directories → Valkey → default `TelarkConfig` if absent → [migrations](../CRDS.md#migrations) (exits on a failure) → bootstrap pin and anchor → built-in roles and categories → informers → HTTP | `live`, `ready` (Valkey and the application mirror) |
+| exporter | directories → Valkey → default `TelarkConfig` if absent → bootstrap pin and anchor → built-in roles and categories → informers → HTTP | `live`, `ready` (Valkey and the application mirror) |
 | discovery | HTTP, then the rest in the background: Valkey, informers, insights index, leader loops, update and webhook workers | `live`, `ready` (fails only on Valkey, the rest reports degraded) |
 | auth | config and bootstrap checks → WebAuthn → Valkey → cleanup → HTTP | `health`, `ready`, `live` |
 | analyzer | HTTP, then config poll, job worker and review loop | `live`, `ready` (Valkey) |

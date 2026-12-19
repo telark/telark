@@ -47,6 +47,7 @@ const (
 const (
 	Exporter  Service     = "exporter"
 	Discovery Service     = "discovery"
+	Scanner   Service     = "scanner"
 	JSON      ContentType = "application/json"
 	Default   Port        = 8080
 	V1        Version     = "api/v1"

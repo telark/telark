@@ -33,7 +33,6 @@ import (
 	"github.com/telark/telark/services/exporter/internal/informers"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	"github.com/telark/telark/services/exporter/internal/membership"
-	"github.com/telark/telark/services/exporter/internal/migrations"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
 	notifstorage "github.com/telark/telark/services/exporter/internal/redis/notifications"
 	"github.com/telark/telark/services/exporter/internal/routes"
@@ -62,12 +61,6 @@ func main() {
 	}
 	optimizer := performance.NewOptimizer(initConnectivity())
 	startup.SeedTelarkConfig()
-	// The record lives in TelarkConfig. The guard and the steps run before any other write, so an
-	// older exporter rewrites nothing and each step sees the data as the previous release left it.
-	if err := migrations.Run(migrations.Steps); err != nil {
-		lg.Error(err.Error())
-		os.Exit(constants.ExitCodeFailure)
-	}
 	// At every start rather than as a one-time step, so a second marked account never outlives a restart.
 	if err := bootstrap.PinEnrolled(optimizer); err != nil {
 		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapReconcileFailed), err))

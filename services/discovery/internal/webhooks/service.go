@@ -106,7 +106,9 @@ func (s *Service) start(ctx context.Context, target Target) {
 	worker := &deliverer{Service: s, target: target, client: running.client, group: group}
 	go func() {
 		defer close(running.done)
-		worker.run(loopCtx)
+		for loopCtx.Err() == nil {
+			worker.runRecovered(loopCtx)
+		}
 	}()
 	s.loops[target.Config.Name] = running
 }

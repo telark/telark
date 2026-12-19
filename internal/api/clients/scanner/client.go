@@ -32,14 +32,8 @@ func New(address, key string) *Client {
 	return &Client{url: address, key: key, http: &http.Client{Timeout: requestTimeout}}
 }
 
-// URL is the scanner's address from another pod: it runs in discovery's pod, behind discovery's Service.
 func URL() string {
-	return fmt.Sprintf(urlFormat, base.HTTP, base.GetServiceName(base.Discovery), port)
-}
-
-// LocalURL is the scanner's address from discovery, its pod neighbor.
-func LocalURL() string {
-	return fmt.Sprintf(urlFormat, base.HTTP, localHost, port)
+	return fmt.Sprintf(urlFormat, base.HTTP, base.GetServiceName(base.Scanner), port)
 }
 
 func (e *StatusError) Error() string {

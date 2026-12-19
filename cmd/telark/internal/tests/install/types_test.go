@@ -21,10 +21,9 @@ type loginCase struct {
 	code      int
 }
 
-type pinCase struct {
+type unsignedCase struct {
 	version string
 	cosign  bool
-	line    string
 }
 
 type stepCase struct {

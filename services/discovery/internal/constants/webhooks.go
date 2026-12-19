@@ -59,6 +59,10 @@ const (
 	CIDRCarrierGradeNAT = "100.64.0.0/10"
 	CIDRThisNetwork     = "0.0.0.0/8"
 	IPBroadcast         = "255.255.255.255"
+	// IPv6 prefixes that embed an IPv4 address the guard would otherwise never see: refused always.
+	CIDRNAT64         = "64:ff9b::/96"
+	CIDRNAT64LocalUse = "64:ff9b:1::/48"
+	CIDR6to4          = "2002::/16"
 )
 
 // The waits before attempts 2 to 8, measured from the previous attempt: about 8 h in all.
@@ -74,6 +78,7 @@ const (
 	ErrWebhookTargetsRefused = "webhook targets refused, the previous ones stay in place: %v"
 	ErrWebhookGroup          = "webhook target %s: consumer group: %v"
 	ErrWebhookStream         = "webhook target %s: event stream: %v"
+	ErrWebhookLoopPanic      = "webhook target %s: delivery loop panicked, restarting: %v"
 	ErrWebhookTargetsJSON    = "targets.json is not a list of targets: %v"
 	ErrWebhookTarget         = "target %d (%q): %w"
 	ErrWebhookDuplicateName  = "the name is used twice"

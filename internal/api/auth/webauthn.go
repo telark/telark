@@ -5,23 +5,10 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"fmt"
 	"strings"
 
-	"github.com/fxamacker/cbor/v2"
 	"github.com/telark/telark/internal/api/constants"
-	"github.com/telark/telark/internal/api/errors"
 )
-
-// A stored key may carry the extension outputs that follow it in authData; the library rejects
-// trailing bytes, so only the key is kept.
-func COSEKeyOnly(data []byte) ([]byte, error) {
-	var key cbor.RawMessage
-	if _, err := cbor.UnmarshalFirst(data, &key); err != nil {
-		return nil, fmt.Errorf(string(errors.ErrUnmarshalCBOR), err)
-	}
-	return key, nil
-}
 
 // What a passkey holder signs for: the request or credential the action is on, the action, and whatever else the
 // action pins down. No part holds the separator, so two different lists never give one binding.

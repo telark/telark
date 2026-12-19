@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"syscall"
 
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -15,6 +16,11 @@ var (
 	carrierGradeNAT      = netip.MustParsePrefix(constants.CIDRCarrierGradeNAT)
 	thisNetwork          = netip.MustParsePrefix(constants.CIDRThisNetwork)
 	broadcast            = netip.MustParseAddr(constants.IPBroadcast)
+	embeddedIPv4         = []netip.Prefix{
+		netip.MustParsePrefix(constants.CIDRNAT64),
+		netip.MustParsePrefix(constants.CIDRNAT64LocalUse),
+		netip.MustParsePrefix(constants.CIDR6to4),
+	}
 )
 
 // The check runs on the address actually dialed, after DNS, so a name that resolves (or
@@ -45,7 +51,8 @@ func newClient(allowPrivate bool) *http.Client {
 
 func refused(ip netip.Addr, allowPrivate bool) bool {
 	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() ||
-		ip.IsUnspecified() || thisNetwork.Contains(ip) || ip == broadcast {
+		ip.IsUnspecified() || thisNetwork.Contains(ip) || ip == broadcast ||
+		slices.ContainsFunc(embeddedIPv4, func(prefix netip.Prefix) bool { return prefix.Contains(ip) }) {
 		return true
 	}
 	return !allowPrivate && (ip.IsPrivate() || carrierGradeNAT.Contains(ip))

@@ -183,7 +183,9 @@ func TestFirstPasskeyPins(t *testing.T) {
 	}
 	equal(t, "other account marked", storedUser(t, client, otherID).Bootstrap, false)
 	addPasskey(t, otherID)
-	equal(t, "a second passkey with no co-sign", postPasskey(t, pinnedID).Code, http.StatusConflict)
+	unsigned := postPasskey(t, pinnedID)
+	equal(t, "a second passkey with no co-sign", unsigned.Code, http.StatusConflict)
+	equal(t, "co-sign refusal", message(t, unsigned), string(constants.ErrBootstrapUnsigned))
 	if again := storedStatus(t, client); again.UserID != pinnedID || again.PinnedAt != first.PinnedAt {
 		t.Errorf("status after more passkeys = %+v, want the first pin %+v", again, first)
 	}

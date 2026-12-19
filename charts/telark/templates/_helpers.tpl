@@ -156,23 +156,61 @@ telark.io
 {{- end -}}
 
 {{/*
-Egress `to` outside the cluster for a list of pod and service CIDRs, excepted per family so a redirect reaches no
-in-cluster service: {{- include "telark.outsideClusterTo" .Values.services.registry.clusterCIDRs | nindent 8 }}
+Egress `to` the internet minus every private, shared, link-local, loopback, multicast, reserved and tunnel range. Pods
+or nodes on other addresses (EKS IPv6 pods, public pod CIDRs) stay reachable.
 */}}
 {{- define "telark.outsideClusterTo" -}}
-{{- $v4 := list }}
-{{- $v6 := list }}
-{{- range . }}
-{{- if contains ":" . }}{{ $v6 = append $v6 . }}{{ else }}{{ $v4 = append $v4 . }}{{ end }}
-{{- end -}}
 - ipBlock:
     cidr: 0.0.0.0/0
-    {{- with $v4 }}
-    except: {{ toJson . }}
-    {{- end }}
+    except: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16", "127.0.0.0/8", "0.0.0.0/8", "168.63.129.16/32", "198.18.0.0/15", "192.0.0.0/24", "224.0.0.0/3"]
 - ipBlock:
     cidr: ::/0
-    {{- with $v6 }}
-    except: {{ toJson . }}
-    {{- end }}
+    except: ["fc00::/7", "fe80::/10", "::1/128", "64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "fec0::/10", "2001::/32", "ff00::/8"]
+{{- end -}}
+
+{{/* Private registry ranges for the scanner and registry reader; a wider one would void outsideClusterTo's excepts. */}}
+{{- define "telark.privateRegistryTo" -}}
+{{- range . }}
+{{- if lt (last (splitList "/" .) | atoi) (ternary 32 8 (contains ":" .)) }}
+{{- fail (printf "app.security.networkPolicy.privateRegistryCIDRs: %s is wider than /8 (IPv4) or /32 (IPv6): list the registries' own ranges" .) }}
+{{- end }}
+- ipBlock:
+    cidr: {{ . }}
+{{- end }}
+{{- end -}}
+
+{{/*
+The registry reader's egress rules to the API server's endpoints (it reads one Secret): those addresses are usually
+private, so outsideClusterTo blocks them. The lookup re-reads them on each upgrade.
+*/}}
+{{- define "telark.apiServerEgress" -}}
+{{- $endpoints := .Values.services.registry.apiServerEndpoints }}
+{{- if not $endpoints }}
+{{- $slice := lookup "discovery.k8s.io/v1" "EndpointSlice" "default" "kubernetes" }}
+{{- range $slice.endpoints }}
+{{- range .addresses }}
+{{- $address := ternary (printf "[%s]" .) . (contains ":" .) }}
+{{- range $slice.ports }}
+{{- $endpoints = append $endpoints (printf "%s:%v" $address .port) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if not $endpoints }}
+{{- fail "services.registry: no API server address found (the kubernetes EndpointSlice in default, unreadable without a cluster): set services.registry.apiServerEndpoints to its address:port pairs, as listed by kubectl get endpointslice kubernetes -n default" }}
+{{- end }}
+{{- range $endpoints }}
+{{- $parts := splitList ":" . }}
+{{- $address := initial $parts | join ":" | trimPrefix "[" | trimSuffix "]" }}
+{{- $port := last $parts | atoi }}
+{{- if or (lt $port 1) (gt $port 65535) }}
+{{- fail (printf "services.registry: API server endpoint %s has no port between 1 and 65535" .) }}
+{{- end }}
+- to:
+    - ipBlock:
+        cidr: {{ $address }}/{{ ternary 128 32 (contains ":" $address) }}
+  ports:
+    - port: {{ $port }}
+      protocol: TCP
+{{- end }}
 {{- end -}}

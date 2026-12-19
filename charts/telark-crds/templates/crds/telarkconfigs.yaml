@@ -233,11 +233,3 @@ spec:
                   properties:
                     version:
                       type: string
-                lastMigration:
-                  type: integer
-                  minimum: 0
-                  description: Number of the last exporter migration step applied to the stored data.
-                rollbackMigration:
-                  type: integer
-                  minimum: 0
-                  description: Last migration step of the release before the one that wrote lastMigration. An exporter whose last step is below lastMigration but not below this one lowers lastMigration to its own last step and starts. Any older exporter refuses to start.

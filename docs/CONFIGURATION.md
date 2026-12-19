@@ -182,7 +182,7 @@ The analyzer (Insights) is off by default. Rules decide every insight; a model o
 
 Settings seeds `granite4:350m-h` (seconds on 2 vCPU), automatic analysis off. The runtime requests `250m` CPU and `1536Mi` (2-CPU limit, no memory limit) and keeps models on a 6Gi volume that survives uninstall and never shrinks.
 
-- **Connected:** the analyzer pulls the model (366 MB) through HTTPS egress outside `services.registry.clusterCIDRs` (set your cluster's CIDRs, [Registry metadata](IMAGES.md#registry-metadata)); insights keep the rule text until then.
+- **Connected:** the analyzer pulls the model (366 MB) through HTTPS egress to internet addresses only ([network policies](#network-policies)); insights keep the rule text until then.
 - **Air-gapped** (`app.ollama.autoPull: false`): no pulls or egress; pre-load a volume or image.
 - **Your own runtime:** `app.ollama.runtimeUrl: http://<host>:11434`, no key.
 
@@ -237,7 +237,7 @@ The chart renders them into the Secret `telark-webhooks`, re-read within a minut
 - **Payload:** `POST` JSON `{"version": 1, "id", "type", "timestamp", "data": {"severity", "title", "message", "metadata"}}`; `id` survives retries; `metadata` keys include `applicationId`, `applicationName`, `status`, `planId`, `planName`, `decision`, `insightId` and `targetId`. Ignore unknown fields.
 - **Verify:** `webhook-signature` is `v1,` plus the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<body>`, keyed by the decoded secret after `whsec_`. Refuse timestamps over 5 minutes off and replayed ids; record an id only after processing.
 - **Retries:** network errors, 10 s timeouts, 408, 429 and 5xx retry, 8 attempts over about 8 h; other non-2xx, redirects included, fail. Deliveries survive restarts, unordered; the queue keeps 1,000 events. Each attempt is logged (`grep 'webhook target='`) without URL or secret.
-- **Addresses:** checked after DNS. Loopback, link-local (cloud metadata), multicast, broadcast and unspecified are refused; private ranges need `allowPrivate`. No environment proxy.
+- **Addresses:** checked after DNS. Loopback, link-local (cloud metadata), multicast, broadcast, unspecified, NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`) and 6to4 (`2002::/16`) are refused; private ranges need `allowPrivate`. No environment proxy.
 
 ## Security and cluster integration
 
@@ -258,7 +258,7 @@ app:
 
 ### Network policies
 
-`app.security.networkPolicy.enabled` (default `true`) denies ingress to Telark pods by default: the APIs accept only the release's pods, the dashboard anyone, the [scanner](IMAGES.md#image-vulnerability-scanning) discovery and the registry reader, and Valkey and Ollama ship their own. Only the [registry reader](IMAGES.md#registry-metadata), scanner and Ollama have egress rules. It needs an enforcing CNI.
+`app.security.networkPolicy.enabled` (default `true`) denies ingress to Telark pods by default: the APIs accept only the release's pods, the dashboard anyone, the [scanner](IMAGES.md#image-vulnerability-scanning) discovery and the registry reader, and Valkey and Ollama ship their own. Only the [registry reader](IMAGES.md#registry-metadata), scanner and Ollama have egress rules, to internet addresses only. A private registry or mirror is reachable only through its range in `app.security.networkPolicy.privateRegistryCIDRs` (`--set 'app.security.networkPolicy.privateRegistryCIDRs={10.20.0.0/16}'`), on the scanner's and registry reader's `egressPorts` (at most `/8` IPv4, `/32` IPv6); Ollama never gets it. On Cilium an `ipBlock` matches no cluster entity (host, remote node, kube-apiserver), so with the control plane on nodes the API server rule matches nothing unless Cilium runs with `policy-cidr-match-mode: nodes`; a CNI that enforces before Service DNAT sees the `kubernetes` ClusterIP instead, which `apiServerEndpoints` can list (`10.96.0.1:443`). It needs an enforcing CNI.
 
 ### Exec into Telark pods
 
@@ -327,6 +327,7 @@ kyverno:
       enabled: false                 # bundled Kyverno only
 ```
 
+- With the registry reader, set `services.registry.apiServerEndpoints` to the API server's `address:port` pairs (`kubectl get endpointslice kubernetes -n default`), or the render fails ([Registry metadata](IMAGES.md#registry-metadata)).
 - Don't name the Valkey Secret `telark-valkey-users`, which the chart renders over. Generated Secrets are kept on uninstall.
 - The exporter writes the OIDC trust Secret you name when the bootstrap admin saves the JWK set.
 - Argo CD runs the bundled Kyverno's pre-upgrade Job `telark-kyverno-check-legacy-policies` on every sync, failing while a legacy `kyverno.io` policy exists; the value above turns it off.

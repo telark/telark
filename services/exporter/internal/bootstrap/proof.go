@@ -121,9 +121,6 @@ func signedBy(publicKey string, parsed *protocol.ParsedCredentialAssertionData) 
 // A passkey's stored public key, as auth saved it: base64 of the COSE key.
 func coseKey(publicKey string) (any, error) {
 	raw, err := base64.StdEncoding.DecodeString(publicKey)
-	if err == nil {
-		raw, err = authdata.COSEKeyOnly(raw)
-	}
 	if err != nil {
 		return nil, err
 	}

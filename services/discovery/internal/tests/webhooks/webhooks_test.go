@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	notifclient "github.com/telark/telark/internal/api/clients/notifications"
 	"github.com/telark/telark/internal/api/constants"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
+	discoveryconstants "github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/webhooks"
 )
 
@@ -96,6 +98,8 @@ const (
 	noGroupError = "NOGROUP Redis lost its data"
 	retryCount   = "RETRYCOUNT"
 	noIdle       = 0
+	xReadGroup   = "xreadgroup"
+	xAck         = "xack"
 )
 
 var retryDelays = []time.Duration{
@@ -595,6 +599,10 @@ func TestAddressGuard(t *testing.T) {
 		target("loopback", loopback.url+"/", approval),
 		target("mapped-loopback", httpScheme+"[::ffff:127.0.0.1]:"+port+"/", approval),
 		target("metadata", "http://169.254.169.254/latest/meta-data/", approval),
+		// Each embeds 127.0.0.1, so a translator on the path would reach loopback.
+		target("nat64", httpScheme+"[64:ff9b::7f00:1]:"+port+"/", approval),
+		target("nat64-local-use", httpScheme+"[64:ff9b:1::7f00:1]:"+port+"/", approval),
+		target("six-to-four", httpScheme+"[2002:7f00:1::1]:"+port+"/", approval),
 		{Name: "private", URL: httpsScheme + strings.TrimPrefix(private.url, httpScheme) + "/", Secret: specSecret, Events: []string{approval}},
 	}
 	allowed := target("allowed", private.url+"/ok", approval)
@@ -716,13 +724,15 @@ func TestATargetsFileThatCantBeReadStartsNothing(t *testing.T) {
 // An ack Redis refuses leaves the entry pending: delivered again later rather than lost.
 func TestARefusedAckKeepsTheEntryPending(t *testing.T) {
 	e := newEnv(t)
+	acks := &refusedAcks{}
+	e.rdb.AddHook(acks)
 	recv := e.serve(t, func(int, http.ResponseWriter) int {
 		e.mr.SetError(outage)
 		return http.StatusOK
 	})
 	e.publish(t, approval)
 	waitUntil(t, firstAttempt, func() bool { return recv.count() == one })
-	time.Sleep(quietFor)
+	waitUntil(t, "the refused ack", acks.seen.Load)
 	e.mr.SetError(constants.EmptyString)
 	if pending := e.pending(t, opsName); pending != one {
 		t.Errorf("pending after a refused ack = %d, want %d", pending, one)
@@ -768,4 +778,59 @@ func TestAnEntryPastItsLastAttemptIsGivenUp(t *testing.T) {
 	if recv.count() != one {
 		t.Errorf("%d attempts, want 1", recv.count())
 	}
+}
+
+// Every attempt after the first indexes the delays by its delivery count.
+func TestRetryDelaysCoverEveryRetry(t *testing.T) {
+	if got, want := len(discoveryconstants.WebhookRetryDelays), discoveryconstants.WebhookMaxAttempts-one; got < want {
+		t.Fatalf("%d retry delays for %d attempts, want at least %d", got, discoveryconstants.WebhookMaxAttempts, want)
+	}
+}
+
+// Panics on the first stream read only, so the restarted loop reads normally.
+type panicOnFirstRead struct{ fired atomic.Bool }
+
+func (*panicOnFirstRead) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (*panicOnFirstRead) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+
+func (h *panicOnFirstRead) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if cmd.Name() == xReadGroup && h.fired.CompareAndSwap(false, true) {
+			panic("injected stream read panic")
+		}
+		return next(ctx, cmd)
+	}
+}
+
+// Notes an XACK Redis refused, so a test clears the outage only after the ack met it.
+type refusedAcks struct{ seen atomic.Bool }
+
+func (*refusedAcks) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (*refusedAcks) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+
+func (h *refusedAcks) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		err := next(ctx, cmd)
+		if cmd.Name() == xAck && err != nil {
+			h.seen.Store(true)
+		}
+		return err
+	}
+}
+
+// A panic in a delivery loop is recovered and the loop restarts: the event is still delivered.
+func TestADeliveryLoopPanicRestartsTheLoop(t *testing.T) {
+	e := newEnv(t)
+	hook := &panicOnFirstRead{}
+	e.rdb.AddHook(hook)
+	recv := e.serve(t, always(http.StatusOK))
+	waitUntil(t, "the injected panic", hook.fired.Load)
+	e.publish(t, approval)
+	waitUntil(t, "the delivery after the panic", func() bool { return recv.count() == one })
 }

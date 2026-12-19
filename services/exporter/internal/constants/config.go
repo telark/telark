@@ -153,8 +153,6 @@ const (
 	FieldAvatar                                 = "avatar"
 	FieldSettings                               = "settings"
 	FieldStatus                                 = "status"
-	FieldLastMigration                          = "lastMigration"
-	FieldRollbackMigration                      = "rollbackMigration"
 	FieldPhase                                  = "phase"
 	FieldInvite                                 = "invite"
 	FieldInviteAcceptedAt                       = "inviteAcceptedAt"

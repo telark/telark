@@ -1,6 +1,6 @@
 {{/*
 The model runtime serves the analyzer only: ingress on 11434 from the analyzer
-pods, egress DNS always and HTTPS outside services.registry.clusterCIDRs only when the analyzer may pull models.
+pods, egress DNS always and HTTPS to internet addresses only when the analyzer may pull models.
 */}}
 {{- if (include "telark.values" . | fromYaml).ollama.enabled }}
 apiVersion: networking.k8s.io/v1
@@ -36,7 +36,7 @@ spec:
           protocol: TCP
     {{- if .Values.app.ollama.autoPull }}
     - to:
-        {{- include "telark.outsideClusterTo" .Values.services.registry.clusterCIDRs | nindent 8 }}
+        {{- include "telark.outsideClusterTo" . | nindent 8 }}
       ports:
         - port: 443
           protocol: TCP

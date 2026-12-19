@@ -54,14 +54,14 @@ cosign sign   --key cosign.key ghcr.io/telark/charts/telark@$DIGEST
 cosign verify --key cosign.pub ghcr.io/telark/charts/telark@$DIGEST
 ```
 
-Verify a CI signature (telark: the tag run, telark-crds: the release-branch run):
+Verify a CI signature (telark: the tag run, telark-crds: the release-branch run, whose identity matches any branch of the repository, and only people with write access can start it):
 
 ```sh
 cosign verify ghcr.io/telark/charts/telark@$DIGEST \
   --certificate-identity "https://github.com/telark/telark/.github/workflows/release-charts.yaml@refs/tags/v$VERSION" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 cosign verify ghcr.io/telark/charts/telark-crds@$DIGEST \
-  --certificate-identity-regexp '^https://github\.com/telark/telark/\.github/workflows/release-charts\.yaml@refs/' \
+  --certificate-identity-regexp '^https://github\.com/telark/telark/\.github/workflows/release-charts\.yaml@refs/heads/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -79,7 +79,7 @@ oras push ghcr.io/telark/charts/telark:artifacthub.io \
 
 ## Upgrade test
 
-Proves stored data still reads and saves after the upgrade, a rollback and a second upgrade. Run it from the release branch, after the images are built and before the charts are published, on a test cluster where you are cluster-admin (kind works). The [upgrade notes](UPGRADE.md#upgrade-notes) list the migration steps to expect.
+Proves stored data still reads and saves after the upgrade, a rollback and a second upgrade. Run it from the release branch, after the images are built and before the charts are published, on a test cluster where you are cluster-admin (kind works).
 
 1. Install the previous release with sample data:
 
@@ -107,14 +107,13 @@ Proves stored data still reads and saves after the upgrade, a rollback and a sec
 3. Check that every object reads and saves:
 
    ```sh
-   kubectl logs -n telark deploy/telark-exporter-service | grep 'migration step'
    kubectl get telark,telark-auth -n telark -o custom-columns=KIND:.kind,NAME:.metadata.name --no-headers | sort | diff before.txt -
    kubectl get telark,telark-auth -n telark -o json |
      kubectl replace --dry-run=server --as=system:serviceaccount:telark:telark-exporter-service-sa -f - > /dev/null &&
      echo every object saves
    ```
 
-   Expect: the log shows each upgrade-notes step, then the current one; the diff is empty but for sessions; the dry run passes (`Conflict`: rerun); every dashboard page lists its objects, and one of each kind edits and saves.
+   Expect: the diff is empty but for sessions; the dry run passes (`Conflict`: rerun); every dashboard page lists its objects, and one of each kind edits and saves.
 
 4. Roll back one release, run any rollback step from the upgrade notes, then repeat step 3:
 
@@ -122,10 +121,6 @@ Proves stored data still reads and saves after the upgrade, a rollback and a sec
    helm rollback telark -n telark
    kubectl rollout status deploy/telark-exporter-service -n telark --timeout=5m
    ```
-
-   After a migration step, the previous exporter logs `lowered the record to step <n>` and starts.
-
-5. After a migration step, repeat step 2's `helm upgrade` and step 3: the log names the release's steps again.
 
 ## The CLI
 

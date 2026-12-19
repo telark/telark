@@ -17,6 +17,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
+	apiconstants "github.com/telark/telark/internal/api/constants"
 	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
 	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/api/resources/authrequest"
@@ -27,6 +28,7 @@ import (
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/internal/x-ware/async"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
+	bootstrapstate "github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
 	notifstorage "github.com/telark/telark/services/exporter/internal/redis/notifications"
@@ -549,6 +551,14 @@ func postPasskey(t *testing.T, userID string) *httptest.ResponseRecorder {
 		`","publicKey":"AQID","deviceName":"laptop","deviceType":"platform"}`
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, passkeysPath, strings.NewReader(body))
 	r.Header.Set(constants.HeaderUserID, userID)
+	// As auth's Stamp does: the pinned account's write carries its generation, any other none.
+	status, err := bootstrapstate.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Pinned() && status.UserID == userID {
+		r.Header.Set(apiconstants.HeaderAuthGeneration, status.Stamp())
+	}
 	return serve(t, r.WithContext(xauthz.WithIdentity(r.Context(), internal)))
 }
 

@@ -23,7 +23,7 @@
    telark upgrade
    ```
 
-4. **Check.** `telark upgrade` ends with `telark check`; run it after Helm. An exporter that won't start logs the failed [migration step](CRDS.md#migrations) (`kubectl logs -n telark deploy/telark-exporter-service`).
+4. **Check.** `telark upgrade` ends with `telark check`; run it after Helm. An exporter that won't start logs why (`kubectl logs -n telark deploy/telark-exporter-service`).
 
 5. **Roll back** one release if needed, after its notes: `helm rollback telark <revision> -n telark` (`helm history` lists revisions). Further back, [restore the backup](#restore-a-backup).
 
@@ -47,4 +47,4 @@ To restore other objects into a running release, add Velero's ServiceAccount to 
 
 ## Upgrade notes
 
-0.3.1 is the first supported baseline: install it fresh. Later versions get notes here when they change a CRD schema, add a migration step or need a step from you.
+The current release is the first supported baseline: install it fresh. Later versions get notes here when they change a CRD schema, add a migration step or need a step from you.

@@ -28,6 +28,8 @@ var served = []servedResource{
 	{version: coreVersion, resource: "persistentvolumeclaims", kind: "PersistentVolumeClaim", namespaced: true},
 	{group: "apps", version: coreVersion, resource: "deployments", kind: "Deployment", namespaced: true},
 	{group: "apps", version: coreVersion, resource: "statefulsets", kind: "StatefulSet", namespaced: true},
+	{group: "networking.k8s.io", version: coreVersion, resource: "networkpolicies", kind: "NetworkPolicy", namespaced: true},
+	{group: "discovery.k8s.io", version: coreVersion, resource: "endpointslices", kind: "EndpointSlice", namespaced: true},
 	{group: crdGroup, version: coreVersion, resource: crdResource, kind: crdKind},
 	{group: v1alpha1.Group, version: v1alpha1.V1Alpha1, resource: "categories", kind: "Category", namespaced: true},
 	{group: v1alpha1.Group, version: v1alpha1.V1Alpha1, resource: "authrequests", kind: "AuthRequest", namespaced: true},

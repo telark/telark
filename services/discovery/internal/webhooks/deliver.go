@@ -54,6 +54,17 @@ func (d *deliverer) run(ctx context.Context) {
 	}
 }
 
+// A panic is logged and the loop starts over after its next tick, so one bad delivery never
+// stops discovery.
+func (d *deliverer) runRecovered(ctx context.Context) {
+	defer func() {
+		if r := recover(); r != nil {
+			d.log.Error(fmt.Sprintf(constants.ErrWebhookLoopPanic, d.target.Config.Name, r))
+		}
+	}()
+	d.run(ctx)
+}
+
 func (d *deliverer) readNew(ctx context.Context) {
 	for ctx.Err() == nil {
 		messages, err := d.stream.Consume(

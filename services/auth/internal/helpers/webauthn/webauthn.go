@@ -165,9 +165,6 @@ func ConvertPasskeysToCredentials(passkeys []*authdata.Passkey) []webauthn.Crede
 		}
 
 		pubKey, err := base64.StdEncoding.DecodeString(pk.PublicKey)
-		if err == nil {
-			pubKey, err = authdata.COSEKeyOnly(pubKey)
-		}
 		if err != nil {
 			lg.Error(fmt.Sprintf(string(constants.ErrFailedDecodePublicKey), err))
 			continue

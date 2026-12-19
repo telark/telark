@@ -67,5 +67,3 @@ const (
 	ErrTextPattern       Error = "%s contains characters that are not allowed"
 	ErrTextTooManyItems  Error = "%s holds at most %d items"
 )
-
-const ErrUnmarshalCBOR Error = "failed to unmarshal CBOR: %v"

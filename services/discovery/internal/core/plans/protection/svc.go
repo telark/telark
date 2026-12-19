@@ -516,6 +516,7 @@ func WindowPhase(plan *plans.ProtectionPlan, now time.Time) (string, bool) {
 
 func buildReactivatePatch(plan *plans.ProtectionPlan, userID string, now time.Time) map[string]any {
 	patch := reactivateShape(plan.Phase, plan.RenderedPolicies, userID, now.Format(globalshared.DefaultTimeFormat))
+	keepRecording(patch, plan)
 	stampWindow(patch, plan, now)
 	return patch
 }
@@ -558,7 +559,7 @@ func (s *Service) Activate(ctx context.Context, snapshot *plans.ProtectionPlan) 
 		return s.markFailedRemote(plan, fmt.Sprintf(string(ErrInternal), err))
 	}
 
-	names, deployErr := s.deploy(ctx, rendered)
+	names, deployErr := s.deploy(ctx, plan, rendered)
 	if deployErr != nil {
 		shared.LogDeployFailure(s.logger, plan, "activate-deploy", deployErr)
 		_ = s.applier.CleanupByPlanID(ctx, plan.ID)
@@ -573,6 +574,7 @@ func (s *Service) Activate(ctx context.Context, snapshot *plans.ProtectionPlan) 
 		StartedAt:        &now,
 		StartedBy:        &system,
 		RenderedPolicies: names,
+		Health:           &plan.Health,
 		Window:           fromTimeRange(window),
 		LastUpdatedAt:    &now,
 		LastUpdatedBy:    &system,
@@ -744,7 +746,7 @@ func (s *Service) renderAndDeploy(
 		shared.LogDeployFailure(s.logger, plan, "render", err)
 		return fmt.Errorf(string(ErrInternal), err)
 	}
-	names, deployErr := s.deploy(ctx, rendered)
+	names, deployErr := s.deploy(ctx, plan, rendered)
 	if deployErr != nil {
 		shared.LogDeployFailure(s.logger, plan, "deploy", deployErr)
 		_ = s.applier.CleanupByPlanID(ctx, plan.ID)
@@ -754,12 +756,18 @@ func (s *Service) renderAndDeploy(
 	return nil
 }
 
-// Without Kyverno a plan records only: it keeps its policy names, and the health loop deploys them
-// once Kyverno serves the kind.
-func (s *Service) deploy(ctx context.Context, rendered []policiesv1.NamespacedValidatingPolicy) ([]string, error) {
+// Without Kyverno (absent, or gone mid-reinstall) a plan records only: it keeps its policy names and
+// is stored as recording, and the health loop deploys them once Kyverno serves the kind.
+func (s *Service) deploy(
+	ctx context.Context,
+	plan *plans.ProtectionPlan,
+	rendered []policiesv1.NamespacedValidatingPolicy,
+) ([]string, error) {
+	plan.Health = plans.HealthUnknown
 	if s.presence.Available() {
 		return s.applier.Deploy(ctx, rendered)
 	}
+	plan.Health = plans.HealthRecordingOnly
 	names := make([]string, constants.DefaultInitValue, len(rendered))
 	for i := range rendered {
 		names = append(names, rendered[i].Name)

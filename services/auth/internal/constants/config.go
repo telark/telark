@@ -92,7 +92,7 @@ const (
 
 	// Redis connection retries.
 	RedisRetryIntervalSec = 2
-	RedisMaxWaitSec       = 180
+	RedisMaxWaitSec       = 30
 	RedisPingTimeoutSec   = 3
 
 	// Redis key prefixes.

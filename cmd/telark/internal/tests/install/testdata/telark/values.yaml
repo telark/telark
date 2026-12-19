@@ -17,3 +17,7 @@ exporter:
 pullSecret: ""
 ollama:
   enabled: false
+services:
+  registry:
+    enabled: false
+    apiServerEndpoints: []

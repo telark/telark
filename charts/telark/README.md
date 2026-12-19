@@ -51,6 +51,7 @@ The values that matter. [VALUES.md](VALUES.md) is the generated index of every k
 | `app.security.crdGuard.enabled` / `enforce` | `true` / `true` | Only the owning ServiceAccounts write `telark.io` resources and the OIDC trust Secret's key; `enforce: false` audits ([CRD write guard](../../docs/CONFIGURATION.md#crd-write-guard)) |
 | `app.security.crdGuard.extraAllowedUsers` | `[]` | Emergency usernames the guard also allows |
 | `app.security.networkPolicy.enabled` | `true` | Default-deny ingress for Telark pods, egress rules for the registry reader; needs an enforcing CNI ([Network policies](../../docs/CONFIGURATION.md#network-policies)) |
+| `app.security.networkPolicy.privateRegistryCIDRs` | `[]` | Private registry and mirror ranges the scanner and registry reader may reach on their `egressPorts` ([Network policies](../../docs/CONFIGURATION.md#network-policies)) |
 | `app.security.exec.allowedUsers` | `[]` | The only usernames the always-on `<app.name>-pod-exec` policy lets exec, attach or debug in the release namespace ([Exec](../../docs/CONFIGURATION.md#exec-into-telark-pods)) |
 | `app.security.signingKeys.auth` / `events` / `scanner` | `""` | Secrets (key `key`) replacing the generated `<fullname>-<key>-signing-key`; generated keys are read back on upgrade and kept on uninstall ([GitOps](../../docs/CONFIGURATION.md#gitops-cluster-less-renders)) |
 | `app.security.valkeyTLS.certManager.enabled` | `false` | cert-manager fills `valkey.tls.existingSecret`: self-signed CA or `issuerRef`, `duration` `2160h`, `renewBefore` `720h` |
@@ -126,12 +127,12 @@ Fragments each service opts into through its gates.
 | `autoscaling.enabled` | `false` | Per-service HPA (auth, discovery, ui only) |
 | `topologySpread.enabled` | `true` on discovery | Spread across nodes |
 | `imageOf` / `command` | unset | Run another service's image: registry and scanner use discovery's |
-| `egressPorts` / `clusterCIDRs` | registry: `[443, 6443]` / `["10.244.0.0/16", "10.96.0.0/12"]` | Ports the registry reader may reach outside your pod and service CIDRs, which Ollama's egress also excludes ([Registry metadata](../../docs/IMAGES.md#registry-metadata)) |
+| `egressPorts` / `apiServerEndpoints` | registry: `[443]` / `[]` | Ports the registry reader may reach on internet addresses, and the API server's `address:port` pairs, looked up when empty ([Registry metadata](../../docs/IMAGES.md#registry-metadata)) |
 | `persistence.*` | scanner: `false`, `8Gi` | Claim for the scanner's databases and SBOMs instead of an `emptyDir` |
 
 #### Service identities
 
-On by default: `exporter`, `discovery`, `auth` and `ui`, named `<svc>-service`, image `<svc>`. Off: `analyzer` (`analyzer-service`), `registry` (`registry-reader`) and `scanner` (`scanner-service`, a second container in discovery's pod); the last two run discovery's image.
+On by default: `exporter`, `discovery`, `auth` and `ui`, named `<svc>-service`, image `<svc>`. Off: `analyzer` (`analyzer-service`), `registry` (`registry-reader`) and `scanner` (`scanner-service`); the last two run discovery's image.
 
 The exporter and analyzer never autoscale. The exporter's single replica updates with `Recreate`; more replicas roll on a ReadWriteMany class. The analyzer runs one worker per runtime slot.
 
@@ -216,7 +217,7 @@ Never pulled, and checking one in Settings shows a license warning: `qwen2.5:3b`
 
 Ways to provide models:
 
-- **Connected** (`autoPull=true`): Ollama gets port-443 egress outside `services.registry.clusterCIDRs`.
+- **Connected** (`autoPull=true`): Ollama gets port-443 egress to internet addresses only.
 - **Air-gapped** (`autoPull=false`): a claim holding `models/` from `~/.ollama/models` (`ollama.persistentVolume.existingClaim`), or an image `FROM ollama/ollama:0.40.17` with `COPY models /models`, `ollama.persistentVolume.enabled=false` and `OLLAMA_MODELS=/models` in `ollama.extraEnv` (repeat the chart's entries). Never bake under `/root/.ollama`, which the volume hides.
 - **Self-hosted** (`app.ollama.runtimeUrl`, `ollama.enabled=false`): any Ollama-API endpoint, no key, no ollama NetworkPolicy. Set `ANALYZER_NUM_THREAD` to its cores.
 
@@ -256,7 +257,7 @@ The [registry reader](../../docs/IMAGES.md#registry-metadata), off by default, o
 
 #### `services.scanner.env`
 
-The [image scanner](../../docs/IMAGES.md#image-vulnerability-scanning), off by default; it runs as a second container in discovery's pod, without a Kubernetes token, and discovery then runs one replica.
+The [image scanner](../../docs/IMAGES.md#image-vulnerability-scanning), off by default; it runs in its own pod, without a Kubernetes token, and its egress reaches only DNS, Valkey and the registries outside the cluster.
 
 - `SCANNER_DB_REPOSITORY` / `SCANNER_JAVA_DB_REPOSITORY` (`""`): mirrors of `ghcr.io/aquasecurity/trivy-db:2` / `trivy-java-db:1`.
 - `SCANNER_IMAGE_TIMEOUT_SEC` (`900`): pull and read time per image.

@@ -1,8 +1,5 @@
-"""Tools answered from the in-cluster API: GET only, with the pod's service-account token.
-
-The per-run caps bound traffic to 16 GETs per run (3 x 2 + 2 x 5), one run at a
-time, so there is no client-side rate limiter.
-"""
+"""Tools answered from the in-cluster API: GET only, with the pod's service-account token. Per-run caps bound traffic
+to 16 GETs per run (3 x 2 + 2 x 5), one run at a time, so there is no client-side rate limiter."""
 
 from __future__ import annotations
 
@@ -221,12 +218,11 @@ def _recovered(pod: dict, event: dict, now: datetime) -> bool:
     return not any(s and (now - s).total_seconds() < RECOVERED_MIN_UPTIME_S for s in started)
 
 
+# RECOVERED_MIN_UPTIME_S exists because a crash loop's container is Ready for the seconds it runs between two
+# back-offs.
 def stale_pod_event(status: dict | None, items: list[dict] | None, event: dict, now: datetime) -> bool:
-    """A pod event that is history rather than a symptom. Whatever the workload's readiness: any event whose pod no
-    longer exists (a replaced pod's leftover, for example the BackOff of the pod a fix or a re-break rolled away),
-    and a FailedScheduling event whose pod has a node since. For a fully ready workload, also an event whose pod
-    became Ready after the event last occurred (a start-up blip) and no restarted container of it is younger than
-    RECOVERED_MIN_UPTIME_S (a crash loop's container is Ready for the seconds it runs between two back-offs)."""
+    """History, not a symptom: a pod event whose pod is gone, or FailedScheduling once it has a node. On a fully ready
+    workload also one its pod became Ready after, unless a restarted container began within RECOVERED_MIN_UPTIME_S."""
     if status is None or items is None:
         return False
     kind, _, name = event["object"].partition(SUBJECT_SEPARATOR)

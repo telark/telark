@@ -16,10 +16,8 @@ export const APPLICATIONS_UI = {
   TOOLBAR_BULK_SELECT: 'Bulk',
   TOOLBAR_BULK_SELECT_ACTIVE: 'Exit bulk',
   TOOLBAR_SELECT_ALL: 'Select all on page',
-  // Measured natural widths of the toolbar row: ~984px in bulk mode (select-all
-  // cluster + pills + actions) and ~621px otherwise: the icon-only view control
-  // adds TOOLBAR_CONTROL.HEIGHT + TOOLBAR_ITEM_GAP. Below these the controls
-  // fall back to icons instead of overflowing into a scroll.
+  // Natural toolbar widths: ~984px in bulk mode, ~621px otherwise. Below these the controls fall
+  // back to icons instead of overflowing.
   TOOLBAR_COMPACT_WIDTH: {
     BULK: 1040,
     DEFAULT: 676,
@@ -301,9 +299,7 @@ export const APPLICATIONS_UI = {
         limitsCPU: 'CPU limit',
         limitsMemory: 'Memory limit',
       } as Readonly<Record<string, string>>,
-      // The API appends the target snapshot id to the rollback description
-      // ("... generation 1 snapshot snap-3415eeaa"). The id is already the
-      // change's newValue and adds nothing to the sentence.
+      // The API appends the target snapshot id, already the change's newValue.
       ROLLBACK_SNAPSHOT_JOINER: ' snapshot ',
       DIFF_ARROW: '→',
       EMPTY_DESCRIPTION: 'No history recorded for this application yet.',

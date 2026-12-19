@@ -121,10 +121,7 @@ export const mockPlanForm = ({
   });
 };
 
-/**
- * Everything Home loads besides the Insights API: the two lists, both storage summaries and the
- * image inventory.
- */
+/** Everything Home loads besides Insights: both lists, storage summaries, image inventory. */
 export const mockHomeLists = (
   applications: Application[] = [],
   plans: ProtectionPlan[] = [],

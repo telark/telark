@@ -2,15 +2,12 @@ import { COMMON_VALUES } from './common';
 
 export const TIME_FORMATS = {
   DEFAULT: 'eee, d MMM yyyy',
-  FULL: 'EEEE, MMMM do, yyyy',
   SHORT: 'MMM d, yyyy',
-  TIME_ONLY: 'HH:mm:ss',
   DATE_TIME: 'MMM d, yyyy HH:mm',
   // A moment this year, to compare at a glance: "Oct 20, 19:45".
   SHORT_DATE_TIME: 'MMM d, HH:mm',
   // The end of a range on its start's day: "Oct 22, 08:00 → 20:00".
   HOUR_MINUTE: 'HH:mm',
-  LONG_DATE_TIME_12H: 'MMMM d, yyyy h:mm a',
   DAY_HEADER: 'MMMM d, yyyy',
   DATE_KEY: 'yyyy-MM-dd',
 } as const;

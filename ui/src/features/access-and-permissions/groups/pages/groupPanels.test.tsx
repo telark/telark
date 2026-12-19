@@ -31,6 +31,20 @@ describe('group form panels', () => {
     return { ...view, panel, submitNewTeam };
   };
 
+  /** The edit panel of `group`, whose save the server answers with `updated`. */
+  const openEdit = async (group: Group, updated: Group, others: Group[] = []) => {
+    const patch = mockEndpoint('exporter', Endpoints.GROUPS.PATCH_BY_ID(group.id), {
+      data: updated,
+    });
+    mockEndpoint('exporter', Endpoints.GROUPS.GET_BY_ID(group.id), { data: updated });
+    const { user } = renderGroups([group, ...others]);
+
+    await user.click(within(await findRow(group.name)).getByLabelText(L.ACTIONS.EDIT));
+    const panel = await findPanel();
+    await within(panel).findByLabelText(NAME);
+    return { user, panel, patch };
+  };
+
   it('creates a group and refreshes its details', async () => {
     const existing = buildGroup();
     const created = buildGroup({ name: 'new_team', categoryRef: CATEGORY.id });
@@ -64,29 +78,48 @@ describe('group form panels', () => {
     expect(within(panel).getByRole('button', { name: L.FORM.BUTTON_TEXT })).toBeDisabled();
   });
 
-  it('saves only the changed fields of a group', async () => {
+  it.each([
+    ['name', { [NAME]: 'renamed_team' }, { name: 'renamed_team' }],
+    ['description', { [DESCRIPTION]: 'Runs more' }, { description: 'Runs more' }],
+  ])('saves only a changed %s', async (_field, typed, sent) => {
     const group = buildGroup({
       name: 'old_team',
       description: 'Runs it',
       categoryRef: CATEGORY.id,
     });
-    const patch = mockEndpoint('exporter', Endpoints.GROUPS.PATCH_BY_ID(group.id), {
-      data: { ...group, name: 'renamed_team' },
-    });
-    mockEndpoint('exporter', Endpoints.GROUPS.GET_BY_ID(group.id), {
-      data: { ...group, name: 'renamed_team' },
-    });
-    const { user } = renderGroups([group]);
+    const updated = { ...group, ...sent };
+    const { user, panel, patch } = await openEdit(group, updated);
 
-    await user.click(within(await findRow(group.name)).getByLabelText(L.ACTIONS.EDIT));
-    const panel = await findPanel();
-    await within(panel).findByLabelText(NAME);
     expect(within(panel).getByRole('button', { name: BUTTON_TEXTS.SAVE_CHANGES })).toBeDisabled();
-    await fillFields(user, { [NAME]: 'renamed_team' });
+    await fillFields(user, typed);
     await pressIn(user, panel, BUTTON_TEXTS.SAVE_CHANGES);
 
-    expect(await screen.findByText(L.MESSAGES.UPDATED('renamed_team'))).toBeInTheDocument();
-    expect(patch.calls[0].body).toEqual({ name: 'renamed_team' });
+    expect(await screen.findByText(L.MESSAGES.UPDATED(updated.name))).toBeInTheDocument();
+    expect(patch.calls[0].body).toEqual(sent);
+  });
+
+  it('saves only a changed category', async () => {
+    const group = buildGroup({ name: 'old_team', categoryRef: '' });
+    const updated = { ...group, categoryRef: CATEGORY.id };
+    const { user, panel, patch } = await openEdit(group, updated);
+
+    await pickSelectOption(user, within(panel).getByRole('combobox'), CATEGORY.name);
+    await pressIn(user, panel, BUTTON_TEXTS.SAVE_CHANGES);
+
+    expect(await screen.findByText(L.MESSAGES.UPDATED(updated.name))).toBeInTheDocument();
+    expect(patch.calls[0].body).toEqual({ categoryRef: CATEGORY.id });
+  });
+
+  it('shows the next group when another edit is picked while the panel is open', async () => {
+    const [first, second] = [
+      buildGroup({ name: 'first_team' }),
+      buildGroup({ name: 'second_team' }),
+    ];
+    const { user } = await openEdit(first, first, [second]);
+
+    await user.click(within(await findRow(second.name)).getByLabelText(L.ACTIONS.EDIT));
+
+    expect(await screen.findByDisplayValue(second.name)).toBeInTheDocument();
   });
 
   it('reports a failed create', async () => {

@@ -1,9 +1,5 @@
-"""The analyzer's only exporter client (exporter is the sole CRD reader).
-
-Every read carries the pod's ServiceAccount token. The TelarkConfig read keeps the last good
-value, so a transient exporter blip never flips a working analyzer off. The review
-reads the app list (summary view), the protection plans and the plan environments.
-"""
+"""The analyzer's only exporter client (the exporter is the sole CRD reader). Every read carries the pod's token.
+The TelarkConfig read keeps the last good value, so a transient exporter blip never flips a working analyzer off."""
 
 from __future__ import annotations
 

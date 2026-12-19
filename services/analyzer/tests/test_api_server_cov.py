@@ -1,13 +1,8 @@
-"""Coverage for api_server.py: status probes, the analyzer routes and the SSE stream.
-
-Run: pytest tests/test_api_server_cov.py
-"""
+"""Coverage for api_server.py: status probes, the analyzer routes and the SSE stream."""
 
 import asyncio
 import importlib
-import os
 from contextlib import asynccontextmanager
-import sys
 from types import SimpleNamespace
 
 import httpx
@@ -19,13 +14,11 @@ from fastapi.testclient import TestClient
 from redis import ConnectionError as RedisConnectionError
 from redis import RedisError
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from analysis.insights import InsightStore  # noqa: E402
-from api import api_server as A  # noqa: E402
-from api import authz  # noqa: E402
-from core import exporter  # noqa: E402
-from core.constants import (  # noqa: E402
+from analysis.insights import InsightStore
+from api import api_server as A
+from api import authz
+from core import exporter
+from core.constants import (
     ANALYZE_PATH,
     EVENTS_PATH,
     RUNTIME_MODELS_PATH,
@@ -36,12 +29,12 @@ from core.constants import (  # noqa: E402
     STATUS_READY_PATH,
     TRIAGE_PATH,
 )
-from core.events import Broadcaster  # noqa: E402
-from core.exporter import AppNotFound, ExporterUnavailable  # noqa: E402
-from core.models import AnalyzerConfig, AppInsights, Insight  # noqa: E402
-from fakes import FakeOllama, FakeRedis, dns_error  # noqa: E402
-from providers import runtime as runtime_module  # noqa: E402
-from providers.runtime import Runtime  # noqa: E402
+from core.events import Broadcaster
+from core.exporter import AppNotFound, ExporterUnavailable
+from core.models import AnalyzerConfig, AppInsights, Insight
+from fakes import FakeOllama, FakeRedis, dns_error, drain
+from providers import runtime as runtime_module
+from providers.runtime import Runtime
 
 NS, NAME = "shop", "api"
 ANALYZE = "/api/v1/insights/applications/shop/api/analyze"
@@ -92,13 +85,6 @@ def _code(r):
     return r.json()["data"]["code"]
 
 
-def _drain(sub):
-    out = []
-    while not sub.queue.empty():
-        out.append(sub.queue.get_nowait())
-    return out
-
-
 def _doc(env) -> AppInsights:
     return asyncio.run(env.state.store.get(NS, NAME))
 
@@ -111,7 +97,6 @@ def _endpoint(api, path):
     return next(r.endpoint for r in api.routes if getattr(r, "path", "") == path)
 
 
-# ---- probes ------------------------------------------------------------------
 def test_live_always_200():
     fake = FakeRedis()
     fake.ping_error = RedisConnectionError("down")
@@ -143,7 +128,6 @@ def test_ready_503_when_ping_hangs(monkeypatch):
     assert TestClient(A.create_app(Hanging())).get(STATUS_READY_PATH).status_code == 503
 
 
-# ---- route requirements --------------------------------------------------------
 def test_route_requirements(monkeypatch):
     def recording_any(*requirements):
         async def dependency():
@@ -245,7 +229,6 @@ def test_errors_use_the_envelope(monkeypatch):
     assert r.json() == {"status": 401, "operation": "Error", "message": "a session token is required"}
 
 
-# ---- analyze -----------------------------------------------------------------------
 def test_analyze_disabled_409(monkeypatch):
     env = _env(monkeypatch, enabled=False)
     r = env.client.post(ANALYZE)
@@ -314,9 +297,9 @@ def test_analyze_queued_202(monkeypatch):
     assert env.fake.streams[STREAM] == [
         (run_id, {"namespace": NS, "name": NAME, "trigger": "manual", "generation": "7"})]
     doc = _doc(env)
-    assert _drain(sub) == [
+    assert drain(sub) == [
         ("analysis.queued", {"runId": run_id, "trigger": "manual", "version": doc.version, "app": "shop/api"})]
-    assert _drain(other) == []
+    assert drain(other) == []
 
 
 def test_analyze_writes_queued_last_run(monkeypatch):
@@ -347,7 +330,7 @@ def test_analyze_queued_even_when_the_stamp_fails(monkeypatch):
     assert r.status_code == 202
     assert r.json()["data"]["status"] == "queued"
     assert _xlen(env) == 1
-    assert _drain(sub) == []
+    assert drain(sub) == []
 
 
 def test_analyze_cooldown_429(monkeypatch):
@@ -427,7 +410,6 @@ def test_analyze_storage_unavailable_503(monkeypatch):
     assert _code(r) == "storage_unavailable"
 
 
-# ---- runtime, validate, pull ---------------------------------------------------------
 def test_runtime_get(monkeypatch):
     env = _env(monkeypatch)
     monkeypatch.setattr(exporter, "refresh", lambda client: asyncio.sleep(0))
@@ -568,7 +550,6 @@ def test_pull_while_pulling_returns_the_running_pull(monkeypatch):
     assert r.json()["data"]["model"] == "qwen3:4b"
 
 
-# ---- events ----------------------------------------------------------------------------
 def test_events_route_is_an_sse_stream(monkeypatch):
     env = _env(monkeypatch, excluded=["b"])
     resp = asyncio.run(_endpoint(env.api, EVENTS)(apps="a/x, b/y", session_token="t", user_id="u1"))
@@ -785,7 +766,6 @@ def test_events_filters_excluded_apps():
     asyncio.run(scenario())
 
 
-# ---- triage (S11) ------------------------------------------------------------------------------------------------
 TRIAGE = "/api/v1/insights/applications/shop/api/insights/{}/triage"
 TRIAGE_KEY = ("POST", "/api/v1/insights/applications/{namespace}/{name}/insights/{id}/triage")
 
@@ -813,12 +793,12 @@ def test_triage_ok_publishes_updated(monkeypatch):
     doc = _doc(env)
     assert doc.version == 6
     assert doc.insights[0].triage.state == "dismissed"
-    assert _drain(env.sub) == [("insight.updated", {"id": "r1", "version": 6, "status": "open", "app": "shop/api"})]
+    assert drain(env.sub) == [("insight.updated", {"id": "r1", "version": 6, "status": "open", "app": "shop/api"})]
     # The same action again changes nothing: 200, no write, no event.
     r = env.client.post(TRIAGE.format("r1"), json={"action": "dismiss"})
     assert r.status_code == 200
     assert _doc(env).version == 6
-    assert _drain(env.sub) == []
+    assert drain(env.sub) == []
     # Acknowledge an incident, then reopen it.
     assert env.client.post(TRIAGE.format("i1"), json={"action": "acknowledge"}).json()["data"]["triage"]["state"] == (
         "acknowledged")
@@ -896,7 +876,6 @@ def test_triage_storage_unavailable_503(monkeypatch):
     assert (r.status_code, _code(r)) == (503, "storage_unavailable")
 
 
-# ---- request body limit ------------------------------------------------------------------------------------------
 def test_body_over_the_limit_is_refused_before_the_session_check(monkeypatch):
     env = _env(monkeypatch)
     env.api.dependency_overrides.clear()

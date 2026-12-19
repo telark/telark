@@ -1,16 +1,31 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { getCurrentUser } from '../../../auth/utils';
 import { usePermission, ACTION_PERMISSIONS } from '../../../auth/hooks';
-import { useUsers, useUserFilters, useBulkDeleteUsers, useUserListState } from '../hooks';
+import { useUsers, useUserFilters, useUserListState } from '../hooks';
 import { useUserListPageConfig } from '../hooks/list/useUserListPageConfig';
 import { useUserPanelState } from '../hooks/panels/user/useUserPanelState';
 import { applyUserFilters } from '../utils/filter/applyUserFilters';
-import { CreateUserPanel } from '../panels';
 import { SLIDE_OUT } from '../../../../constants';
 import { noop } from '../../../../utils/helpers/noop';
+import { EntityListPage } from '../../shared/components/list-page/EntityListPage';
+import { buildUserFilterFields } from '../config/userFilterConfig';
+import {
+  CreateUserPanel,
+  ManageUserStatePanel,
+  ViewUserPanel,
+  ManageUserRolePanel,
+  ManageUserGroupPanel,
+} from '../panels';
+import type { AppDispatch } from '../../../../store';
+import { useBulkDelete } from '../../shared/hooks/useBulkDelete';
+import { USERS_CONSTANTS } from '../constants';
+import { deleteUserThunk } from '../store';
 import type { User } from '../models';
 import UsersEmptyPage from './UsersEmptyPage';
-import UsersListPage from './UsersListPage';
+
+const filterFields = buildUserFilterFields();
+
+const deleteUser = (dispatch: AppDispatch, id: string) => dispatch(deleteUserThunk(id)).unwrap();
 
 const MainPage: React.FC = () => {
   const { users, loaded, error, refetch } = useUsers();
@@ -84,22 +99,24 @@ const MainPage: React.FC = () => {
   const {
     sortKey,
     sortOrder,
-    selectedUsers,
+    selected: selectedUsers,
     currentPage,
     pageSize,
     setCurrentPage,
     setPageSize,
-    setSelectedUsers,
+    setSelected: setSelectedUsers,
     handleSort,
-    sortedUsers,
-    paginatedUsers,
+    sorted: sortedUsers,
+    paginated: paginatedUsers,
     bulkMode,
     toggleBulkMode,
   } = useUserListState(filteredUsers);
 
-  const { isDeleting, handleBulkDelete } = useBulkDeleteUsers({
-    selectedUsers,
-    setSelectedUsers,
+  const { isDeleting, handleBulkDelete } = useBulkDelete({
+    selected: selectedUsers,
+    setSelected: setSelectedUsers,
+    deleteOne: deleteUser,
+    texts: USERS_CONSTANTS.LABELS.ACTIONS,
   });
 
   const handleViewUser = useCallback((user: User) => openViewPanel(user), [openViewPanel]);
@@ -200,38 +217,63 @@ const MainPage: React.FC = () => {
   };
 
   return (
-    <UsersListPage
+    <EntityListPage
       pageConfig={augmentedPageConfig}
-      createPanelOpen={createPanelOpen}
-      editPanelOpen={editPanelOpen}
-      viewPanelOpen={viewPanelOpen}
-      manageRolePanelOpen={manageRolePanelOpen}
-      manageGroupPanelOpen={manageGroupPanelOpen}
-      viewingUser={viewingUser}
-      editingUser={editingUser}
-      managingRoleUser={managingRoleUser}
-      managingGroupUser={managingGroupUser}
-      createForm={createForm}
-      editForm={editForm}
-      filterPanelOpen={filterPanelOpen}
-      appliedFilters={appliedFilters}
-      onCloseFilterPanel={closeFilterPanel}
-      handleFilterChange={handleFilterChange}
-      handleFilterApply={handleFilterApply}
-      handleFilterReset={handleFilterReset}
-      bulkDeleteModalOpen={bulkDeleteModalOpen}
-      bulkDeleteSelectedCount={selectedUsers.length}
-      bulkDeleteIsDeleting={isDeleting}
-      onCloseBulkDeleteModal={handleCloseBulkDeleteModal}
-      onConfirmBulkDelete={handleConfirmBulkDelete}
-      onCloseCreatePanel={closeCreatePanel}
-      onCloseEditPanel={closeEditPanel}
-      onCloseViewPanel={closeViewPanel}
-      onCloseManageRolePanel={closeManageRolePanel}
-      onCloseManageGroupPanel={closeManageGroupPanel}
-      onViewPanelEdit={canSuspendUser ? handleViewPanelEdit : undefined}
-      canDeleteUser={canDeleteUser}
-    />
+      filter={{
+        open: filterPanelOpen,
+        onClose: closeFilterPanel,
+        fields: filterFields,
+        value: appliedFilters,
+        onFilterChange: handleFilterChange,
+        onApply: handleFilterApply,
+        onReset: handleFilterReset,
+      }}
+      bulkDelete={{
+        open: bulkDeleteModalOpen,
+        onClose: handleCloseBulkDeleteModal,
+        onConfirm: handleConfirmBulkDelete,
+        title: USERS_CONSTANTS.LABELS.ACTIONS.BULK_DELETE_MODAL_TITLE,
+        resourceName: USERS_CONSTANTS.LABELS.ACTIONS.BULK_DELETE_RESOURCE(selectedUsers.length),
+        confirmText: USERS_CONSTANTS.LABELS.ACTIONS.DELETE_MODAL_OK,
+        cancelText: USERS_CONSTANTS.LABELS.MODAL.CANCEL,
+        loading: isDeleting,
+      }}
+    >
+      {createPanelOpen && (
+        <CreateUserPanel open={createPanelOpen} onClose={closeCreatePanel} form={createForm} />
+      )}
+      {editPanelOpen && editingUser && (
+        <ManageUserStatePanel
+          open={editPanelOpen}
+          onClose={closeEditPanel}
+          editingUser={editingUser}
+          form={editForm}
+        />
+      )}
+      {viewPanelOpen && viewingUser && (
+        <ViewUserPanel
+          open={viewPanelOpen}
+          onClose={closeViewPanel}
+          user={viewingUser}
+          onEdit={canSuspendUser ? handleViewPanelEdit : undefined}
+          canDelete={canDeleteUser}
+        />
+      )}
+      {manageRolePanelOpen && managingRoleUser && (
+        <ManageUserRolePanel
+          open={manageRolePanelOpen}
+          onClose={closeManageRolePanel}
+          user={managingRoleUser}
+        />
+      )}
+      {manageGroupPanelOpen && managingGroupUser && (
+        <ManageUserGroupPanel
+          open={manageGroupPanelOpen}
+          onClose={closeManageGroupPanel}
+          user={managingGroupUser}
+        />
+      )}
+    </EntityListPage>
   );
 };
 

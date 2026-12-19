@@ -1,15 +1,10 @@
 """Checks for the replay benchmark (bench/replay.py): record, scrub, replay with shifted times, the summary.
-
-Kubernetes and Ollama are httpx.MockTransports; the gather and the rules are the real ones.
-
-Run: python -m pytest tests/test_bench_cov.py
-"""
+Kubernetes and Ollama are httpx.MockTransports; the gather and the rules are the real ones."""
 
 import asyncio
 import functools
 import itertools
 import json
-import os
 import runpy
 import sys
 from datetime import UTC, datetime, timedelta
@@ -17,9 +12,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from bench import replay  # noqa: E402
+from bench import replay
 
 MODEL = "granite4:350m"
 POD = "api-7d9f8b6c5-x2k4q"

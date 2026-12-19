@@ -1,17 +1,12 @@
-import React, { useMemo, useEffect, useCallback, useState } from 'react';
+import React, { useMemo, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../../../../store';
 import { ROLES_CONSTANTS as RC } from '../../constants';
-import RoleForm from '../../components/display/shared/RoleForm';
+import RoleFormPanel from '../../components/display/shared/RoleFormPanel';
 import { useRoleActions, useRoleCategories, useNameValidation } from '../../hooks';
 import { convertFormValuesToRoleFormData } from '../../utils';
 import type { RoleFormValues, ScopeFormValue } from '../../models';
-import AnimationWrapper from '../../../../../components/display/panels/slide-out/AnimationWrapper';
-import { ExpandPanelButton } from '../../../../../components/display/panels/slide-out';
 import { Form, type FormInstance } from 'antd';
-
-const PANEL_WIDTH = 720;
-const PANEL_WIDTH_EXPANDED = 1400;
 
 interface CreateRolePanelProps {
   open: boolean;
@@ -20,7 +15,6 @@ interface CreateRolePanelProps {
 }
 
 const CreateRolePanel: React.FC<CreateRolePanelProps> = ({ open, onClose, form }) => {
-  const [expanded, setExpanded] = useState(false);
   const { handleCreate, submitting } = useRoleActions();
   // Reads the roles the page already loaded: a refetch here flips an empty list into its loading
   // state, which remounts this panel, which refetches again.
@@ -86,31 +80,18 @@ const CreateRolePanel: React.FC<CreateRolePanelProps> = ({ open, onClose, form }
   );
 
   return (
-    <AnimationWrapper
+    <RoleFormPanel
       open={open}
       onClose={onClose}
       title={RC.LABELS.PANELS.CREATE.TITLE}
-      width={expanded ? PANEL_WIDTH_EXPANDED : PANEL_WIDTH}
-      headerExtra={
-        <ExpandPanelButton expanded={expanded} onToggle={() => setExpanded((prev) => !prev)} />
-      }
-      footer={{
-        onCancel: onClose,
-        onPrimary: () => form.submit(),
-        primaryLabel: RC.LABELS.PANELS.CREATE.SUBMIT_BUTTON,
-        primaryLoading: submitting,
-        primaryDisabled: isNameInvalid(watchedName),
-      }}
-    >
-      <RoleForm
-        form={form}
-        initialValues={initialValues}
-        onSubmit={handleFinish}
-        roles={roles}
-        isEditMode={false}
-        expanded={expanded}
-      />
-    </AnimationWrapper>
+      primaryLabel={RC.LABELS.PANELS.CREATE.SUBMIT_BUTTON}
+      primaryLoading={submitting}
+      primaryDisabled={isNameInvalid(watchedName)}
+      form={form}
+      initialValues={initialValues}
+      onSubmit={handleFinish}
+      roles={roles}
+    />
   );
 };
 

@@ -5,13 +5,10 @@ import CategorySelect from './CategorySelect';
 import type { AssignmentSelectOption } from '../../../../roles/models';
 import { INPUT_LIMITS, SPACING } from '../../../../../../constants';
 import { inputGuard } from '../../../../../../utils/helpers/inputGuard';
+import { DescriptionField } from '../../../../shared/components';
 
 const nameGuard = inputGuard(INPUT_LIMITS.GROUP_NAME.MAX, {
   required: `Please enter ${GC.LABELS.FORM.FIELDS.NAME_LABEL.toLowerCase()}`,
-});
-// Not multiline: the API refuses line breaks in a group's description, so they're dropped here.
-const descriptionGuard = inputGuard(INPUT_LIMITS.GROUP_DESCRIPTION.MAX, {
-  required: `Please enter ${GC.LABELS.FORM.FIELDS.DESCRIPTION_LABEL.toLowerCase()}`,
 });
 
 interface GroupFormFieldsProps {
@@ -44,24 +41,13 @@ const GroupFormFields: React.FC<GroupFormFieldsProps> = ({
           allowClear
         />
       </Form.Item>
-      <Form.Item
-        name="description"
+      {/* Not multiline: the API refuses line breaks in a group's description, so they're dropped. */}
+      <DescriptionField
         label={GC.LABELS.FORM.FIELDS.DESCRIPTION_LABEL}
-        required
-        normalize={descriptionGuard.normalize}
-        rules={descriptionGuard.rules}
-        style={{ marginBottom: SPACING.LG }}
-        className="form-item-compact no-asterisk"
-      >
-        <Input.TextArea
-          {...descriptionGuard.input}
-          showCount
-          autoSize={{ minRows: 2, maxRows: 6 }}
-          placeholder={GC.LABELS.FORM.FIELDS.DESCRIPTION_PLACEHOLDER}
-          // The counter sits beside the next field's label, so it needs no line of its own here.
-          style={{ marginBottom: SPACING.NONE }}
-        />
-      </Form.Item>
+        placeholder={GC.LABELS.FORM.FIELDS.DESCRIPTION_PLACEHOLDER}
+        maxLength={INPUT_LIMITS.GROUP_DESCRIPTION.MAX}
+        marginBottom={SPACING.LG}
+      />
       <Form.Item
         name="categoryRef"
         label={GC.LABELS.FORM.FIELDS.CATEGORY_LABEL}

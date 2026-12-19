@@ -1,23 +1,14 @@
 """The code-owned insight lifecycle: ids, validation, merge, resolve, prune, run stamps.
+Pure functions only (no Redis): the model proposes, this code decides what is stored."""
 
-Pure functions only (no Redis): the model proposes, this code decides what is
-stored, so a wrong transition here strands or resurrects insights.
-
-Run: python -m pytest tests/test_insights.py
-"""
-
-import hashlib
-import os
-import sys
+from dataclasses import dataclass, field as dc_field
 
 import pytest
 from pydantic import ValidationError
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from analysis import insights  # noqa: E402
-from core import models  # noqa: E402
-from core.models import AppInsights, EvidenceRef, Insight, LastRun, Run  # noqa: E402
+from analysis import insights
+from core import models
+from core.models import AppInsights, EvidenceRef, Insight, InsightTriage, LastRun, Run
 
 NOW = "2026-09-23T12:00:00Z"
 EARLIER = "2026-09-23T10:00:00Z"
@@ -135,27 +126,6 @@ def test_validate_stamps_the_workload_namespace():
     insights.merge(doc, insights.validate([deep], run), NOW, False, "shop", "api")
     assert doc.insights[0].params == {"namespace": "shop-db"}
     assert doc.insights[0].id == insights.insight_id("shop", "api", "statefulset/db", "shop-db")
-
-
-def _legacy_id(subject):
-    return hashlib.sha256(f"shop|api|{subject}".encode()).hexdigest()[:16]
-
-
-def test_legacy_ids_move_to_the_new_id_once():
-    run = _run()
-    resolved = _insight(status="resolved", resolvedAt=EARLIER).model_copy(update={"id": _legacy_id("deployment/api")})
-    doc = AppInsights(insights=[resolved])
-    stats = insights.merge(doc, insights.validate([_emitted()], run), NOW, False, "shop", "api")
-    (card,) = doc.insights
-    new_id = insights.insight_id("shop", "api", "deployment/api", "shop")
-    assert (card.id, card.status, card.runs, card.firstSeenAt) == (new_id, "open", 2, EARLIER)
-    assert stats.reopened == [new_id]
-    assert stats.touched == {new_id}
-    # A legacy card that names another namespace belongs to that workload, not to this one.
-    other = _insight(params={"namespace": "shop-prod"}).model_copy(update={"id": _legacy_id("deployment/api")})
-    doc = AppInsights(insights=[other.model_copy()])
-    insights.merge(doc, insights.validate([_emitted()], run), NOW, False, "shop", "api")
-    assert [c.id for c in doc.insights] == [other.id, new_id]
 
 
 def test_merge_new_update_and_clamp():
@@ -383,11 +353,6 @@ def test_merge_sets_incident_category_reason_params():
     assert "params" not in dumped
     assert dumped["category"] == "incident"
 
-
-# ---- recommendations lifecycle (D14), triage (D15), category scoping (S10) -------------------------------------
-from dataclasses import dataclass, field as dc_field  # noqa: E402
-
-from core.models import InsightTriage  # noqa: E402
 
 REC_NOW, LATER = "2026-09-24T12:00:00Z", "2026-09-24T14:00:00Z"
 

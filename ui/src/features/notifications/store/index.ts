@@ -19,7 +19,6 @@ export {
 } from './thunks/notificationsThunks';
 
 export {
-  selectNotificationsState,
   selectNotifications,
   selectNotificationsUnreadCount,
   selectNotificationsLoading,

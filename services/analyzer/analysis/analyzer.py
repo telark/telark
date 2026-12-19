@@ -1,12 +1,5 @@
-"""One analysis, in either mode. Never touches Redis: the worker persists the result.
-
-deep (run_analysis): the native /api/chat tool loop, then one schema-constrained EMIT.
-Code owns every budget (the per-request fit check, the wall with its EMIT reserve,
-the 2-strike abort) and maps every runtime failure to a lastRun.error code.
-
-fast (gather_rules, then narrate): the tools are called directly and rules.py decides
-the insights; one tool-less call may rephrase their title/summary and never fails the run.
-"""
+"""One analysis, deep (tool loop, then one schema-constrained EMIT) or fast (rules, then optional narration).
+Never touches Redis (the worker persists it); code owns every budget and maps runtime failures to lastRun.error."""
 
 from __future__ import annotations
 
@@ -262,9 +255,7 @@ async def gather_rules(
     run: Run, k8s: K8s | None, now: datetime, timings: dict[str, float], clock: Callable[[], float] = time.monotonic
 ) -> list[Candidate]:
     """The fast path's reads (same caps, refs, caches and error mapping as the loop's), then the rules.
-
-    Fills timings[gather] and timings[rules] in seconds.
-    """
+    Fills timings[gather] and timings[rules] in seconds."""
     start = clock()
     overview = await tools.invoke(run, TOOL_GET_APP_OVERVIEW, {}, k8s)
     history = await tools.invoke(run, TOOL_GET_CHANGE_HISTORY, {"limit": FAST_HISTORY_LIMIT}, k8s)
@@ -315,10 +306,8 @@ def _other_kind_word(text: str, template: str, kind: str) -> bool:
 
 
 def _faithful(item: Narrated, candidate: Candidate) -> bool:
-    """Rephrasing only: the title names the workload, every value the template states stays, the sub-reason's
-    phrase stays, no markup, no new name or number, no other kind's symptom.
-
-    Text at the schema's cap was cut mid-sentence by the grammar."""
+    """Rephrasing only: the title names the workload and every stated value and the sub-reason phrase stay; no markup,
+    new name or number, or other kind's symptom. Text at the schema's cap was cut mid-sentence by the grammar."""
     if len(item.title) >= NARRATE_TITLE_MAX or len(item.summary) >= NARRATE_SUMMARY_MAX:
         return False
     text = f"{item.title} {item.summary}"

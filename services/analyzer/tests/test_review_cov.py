@@ -1,11 +1,5 @@
 """Checks for review.py: the read budget, completeness per family, run-cache reuse, the wall, usage samples.
-
-The review may only resolve what it saw completely, so every failed, truncated,
-timed-out or skipped read must leave its family incomplete. The API server is an
-httpx.MockTransport; Redis is tests/fakes.FakeRedis; the exporter is monkeypatched.
-
-Run: python -m pytest tests/test_review_cov.py
-"""
+It resolves only what it saw completely: a failed, truncated, timed-out or skipped read leaves its family incomplete."""
 
 import asyncio
 import base64
@@ -19,15 +13,13 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from analysis import insights, recommendations, review  # noqa: E402
-from core import exporter  # noqa: E402
-from core.models import AppInsights, Insight, Run  # noqa: E402
-from fakes import FakeRedis  # noqa: E402
-from redis import RedisError  # noqa: E402
-from tools import k8s_tools  # noqa: E402
-from tools.k8s_tools import K8s  # noqa: E402
+from analysis import insights, recommendations, review
+from core import exporter
+from core.models import AppInsights, Insight, Run
+from fakes import FakeRedis
+from redis import RedisError
+from tools import k8s_tools
+from tools.k8s_tools import K8s
 
 HERE = os.path.dirname(__file__)
 

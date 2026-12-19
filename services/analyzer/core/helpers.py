@@ -84,7 +84,6 @@ def iso_epoch(value) -> float | None:
         return None
 
 
-# ---- Quantities (Kubernetes quantities and the kcore usage strings: '%dm' / '%.2f' cores, '%.2f' + B|Ki|Mi|Gi) ----
 def _quantity(q: str | None, suffixes: dict[str, float]) -> float | None:
     if not isinstance(q, str) or not (m := re.fullmatch(QUANTITY_PATTERN, q.strip())):
         return None
@@ -120,7 +119,6 @@ def round_up(value: float, step: int) -> int:
     return int(math.ceil(value / step) * step)
 
 
-# ---- Label selectors (metav1.LabelSelector) --------------------------------------------------------------------
 def selector_matches(selector: dict | None, labels: dict | None) -> bool:
     """matchLabels + matchExpressions; {} selects everything, None selects nothing; malformed selects nothing."""
     if selector is None or not isinstance(selector, dict):
@@ -136,7 +134,6 @@ def selector_matches(selector: dict | None, labels: dict | None) -> bool:
     return True
 
 
-# ---- Image references ----------------------------------------------------------------------------------------
 def is_registry_host(first: str) -> bool:
     """Docker reference rule: the first path component is a registry when it has a dot, a port or is localhost."""
     return DOMAIN_MARKERS[0] in first or DOMAIN_MARKERS[1] in first or first == LOCALHOST
@@ -158,7 +155,6 @@ def image_parts(image: str | None) -> tuple[str, str, str, str] | None:
     return registry, repository, tag, digest
 
 
-# ---- Probes --------------------------------------------------------------------------------------------------
 def probe_signature(probe: dict | None) -> tuple | None:
     """(handler kind, target, failure window s): equal signatures run the same check with the same patience."""
     if not isinstance(probe, dict):
@@ -172,6 +168,5 @@ def probe_signature(probe: dict | None) -> tuple | None:
     return None
 
 
-# ---- Production ----------------------------------------------------------------------------------------------
 def is_production(namespaces: list[str], env_names: list[str], pattern: re.Pattern) -> bool:
     return any(pattern.search(n or "") for n in [*namespaces, *env_names])

@@ -1,8 +1,6 @@
 import { COMMON_VALUES } from '../shared/common';
 
 export const STORAGE_KEYS = {
-  WELCOME_PENDING: 'WELCOME_PENDING',
-  RESOURCE_ACTIVE_TAB: 'RESOURCE_ACTIVE_TAB',
   CURRENT_USER: 'CURRENT_USER',
 } as const;
 
@@ -138,7 +136,6 @@ export const STORE_MESSAGES = {
   ERROR_DELETING_USER: 'Error deleting user:',
   ERROR_FETCHING_PASSKEYS: 'Error fetching passkeys:',
   ERROR_FETCHING_PASSKEY_DETAILS: 'Error fetching passkey details:',
-  ERROR_CREATING_PASSKEY: 'Error creating passkey:',
   ERROR_UPDATING_PASSKEY: 'Error updating passkey:',
   ERROR_DELETING_PASSKEY: 'Error deleting passkey:',
   ERROR_FETCHING_GROUPS: 'Error fetching groups:',

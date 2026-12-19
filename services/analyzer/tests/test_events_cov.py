@@ -1,22 +1,8 @@
-"""Checks for the in-process broadcaster: app scoping and the bounded per-connection queue.
+"""Checks for the in-process broadcaster: app scoping and the bounded per-connection queue."""
 
-Run: python -m pytest tests/test_events_cov.py
-"""
-
-import os
-import sys
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from core.constants import EVENT_RESYNC, SSE_MAX_STREAMS_PER_USER, SSE_QUEUE_MAX  # noqa: E402
-from core.events import Broadcaster  # noqa: E402
-
-
-def _drain(sub):
-    out = []
-    while not sub.queue.empty():
-        out.append(sub.queue.get_nowait())
-    return out
+from core.constants import EVENT_RESYNC, SSE_MAX_STREAMS_PER_USER, SSE_QUEUE_MAX
+from core.events import Broadcaster
+from fakes import drain
 
 
 def test_app_events_reach_only_their_subscriptions():
@@ -28,8 +14,8 @@ def test_app_events_reach_only_their_subscriptions():
     b.publish("runtime.changed", "", {"state": "ready", "model": "m", "reason": ""})
 
     runtime = ("runtime.changed", {"state": "ready", "model": "m", "reason": ""})
-    assert _drain(shop) == [("insight.created", {"id": "x", "version": 2, "app": "shop/api"}), runtime]
-    assert _drain(pay) == [runtime]
+    assert drain(shop) == [("insight.created", {"id": "x", "version": 2, "app": "shop/api"}), runtime]
+    assert drain(pay) == [runtime]
 
 
 def test_unsubscribe_stops_delivery():
@@ -49,15 +35,15 @@ def test_overflow_drains_and_resyncs():
     for version in range(SSE_QUEUE_MAX):
         b.publish("insight.updated", "shop/api", {"version": version})
     assert slow.queue.full()
-    assert len(_drain(fast)) == SSE_QUEUE_MAX
+    assert len(drain(fast)) == SSE_QUEUE_MAX
 
     b.publish("analysis.finished", "shop/api", {"version": SSE_QUEUE_MAX})
 
     # The backlog and the event that overflowed are replaced by one resync; the client refetches.
-    assert _drain(slow) == [(EVENT_RESYNC, {})]
-    assert _drain(fast) == [("analysis.finished", {"version": SSE_QUEUE_MAX, "app": "shop/api"})]
+    assert drain(slow) == [(EVENT_RESYNC, {})]
+    assert drain(fast) == [("analysis.finished", {"version": SSE_QUEUE_MAX, "app": "shop/api"})]
     b.publish("analysis.started", "shop/api", {"version": 1})
-    assert _drain(slow) == [("analysis.started", {"version": 1, "app": "shop/api"})]
+    assert drain(slow) == [("analysis.started", {"version": 1, "app": "shop/api"})]
 
 
 def test_subscriptions_are_capped_per_user():

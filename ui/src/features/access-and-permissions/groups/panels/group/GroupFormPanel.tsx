@@ -1,31 +1,37 @@
 import React from 'react';
 import { SlideOutPanel } from '../../../../../components/display/panels/slide-out';
+import { BUTTON_TEXTS } from '../../../../../constants';
 import { GROUPS_CONSTANTS as GC } from '../../constants';
 import GroupFormFields from '../../components/display/shared/GroupFormFields';
-import { useCreateGroupPanel } from '../../hooks';
+import { useGroupFormPanel } from '../../hooks';
 import type { GroupPanelProps } from '../../models';
 
-const CreateGroupPanel: React.FC<GroupPanelProps> = ({ open, onClose, form }) => {
+/** Creates a group, or edits `editingGroup` when given. */
+const GroupFormPanel: React.FC<Readonly<GroupPanelProps>> = ({
+  open,
+  onClose,
+  editingGroup,
+  form,
+}) => {
   const {
+    isEditMode,
+    initialValues,
     nameValidator,
     normalizeName,
     categoryOptions,
-    defaultCategoryId,
     handleValuesChange,
     handleFieldsChange,
     hasFormErrors,
+    hasChanges,
     submitting,
     handleSubmit,
-  } = useCreateGroupPanel({
-    form,
-    onClose,
-  });
+  } = useGroupFormPanel({ open, editingGroup, form, onClose });
 
   return (
     <SlideOutPanel
       open={open}
       onClose={onClose}
-      title={GC.LABELS.FORM.TITLE}
+      title={isEditMode ? GC.LABELS.PANELS.EDIT.TITLE : GC.LABELS.FORM.TITLE}
       formContent={
         <GroupFormFields
           nameValidator={nameValidator}
@@ -33,21 +39,17 @@ const CreateGroupPanel: React.FC<GroupPanelProps> = ({ open, onClose, form }) =>
           categoryOptions={categoryOptions}
         />
       }
-      onSubmit={handleSubmit as (values: Record<string, unknown>) => Promise<void>}
+      onSubmit={handleSubmit}
       onCancel={onClose}
-      submitButtonText={GC.LABELS.FORM.BUTTON_TEXT}
+      submitButtonText={isEditMode ? BUTTON_TEXTS.SAVE_CHANGES : GC.LABELS.FORM.BUTTON_TEXT}
       loading={submitting}
-      disabled={hasFormErrors}
+      disabled={hasFormErrors || !hasChanges}
       form={form}
-      initialValues={{
-        name: '',
-        description: '',
-        categoryRef: defaultCategoryId,
-      }}
+      initialValues={initialValues}
       onValuesChange={handleValuesChange}
       onFieldsChange={handleFieldsChange}
     />
   );
 };
 
-export default CreateGroupPanel;
+export default GroupFormPanel;

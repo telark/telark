@@ -1,38 +1,22 @@
 """Checks for the model runtime state: probes, runtime.changed on every change, pulls and validate.
-
-Ollama is tests/fakes.FakeOllama behind an httpx.MockTransport; the throttle clock
-is injected, so no test waits.
-
-Run: python -m pytest tests/test_runtime_cov.py
-"""
+Ollama is tests/fakes.FakeOllama behind an httpx.MockTransport; the throttle clock is injected."""
 
 import asyncio
-import os
-import sys
 
 import httpx
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from core.catalog import CATALOG  # noqa: E402
-from core.events import Broadcaster  # noqa: E402
-from core.models import InstalledModel  # noqa: E402
-from fakes import FakeOllama, dns_error  # noqa: E402
-from providers import runtime as R  # noqa: E402
+from core.catalog import CATALOG
+from core.events import Broadcaster
+from core.models import InstalledModel
+from fakes import FakeOllama, dns_error, drain
+from providers import runtime as R
 
 MODEL = "qwen3:4b"
 # The default model.
 GRANITE = "granite4:350m-h"
 GRANITE_DIGEST = "7145075ed3d6da48bd41cafd8bed8171936abe0ece819aa1e516fd98881aa6a4"
 GRANITE_SIZE = 366_000_000
-
-
-def _drain(sub):
-    out = []
-    while not sub.queue.empty():
-        out.append(sub.queue.get_nowait())
-    return out
 
 
 def _run(fake, scenario, clock=None, mode="deep"):
@@ -49,7 +33,7 @@ def _run(fake, scenario, clock=None, mode="deep"):
             return result, rt
 
     result, rt = asyncio.run(go())
-    return result, rt, _drain(sub)
+    return result, rt, drain(sub)
 
 
 def test_each_transition_publishes_once(monkeypatch):
@@ -269,23 +253,14 @@ def test_validate():
     assert rt.status.state == "unreachable"
 
 
-# ---- modes ------------------------------------------------------------------------------
-def test_fast_mode_ignores_tools_capability():
+@pytest.mark.parametrize(("mode", "state"), [("fast", "ready"), ("deep", "unsupported")])
+def test_only_deep_mode_requires_tools(mode, state):
     fake = FakeOllama(capabilities=("completion",))
 
     async def scenario(rt):
         return await rt.check(MODEL)
 
-    assert _run(fake, scenario, mode="fast")[0] == "ready"
-
-
-def test_deep_mode_requires_tools():
-    fake = FakeOllama(capabilities=("completion",))
-
-    async def scenario(rt):
-        return await rt.check(MODEL)
-
-    assert _run(fake, scenario, mode="deep")[0] == "unsupported"
+    assert _run(fake, scenario, mode=mode)[0] == state
 
 
 def test_status_carries_mode_and_autopull(monkeypatch):

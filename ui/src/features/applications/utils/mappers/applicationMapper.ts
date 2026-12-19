@@ -94,15 +94,8 @@ const mapApplication = (item: Application): Application => {
 };
 
 /**
- * List rows (ApplicationCard, GlobalView) only read metrics.derived and
- * history.hasDrift/generation/lastModifiedAt — never metrics.workloads,
- * resources, snapshots or rollbacks. Those are unbounded, detail-only arrays
- * that would otherwise sit deeply nested in every list item, bloating the
- * Redux `applications` array on every poll and slowing down
- * ImmutableStateInvariantMiddleware / redux-persist on every dispatch.
- * changeLog entries stay (the home change-activity chart plots them over time)
- * but lose their nested `changes` diffs.
- * mapSingleApplicationData (details view) keeps the full payload.
+ * List rows read only metrics.derived and history flags: the unbounded detail-only arrays and
+ * changeLog diffs would bloat every poll and dispatch. mapSingleApplicationData keeps them all.
  */
 const mapApplicationListItem = (item: Application): Application => {
   const mapped = mapApplication(item);

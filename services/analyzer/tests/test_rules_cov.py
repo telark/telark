@@ -1,25 +1,15 @@
 """Checks for rules.py: every insight kind from minimal tool payloads, precedence, change correlation.
+Inputs are shaped like the tools' results (run.status_cache, run.events_cache, the overview and history payloads)."""
 
-The rules are the fast path's detector: a miss here is an insight of the wrong
-kind on every cluster. Inputs are shaped exactly like the tools' results
-(run.status_cache, run.events_cache, the overview and history payloads).
-
-Run: python -m pytest tests/test_rules_cov.py
-"""
-
-import os
-import sys
 from datetime import UTC, datetime
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from analysis import rules  # noqa: E402
-from core.constants import (  # noqa: E402
+from analysis import rules
+from core.constants import (
     MAX_INSIGHT_SUMMARY_LENGTH,
     MAX_INSIGHT_TITLE_LENGTH,
     REF_EVENT,
 )
-from core.models import Run  # noqa: E402
+from core.models import Run
 
 NOW = datetime(2026, 9, 24, 12, 0, tzinfo=UTC)
 LAST = "2026-09-24T11:58:00Z"
@@ -84,7 +74,6 @@ def _shape(c):
     return c.subject, c.kind, c.severity, c.confidence, [e.ref for e in c.evidence]
 
 
-# ---- one fixture per kind (the sub-reason texts are covered in test_messages_cov) ------------
 def test_oom():
     status = _status(ready=1, pods=[_pod(restarts=4, last="OOMKilled", code=137)])
     status["limits"] = {"api": "64Mi"}
@@ -159,7 +148,7 @@ def test_startup_blip_on_a_ready_pod_is_history():
 
 
 def test_crash_loop_running_window_is_no_recovery():
-    # Live (ib-probekill, V2 2026-09-25): analyzed in the 2 s its restarted container ran, Ready and 1/1 ready.
+    # Live (ib-probekill): analyzed in the 2 s its restarted container ran, Ready and 1/1 ready.
     liveness = _event("Unhealthy", "Liveness probe failed: HTTP probe failed with statuscode: 404", count=7)
     backoff = _event("BackOff", f"Back-off restarting failed container api in pod {POD}", count=28)
     ready = {"type": "Ready", "status": "True", "lastTransitionTime": "2026-09-24T11:59:58Z"}
@@ -354,7 +343,6 @@ def test_other_on_degraded_without_rule():
     assert c.reason == "other.volume_mount"
 
 
-# ---- precedence, correlation, selection --------------------------------------------------
 def test_precedence_oom_over_crashloop():
     backoff = _event("BackOff", f"Back-off restarting failed container api in pod {POD}")
     pod = _pod(restarts=6, waiting="CrashLoopBackOff", last="OOMKilled", code=137)
@@ -588,7 +576,6 @@ def test_templates_within_limits():
     assert all(len(v) <= 120 for v in c.params.values())
 
 
-# ---- degraded inputs ------------------------------------------------------------------------
 def test_k8s_unavailable_uses_overview_and_history():
     # No statuses, no events: a lone workload of a degraded app still gets a low card.
     c = _one(overview=DEGRADED)

@@ -1,11 +1,5 @@
-"""Checks for the scope rules analyzer-service enforces on its endpoints.
-
-These mirror the Go middleware's behavior. If the two ever disagree, the same
-role grants different access depending on which service is asked, so the cases
-below are deliberately the same ones covered on the Go side.
-
-Run: python3 tests/test_authz.py
-"""
+"""Scope rules the analyzer enforces, with the Go middleware's cases: a role grants the same access in both.
+Run: python3 tests/test_authz.py"""
 
 import os
 import sys
@@ -39,12 +33,8 @@ def test_grants_scope():
         ("unrelated scope denied", [role("users", PERMISSION_LEVEL_ADMIN)], False),
         ("expired role grants nothing", [role(SCOPE_SETTINGS, PERMISSION_LEVEL_ADMIN, expired=True)], False),
         ("inactive role grants nothing", [role(SCOPE_SETTINGS, PERMISSION_LEVEL_ADMIN, status="Inactive")], False),
-        # FIXED 2026-09-13: this case asserted the opposite of the Go model and was
-        # the actual cause of a live bug (an Admin with any unrelated deny rule on
-        # "settings" got 403 on the old key-validation route). In x-ware/authz.Allows, a rule
-        # only denies the one action it names (via Requirement.Rule); a bare
-        # scope+level check like this one passes no action, so no rule can ever
-        # apply to it. See x-ware/authz/allow.go:isRuleDenied.
+        # A rule denies only the action it names and a bare scope+level check passes none
+        # (x-ware/authz/allow.go:isRuleDenied), so an unrelated deny rule never blocks it.
         ("unrelated deny rule does not block a bare scope+level check",
          [role(SCOPE_SETTINGS, PERMISSION_LEVEL_ADMIN, rules=["settings.editOIDCConfig"])], True),
         ("no roles at all", [], False),
@@ -70,9 +60,8 @@ def test_covers_rejects_unknown_levels():
 
 
 def test_denyable_action():
-    # The cases of x-ware authz.Allows (allow.go): a rule denies only the action it
-    # names, on the route's scope or on ALL, from any active unexpired role, before
-    # and independently of the level.
+    # The cases of x-ware authz.Allows: a rule denies only the action it names, on the route's scope or ALL,
+    # from any active unexpired role, independently of the level.
     deny = "settings.controlainsights.deny"
     owner = role(SCOPE_SETTINGS, PERMISSION_LEVEL_OWNER)
     action = "controlainsights"

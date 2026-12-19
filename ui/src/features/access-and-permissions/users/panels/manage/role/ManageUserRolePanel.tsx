@@ -1,13 +1,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { Form } from 'antd';
 import { CheckCircleOutlined, TeamOutlined } from '@ant-design/icons';
-import {
-  SlideOutPanel,
-  ExpandPanelButton,
-} from '../../../../../../components/display/panels/slide-out';
 import { ToggleButton } from '../../../../../../components/display/buttons';
-import { ActionConfirmModal } from '../../../../../../components/display/modal';
-import { SLIDE_OUT } from '../../../../../../constants';
 import { USERS_CONSTANTS as UC } from '../../../constants';
 import { useManageUserRolePanel } from '../../../hooks/panels/role/useManageUserRolePanel';
 import { useDeassignUserRole } from '../../../hooks/panels/role/useDeassignUserRole';
@@ -27,7 +21,7 @@ import { useRoleFilterPanel } from '../../../../groups/hooks/filter/useRoleFilte
 import { CapitalizeFirstLetter } from '../../../../../../utils/helpers/format';
 import { filterBySearchTerm } from '../../../utils/search/filter';
 import { removalBlockedReason } from '../../../utils/assignment/blocked';
-import { AssignmentPanelBody, useGrantConfirm } from '../../../../shared';
+import { ASSIGNMENT_PANEL_WIDTH, AssignmentPanel, useLocalAssignedIds } from '../../../../shared';
 import type { User } from '../../../models';
 
 type ActiveView = 'select' | 'assigned' | 'groupRoles';
@@ -38,23 +32,13 @@ interface ManageUserRolePanelProps {
   user: User | null;
 }
 
-const PANEL_WIDTH = 650;
-const PANEL_WIDTH_EXPANDED = 960;
-
 const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose, user }) => {
   const [form] = Form.useForm();
   const currentSelectedRoles = (Form.useWatch('roleRefs', form) as string[]) || [];
   const [searchTerm, setSearchTerm] = useState('');
   const [activeView, setActiveView] = useState<ActiveView>('select');
-  const [expanded, setExpanded] = useState(false);
   // Local source of truth for assigned IDs — no timing dependency on roles loading
-  const [localAssignedIds, setLocalAssignedIds] = useState<string[]>(() => user?.roleRefs ?? []);
-
-  const [prevUser, setPrevUser] = useState(user);
-  if (prevUser !== user) {
-    setPrevUser(user);
-    setLocalAssignedIds(user?.roleRefs ?? []);
-  }
+  const [localAssignedIds, setLocalAssignedIds] = useLocalAssignedIds(user, user?.roleRefs);
 
   const { groups, loading: groupsLoading } = useFetchGroups();
 
@@ -92,12 +76,6 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
     UC.LABELS.ACTIONS.REMOVE_ROLE_DISABLED_TOOLTIP,
   );
   const hasRoleAboveCaller = useHasRoleAboveCaller();
-  const panelWidth = expanded ? PANEL_WIDTH_EXPANDED : PANEL_WIDTH;
-  const { confirmGrant, modal: grantConfirmModal } = useGrantConfirm(panelWidth);
-
-  const handleDeassignSuccess = useCallback((updatedRoles: string[]) => {
-    setLocalAssignedIds(updatedRoles);
-  }, []);
 
   const {
     deassignModalOpen,
@@ -106,7 +84,7 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
     openDeassignModal,
     closeDeassignModal,
     handleConfirmDeassign,
-  } = useDeassignUserRole({ user, form, onSuccess: handleDeassignSuccess });
+  } = useDeassignUserRole({ user, form, onSuccess: setLocalAssignedIds });
 
   const groupInheritedRoles = useGroupInheritedRoles(user, allRoles, groups);
 
@@ -187,109 +165,91 @@ const ManageUserRolePanel: React.FC<ManageUserRolePanelProps> = ({ open, onClose
   if (!user) return null;
 
   return (
-    <>
-      <SlideOutPanel
-        open={open}
-        onClose={onClose}
-        title={SLIDE_OUT.ENTITY_TITLE(
-          UC.LABELS.PANELS.MANAGE_ROLE.TITLE,
-          CapitalizeFirstLetter(user.fullname || user.username),
-        )}
-        width={panelWidth}
-        offsetX={panelOffsetX}
-        headerExtra={
-          <ExpandPanelButton expanded={expanded} onToggle={() => setExpanded((prev) => !prev)} />
-        }
-        formContent={
-          <AssignmentPanelBody
-            toolbar={
-              canViewRoles ? (
-                <RolePanelToolbar
-                  searchTerm={searchTerm}
-                  onSearchChange={setSearchTerm}
-                  onFilterClick={openFilterPanel}
-                  filterDisabled={filterPanelOpen || isReadOnlyView}
-                >
-                  <ToggleButton
-                    active={activeView === 'assigned'}
-                    onClick={handleToggleAssigned}
-                    label={UC.LABELS.PANELS.MANAGE_ROLE.SHOW_ASSIGNED_BUTTON}
-                    icon={<CheckCircleOutlined />}
-                    tooltip={UC.LABELS.PANELS.MANAGE_ROLE.SHOW_ASSIGNED_TOOLTIP}
-                  />
-                  <ToggleButton
-                    active={activeView === 'groupRoles'}
-                    onClick={handleToggleGroupRoles}
-                    label={UC.LABELS.PANELS.MANAGE_ROLE.FROM_GROUPS_BUTTON}
-                    icon={<TeamOutlined />}
-                    tooltip={UC.LABELS.PANELS.MANAGE_ROLE.FROM_GROUPS_TOOLTIP}
-                  />
-                </RolePanelToolbar>
-              ) : null
-            }
+    <AssignmentPanel
+      open={open}
+      onClose={onClose}
+      title={UC.LABELS.PANELS.MANAGE_ROLE.TITLE}
+      entityName={user.fullname || user.username}
+      width={ASSIGNMENT_PANEL_WIDTH.ROLES}
+      offsetX={panelOffsetX}
+      toolbar={
+        canViewRoles ? (
+          <RolePanelToolbar
+            searchTerm={searchTerm}
+            onSearchChange={setSearchTerm}
+            onFilterClick={openFilterPanel}
+            filterDisabled={filterPanelOpen || isReadOnlyView}
           >
-            {activeView === 'assigned' && (
-              <AssignedRolesView
-                assignedRoleIds={filteredAssignedRoleIds}
-                allRoles={allRoles}
-                loading={rolesLoading}
-                onDeassignClick={openDeassignModal}
-                deassignDisabledReason={(role) =>
-                  removeBlocked ??
-                  (hasRoleAboveCaller([role.id]) ? ARC.TOOLTIPS.EXCEEDS_OWN_ACCESS : undefined)
-                }
-                inheritedRoleIds={inheritedRoleIds}
-                inheritedGroupsByRoleId={inheritedGroupsByRoleId}
-              />
-            )}
-            {activeView === 'groupRoles' && (
-              <UserGroupInheritedRolesView
-                items={filteredGroupInheritedRoles}
-                loading={rolesLoading || groupsLoading}
-              />
-            )}
-            {activeView === 'select' && (
-              <RoleList
-                roles={filteredRoles}
-                loading={rolesLoading}
-                allRoles={allRoles}
-                blockedReason={blockedReason}
-              />
-            )}
-          </AssignmentPanelBody>
-        }
-        onSubmit={(values) =>
-          confirmGrant(
-            ((values.roleRefs as string[] | undefined) ?? []).filter(
-              (id) => !initialSelectedRoles.includes(id),
-            ),
-            CapitalizeFirstLetter(user.fullname || user.username),
-            () => handleSubmit(values),
-          )
-        }
-        onCancel={onClose}
-        submitButtonText={UC.LABELS.PANELS.MANAGE_ROLE.SUBMIT_BUTTON}
-        loading={submitting}
-        disabled={!hasChanges || isReadOnlyView || !canViewRoles}
-        form={form}
-        initialValues={{ roleRefs: initialSelectedRoles }}
-      />
-      {filterPanel}
-      <ActionConfirmModal
-        open={deassignModalOpen}
-        onClose={closeDeassignModal}
-        onConfirm={handleConfirmDeassign}
-        title={UC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_TITLE}
-        action={UC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_ACTION}
-        resourceName={CapitalizeFirstLetter(deassigningRole?.name ?? '')}
-        resourceType={UC.LABELS.ACTIONS.DEASSIGN_ROLE_RESOURCE_TYPE}
-        confirmText={UC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_CONFIRM}
-        loading={isDeassigning}
-        getContainer={() => document.body}
-        offsetRight={panelWidth}
-      />
-      {grantConfirmModal}
-    </>
+            <ToggleButton
+              active={activeView === 'assigned'}
+              onClick={handleToggleAssigned}
+              label={UC.LABELS.PANELS.MANAGE_ROLE.SHOW_ASSIGNED_BUTTON}
+              icon={<CheckCircleOutlined />}
+              tooltip={UC.LABELS.PANELS.MANAGE_ROLE.SHOW_ASSIGNED_TOOLTIP}
+            />
+            <ToggleButton
+              active={activeView === 'groupRoles'}
+              onClick={handleToggleGroupRoles}
+              label={UC.LABELS.PANELS.MANAGE_ROLE.FROM_GROUPS_BUTTON}
+              icon={<TeamOutlined />}
+              tooltip={UC.LABELS.PANELS.MANAGE_ROLE.FROM_GROUPS_TOOLTIP}
+            />
+          </RolePanelToolbar>
+        ) : null
+      }
+      grantFor={(values) => ({
+        roleIds: ((values.roleRefs as string[] | undefined) ?? []).filter(
+          (id) => !initialSelectedRoles.includes(id),
+        ),
+      })}
+      onSubmit={handleSubmit}
+      submitButtonText={UC.LABELS.PANELS.MANAGE_ROLE.SUBMIT_BUTTON}
+      loading={submitting}
+      disabled={!hasChanges || isReadOnlyView || !canViewRoles}
+      form={form}
+      initialValues={{ roleRefs: initialSelectedRoles }}
+      overlay={filterPanel}
+      deassign={{
+        open: deassignModalOpen,
+        onClose: closeDeassignModal,
+        onConfirm: handleConfirmDeassign,
+        loading: isDeassigning,
+        resourceName: deassigningRole?.name,
+        title: UC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_TITLE,
+        action: UC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_ACTION,
+        resourceType: UC.LABELS.ACTIONS.DEASSIGN_ROLE_RESOURCE_TYPE,
+        confirmText: UC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_CONFIRM,
+      }}
+    >
+      {activeView === 'assigned' && (
+        <AssignedRolesView
+          assignedRoleIds={filteredAssignedRoleIds}
+          allRoles={allRoles}
+          loading={rolesLoading}
+          onDeassignClick={openDeassignModal}
+          deassignDisabledReason={(role) =>
+            removeBlocked ??
+            (hasRoleAboveCaller([role.id]) ? ARC.TOOLTIPS.EXCEEDS_OWN_ACCESS : undefined)
+          }
+          inheritedRoleIds={inheritedRoleIds}
+          inheritedGroupsByRoleId={inheritedGroupsByRoleId}
+        />
+      )}
+      {activeView === 'groupRoles' && (
+        <UserGroupInheritedRolesView
+          items={filteredGroupInheritedRoles}
+          loading={rolesLoading || groupsLoading}
+        />
+      )}
+      {activeView === 'select' && (
+        <RoleList
+          roles={filteredRoles}
+          loading={rolesLoading}
+          allRoles={allRoles}
+          blockedReason={blockedReason}
+        />
+      )}
+    </AssignmentPanel>
   );
 };
 

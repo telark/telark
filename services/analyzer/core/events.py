@@ -1,7 +1,5 @@
-"""In-process fan-out of analyzer events to the open SSE connections (one replica, one event loop).
-
-Each connection reads its own bounded queue: a per-connection Redis XREAD would pin a pooled connection per open tab.
-"""
+"""In-process fan-out of analyzer events to open SSE connections (one replica, one event loop), each on its own bounded
+queue: a per-connection Redis XREAD would pin a pooled connection per open tab."""
 
 from __future__ import annotations
 

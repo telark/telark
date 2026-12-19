@@ -1,19 +1,12 @@
-"""Coverage for models.py — JSON names equal the Go json tags, omitempty rules.
-
-Run: pytest tests/test_models_cov.py
-"""
+"""Coverage for models.py: JSON names equal the Go json tags, omitempty rules."""
 
 import json
-import os
-import sys
 
 import pytest
 from pydantic import ValidationError
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from core.constants import DEFAULT_ANALYZER_MODEL  # noqa: E402
-from core.models import (  # noqa: E402
+from core.constants import DEFAULT_ANALYZER_MODEL
+from core.models import (
     AnalyzeResponse,
     AnalyzerConfig,
     AppInsights,

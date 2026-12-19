@@ -4,5 +4,6 @@ export type {
   AssignedItemCardProps,
   DeassignButtonProps,
 } from './assigned-items';
-export { AssignmentPanelBody } from './assignment-panel';
+export { AssignmentPanel, AssignmentPanelBody } from './assignment-panel';
 export type { AssignmentPanelBodyProps } from './assignment-panel';
+export { default as DescriptionField } from './form/DescriptionField';

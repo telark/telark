@@ -6,4 +6,3 @@ export {
   deleteNotification,
   keepNotificationsStream,
 } from './notifications';
-export type { FetchNotificationsParams } from './notifications';

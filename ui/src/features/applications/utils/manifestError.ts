@@ -11,11 +11,7 @@ export interface ManifestErrorCopy {
   notFound: boolean;
 }
 
-/**
- * Turns the transport error ("Request failed with status code 404") into copy a
- * user can act on. The raw text is preserved rather than dropped, so support and
- * developers can still see what actually failed.
- */
+/** Turns the transport error into copy a user can act on, keeping the raw text for support. */
 export function getManifestErrorCopy(rawError: string): ManifestErrorCopy {
   const notFound = rawError.includes(NOT_FOUND_STATUS);
   return {

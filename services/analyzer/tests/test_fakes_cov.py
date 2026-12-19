@@ -1,7 +1,4 @@
-"""The shared Redis fake must behave like Redis, or the suites built on it prove nothing.
-
-Run: pytest tests/test_fakes_cov.py
-"""
+"""The shared Redis fake must behave like Redis, or the suites built on it prove nothing."""
 
 import asyncio
 

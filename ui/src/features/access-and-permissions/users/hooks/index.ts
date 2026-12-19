@@ -2,7 +2,6 @@ export { useUsers } from './user/useUsers';
 export { useUserListState } from './list/useUserListState';
 export { useUserListPageConfig } from './list/useUserListPageConfig';
 export { useUserFilters } from './filter/useUserFilters';
-export { useBulkDeleteUsers } from './list/useBulkDeleteUsers';
 export { useUserPanelState } from './panels/user/useUserPanelState';
 export { useCreateUserPanel } from './panels/user/useCreateUserPanel';
 export { useManageUserStatePanel } from './panels/user/useManageUserStatePanel';

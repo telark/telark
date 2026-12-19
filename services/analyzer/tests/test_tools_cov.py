@@ -1,28 +1,18 @@
 """Checks for the four read-only tools: validation, binding, caps, filtering, failures.
-
-The tools are the model's only window into the cluster, so every guard here is a
-trust boundary: arguments come from the model, results go back into its prompt.
-No test touches a real cluster: the API server is an httpx.MockTransport.
-
-Run: python -m pytest tests/test_tools_cov.py
-"""
+Arguments come from the model, results go to its prompt: every guard is a trust boundary; the API is a MockTransport."""
 
 import asyncio
 import json
-import os
-import sys
 from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-import tools  # noqa: E402
-from core.models import EventsArgs, Run  # noqa: E402
-from tools import SPECS, fit, invoke  # noqa: E402
-from tools import k8s_tools  # noqa: E402
-from tools.k8s_tools import K8s  # noqa: E402
+import tools
+from core.models import EventsArgs, Run
+from tools import SPECS, fit, invoke
+from tools import k8s_tools
+from tools.k8s_tools import K8s
 
 TOKEN = "token-v1"
 
@@ -469,7 +459,6 @@ def test_specs_are_strict_schemas():
     assert SPECS[1]["function"]["parameters"]["properties"]["limit"]["maximum"] == 10
 
 
-# ---- richer pod facts, caches for the review (S3) -------------------------------------------
 NOT_FOUND = ('Failed to pull image "registry.k8s.io/pause:does-not-exist": rpc error: code = NotFound desc = failed '
              'to pull and unpack image "registry.k8s.io/pause:does-not-exist": failed to resolve reference '
              '"registry.k8s.io/pause:does-not-exist": registry.k8s.io/pause:does-not-exist: not found')

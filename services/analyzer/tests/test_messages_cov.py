@@ -1,24 +1,13 @@
-"""Checks for messages.py: every incident sub-reason through the real fast path (rules.evaluate), with a
-positive, a negative and a false-positive-guard fixture each, plus the rendering limits and the params contract.
+"""Checks for messages.py: each incident sub-reason through rules.evaluate with a positive, negative and guard fixture,
+plus limits and the params contract. Image-pull texts exceed the model's 160 characters, so the full text is read."""
 
-A wrong sub-reason tells an operator the wrong cause, so every reason is pinned by three
-inputs shaped exactly like the tools' results. Image-pull messages are real containerd
-texts longer than the 160 characters the model sees: the classification reads the full text.
-
-Run: python -m pytest tests/test_messages_cov.py
-"""
-
-import os
 import re
-import sys
 from datetime import UTC, datetime
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from analysis import messages, rules  # noqa: E402
-from core.constants import (  # noqa: E402
+from analysis import messages, rules
+from core.constants import (
     INCIDENT_DETAIL_FALLBACKS,
     INCIDENT_DETAIL_VARIANTS,
     INCIDENT_PARAM_KEYS,
@@ -28,7 +17,7 @@ from core.constants import (  # noqa: E402
     MAX_INSIGHT_TITLE_LENGTH,
     REF_EVENT,
 )
-from core.models import Run  # noqa: E402
+from core.models import Run
 
 NOW = datetime(2026, 9, 24, 12, 0, tzinfo=UTC)
 LAST = "2026-09-24T11:58:00Z"
@@ -85,7 +74,6 @@ def reason_of(fixture):
     return c.reason if c else None
 
 
-# ---- real kubelet / containerd / scheduler texts ------------------------------------------------------------
 def pull(image, error):
     return (f'Failed to pull image "{image}": failed to pull and unpack image "{image}": failed to resolve '
             f'reference "{image}": {error}')

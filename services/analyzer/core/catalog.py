@@ -1,8 +1,5 @@
 """The model catalog (catalog.json): every tag Telark knows, with its license, digest, size and needs.
-
-The pull allowlist, validate(), GET runtime/models and the docs' model table all read this one file,
-and write_docs() renders the table and the notices row from it.
-"""
+The pull allowlist, validate(), GET runtime/models and the docs' model table (write_docs()) all read this one file."""
 
 from __future__ import annotations
 

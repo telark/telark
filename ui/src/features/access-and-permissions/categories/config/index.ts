@@ -1,4 +1,1 @@
-export {
-  getManageCategoriesButtonConfig,
-  type ManageCategoriesButtonConfigParams,
-} from './getManageCategoriesButtonConfig';
+export { getManageCategoriesButtonConfig } from './getManageCategoriesButtonConfig';

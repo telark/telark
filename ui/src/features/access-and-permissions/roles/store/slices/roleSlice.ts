@@ -1,26 +1,19 @@
 import { createSlice } from '@reduxjs/toolkit';
-import type { RolesState } from '../../models';
+import type { Role, RolesState } from '../../models';
 import {
   fetchAllRolesThunk,
   fetchAllRolesSilentThunk,
   fetchRoleDetailsThunk,
 } from '../thunks/fetchThunks';
 import { createRoleThunk, updateRoleThunk, deleteRoleThunk } from '../thunks/mutationThunks';
-import {
-  handleFetchRolesPending,
-  handleFetchRolesFulfilled,
-  handleFetchRolesRejected,
-  handleFetchRoleDetailsPending,
-  handleFetchRoleDetailsFulfilled,
-  handleFetchRoleDetailsRejected,
-} from '../reducers/fetchReducers';
-import {
-  handleCreateRoleFulfilled,
-  handleUpdateRoleFulfilled,
-  handleDeleteRolePending,
-  handleDeleteRoleFulfilled,
-  handleDeleteRoleRejected,
-} from '../reducers/mutationReducers';
+import { createEntityReducers } from '../../../shared/store/entityReducers';
+
+const reducers = createEntityReducers<Role, RolesState>(
+  (state) => state.roles,
+  (state, items) => {
+    state.roles = items;
+  },
+);
 
 const initialState: RolesState = {
   roles: [],
@@ -41,20 +34,20 @@ const roleSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchAllRolesThunk.pending, handleFetchRolesPending)
-      .addCase(fetchAllRolesThunk.fulfilled, handleFetchRolesFulfilled)
-      .addCase(fetchAllRolesThunk.rejected, handleFetchRolesRejected)
-      .addCase(fetchAllRolesSilentThunk.pending, handleFetchRolesPending)
-      .addCase(fetchAllRolesSilentThunk.fulfilled, handleFetchRolesFulfilled)
-      .addCase(fetchAllRolesSilentThunk.rejected, handleFetchRolesRejected)
-      .addCase(fetchRoleDetailsThunk.pending, handleFetchRoleDetailsPending)
-      .addCase(fetchRoleDetailsThunk.fulfilled, handleFetchRoleDetailsFulfilled)
-      .addCase(fetchRoleDetailsThunk.rejected, handleFetchRoleDetailsRejected)
-      .addCase(createRoleThunk.fulfilled, handleCreateRoleFulfilled)
-      .addCase(updateRoleThunk.fulfilled, handleUpdateRoleFulfilled)
-      .addCase(deleteRoleThunk.pending, handleDeleteRolePending)
-      .addCase(deleteRoleThunk.fulfilled, handleDeleteRoleFulfilled)
-      .addCase(deleteRoleThunk.rejected, handleDeleteRoleRejected);
+      .addCase(fetchAllRolesThunk.pending, reducers.fetchPending)
+      .addCase(fetchAllRolesThunk.fulfilled, reducers.fetchFulfilled)
+      .addCase(fetchAllRolesThunk.rejected, reducers.fetchRejected)
+      .addCase(fetchAllRolesSilentThunk.pending, reducers.fetchPending)
+      .addCase(fetchAllRolesSilentThunk.fulfilled, reducers.fetchFulfilled)
+      .addCase(fetchAllRolesSilentThunk.rejected, reducers.fetchRejected)
+      .addCase(fetchRoleDetailsThunk.pending, reducers.detailsPending)
+      .addCase(fetchRoleDetailsThunk.fulfilled, reducers.detailsFulfilled)
+      .addCase(fetchRoleDetailsThunk.rejected, reducers.detailsRejected)
+      .addCase(createRoleThunk.fulfilled, reducers.createFulfilled)
+      .addCase(updateRoleThunk.fulfilled, reducers.updateFulfilled)
+      .addCase(deleteRoleThunk.pending, reducers.deletePending)
+      .addCase(deleteRoleThunk.fulfilled, reducers.deleteFulfilled)
+      .addCase(deleteRoleThunk.rejected, reducers.deleteRejected);
   },
 });
 

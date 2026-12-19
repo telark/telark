@@ -1,14 +1,5 @@
-"""The review's read-only gather: everything the recommendation rules read, with a completeness flag per family.
-
-GET only, like the tools: the app's workloads and their pods (reused from this run's
-status reads when present), four lists per app namespace (Services, PodDisruptionBudgets,
-HorizontalPodAutoscalers, NetworkPolicies), one pod probe per selector Service, the
-protection plans from the exporter, the analyzer's own usage samples, discovery's image
-records of each reviewed workload and the scanner's summaries (Valkey, read-only). A read that
-fails, times out, is truncated or comes after the review wall leaves its family
-incomplete: its rules then neither create nor resolve a card. A workload GET that
-answers 404 is no failure: the workload is gone, and its cards resolve.
-"""
+"""The review's GET-only gather of what the rules read, with a completeness flag per family. A failed, timed-out,
+truncated or late read leaves its family incomplete: no create or resolve. A workload 404 resolves its cards."""
 
 from __future__ import annotations
 

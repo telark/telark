@@ -1,8 +1,5 @@
-"""Checks the Dockerfile. It names its sources instead of `COPY . .` (Sonar docker:S6470), so a new
-module or package must be added there too.
-
-Run: python -m pytest tests/test_dockerfile_cov.py
-"""
+"""Checks the Dockerfile names its sources instead of `COPY . .` (Sonar docker:S6470):
+a new module or package is added there too."""
 
 from pathlib import Path
 

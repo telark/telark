@@ -1,4 +1,4 @@
-import { APP_ROUTES, DEFAULT_COLORS } from '../../../constants';
+import { APP_ROUTES } from '../../../constants';
 import { LIST_PAGE } from '../../../constants/shared/pages';
 import { SHARED_DETAILS_CONSTANTS } from '../../../constants/shared/details';
 
@@ -12,9 +12,7 @@ export const ROLLBACK_UNDO_WINDOW_SECONDS = 5;
 export const APPLICATION_TRACKING_ANNOTATION_PREFIX =
   'metadata.annotations.telark.io/last-modified';
 
-// Snapshot manifests can carry a full rendered YAML blob each; caching every
-// one ever opened this session would grow the store unbounded, so the cache
-// evicts the least-recently-opened entry once it's full.
+// Manifests can be large: past this, the least recently opened one is evicted.
 export const SNAPSHOT_MANIFEST_CACHE_LIMIT = 20;
 
 // The API server's wording for a webhook refusal, the same marker discovery classifies by.
@@ -62,17 +60,6 @@ export const APPLICATIONS_CONSTANTS = {
 } as const;
 
 export const APPLICATION_DETAILS_CONSTANTS = {
-  OVERVIEW_TAG_SUCCESS: {
-    background: DEFAULT_COLORS.SUCCESS,
-    color: DEFAULT_COLORS.TEXT_ON_SURFACE,
-  },
-  TAB_KEYS: {
-    OVERVIEW: 'overview',
-    RESOURCES: 'resources',
-    INSIGHTS: 'insights',
-    METRICS: 'metrics',
-    HISTORY: 'history',
-  },
   LAYOUT: SHARED_DETAILS_CONSTANTS.LAYOUT,
   STATES: SHARED_DETAILS_CONSTANTS.STATES,
   MESSAGES: {

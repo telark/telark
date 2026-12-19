@@ -1,7 +1,5 @@
-// The one definition every interactive control sizes from: antd buttons, inputs,
-// selects and pickers via the tokens in App.tsx, and the app's own unstyled
-// buttons via TOOLBAR_CONTROL. Border stays surface-aware (dark page vs white
-// panel) in antd.css, so it is not part of this shared box style.
+// Every control sizes from these: antd via the App.tsx tokens, our buttons via TOOLBAR_CONTROL.
+// Borders stay surface-aware in antd.css.
 export const CONTROL_HEIGHT = 30;
 export const CONTROL_RADIUS = 8;
 export const CONTROL_FONT_SIZE = 14;

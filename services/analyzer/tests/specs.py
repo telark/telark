@@ -1,10 +1,5 @@
-"""Fixture builders for the recommendation rules (not collected: no test_ prefix).
-
-`hardened()` is the V3 hardened base: a Deployment every v1 rule accepts, with its
-Service, PodDisruptionBudget and NetworkPolicy, two Running pods on two nodes and every
-input family complete. Tests change one field of it and rebuild: pods always mirror the
-template (effective resources), unless the test edits the pods themselves.
-"""
+"""Fixture builders for the recommendation rules (not collected): `hardened()` is the base every rule accepts.
+Tests change one field of it and rebuild; pods mirror the template unless the test edits the pods."""
 
 import copy
 from datetime import UTC, datetime

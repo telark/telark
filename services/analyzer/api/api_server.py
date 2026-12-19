@@ -225,11 +225,11 @@ class BodyLimit:
         await self.app(scope, limited, send)
 
 
+# A cross-origin page can't add X-Requested-With without a preflight that fails, so the header marks a same-origin
+# caller. Two cookies count as none: a sibling subdomain can plant one.
 class SessionCookie:
-    """x-ware's session rule: a browser's session rides in the cookie, which becomes X-Session-Token, and an API
-    client's header wins. A change that carries no header credential also needs X-Requested-With, which a page on
-    another origin can't add without a preflight that fails. Only the install's cookie name counts (SESSION_COOKIE),
-    and two such cookies count as none (a sibling subdomain can plant one), so every route but the probes answers 401."""
+    """x-ware's session rule: the cookie becomes X-Session-Token, an API client's header wins; a change with no header
+    credential needs X-Requested-With too. Only the install's cookie name counts; two of them mean no session (401)."""
 
     def __init__(self, app: ASGIApp, cookie_name: str) -> None:
         self.app = app
@@ -273,7 +273,6 @@ async def event_stream(broadcaster: Broadcaster, sub: Subscription, ping_s: floa
                        recheck: Callable[[], Awaitable[object]] | None = None,
                        recheck_s: float = SSE_RECHECK_S) -> AsyncIterator[str]:
     """The SSE relay of one subscription. Starlette cancels it on client disconnect; finally unsubscribes.
-
     recheck re-runs the route's guard every recheck_s: a logout, suspension or role removal ends the stream."""
     loop = asyncio.get_running_loop()
     checked_at = loop.time()
@@ -306,17 +305,23 @@ async def _stamp_queued(state, namespace: str, name: str, run_id: str) -> None:
                                       dict(runId=run_id, trigger=TRIGGER_MANUAL, version=doc.version))
 
 
+async def _visible_app(state, namespace: str, name: str) -> dict | None:
+    """The application, or None when its namespace is excluded, it is missing or it lives elsewhere (all 404)."""
+    if namespace in exporter.current().excludedNamespaces:
+        return None
+    try:
+        app = await exporter.get_application(state.exporter_client, name)
+    except AppNotFound:
+        return None
+    return app if primary_namespace(app) == namespace else None
+
+
 async def _analyze(state, namespace: str, name: str) -> JSONResponse:
     cfg = exporter.current()
     if not cfg.enabled:
         return _error(status.HTTP_409_CONFLICT, API_ERROR_ANALYZER_DISABLED)
-    if namespace in cfg.excludedNamespaces:
-        return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
-    try:
-        app = await exporter.get_application(state.exporter_client, name)
-    except AppNotFound:
-        return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
-    if primary_namespace(app) != namespace:
+    app = await _visible_app(state, namespace, name)
+    if app is None:
         return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
     runtime_state = state.runtime.status.state
     # Fast mode's rules need no model: only the deep loop is refused while the runtime is not ready.
@@ -344,13 +349,8 @@ async def _analyze(state, namespace: str, name: str) -> JSONResponse:
 
 async def _triage(state, namespace: str, name: str, iid: str, action: str, user_id: str) -> JSONResponse:
     """Acknowledge, dismiss or reopen one card; the analyzer is the document's only writer, on or off."""
-    if namespace in exporter.current().excludedNamespaces:
-        return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
-    try:
-        app = await exporter.get_application(state.exporter_client, name)
-    except AppNotFound:
-        return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
-    if primary_namespace(app) != namespace:
+    app = await _visible_app(state, namespace, name)
+    if app is None:
         return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
     now = now_rfc3339()
     result: list = []

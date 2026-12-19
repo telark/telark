@@ -1,12 +1,6 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { Form } from 'antd';
-import {
-  SlideOutPanel,
-  ExpandPanelButton,
-} from '../../../../../components/display/panels/slide-out';
 import { ToggleButton } from '../../../../../components/display/buttons';
-import ActionConfirmModal from '../../../../../components/display/modal/confirm/ActionConfirmModal';
-import { SLIDE_OUT } from '../../../../../constants';
 import { useAttachRolePanel, useDeassignGroupRole } from '../../hooks';
 import {
   usePermission,
@@ -20,14 +14,10 @@ import { useRoleFilterPanel } from '../../hooks/filter/useRoleFilterPanel';
 import { GROUPS_CONSTANTS as GC, ATTACHED_ROLES_CONSTANTS as ARC } from '../../constants';
 import { useHasRoleAboveCaller } from '../../../roles/hooks';
 import { filterBySearchTerm } from '../../../users/utils/search/filter';
-import { CapitalizeFirstLetter } from '../../../../../utils/helpers/format';
 import { CheckCircleOutlined } from '@ant-design/icons';
-import { AssignmentPanelBody, useGrantConfirm } from '../../../shared';
+import { ASSIGNMENT_PANEL_WIDTH, AssignmentPanel } from '../../../shared';
 
 type ActiveView = 'select' | 'assigned';
-
-const PANEL_WIDTH = 650;
-const PANEL_WIDTH_EXPANDED = 960;
 
 interface AttachRolePanelProps {
   open: boolean;
@@ -41,7 +31,6 @@ const AttachRolePanel: React.FC<AttachRolePanelProps> = ({ open, onClose, group 
   const currentSelectedRoles = useMemo(() => (watchedRoles as string[]) || [], [watchedRoles]);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeView, setActiveView] = useState<ActiveView>('select');
-  const [expanded, setExpanded] = useState(false);
 
   const {
     currentGroup,
@@ -85,8 +74,6 @@ const AttachRolePanel: React.FC<AttachRolePanelProps> = ({ open, onClose, group 
     [initialSelectedRoles, addBlocked, removeBlocked],
   );
   const hasRoleAboveCaller = useHasRoleAboveCaller();
-  const panelWidth = expanded ? PANEL_WIDTH_EXPANDED : PANEL_WIDTH;
-  const { confirmGrant, modal: grantConfirmModal } = useGrantConfirm(panelWidth);
 
   const {
     deassignModalOpen,
@@ -128,95 +115,77 @@ const AttachRolePanel: React.FC<AttachRolePanelProps> = ({ open, onClose, group 
   if (!currentGroup) return null;
 
   return (
-    <>
-      <SlideOutPanel
-        open={open}
-        onClose={onClose}
-        title={SLIDE_OUT.ENTITY_TITLE(
-          GC.LABELS.PANELS.ATTACH_ROLES.TITLE,
-          CapitalizeFirstLetter(currentGroup.name),
-        )}
-        width={panelWidth}
-        offsetX={panelOffsetX}
-        headerExtra={
-          <ExpandPanelButton expanded={expanded} onToggle={() => setExpanded((prev) => !prev)} />
-        }
-        formContent={
-          <AssignmentPanelBody
-            toolbar={
-              canViewRoles ? (
-                <RolePanelToolbar
-                  searchTerm={searchTerm}
-                  onSearchChange={setSearchTerm}
-                  onFilterClick={openFilterPanel}
-                  filterDisabled={filterPanelOpen || isReadOnlyView}
-                >
-                  <ToggleButton
-                    active={activeView === 'assigned'}
-                    onClick={handleToggleAssigned}
-                    label={GC.LABELS.PANELS.ATTACH_ROLES.SHOW_ASSIGNED_BUTTON}
-                    icon={<CheckCircleOutlined />}
-                    tooltip={GC.LABELS.PANELS.ATTACH_ROLES.SHOW_ASSIGNED_TOOLTIP}
-                  />
-                </RolePanelToolbar>
-              ) : null
-            }
+    <AssignmentPanel
+      open={open}
+      onClose={onClose}
+      title={GC.LABELS.PANELS.ATTACH_ROLES.TITLE}
+      entityName={currentGroup.name}
+      width={ASSIGNMENT_PANEL_WIDTH.ROLES}
+      offsetX={panelOffsetX}
+      toolbar={
+        canViewRoles ? (
+          <RolePanelToolbar
+            searchTerm={searchTerm}
+            onSearchChange={setSearchTerm}
+            onFilterClick={openFilterPanel}
+            filterDisabled={filterPanelOpen || isReadOnlyView}
           >
-            {activeView === 'assigned' && (
-              <AssignedRolesView
-                assignedRoleIds={filteredAssignedRoleIds}
-                allRoles={allRoles}
-                loading={rolesLoading}
-                onDeassignClick={openDeassignModal}
-                deassignDisabledReason={(role) =>
-                  removeBlocked ??
-                  (hasRoleAboveCaller([role.id]) ? ARC.TOOLTIPS.EXCEEDS_OWN_ACCESS : undefined)
-                }
-              />
-            )}
-            {activeView === 'select' && (
-              <RoleList
-                roles={filteredRoles}
-                loading={rolesLoading}
-                allRoles={allRoles}
-                blockedReason={blockedReason}
-              />
-            )}
-          </AssignmentPanelBody>
-        }
-        onSubmit={(values) =>
-          confirmGrant(
-            ((values.roleRefs as string[] | undefined) ?? []).filter(
-              (id) => !initialSelectedRoles.includes(id),
-            ),
-            CapitalizeFirstLetter(currentGroup.name),
-            () => handleSubmit(values),
-          )
-        }
-        onCancel={onClose}
-        submitButtonText={GC.LABELS.PANELS.ATTACH_ROLES.SUBMIT_BUTTON}
-        loading={submitting}
-        disabled={!hasChanges || isReadOnlyView || !canViewRoles}
-        form={form}
-        initialValues={{ roleRefs: initialSelectedRoles }}
-      />
-      {filterPanel}
-      <ActionConfirmModal
-        open={deassignModalOpen}
-        onClose={closeDeassignModal}
-        onConfirm={handleConfirmDeassign}
-        title={GC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_TITLE}
-        action={GC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_ACTION}
-        resourceName={CapitalizeFirstLetter(deassigningRole?.name ?? '')}
-        resourceType={GC.LABELS.ACTIONS.DEASSIGN_ROLE_RESOURCE_TYPE}
-        confirmText={GC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_CONFIRM}
-        cancelText={GC.LABELS.MODAL.CANCEL}
-        loading={isDeassigning}
-        getContainer={() => document.body}
-        offsetRight={panelWidth}
-      />
-      {grantConfirmModal}
-    </>
+            <ToggleButton
+              active={activeView === 'assigned'}
+              onClick={handleToggleAssigned}
+              label={GC.LABELS.PANELS.ATTACH_ROLES.SHOW_ASSIGNED_BUTTON}
+              icon={<CheckCircleOutlined />}
+              tooltip={GC.LABELS.PANELS.ATTACH_ROLES.SHOW_ASSIGNED_TOOLTIP}
+            />
+          </RolePanelToolbar>
+        ) : null
+      }
+      grantFor={(values) => ({
+        roleIds: ((values.roleRefs as string[] | undefined) ?? []).filter(
+          (id) => !initialSelectedRoles.includes(id),
+        ),
+      })}
+      onSubmit={handleSubmit}
+      submitButtonText={GC.LABELS.PANELS.ATTACH_ROLES.SUBMIT_BUTTON}
+      loading={submitting}
+      disabled={!hasChanges || isReadOnlyView || !canViewRoles}
+      form={form}
+      initialValues={{ roleRefs: initialSelectedRoles }}
+      overlay={filterPanel}
+      deassign={{
+        open: deassignModalOpen,
+        onClose: closeDeassignModal,
+        onConfirm: handleConfirmDeassign,
+        loading: isDeassigning,
+        resourceName: deassigningRole?.name,
+        title: GC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_TITLE,
+        action: GC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_ACTION,
+        resourceType: GC.LABELS.ACTIONS.DEASSIGN_ROLE_RESOURCE_TYPE,
+        confirmText: GC.LABELS.ACTIONS.DEASSIGN_ROLE_MODAL_CONFIRM,
+        cancelText: GC.LABELS.MODAL.CANCEL,
+      }}
+    >
+      {activeView === 'assigned' && (
+        <AssignedRolesView
+          assignedRoleIds={filteredAssignedRoleIds}
+          allRoles={allRoles}
+          loading={rolesLoading}
+          onDeassignClick={openDeassignModal}
+          deassignDisabledReason={(role) =>
+            removeBlocked ??
+            (hasRoleAboveCaller([role.id]) ? ARC.TOOLTIPS.EXCEEDS_OWN_ACCESS : undefined)
+          }
+        />
+      )}
+      {activeView === 'select' && (
+        <RoleList
+          roles={filteredRoles}
+          loading={rolesLoading}
+          allRoles={allRoles}
+          blockedReason={blockedReason}
+        />
+      )}
+    </AssignmentPanel>
   );
 };
 

@@ -1,12 +1,13 @@
 import type React from 'react';
 import { screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { Endpoints } from '../../../../../constants';
+import { Endpoints, SLIDE_OUT } from '../../../../../constants';
 import {
   clickAction,
   mockEmptyLists,
   mockList,
   renderApp,
+  type EndpointRef,
   type StoreSeed,
 } from '../../../../../test';
 import {
@@ -110,6 +111,40 @@ it('opens no group panel without a user', () => {
 
   expect(screen.queryByText(L.PANELS.MANAGE_GROUP.TITLE)).not.toBeInTheDocument();
 });
+
+it.each<[string, string, EndpointRef[], (holder: User, onClose: () => void) => React.ReactElement]>(
+  [
+    [
+      'role',
+      L.PANELS.MANAGE_ROLE.TITLE,
+      [
+        Endpoints.GROUPS.GET_ALL,
+        Endpoints.ROLES.GET_ALL,
+        Endpoints.CATEGORIES.GET_BY_SCOPE('roles'),
+      ],
+      (holder, onClose) => <ManageUserRolePanel open onClose={onClose} user={holder} />,
+    ],
+    [
+      'group',
+      L.PANELS.MANAGE_GROUP.TITLE,
+      [Endpoints.ROLES.GET_ALL, Endpoints.GROUPS.GET_ALL],
+      (holder, onClose) => <ManageUserGroupPanel open onClose={onClose} user={holder} />,
+    ],
+  ],
+)(
+  'names the %s panel by username when the member has no full name',
+  async (_, title, reads, panel) => {
+    const holder = buildUser({ fullname: '' });
+    mockEmptyLists('exporter', reads);
+    renderManagePanel(holder, 'roleRefs', undefined, (onClose) => panel(holder, onClose));
+
+    expect(
+      await within(await findPanel()).findByText(
+        SLIDE_OUT.ENTITY_TITLE(title, CapitalizeFirstLetter(holder.username)),
+      ),
+    ).toBeInTheDocument();
+  },
+);
 
 it('keeps a role the user gets through a group out of the picker and lists it under From groups', async () => {
   const role = buildRole({ scopesAndPermissions: [{ scope: 'groups', level: 'ReadOnly' }] });

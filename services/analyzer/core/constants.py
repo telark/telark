@@ -1,8 +1,6 @@
 """Central place for all text and constant values used across the local analyzer."""
 
-# -----------------------------------------------------------------------------
 # Environment variable names and their defaults (parsed only in config.py)
-# -----------------------------------------------------------------------------
 ENV_REDIS_HOST = "REDIS_HOST"
 ENV_REDIS_PORT = "REDIS_PORT"
 ENV_REDIS_URL = "REDIS_URL"
@@ -81,10 +79,8 @@ ANALYZER_CHANGE_VELOCITY_PER_DAY = 20.0
 ANALYZER_CHANGE_RISK_MIN_SPAN_SEC = 259200
 DEFAULT_ANALYZER_PRODUCTION_PATTERN = r"(^|[-_.])(prod|production|prd)($|[-_.])"
 
-# -----------------------------------------------------------------------------
 # Frozen contract: what Go shares is copied verbatim from internal/api/insights/constants.go;
 # the consumer group, the events and the model pattern are the analyzer's own.
-# -----------------------------------------------------------------------------
 STREAM_JOBS = "insights:jobs"
 CONSUMER_GROUP = "analyzer"
 STREAM_MAX_LEN = 1000
@@ -208,21 +204,15 @@ OPERATION_ERROR = "Error"
 # Error responses carry data {code}; the UI maps the code to its message.
 ENVELOPE_CODE = "code"
 
-# -----------------------------------------------------------------------------
 # Lifetimes and timeouts
-# -----------------------------------------------------------------------------
 DOCUMENT_TTL_S = 604800
 INFLIGHT_TTL_S = 540
 JOB_MAX_AGE_S = 1800
 READY_PING_TIMEOUT_S = 2
 SHUTDOWN_GRACE_S = 5
 
-# -----------------------------------------------------------------------------
 # Insight lifecycle (code-owned; the model only proposes)
-# -----------------------------------------------------------------------------
 INSIGHT_ID_TEMPLATE = "{namespace}|{name}|{subject}|{workload_namespace}"
-# The id before it named the workload's namespace: merge moves such a card to its new id.
-LEGACY_INSIGHT_ID_TEMPLATE = "{namespace}|{name}|{subject}"
 # A recommendation's id adds the rule and the workload namespace: it never collides with an incident id.
 RECOMMENDATION_ID_TEMPLATE = "{namespace}|{name}|{subject}|{reason}|{workload_namespace}"
 TRIAGE_ERROR_NOT_FOUND = "insight_not_found"
@@ -235,9 +225,7 @@ MIN_REFS_FOR_CONFIDENCE = 2
 MAX_EVIDENCE_PER_INSIGHT = 4
 COOLDOWN_VALUE = "1"
 
-# -----------------------------------------------------------------------------
 # lastRun.error codes
-# -----------------------------------------------------------------------------
 RUN_ERROR_RUNTIME_UNREACHABLE = "runtime_unreachable"
 RUN_ERROR_MODEL_NOT_INSTALLED = "model_not_installed"
 RUN_ERROR_MODEL_UNSUPPORTED = "model_unsupported"
@@ -254,16 +242,12 @@ RUN_ERROR_RUN_IN_PROGRESS = "run_in_progress"
 RUN_ERROR_JOB_DROPPED = "job_dropped"
 RUN_ERROR_INTERNAL = "internal_error"
 
-# -----------------------------------------------------------------------------
 # Redis keys and time formats
-# -----------------------------------------------------------------------------
 RFC3339_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 JSON_COMPACT_SEPARATORS = (",", ":")
 STREAM_ID_SEPARATOR = "-"
 
-# -----------------------------------------------------------------------------
 # API server
-# -----------------------------------------------------------------------------
 API_HOST = "0.0.0.0"
 
 # Dev only: behind nginx the UI is same-origin, so the default (none) adds no CORS headers.
@@ -341,9 +325,7 @@ SSE_RECHECK_PINGS = 4
 SSE_RECHECK_S = SSE_PING_S * SSE_RECHECK_PINGS
 SSE_MAX_STREAMS_PER_USER = 8
 
-# -----------------------------------------------------------------------------
 # Exporter (the sole CRD reader), called with the service token
-# -----------------------------------------------------------------------------
 CONFIG_PATH = "/api/v1/config"
 APPLICATION_GET_PATH = "/api/v1/applications/{name}"
 APPLICATIONS_LIST_PATH = "/api/v1/applications"
@@ -362,9 +344,7 @@ AI_FIELD_MODEL = "model"
 AI_FIELD_AUTO_ANALYZE = "autoAnalyze"
 LOG_CONFIG_FETCH_FAILED = "failed to read the analyzer config from TelarkConfig, keeping the last good value: {}"
 
-# -----------------------------------------------------------------------------
 # Ollama runtime (an external runtime: no service token, no envelope)
-# -----------------------------------------------------------------------------
 OLLAMA_TAGS_PATH = "/api/tags"
 OLLAMA_SHOW_PATH = "/api/show"
 OLLAMA_CHAT_PATH = "/api/chat"
@@ -392,9 +372,7 @@ OLLAMA_MEMORY_MARKER = "requires more system memory"
 OLLAMA_NO_SPACE_MARKER = "no space left"
 OLLAMA_PULL_INCOMPLETE = "pull stream ended without success"
 
-# -----------------------------------------------------------------------------
 # Authorization
-# -----------------------------------------------------------------------------
 AUTHZ_PERMISSIONS_PATH = "/api/v1/auth/permissions"
 AUTHZ_TIMEOUT_SECONDS = 5.0
 
@@ -438,9 +416,7 @@ MSG_AUTHZ_UNAVAILABLE = "unable to verify permissions"
 
 LOG_AUTHZ_RESOLVE_FAILED = "authz: failed to resolve permissions: {}"
 
-# -----------------------------------------------------------------------------
 # Tools (read-only; arguments are validated by the pydantic models in models.py)
-# -----------------------------------------------------------------------------
 TOOL_GET_APP_OVERVIEW = "get_app_overview"
 TOOL_GET_CHANGE_HISTORY = "get_change_history"
 TOOL_GET_WORKLOAD_STATUS = "get_workload_status"
@@ -512,9 +488,7 @@ DEPLOYMENT_POD_NAME_PATTERN = _NAME_PREFIX + _SAFE + "{{1,10}}-" + _SAFE + "{{5}
 DAEMONSET_POD_NAME_PATTERN = _NAME_PREFIX + _SAFE + "{{5}}$"
 STATEFULSET_POD_NAME_PATTERN = r"^{name}-\d+$"
 
-# -----------------------------------------------------------------------------
 # Kubernetes helpers (helpers.py): quantities, selectors, image references, probes
-# -----------------------------------------------------------------------------
 QUANTITY_PATTERN = r"([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)([a-zA-Z]*)"
 QUANTITY_EPSILON = 1e-9
 CPU_MILLI_PER_CORE = 1000
@@ -555,9 +529,7 @@ PROBE_HANDLER_FIELDS = {
     "exec": ("command",),
 }
 
-# -----------------------------------------------------------------------------
 # In-cluster API (GET only, the pod's service-account token and CA)
-# -----------------------------------------------------------------------------
 SA_TOKEN_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 SA_CA_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 K8S_API_BASE = "https://kubernetes.default.svc"
@@ -581,9 +553,7 @@ EVENT_NAMESPACES_MAX = 5
 PODS_MAX = 5
 SNAPSHOT_IDS_MAX = 3
 
-# -----------------------------------------------------------------------------
 # Analysis loop budget (design Caps: the per-request fit check and the wall reserve)
-# -----------------------------------------------------------------------------
 NUM_PREDICT_LOOP = 400
 NUM_PREDICT_EMIT = 1024
 PER_STEP_GROWTH = 735
@@ -602,9 +572,7 @@ STRIKE_TOOL_ERRORS = (
     TOOL_ERROR_UNKNOWN_NAMESPACE,
 )
 
-# -----------------------------------------------------------------------------
 # Fast mode: rules (rules.py) decide every insight from the gathered tool results
-# -----------------------------------------------------------------------------
 FAST_STATUS_MAX = 3
 FAST_HISTORY_LIMIT = 5
 FAST_EVENTS_SINCE_MIN = 60
@@ -641,9 +609,7 @@ CORRELATION_DETAIL_TEMPLATE = ": {field} {old}\u2192{new}"
 CORRELATION_SUFFIX_TEMPLATE = " It began {}."
 CHANGE_PARAM_TEMPLATE = "{field} {old}\u2192{new}"
 
-# -----------------------------------------------------------------------------
 # Incident messages (messages.py): sub-reason, params, server title/summary
-# -----------------------------------------------------------------------------
 REASON_SEPARATOR = "."
 REASON_FAILED_CREATE = "FailedCreate"
 REASON_PREEMPTED = "Preempted"
@@ -916,9 +882,7 @@ NARRATE_WORD_PATTERN = r"\b{}"
 TIMING_GATHER = "gather"
 TIMING_RULES = "rules"
 
-# -----------------------------------------------------------------------------
 # Review (review.py gathers read-only, recommendations.py decides, insights.py merges)
-# -----------------------------------------------------------------------------
 K8S_SERVICES_PATH = "/api/v1/namespaces/{namespace}/services"
 K8S_PDB_PATH = "/apis/policy/v1/namespaces/{namespace}/poddisruptionbudgets"
 K8S_HPA_PATH = "/apis/autoscaling/v2/namespaces/{namespace}/horizontalpodautoscalers"
@@ -1004,9 +968,7 @@ IMAGES_SCAN_SCANNED = "scanned"
 IMAGES_SCAN_STALE_S = 8 * 86400
 IMAGES_VERSION_CHANGE_WINDOW_S = 7 * 86400
 
-# -----------------------------------------------------------------------------
 # Recommendations (recommendations.py): the 62 v1 rules and their server texts
-# -----------------------------------------------------------------------------
 NEAR_LIMIT_RATIO = 0.9
 OVERPROVISION_RATIO = 0.3
 UNDERPROVISION_RATIO = 1.2
@@ -1294,9 +1256,7 @@ RECOMMENDATION_TEXT = {
         "ports, so it admits traffic from anywhere."),
 }
 
-# -----------------------------------------------------------------------------
 # Worker (one asyncio task; jobs strictly sequential)
-# -----------------------------------------------------------------------------
 GROUP_START_ID = "0"
 STREAM_NEW_MESSAGES = ">"
 REDIS_BUSYGROUP = "BUSYGROUP"
@@ -1349,14 +1309,10 @@ LOG_SWEEP = "sweep due={} reviewed={} removed={}"
 LOG_SWEEP_FAILED = "sweep tick failed: {}"
 LOG_SWEEP_LIST_FAILED = "sweep: application list unavailable, tick skipped: {}"
 
-# -----------------------------------------------------------------------------
 # In-process SSE fan-out
-# -----------------------------------------------------------------------------
 SSE_QUEUE_MAX = 32
 
-# -----------------------------------------------------------------------------
 # Model runtime state, pulls and validation
-# -----------------------------------------------------------------------------
 PULL_PROGRESS_INTERVAL_S = 1
 LOG_PULL_FAILED = "model pull failed: {}"
 LOG_PRUNE_FAILED = "model delete failed: {}"

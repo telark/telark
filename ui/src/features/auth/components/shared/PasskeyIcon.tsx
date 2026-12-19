@@ -6,9 +6,7 @@ interface PasskeyIconProps {
   style?: React.CSSProperties;
 }
 
-// Approximation of the FIDO Alliance passkey icon
-// (https://fidoalliance.org/wp-content/uploads/2023/10/passkey-icon-black.svg)
-// Replace SVG paths with the official asset once available in /public.
+// Approximation of the FIDO Alliance passkey icon.
 export const PasskeyIcon: React.FC<PasskeyIconProps> = ({
   size = 18,
   color = 'currentColor',

@@ -1,20 +1,11 @@
 """Checks for the insight store's Redis calls: the document, inflight, cooldowns, job ACKs.
-
-Discovery reads the same document key, so the key format, the TTL and the legacy
-rule must match the Go side (insights.DocumentKey, discovery cache.go).
-
-Run: python -m pytest tests/test_insights_cov.py
-"""
+The key format and the TTL must match the Go side (insights.DocumentKey, discovery cache.go)."""
 
 import asyncio
 import json
-import os
-import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from analysis.insights import InsightStore  # noqa: E402
-from core.constants import (  # noqa: E402
+from analysis.insights import InsightStore
+from core.constants import (
     ANALYZER_AUTO_COOLDOWN_SEC,
     ANALYZER_MANUAL_COOLDOWN_SEC,
     CONSUMER_GROUP,
@@ -23,8 +14,8 @@ from core.constants import (  # noqa: E402
     RUN_STATUS_DONE,
     STREAM_JOBS,
 )
-from core.models import AppInsights, Insight, LastRun  # noqa: E402
-from fakes import FakeRedis  # noqa: E402
+from core.models import AppInsights, Insight, LastRun
+from fakes import FakeRedis
 
 KEY = "analyzer:shop:api"
 

@@ -30,6 +30,7 @@ describeAccessPage<Group>({
   mockPage: mockGroupsPage,
   listRoute: Endpoints.GROUPS.GET_ALL,
   emptyTitle: L.MESSAGES.NO_GROUPS_TITLE,
+  editFromView: true,
   deleteRoute: { service: 'auth', endpoint: Endpoints.GROUPS.CLEANUP },
   ...standardDeleteFlows<Group>(L, () => L.MESSAGES.DELETED),
 });

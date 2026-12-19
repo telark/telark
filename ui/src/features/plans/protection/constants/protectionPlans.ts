@@ -26,11 +26,8 @@ export const PROTECTION_PLANS_CONSTANTS = {
       DEFAULT: 760,
       BULK: 760,
     },
-    // Natural width of the plans list row, from Geist advance widths calibrated
-    // against the applications row: count + 7 phase pills with counts (~740px)
-    // + filter + search + organize + create is ~1210px. Below this the pills
-    // fold into one control; the labeled buttons (measured ~500px with the pills
-    // folded) fall back to icons only below DEFAULT.
+    // Natural row width (count, 7 phase pills, filter, search, organize, create): ~1210px. Below it
+    // the pills fold into one control; below DEFAULT the buttons go icon-only.
     LIST_TOOLBAR_COMPACT_WIDTH: {
       QUICK_FILTER: 1230,
       DEFAULT: 520,
@@ -236,18 +233,20 @@ export const PROTECTION_PLANS_CONSTANTS = {
       DUPLICATE_SUCCESS: 'Plan duplicated.',
       DUPLICATE_ERROR: 'Failed to duplicate plan.',
       CANCEL_SUCCESS: (name: string) => `Plan "${name}" canceled.`,
-      CANCEL_ERROR: 'Failed to cancel plan.',
       DELETE_SUCCESS: (name: string) => `Plan "${name}" deleted.`,
-      DELETE_ERROR: 'Failed to delete plan.',
       CREATE_ERROR: 'Failed to create plan.',
       UPDATE_SUCCESS: (name: string) => `Plan "${name}" updated.`,
       UPDATE_ERROR: 'Failed to update plan.',
       REACTIVATE_SUCCESS: (name: string) => `Plan "${name}" reactivated.`,
-      REACTIVATE_ERROR: 'Failed to reactivate plan.',
+      ERRORS: {
+        cancel: 'Failed to cancel plan.',
+        reactivate: 'Failed to reactivate plan.',
+        delete: 'Failed to delete plan.',
+        approved: 'Failed to approve plan.',
+        rejected: 'Failed to reject plan.',
+      },
       APPROVE_SUCCESS: (name: string) => `Plan "${name}" approved.`,
-      APPROVE_ERROR: 'Failed to approve plan.',
       REJECT_SUCCESS: (name: string) => `Plan "${name}" rejected.`,
-      REJECT_ERROR: 'Failed to reject plan.',
     },
     HEALTH_LABELS: {
       unknown: 'Unknown',
@@ -619,16 +618,13 @@ export const REPORTS_LIST = {
 
 export { CARD_LAYOUT } from '../../../../constants';
 
-/**
- * Chip text per template: the card names the operation a plan refuses, so
- * "Storage" alone never leaves the reader guessing which change is blocked.
- */
 // Per policy param key: the backend's templates take image patterns and tags.
 export const POLICY_PARAM_LIMITS: Record<string, { MAX: number; ITEMS: number }> = {
   imagePatterns: INPUT_LIMITS.IMAGE_PATTERN,
   tags: INPUT_LIMITS.POLICY_TAG,
 };
 
+// Chip text per template: names the operation a plan refuses, never a bare "Storage".
 export const POLICY_CHIP_LABEL: Record<string, string> = {
   'block-create': 'Creating any resource',
   'block-update': 'Updating any resource',

@@ -1,29 +1,18 @@
-"""Checks for the analyzer: the deep loop (fit check, wall reserve, 2-strike abort, EMIT decode, failure map)
-and the fast path (gather + rules, one tool-less narration that never fails the run).
-
-Ollama is a scripted httpx.MockTransport that answers /api/chat in order and
-records every request; tools.invoke is replaced by canned ToolResults; the clock
-is a list and sleep is injected, so no test waits or reaches a model.
-
-Run: python -m pytest tests/test_analyzer_cov.py
-"""
+"""Checks for the analyzer: deep loop (fit check, wall reserve, 2-strike abort, EMIT decode, failure map), fast path.
+Ollama is a scripted httpx.MockTransport, tools.invoke returns canned ToolResults, the clock and sleep are injected."""
 
 import asyncio
 import json
-import os
-import sys
 from datetime import UTC, datetime, timedelta
 from typing import get_args
 
 import httpx
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-import tools  # noqa: E402
-from analysis import analyzer, insights, messages  # noqa: E402
-from core.models import AppInsights, Candidate, ChatMessage, Emitted, EvidenceRef, Job, Run, ToolResult  # noqa: E402
-from prompts.analyzer_prompt import (  # noqa: E402
+import tools
+from analysis import analyzer, insights, messages
+from core.models import AppInsights, Candidate, ChatMessage, Emitted, EvidenceRef, Job, Run, ToolResult
+from prompts.analyzer_prompt import (
     EMIT_MESSAGE,
     EMIT_SCHEMA,
     NARRATE_SYSTEM,
@@ -32,9 +21,9 @@ from prompts.analyzer_prompt import (  # noqa: E402
     narrate_schema,
     user_message,
 )
-from providers import ollama  # noqa: E402
-from tools import k8s_tools  # noqa: E402
-from tools.k8s_tools import K8s  # noqa: E402
+from providers import ollama
+from tools import k8s_tools
+from tools.k8s_tools import K8s
 
 JOB = Job(namespace="shop", name="shop", trigger="incident", generation=7)
 
@@ -363,7 +352,6 @@ def test_prompt_contract():
     assert props["evidence"]["items"]["properties"]["type"]["enum"] == ["change", "snapshot", "event", "workload"]
 
 
-# ---- fast path: gather + rules ------------------------------------------------------------
 NOW = datetime(2026, 9, 24, 12, 0, tzinfo=UTC)
 POD = "api-7d9f8b6c5-x2k4q"
 FAST_APP = {
@@ -520,7 +508,6 @@ def test_same_workload_in_two_namespaces_both_broken(monkeypatch, tmp_path):
     assert {c.kind for c in cards} == {"crashloop"}
 
 
-# ---- fast path: narration -----------------------------------------------------------------
 def _candidate(subject="deployment/api"):
     return Candidate(subject=subject, kind="crashloop", severity="critical", confidence="high",
                      evidence=[EvidenceRef(type="workload", ref="workload:" + subject)], title="t", summary="s",
@@ -653,7 +640,6 @@ def test_narrate_prompt_contract():
     assert script.bodies[0]["options"]["num_predict"] == 16 + 120 * 2
 
 
-# ---- narration fact check: numbers, the sub-reason phrase, other kinds' symptoms (S5) --------------------------
 def _pull_candidate():
     params = {"workload": "api", "namespace": "shop", "pod": "api-7d9f-x2", "container": "api", "image": "nginx:1.99",
               "registry": "docker.io", "ready": "0", "desired": "2", "message": "nginx:1.99: not found"}

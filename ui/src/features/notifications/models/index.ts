@@ -1,6 +1,5 @@
 export type {
   Notification,
-  NotificationSeverity,
   NotificationListData,
   NotificationListResponse,
   NotificationMutationResponse,

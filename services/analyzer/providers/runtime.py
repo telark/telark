@@ -1,10 +1,5 @@
-"""Model runtime state: the one place that probes Ollama and pulls models.
-
-check() never pulls. start_pull has exactly two callers: ensure_model (the
-worker's run path and the config poll) and the runtime/pull route. Every change of state, model,
-reason or enabled publishes runtime.changed. On the bundled runtime the other catalog models but the
-default are deleted before a pull and, from the config poll, once the configured model is ready.
-"""
+"""Model runtime: the one place that probes Ollama and pulls models. check() never pulls; start_pull's only callers are
+ensure_model and runtime/pull. The bundled runtime deletes non-default catalog models before a pull and once ready."""
 
 from __future__ import annotations
 

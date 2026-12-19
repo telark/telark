@@ -20,10 +20,8 @@ export interface HealthStoreBinding {
 // Generic on purpose: views show this text, and the UI never names internal services.
 const SERVICE_UNAVAILABLE_MESSAGE = 'Service is temporarily unavailable. Try again in a moment.';
 
-// Thunks reject with a string, so the CircuitOpenError instance is gone by the
-// time a view decides how to render it. These survive that boundary.
-// Both the raw CircuitOpenError text and the userFacingMessage rewrite of it
-// reach views, depending on whether the thunk passed the message through.
+// Thunks reject with a string, so views match the CircuitOpenError text (raw or rewritten by
+// userFacingMessage) instead of the instance.
 const SERVICE_UNAVAILABLE_MARKERS = [
   'is temporarily unavailable',
   'Service temporarily unavailable',

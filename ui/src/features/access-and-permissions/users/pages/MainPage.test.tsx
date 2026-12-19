@@ -1,7 +1,15 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { Endpoints } from '../../../../constants';
-import { mockEmptyEndpoint, permissionsSeed, searchList } from '../../../../test';
+import { Endpoints, SLIDE_OUT } from '../../../../constants';
+import {
+  mockEmptyEndpoint,
+  mockEmptyLists,
+  permissionsSeed,
+  pickMenuItem,
+  searchList,
+} from '../../../../test';
+import { findPanel } from '../../../../test/helpers/panel';
+import { CapitalizeFirstLetter } from '../../../../utils/helpers/format';
 import {
   confirmDialog,
   describeAccessPage,
@@ -99,6 +107,27 @@ describe('users page list', () => {
     expect(
       screen.getByRole('button', { name: new RegExp(L.TOOLBAR.CREATE.BUTTON_LABEL) }),
     ).toBeDisabled();
+  });
+});
+
+describe('users page manage panels', () => {
+  it.each([
+    ['roles', L.TOOLBAR.MANAGE.ITEMS.MANAGE_ROLES, L.PANELS.MANAGE_ROLE.TITLE],
+    ['groups', L.TOOLBAR.MANAGE.ITEMS.MANAGE_GROUPS, L.PANELS.MANAGE_GROUP.TITLE],
+  ])('opens the manage %s panel for the one selected member', async (_, item, title) => {
+    const target = buildUser();
+    mockEmptyLists('exporter', [Endpoints.CATEGORIES.GET_BY_SCOPE('roles')]);
+    const { user } = renderUsers([target]);
+    await pickMenuItem(user, L.TOOLBAR.MORE, L.TOOLBAR.BULK.SELECT);
+    await user.click(within(await findRow(target.username)).getByRole('checkbox'));
+
+    await pickMenuItem(user, L.TOOLBAR.MANAGE.BUTTON_LABEL, item);
+
+    expect(
+      await within(await findPanel()).findByText(
+        SLIDE_OUT.ENTITY_TITLE(title, CapitalizeFirstLetter(target.fullname)),
+      ),
+    ).toBeInTheDocument();
   });
 });
 

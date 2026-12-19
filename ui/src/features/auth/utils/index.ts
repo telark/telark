@@ -23,7 +23,6 @@ export {
 } from './session/user';
 export { isSessionExpired, validateSession } from './session/validation';
 export { useSessionExpirationCheck } from './session/expiration';
-export type { UseSessionExpirationCheckOptions } from './session/expiration';
 export { isSignedIn, getCurrentSessionName } from './session/token';
 
 export { handleAuthError } from './shared/errors';
@@ -41,7 +40,6 @@ export {
 } from './webauthn/extraction';
 export {
   addBase64Padding,
-  convertCredentialDescriptor,
   convertCredentialDescriptors,
   handleWebAuthnError,
   isErrorName,

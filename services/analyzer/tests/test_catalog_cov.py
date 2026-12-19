@@ -1,20 +1,13 @@
-"""Checks for the model catalog: the file's rules, the license and pull decisions and the generated docs.
-
-Run: python -m pytest tests/test_catalog_cov.py
-"""
+"""Checks for the model catalog: the file's rules, the license and pull decisions and the generated docs."""
 
 import json
-import os
-import sys
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from core import catalog as C  # noqa: E402
-from core.config import mib  # noqa: E402
+from core import catalog as C
+from core.config import mib
 
 ROOT = Path(__file__).resolve().parents[3]
 DIGEST = "sha256:" + "a" * 64

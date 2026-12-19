@@ -81,11 +81,8 @@ const SettingsCard: React.FC<SettingsCardProps> = memo(
             {hasDescription && (
               <p
                 style={{
-                  // Off scale, kept exact: margin 1 (NONE to XXS).
-                  // The negative pull is tuned for a bare heading's leading; a
-                  // titleBadge sits in the row as a real box with no such
-                  // leading, so it needs a normal positive gap instead or the
-                  // pull drags this text up under the badge.
+                  // Off scale, kept exact: margin 1 (NONE to XXS). A titleBadge has no heading
+                  // leading, so it takes a positive gap instead of the negative pull.
                   margin: descriptionMargin(title.length > 0, titleBadge != null),
                   fontSize: CONTENT.CARD_DESCRIPTION_FONT_SIZE,
                   color: DEFAULT_COLORS.TEXT_MUTED,

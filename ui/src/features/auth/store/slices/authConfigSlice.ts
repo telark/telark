@@ -1,4 +1,4 @@
-import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { getAuthConfig } from '../../clients';
 import { extractErrorMessage } from '../../../../utils/helpers/format';
 import { STORE_ACTIONS, STORE_ERRORS, STORE_MESSAGES } from '../../../../constants/store/store';
@@ -37,13 +37,7 @@ export const ensureAuthConfigThunk = createAsyncThunk<void, void, { state: RootS
 const authConfigSlice = createSlice({
   name: 'authConfig',
   initialState,
-  reducers: {
-    setAuthConfig(state, action: PayloadAction<AuthConfigData | null>) {
-      state.data = action.payload;
-      state.error = null;
-      state.initialized = true;
-    },
-  },
+  reducers: {},
   extraReducers: (builder) => {
     builder
       .addCase(fetchAuthConfigThunk.pending, (state) => {
@@ -66,7 +60,6 @@ const authConfigSlice = createSlice({
   },
 });
 
-export const { setAuthConfig } = authConfigSlice.actions;
 export default authConfigSlice.reducer;
 
 export const selectAuthConfigState = (s: RootState) => s.authConfig;

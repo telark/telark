@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Endpoints } from '../../../../constants';
-import { permissionsSeed, searchList } from '../../../../test';
+import { clickAction, permissionsSeed, searchList } from '../../../../test';
 import { describeAccessPage, findRow } from '../../../../test/contracts/accessPage';
 import { buildRole } from '../../../../test/factories/roles';
 import { mockRolesPage, renderRoles } from '../../../../test/helpers/accessPages';
+import { findPanel } from '../../../../test/helpers/panel';
 import { ROLES_CONSTANTS } from '../constants';
 import type { Role } from '../models';
 import MainPage from './MainPage';
@@ -19,6 +20,7 @@ describeAccessPage<Role>({
   mockPage: mockRolesPage,
   listRoute: Endpoints.ROLES.GET_ALL,
   emptyTitle: RL.NO_ROLES_TITLE,
+  editFromView: true,
   deleteRoute: { service: 'auth', endpoint: Endpoints.ROLES.CLEANUP },
   rowDelete: {
     action: RL.ACTIONS.DELETE,
@@ -48,6 +50,22 @@ describe('roles page search', () => {
 
     await waitFor(() => expect(screen.queryByText(dropped.name)).not.toBeInTheDocument());
     expect(screen.getByText(kept.name)).toBeInTheDocument();
+  });
+});
+
+describe('roles page create', () => {
+  it('opens the create panel from the toolbar', async () => {
+    const { user } = renderRoles([buildRole({ name: 'listed_role' })]);
+    await findRow(/listed_role/);
+
+    await clickAction(user, RL.TOOLBAR.CREATE.BUTTON_LABEL);
+
+    expect(
+      await within(await findPanel()).findByRole('button', {
+        name: RL.PANELS.CREATE.SUBMIT_BUTTON,
+        hidden: true,
+      }),
+    ).toBeInTheDocument();
   });
 });
 

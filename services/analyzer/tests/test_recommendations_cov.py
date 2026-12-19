@@ -1,28 +1,17 @@
-"""Checks for recommendations.py: all 62 v1 rules, each with a positive, a negative and a false-positive-guard
-fixture, plus the registry, family completeness, the hardened base, severities, suggestions and secret hygiene.
-
-A wrong recommendation costs trust in every other one, so each rule is pinned by three
-inputs built from the V3 hardened base (tests/specs.py) with one field changed.
-
-Run: python -m pytest tests/test_recommendations_cov.py
-"""
+"""Checks for recommendations.py: each rule's positive, negative and false-positive-guard fixtures, the registry,
+family completeness, severities, secret hygiene. Each fixture changes one field of the hardened base (specs.py)."""
 
 import copy
-import os
-import sys
 from datetime import timedelta
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from analysis import insights, messages  # noqa: E402
-from analysis import recommendations as R  # noqa: E402
-from analysis.review import Scan  # noqa: E402
-from core.constants import RECOMMENDATION_TEXT, RFC3339_FORMAT  # noqa: E402
-from core.models import AppInsights, Insight  # noqa: E402
-from specs import (  # noqa: E402
+from analysis import insights, messages
+from analysis import recommendations as R
+from analysis.review import Scan
+from core.constants import RECOMMENDATION_TEXT, RFC3339_FORMAT
+from core.models import AppInsights, Insight
+from specs import (
     ALL,
     IMAGE,
     NOW,

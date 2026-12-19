@@ -1,28 +1,18 @@
-"""Checks for the Ollama client: protocol flags on the chat body and the error map.
-
-The flags pin the runtime behavior the loop relies on (no streaming, no
-thinking, no silent truncation or context shift), and the error map decides
-which runtime state and lastRun.error the UI shows.
-
-Run: python -m pytest tests/test_ollama_cov.py
-"""
+"""Checks for the Ollama client: chat-body flags (no streaming, thinking, truncation, context shift), the error map.
+The error map decides which runtime state and lastRun.error the UI shows."""
 
 import asyncio
 import functools
 import importlib
 import json
-import os
 import socket
-import sys
 
 import httpx
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from core import config  # noqa: E402
-from core.models import ChatMessage, ToolCall  # noqa: E402
-from providers import ollama  # noqa: E402
+from core import config
+from core.models import ChatMessage, ToolCall
+from providers import ollama
 
 _MESSAGES = [ChatMessage(role="system", content="s"), ChatMessage(role="user", content="u")]
 _TOOLS = [{"type": "function", "function": {"name": "get_app_overview"}}]

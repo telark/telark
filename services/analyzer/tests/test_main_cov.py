@@ -1,20 +1,8 @@
-"""Checks for main.py: the worker task (stream consumer, drops, deep and fast runs, recovery
-path), the config poll, the lifespan wiring and the entry point.
-
-Redis is tests/fakes.FakeRedis whose stream raises Drained once nothing is left to
-read (that ends worker_loop), Ollama is tests/fakes.FakeOllama (its /api/chat is the
-fast narration), and exporter.current, exporter.get_application, analyzer.run_analysis
-and analyzer.gather_rules are monkeypatched. Sleeps and the clock are injected, so no
-test waits or reaches a model.
-
-Run: python -m pytest tests/test_main_cov.py
-"""
+"""Checks for main.py: the worker (consumer, drops, deep and fast runs, recovery), config poll, lifespan, entry point.
+Redis is FakeRedis (Drained ends worker_loop), Ollama FakeOllama; exporter/analyzer calls patched, clock injected."""
 
 import asyncio
-import hashlib
-import os
 import ssl
-import sys
 from types import SimpleNamespace
 
 import certifi
@@ -22,11 +10,9 @@ import httpx
 import pytest
 from redis import ConnectionError as RedisConnectionError
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-import main  # noqa: E402
-from analysis import analyzer, review  # noqa: E402
-from core import constants, exporter  # noqa: E402
+import main
+from analysis import analyzer, review
+from core import constants, exporter
 
 REVIEW_AFTER_RUN = main._review_after_run
 from analysis.insights import insight_id  # noqa: E402
@@ -763,7 +749,6 @@ def test_run_configures_logging_then_serves(monkeypatch):
     assert calls == [main.LOG_LEVEL, "serve"]
 
 
-# ---- fast mode: rules first, one narration, two writes -------------------------------------
 class Recording(Stream):
     """Keeps every write of the api document, so a test sees the run's intermediate state."""
 
@@ -909,26 +894,6 @@ def test_deep_run_reports_a_load_refused_for_memory(monkeypatch):
     assert (env.doc().lastRun.error, env.state.runtime.status.reason) == ("", "")
 
 
-def test_upgrade_keeps_one_card_per_incident(monkeypatch):
-    """A document written before incident ids named the workload namespace, then a run of the new code."""
-    def legacy(subject):
-        return hashlib.sha256(f"shop|api|{subject}".encode()).hexdigest()[:16]
-
-    api = _card(legacy("deployment/api"), "deployment/api")
-    api.params = {"workload": "api", "namespace": "shop"}  # a fast-mode card
-    web = _card(legacy("deployment/web"), "deployment/web")  # a deep-mode card: no params
-    env = _fast(monkeypatch)
-    env.put(AppInsights(insights=[api, web], version=1))
-    env.add("manual")
-    env.consume()
-
-    doc = env.doc()
-    # The incident still firing keeps its card under the new id; the recovered one resolves, nothing is orphaned.
-    assert [(c.id, c.status, c.runs, c.firstSeenAt) for c in doc.insights] == [
-        (API_ID, "updated", 2, RECENT), (web.id, "resolved", 1, RECENT)]
-    assert (_api_card(doc).title, _api_card(doc).params["namespace"]) == (NARRATED[0], "shop")
-
-
 def test_fast_run_publishes_finished_once(monkeypatch):
     # Blank narration keeps the templates (nothing applied: steps 0); an existing card is an update.
     env = _fast(monkeypatch, narration=("  ", ""))
@@ -990,7 +955,6 @@ def test_run_logs_timings(monkeypatch):
     assert not any(word in line for line in lines for word in ("shop", "api", "web"))
 
 
-# ---- setup reviews: after every analysis run, and the sweep (S11) ---------------------------------------------
 import specs  # noqa: E402
 
 REC_REASON = "reliability.single_replica"

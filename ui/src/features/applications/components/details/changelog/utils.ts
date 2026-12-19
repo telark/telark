@@ -10,9 +10,7 @@ export const visibleChanges = (entry: ApplicationChangeLogEntry) =>
 
 export const hasText = (value?: string | null) => value != null && String(value).length > 0;
 
-// A rollback has no old value to diff against, so the generic
-// "field: value" form renders as "snapshot: snap-3415eeaa" and drops
-// the generation it restored. The description already states both.
+// A rollback has no old value to diff: its description already names the snapshot and generation.
 export const rollbackText = (c: ApplicationChange) =>
   hasText(c.newValue)
     ? c.description.replace(

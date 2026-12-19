@@ -167,9 +167,7 @@ const buildTheme = (pageTheme: PageTheme): ThemeConfig => {
     hashed: false,
     algorithm: pageTheme === 'dark' ? darkAlgorithm : theme.defaultAlgorithm,
     token: {
-      // The single control box style: height, radius and font for every antd
-      // Button/Input/Select/InputNumber/DatePicker. TOOLBAR_CONTROL feeds the
-      // app's own buttons from the same constants. Do not restyle these locally.
+      // The one control box style (constants/layout/controls.ts): never restyle these locally.
       controlHeight: CONTROL_HEIGHT,
       borderRadius: CONTROL_RADIUS,
       fontSize: CONTROL_FONT_SIZE,

@@ -34,9 +34,7 @@ interface AvatarStyle {
   style: Style<object>;
 }
 
-// Every @dicebear/* package installed in package.json — the picker used to
-// import only 5 of these 12, so 7 installed styles were unreachable here even
-// though UserAvatar.tsx already knew how to render them.
+// Every installed @dicebear/* style.
 const loadAvatarStyles = async (): Promise<AvatarStyle[]> => {
   const [
     avataaarsStyle,
@@ -86,11 +84,7 @@ interface AvatarOption {
   seed: string;
 }
 
-// One picker option = one {style, seed} look. The first 5 seeds are the
-// original ones, kept byte-for-byte so avatars users already saved still
-// resolve to the same picture. miniavs/open-peeps/pixel-art dropped from the
-// last row (disliked) in favor of a second/third look at the styles that
-// already read well, rather than covering every installed style for its own sake.
+// One picker option = one {style, seed} look; the first 5 seeds keep saved avatars unchanged.
 const AVATAR_OPTIONS: AvatarOption[] = [
   { key: 'avataaars-1', style: 'avataaars', seed: 'seed-avataaars-001' },
   { key: 'adventurer-1', style: 'adventurer', seed: 'seed-adventurer-002' },

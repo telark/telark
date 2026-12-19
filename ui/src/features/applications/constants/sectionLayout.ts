@@ -3,12 +3,7 @@ import { SETTINGS_CONSTANTS } from '../../settings/constants';
 
 /** Applications feature: spacing and dividers aligned with settings/content tokens. */
 export const APPLICATION_SECTION_LAYOUT = {
-  CARD_RADIUS: SETTINGS_CONSTANTS.CONTENT.CARD_BORDER_RADIUS,
   CARD_PADDING: SETTINGS_CONSTANTS.CONTENT.CARD_PADDING,
-  FIELD_LABEL_FONT_SIZE: 11,
-  FIELD_VALUE_FONT_SIZE: 13,
-  COLUMN_INNER_RADIUS: SETTINGS_CONSTANTS.CONTENT.CARD_BORDER_RADIUS,
-  TAG_CLOUD_MAX_HEIGHT_PX: 120,
   /** Env var names listed before the "+N" link that expands the rest. */
   ENV_MAX_VISIBLE: 9,
 } as const;
@@ -110,10 +105,7 @@ export const APPLICATION_RESOURCE_LIST_DEFAULT_BELOW = 5;
 export type ApplicationResourceView =
   (typeof APPLICATION_RESOURCE_VIEW)[keyof typeof APPLICATION_RESOURCE_VIEW];
 
-/**
- * Resource tree: application -> kind -> resource, drawn with elbow connectors.
- * Same containment data as the radial graph, laid out as a project structure.
- */
+/** Resource tree: application -> kind -> resource, with elbow connectors. */
 export const APPLICATION_RESOURCE_TREE = {
   /** Horizontal offset of each level; also where the connector spine sits. */
   INDENT_PX: 22,
@@ -135,11 +127,8 @@ export const APPLICATION_RESOURCE_TREE = {
   COUNT_FONT_SIZE_PX: 11,
 } as const;
 
-/**
- * Radial resource graph: the application sits at the center, each kind on a ring
- * around it, and that kind's resources orbit their kind node. The API exposes no
- * owner references, so only this containment is drawn — never inferred edges.
- */
+/** Radial graph: kinds ring the application, resources orbit their kind. Containment only: the API
+ * exposes no owner references. */
 export const APPLICATION_RESOURCE_GRAPH = {
   /** Ring radius grows with the kind count so nodes never overlap. */
   RING_RADIUS_MIN_PX: 96,

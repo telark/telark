@@ -4,7 +4,8 @@ import "github.com/telark/telark/internal/api/messages"
 
 const (
 	// Authentication Success Messages.
-	SuccessLogoutCompleted messages.Message = "session invalidated"
+	SuccessLogoutCompleted      messages.Message = "session invalidated"
+	SuccessAdminPasswordChanged messages.Message = "admin password changed"
 
 	// Server Messages.
 	SuccessServiceStarted      messages.Message = "auth service started on port %s"
@@ -46,6 +47,8 @@ const (
 
 	// Redis Messages.
 	SuccessRedisConnected messages.Message = "Redis connected successfully"
+
+	InfOIDCTrustFileMissing messages.Message = "OIDC trust file %q not found: Google sign-in stays off until it is configured"
 
 	// Passkey Log Messages.
 	LogRegistrationVerifiedSuccessfully messages.Message = "registration verified: identityHash=%s"

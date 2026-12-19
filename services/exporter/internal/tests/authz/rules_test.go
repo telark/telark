@@ -37,7 +37,7 @@ func TestRuleKeysMatchDashboardVocabulary(t *testing.T) {
 		"DELETE /api/v1/protectionplans/{id}/reports":       "protection-plans.deleteprotectionplan.deny",
 	}
 
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	for key, want := range expected {
 		requirement, found := requirements[key]
 		if !found {
@@ -53,7 +53,7 @@ func TestRuleKeysMatchDashboardVocabulary(t *testing.T) {
 // A rule naming a scope other than its own could never match, since a role's
 // rules are read from the scope's own list.
 func TestRulesBelongToTheirOwnScope(t *testing.T) {
-	for key, requirement := range authz.Requirements() {
+	for key, requirement := range authz.Requirements(true, true) {
 		if requirement.Rule == "" {
 			continue
 		}

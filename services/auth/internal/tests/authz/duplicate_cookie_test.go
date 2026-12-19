@@ -24,7 +24,7 @@ func (noSessions) GrantsForUser(string) (xauthz.Grants, error) { return xauthz.G
 // Two session cookies count as no session: logout, a Public route, still runs and clears the host-only cookie, so it
 // stays the way out, and a route that needs a session answers 401 with the code the dashboard explains.
 func TestDuplicateSessionCookies(t *testing.T) {
-	middleware, err := xauthz.New(xauthz.Config{Resolver: noSessions{}, Requirements: authz.Requirements(),
+	middleware, err := xauthz.New(xauthz.Config{Resolver: noSessions{}, Requirements: authz.Requirements(true),
 		RouteKey: router.KeyFromRequest})
 	if err != nil {
 		t.Fatal(err)

@@ -1,8 +1,9 @@
 app:
   tier: free
-  auth:
-    bootstrap:
-      admin: ""
+features:
+  rbac:
+    enabled: false
+    adminEmail: ""
 crds:
   enabled: true
   reference: ""

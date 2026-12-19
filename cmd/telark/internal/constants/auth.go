@@ -4,7 +4,7 @@ const (
 	AuthUse   = "auth"
 	AuthShort = "Enroll, recover or reset the bootstrap admin through an AuthRequest"
 	AuthLong  = "telark auth works with AuthRequest objects in the release namespace, which needs the telark-auth role " +
-		"(app.auth.request.subjects). It needs no Telark login."
+		"(features.rbac.enrollSubjects). It needs no Telark login."
 	EnrollUse   = "enroll"
 	EnrollShort = "Enroll the bootstrap admin, or recover it, and print its enrollment link"
 	EnrollLong  = "telark auth enroll creates an AuthRequest with your Kubernetes username and a one-time key, and " +
@@ -21,7 +21,7 @@ const (
 	AuthStatusUse   = "status"
 	AuthStatusShort = "Show the bootstrap account's pin and its newest request"
 	FlagEmail       = "email"
-	FlagEmailUsage  = "The bootstrap admin's email (app.auth.bootstrap.admin)"
+	FlagEmailUsage  = "The bootstrap admin's email (features.rbac.adminEmail)"
 )
 
 const (

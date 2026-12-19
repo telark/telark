@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ import (
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	bootstrapstate "github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
+	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
 	notifstorage "github.com/telark/telark/services/exporter/internal/redis/notifications"
 	"github.com/telark/telark/services/exporter/internal/routes"
@@ -292,8 +294,15 @@ func installFake(t *testing.T, seeds ...seed) *dynamicfake.FakeDynamicClient {
 	return client
 }
 
+// The bootstrap account exists only in RBAC mode; single-admin mode resolves admin's sessions alone.
 func TestMain(m *testing.M) {
 	async.Init()
+	if err := os.Setenv(constants.RBACEnabledEnv, "true"); err != nil {
+		panic(err)
+	}
+	if err := envmanager.InitRBACEnabled(); err != nil {
+		panic(err)
+	}
 	m.Run()
 }
 

@@ -5,17 +5,16 @@ Helm chart for [Telark](https://telark.io), change freezes for Kubernetes applic
 ## Install
 
 ```sh
-helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
-  --set app.auth.bootstrap.admin=test@example.com
+helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace
 ```
 
-The render fails without an admin email. The exporter's claim uses the default StorageClass ([Exporter storage](../../docs/CONFIGURATION.md#exporter-storage)). Prerequisites, first sign-in, exposure and uninstall are in the [install guide](../../docs/INSTALL.md), a guided first run in [Getting started](../../docs/getting-started.md).
+The default install has one `admin` account with a generated password; `features.rbac.enabled` with `features.rbac.adminEmail` turns on users, groups and roles, and the render fails without the email. The exporter's claim uses the default StorageClass ([Exporter storage](../../docs/CONFIGURATION.md#exporter-storage)). Prerequisites, first sign-in, exposure and uninstall are in the [install guide](../../docs/INSTALL.md), a guided first run in [Getting started](../../docs/getting-started.md).
 
-Without Kyverno, protection plans only record changes. They block changes through a Kyverno you already run (1.18 or later) or the bundled one, `kyverno.enabled=true` ([Install](../../docs/INSTALL.md#1-install)). Size the services with `app.shared.resources` and per-service `resources` ([Sizing](../../docs/CONFIGURATION.md#sizing)).
+Protection plans are opt-in (`features.protectionPlans.enabled`). Without Kyverno, they only record changes. They block changes through a Kyverno you already run (1.18 or later) or the bundled one, `kyverno.enabled=true` ([Install](../../docs/INSTALL.md#1-install)). Size the services with `app.shared.resources` and per-service `resources` ([Sizing](../../docs/CONFIGURATION.md#sizing)).
 
 ### Upgrade order
 
-With `crds.enabled=false`, upgrade `telark-crds` before `telark`: an older CRD rejects or prunes fields the services write.
+With `crds.enabled=false`, upgrade `telark-crds` before `telark`, with the same `features.*.enabled` values: an older CRD rejects or prunes fields the services write.
 
 ## Values reference
 
@@ -27,7 +26,8 @@ The values that matter. [VALUES.md](VALUES.md) is the generated index of every k
 |---|---|---|
 | `global.imagePullSecrets` | `[]` | Pull secrets for every pod, subcharts included |
 | `crds.enabled` | `true` | Install the CRDs (telark-crds subchart); `false` to manage them out of band |
-| `monitoring.serviceMonitor.enabled` | `false` | Prometheus-Operator ServiceMonitor. No service serves `/metrics`, so keep it off ([Monitoring](../../docs/CONFIGURATION.md#monitoring-prometheus)) |
+| `crds.guard.enabled` / `enforce` | `true` / `true` | Only the owning ServiceAccounts write `telark.io` resources and the OIDC trust Secret's key; `enforce: false` audits ([CRD write guard](../../docs/CONFIGURATION.md#crd-write-guard)) |
+| `crds.guard.extraAllowedUsers` | `[]` | Emergency usernames the guard also allows |
 | `ingress.enabled` / `gateway.enabled` | `false` | Ingress, or Gateway API `HTTPRoute`, for the dashboard; routes to `ingress.service` / `gateway.service` (default `ui`) ([Access the dashboard](../../docs/INSTALL.md#access-the-dashboard)) |
 | `kyverno.enabled` | `false` | Install the bundled Kyverno, which enforces plans. `false` uses a Kyverno you run, else plans only record |
 | `kyverno.features.forceFailurePolicyIgnore.enabled` | `true` | Bundled Kyverno's webhooks fail open: enforcement is best-effort while it is down ([fail-open](../../docs/CONFIGURATION.md#policy-engine-fail-open)) |
@@ -46,10 +46,8 @@ The values that matter. [VALUES.md](VALUES.md) is the generated index of every k
 |---|---|---|
 | `app.name` | `telark` | Resource-name prefix |
 | `app.namespace` | `telark` | Must match the release namespace (`-n`), or Valkey splits from the services |
-| `app.image.registry` / `pullPolicy` / `pullSecrets` | `ghcr.io/telark` / `Always` / `[]` | Service images and their pull settings |
+| `app.image.registry` / `pullPolicy` | `ghcr.io/telark` / `Always` | Service images and their pull policy |
 | `app.image.kubectl` | `registry.k8s.io/kubectl:v1.37.1@sha256:…` | Image of the bundled Kyverno's uninstall hooks ([Uninstall](../../docs/INSTALL.md#uninstall)); mirror it air-gapped |
-| `app.security.crdGuard.enabled` / `enforce` | `true` / `true` | Only the owning ServiceAccounts write `telark.io` resources and the OIDC trust Secret's key; `enforce: false` audits ([CRD write guard](../../docs/CONFIGURATION.md#crd-write-guard)) |
-| `app.security.crdGuard.extraAllowedUsers` | `[]` | Emergency usernames the guard also allows |
 | `app.security.networkPolicy.enabled` | `true` | Default-deny ingress for Telark pods, egress rules for the registry reader; needs an enforcing CNI ([Network policies](../../docs/CONFIGURATION.md#network-policies)) |
 | `app.security.networkPolicy.privateRegistryCIDRs` | `[]` | Private registry and mirror ranges the scanner and registry reader may reach on their `egressPorts` ([Network policies](../../docs/CONFIGURATION.md#network-policies)) |
 | `app.security.exec.allowedUsers` | `[]` | The only usernames the always-on `<app.name>-pod-exec` policy lets exec, attach or debug in the release namespace ([Exec](../../docs/CONFIGURATION.md#exec-into-telark-pods)) |
@@ -71,32 +69,31 @@ Reports share the exporter's claim with snapshots ([Exporter storage](../../docs
 - **Formats:** HTML, Markdown, JSON, CSV; users appear as ids.
 - **Retention:** per plan, 10 on-demand and the newest 100 window reports, deleted with the plan unless kept. At up to 16 MiB each, a busy repeating plan holds about 1.6 GiB.
 
-#### `app.auth.bootstrap`
+### `features`
+
+Both features are off by default ([Optional features](../../docs/CONFIGURATION.md#optional-features)).
 
 | Key | Default | Description |
 |---|---|---|
-| `app.auth.bootstrap.admin` | `""` | The one bootstrap admin's email, required. Only `telark auth enroll` creates and recovers it, only `telark auth reset` resets it; SSO and self-registration never grant Admin. `BOOTSTRAP_ADMIN` ([First admin](../../docs/INSTALL.md#2-first-admin)) |
-| `app.auth.bootstrap.deviceBoundOnly` | `false` | Bootstrap account accepts only passkeys that can't be synced; register one first ([Device-bound](../../docs/CONFIGURATION.md#device-bound-bootstrap-passkeys)) |
-| `app.auth.request.waitHours` | `24` | Hours an auth request waits before completing on its own (at least 1) ([Recovery requests](../../docs/CONFIGURATION.md#recovery-requests)) |
-| `app.auth.request.subjects` | `[]` | `{kind: User\|Group, name}` entries bound to ClusterRole `telark-auth` (may run `telark auth enroll`). Never grants `telark-auth-reset`, which the chart binds to nobody ([AuthRequest objects](../../docs/CONFIGURATION.md#authrequest-objects)) |
+| `features.rbac.enabled` | `false` | `false`: one built-in `admin` with a generated password ([Single admin](../../docs/CONFIGURATION.md#single-admin)). `true`: users, groups, roles and the bootstrap account, and the `Group`, `Passkey` and `AuthRequest` CRDs. `RBAC_ENABLED` |
+| `features.protectionPlans.enabled` | `false` | `true` reconciles plans, renders their Kyverno policies and installs the `ProtectionPlan` CRD. Independent of `kyverno.enabled`. `PROTECTION_PLANS_ENABLED` |
 
-#### `app.auth.oidc`
+#### `features.rbac`
 
-Google SSO settings live on TelarkConfig (Settings). Its pinned keys live in `<fullname>-oidc-trust-secret` (key `googleJwkJson`), rendered empty, read back on upgrade and written by the exporter.
+Read only with `features.rbac.enabled`, except `passkey.origin` and `passkey.name`.
 
 | Key | Default | Description |
 |---|---|---|
-| `app.auth.oidc.existingSecret` | `""` | Your own Secret instead, for [GitOps](../../docs/CONFIGURATION.md#gitops-cluster-less-renders); others may create it only with an empty key |
+| `features.rbac.adminEmail` | `""` | The one bootstrap admin's email, required when enabled. Only `telark auth enroll` creates and recovers it, only `telark auth reset` resets it; SSO and self-registration never grant Admin. `BOOTSTRAP_ADMIN` ([First admin](../../docs/INSTALL.md#2-first-admin)) |
+| `features.rbac.deviceBoundOnly` | `false` | Bootstrap account accepts only passkeys that can't be synced; register one first ([Device-bound](../../docs/CONFIGURATION.md#device-bound-bootstrap-passkeys)) |
+| `features.rbac.enrollWaitHours` | `24` | Hours an auth request waits before completing on its own (at least 1) ([Recovery requests](../../docs/CONFIGURATION.md#recovery-requests)) |
+| `features.rbac.enrollSubjects` | `[]` | `{kind: User\|Group, name}` entries bound to ClusterRole `telark-auth` (may run `telark auth enroll`). Never grants `telark-auth-reset`, which the chart binds to nobody ([AuthRequest objects](../../docs/CONFIGURATION.md#authrequest-objects)) |
+| `features.rbac.oidc.existingSecret` | `""` | Your own Secret for Google's pinned keys instead of `<fullname>-oidc-trust-secret` (key `googleJwkJson`, rendered empty, written by the exporter), for [GitOps](../../docs/CONFIGURATION.md#gitops-cluster-less-renders); others may create it only with an empty key. Google SSO settings live on TelarkConfig (Settings) |
+| `features.rbac.passkey.id` | `""` | `RP_ID`. Empty follows the request host. Required with `ingress.enabled` or `gateway.enabled` when RBAC is on |
+| `features.rbac.passkey.name` | `"Dashboard App"` | `RP_NAME`, shown by the authenticator |
+| `features.rbac.passkey.origin` | `""` | `RP_ORIGIN`, comma-separated. Empty follows `Origin` (the RP host or a subdomain). Required with ingress or gateway in both modes. All `https://` = cookie `__Host-telark_session`, else `telark_session` ([Passkeys and HTTPS](../../docs/INSTALL.md#passkeys-and-https)) |
 
-#### `app.auth.passkey`
-
-WebAuthn relying party. Self-registration is a Settings toggle (TelarkConfig `selfRegistration.enabled`, off), not a value.
-
-| Key | Default | Description |
-|---|---|---|
-| `app.auth.passkey.id` | `""` | `RP_ID`. Empty follows the request host. Required with `ingress.enabled` or `gateway.enabled` |
-| `app.auth.passkey.name` | `"Dashboard App"` | `RP_NAME`, shown by the authenticator |
-| `app.auth.passkey.origin` | `""` | `RP_ORIGIN`, comma-separated. Empty follows `Origin` (the RP host or a subdomain). Required with ingress or gateway. All `https://` = cookie `__Host-telark_session`, else `telark_session` ([Passkeys and HTTPS](../../docs/INSTALL.md#passkeys-and-https)) |
+Self-registration is a Settings toggle (TelarkConfig `selfRegistration.enabled`, off), not a value.
 
 ### `app.serviceDefaults`
 
@@ -145,10 +142,12 @@ Only operator settings are variables below; internal tuning is in code.
 - `SNAPSHOTS_PVC_NAME` / `REPORTS_PVC_NAME` (the exporter's claim): the shared claim; `GET reports/storage` reports its capacity. `*_NAMESPACE` = `app.namespace`.
 - `EXPORTER_K8S_CLIENT_QPS` / `BURST` (`50` / `100`): client limits for CRD-write fanout.
 - `SNAPSHOT_GC_INTERVAL_SEC` (`3600`): sweep of unreferenced snapshots and orphan reports older than 1 h; `0` = off.
-- `BOOTSTRAP_ADMIN` / `BOOTSTRAP_DEVICE_BOUND_ONLY` / `AUTH_REQUEST_WAIT_HOURS` (from `app.auth`): a session can't give the bootstrap email to another user (403); a non-boolean device flag stops the exporter.
+- `RBAC_ENABLED` / `PROTECTION_PLANS_ENABLED` (from `features.*.enabled`): read once at start; a missing or unparsable value stops the service.
+- `BOOTSTRAP_ADMIN` / `BOOTSTRAP_DEVICE_BOUND_ONLY` / `AUTH_REQUEST_WAIT_HOURS` (from `features.rbac`): a session can't give the bootstrap email to another user (403); a non-boolean device flag stops the exporter.
 - `SESSION_EXPIRY` (auth's value): upper bound of a bootstrap session, in hours; not a whole number ≥ 1 stops the exporter.
 - `AUTH_REQUEST_RETENTION_DAYS` (`30`): age at which `AuthRequest` objects are deleted.
-- `OIDC_TRUST_SECRET_NAME` (tpl): follows `app.auth.oidc.existingSecret`.
+- `OIDC_TRUST_SECRET_NAME` (tpl): follows `features.rbac.oidc.existingSecret`, rendered only with RBAC on.
+- `ADMIN_CREDENTIAL_SECRET_NAME` / `INITIAL_ADMIN_SECRET_NAME` (tpl): the Secrets of the single admin's password hash and initial password, rendered only with RBAC off.
 
 #### `services.discovery.env`
 
@@ -238,7 +237,7 @@ Discovery filters and pages every app's incidents and recommendations (`GET /api
 
 - `REDIS_DB` / `REDIS_POOL_SIZE` (`1` / `16`): keep the pool well above the cleanup workers (three types).
 - `CLEANUP_WORKERS_PER_TYPE` (`2`): cleanup workers per type.
-- `BOOTSTRAP_ADMIN` (`app.auth.bootstrap.admin`): bare-email passkey registration refuses it.
+- `BOOTSTRAP_ADMIN` (`features.rbac.adminEmail`): bare-email passkey registration refuses it.
 - `ENROLL_INVITE_TTL_SEC` (`3600`): enrollment link lifetime; a new link revokes the old ([Enrollment links](../../docs/CONFIGURATION.md#enrollment-links)).
 - `SESSION_EXPIRY` (`24`): session hours; also bounds bootstrap sessions.
 - `RATE_LIMIT_PER_CLIENT` / `GLOBAL` (`30` / `3000`): public sign-in starts per minute, then 429 ([Sign-in rate limits](../../docs/CONFIGURATION.md#sign-in-rate-limits)).

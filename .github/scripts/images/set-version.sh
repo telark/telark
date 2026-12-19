@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# sed, because a yq write reformats the file's comments. Scoped to services:, since app.auth shares a name.
+# sed, because a yq write reformats the file's comments. Scoped to services:, since valkey.auth shares a name.
 sed -i "/^services:/,/^[^ #]/{/^  ${SERVICE_NAME}:/,/^    version: /s/^    version: .*\$/    version: ${SERVICE_NEW_VERSION}/}" "$VALUES_FILE_PATH"
 written=$(yq '.services[strenv(SERVICE_NAME)].version' "$VALUES_FILE_PATH")
 if [[ "$written" != "$SERVICE_NEW_VERSION" ]]; then

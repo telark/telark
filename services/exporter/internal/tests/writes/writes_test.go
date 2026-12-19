@@ -393,6 +393,7 @@ func viewJWK(view map[string]any) any {
 // The JWK goes to the trust Secret auth mounts, never into the CR, and the
 // response still shows it where the UI reads it.
 func TestConfigPatchWritesTheJWKToTheSecret(t *testing.T) {
+	rbacMode(t, true)
 	client := installFake(t, defaultConfig(), trustSecret(oldJWK))
 
 	view := serveConfig(t, confighandler.PatchConfig(), http.MethodPatch,
@@ -424,6 +425,7 @@ func TestConfigPatchWritesTheJWKToTheSecret(t *testing.T) {
 }
 
 func TestConfigGetMergesTheJWK(t *testing.T) {
+	rbacMode(t, true)
 	installFake(t, defaultConfig(), trustSecret(jwk))
 
 	view := serveConfig(t, confighandler.GetConfig(), http.MethodGet, constants.EmptyString)

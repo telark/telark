@@ -7,10 +7,25 @@ import (
 )
 
 var (
-	reportsPath         = constants.DefaultReportsPath
-	reportsPVCName      = constants.DefaultReportsPVCName
-	reportsPVCNamespace = constants.DefaultReportsPVCNamespace
+	reportsPath            = constants.DefaultReportsPath
+	reportsPVCName         = constants.DefaultReportsPVCName
+	reportsPVCNamespace    = constants.DefaultReportsPVCNamespace
+	protectionPlansEnabled bool
 )
+
+// No default: a missing or mistyped value stops the exporter rather than guess whether the engine runs.
+func InitProtectionPlansEnabled() error {
+	on, err := featureFlag(constants.ProtectionPlansEnabledEnv)
+	if err != nil {
+		return err
+	}
+	protectionPlansEnabled = on
+	return nil
+}
+
+func ProtectionPlansEnabled() bool {
+	return protectionPlansEnabled
+}
 
 func InitReportsPath() string {
 	envPath := strings.TrimSpace(getEnv(constants.ReportsPathEnv))

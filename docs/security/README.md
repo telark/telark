@@ -11,8 +11,8 @@ How Telark authenticates people and services, authorizes each request, and what 
 | discovery, registry reader → image scanner | HMAC signature in `X-Scanner-Signature` | the scanner (`x-ware/authz/request.go`) |
 | Service → Kubernetes API | the service's own ServiceAccount | chart RBAC ([Kubernetes privileges](#kubernetes-privileges)) |
 | Anyone → Telark CRDs directly | Kubernetes identity | CRD write guard, on and enforcing by default |
-| Operator → `AuthRequest` (`telark auth enroll`, `telark auth reset`) | Kubernetes identity holding `telark-auth`, and for a reset the `authrequests/reset` right | RBAC and the always-on policy `telark-auth-request` |
-| Workload changes → cluster | Kubernetes identity | Kyverno policies rendered from active protection plans |
+| Operator → `AuthRequest` (`telark auth enroll`, `telark auth reset`) | Kubernetes identity holding `telark-auth`, and for a reset the `authrequests/reset` right | RBAC and the policy `telark-auth-request`, both with `features.rbac.enabled` |
+| Workload changes → cluster | Kubernetes identity | Kyverno policies rendered from active protection plans (`features.protectionPlans.enabled`) |
 | Services → Valkey | one ACL user per service, TLS optional | Valkey ACLs and NetworkPolicy, and signatures on what drives a decision ([Valkey](#valkey)) |
 | analyzer → Ollama | none | NetworkPolicy: only analyzer pods reach port 11434 |
 | auth → Google (optional) | none, Google's JWKS verifies ID tokens | only when `TelarkConfig.oidc.egressAllowed` is set |
@@ -26,7 +26,7 @@ The chart exposes only the UI through Ingress or HTTPRoute.
 - `pods/exec`, `pods/attach` or ephemeral containers (limited to `app.security.exec.allowedUsers`): a shell in a Telark pod holds its token, signing keys and memory.
 - Creating a pod or workload under a Telark ServiceAccount, which namespace `edit` includes.
 - Secret read together with a way into Valkey: auth's signing key and Valkey password forge the entries that decide who registers a passkey.
-- An entry in `app.security.crdGuard.extraAllowedUsers`, which may write `Session`, `User` and `AccessRole` objects directly.
+- An entry in `crds.guard.extraAllowedUsers`, which may write `Session`, `User` and `AccessRole` objects directly.
 
 Only the first three reach the pinned bootstrap account once [its anchor](#the-anchor) holds a passkey, since they can run code as the exporter.
 
@@ -34,19 +34,38 @@ Only the first three reach the pinned bootstrap account once [its anchor](#the-a
 
 ## Authentication
 
+### Modes
+
+`features.rbac.enabled` picks who can sign in ([features](../CONFIGURATION.md#optional-features)). With it off, the default, one built-in `admin` signs in with a password ([Single admin](#single-admin)). With it on, accounts, passkeys, OIDC, groups, roles and the bootstrap account apply, and the sections below describe that mode unless they say otherwise.
+
+Each service reads `RBAC_ENABLED` and `PROTECTION_PLANS_ENABLED` once at start and exits on a missing or unparsable value. A route a mode turns off stays mapped and is refused in the middleware, before any handler and for every caller, whatever its grants: 403 `rbac_disabled` (passkeys, OIDC, registration, invites, auth requests, user, group and role writes, plan decisions, with RBAC off), `single_admin_disabled` (password login and change, with RBAC on) or `protection_plans_disabled` (plan and report routes, with plans off). The chart installs the `Group`, `Passkey` and `AuthRequest` CRDs only with RBAC on, and `ProtectionPlan` only with plans on; turning a flag off removes none.
+
+### Single admin
+
+With RBAC off, the exporter seeds one `User` named `admin` (Active, built-in Admin on `ALL`, no `bootstrap` marker), so the one authorization check, the session cookie and the resolvers serve both modes with no branch.
+
+- **Credential.** The chart renders the Secrets `telark-admin-credential` and `telark-initial-admin-secret` empty, with no `lookup` and no random function. At every start the exporter reads the credential and returns if `passwordHash` is set; the hash is never regenerated or overwritten. Otherwise it draws a password (128 bits from `crypto/rand`), writes the bcrypt hash with the `resourceVersion` it read (a replica that loses the race re-reads), and only the winner writes the password to the initial-admin Secret (key `password`). A failure after the hash is written clears it again, and the exporter exits to retry on the next start.
+- **Never exposed.** The password is not logged, put in a values file or ConfigMap, or returned by an API.
+- **Login.** `POST /api/v1/auth/login/password` is rate-limited and answers a generic 401 on any failure. Auth forwards to the exporter's Internal route, which verifies the password itself and creates the `Session` through the existing code.
+- **Change.** `PUT /api/v1/auth/admin/password` verifies the current password and takes a new one of 12 to 72 bytes (bcrypt's limit). It writes the hash, empties the initial-admin Secret (the Secret stays) and deletes every `admin` session.
+- **Guard.** A policy beside the OIDC trust guard lets only the exporter and `crds.guard.extraAllowedUsers` set a non-empty `passwordHash`. Clearing is allowed: removing it and restarting the exporter is the reset ([procedure](../CONFIGURATION.md#single-admin)).
+- **Role.** The exporter may get and update the credential and initial-admin Secrets by name, and neither create nor delete a Secret, so a compromised exporter can't mint a ServiceAccount token.
+- **Switching.** Turning RBAC on, the exporter deletes `admin` and its sessions, and Helm drops the credential Secret. Turning it off, the exporter deletes every non-admin session and seeds `admin`; the bootstrap account, users, groups, roles and passkeys stay stored and dormant, and the `Group`, `Passkey` and `AuthRequest` CRDs stay.
+- **Plans.** With plans on and RBAC off, approval is automatic, since no other account exists to approve.
+
 ### Sign-in rate limits
 
-Four public starts write to Valkey before the caller proves anything, so auth limits them in one-minute windows ([settings](../CONFIGURATION.md#sign-in-rate-limits)): passkey sign-in, passkey registration, auth request approval and the Google nonce. No other route is limited.
+The public starts write to Valkey before the caller proves anything, so auth limits them in one-minute windows ([settings](../CONFIGURATION.md#sign-in-rate-limits)): password login, passkey sign-in, passkey registration, auth request approval and the Google nonce. The admin password change is limited too, against guessing the current password. No other route is limited.
 
 - `RATE_LIMIT_PER_CLIENT` applies per client and `RATE_LIMIT_GLOBAL` per route, then **429** with `Retry-After`.
 - The client is the `X-Forwarded-For` entry `RATE_LIMIT_TRUSTED_HOPS` from the right, else the peer address, and a whole /64 for IPv6.
-- The limit fails open, but without Valkey the start itself fails.
+- Without Valkey the password login answers **503**, since its guesses would go uncounted. The others pass, and a start then fails at its own write.
 
 ### Sessions
 
-- **Creation.** Only a passkey login or an OIDC callback of an active account creates one. Registration alone doesn't.
+- **Creation.** Only a password login (RBAC off), a passkey login or an OIDC callback of an active account creates one. Registration alone doesn't.
 - **Token.** 32 bytes from `crypto/rand`, valid `SESSION_EXPIRY` hours with no sliding refresh, never accepted in a query parameter.
-- **Cookie.** The token is returned only as a cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, host-only. Its name is `__Host-telark_session` when every `app.auth.passkey.origin` is https, else `telark_session`, and each service reads only the name the chart chose (`SESSION_COOKIE_HOST_PREFIX`).
+- **Cookie.** The token is returned only as a cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, host-only. Its name is `__Host-telark_session` when every `features.rbac.passkey.origin` is https (read in both modes), else `telark_session`, and each service reads only the name the chart chose (`SESSION_COOKIE_HOST_PREFIX`).
 - **Storage.** A `Session` CR named `session-<sha256(token)>`. The raw token is never persisted, and a raw token in a path is refused: clients use that name or `self`.
 - **End.** Logout deletes the session, clears the cookie and always answers 200. Expired sessions are refused, and purged only when the same user gets a new one: there is no global sweeper.
 
@@ -64,7 +83,7 @@ The pinned account's passkey signs the session it opens, so a session written st
 
 ### Passkeys (WebAuthn)
 
-- **Relying party.** `RP_ID` and `RP_ORIGIN` (`app.auth.passkey.id` and `origin`). When empty they are derived from the request's host headers, so set both in production. WebAuthn needs https or `http://localhost` ([INSTALL.md](../INSTALL.md#access-the-dashboard)).
+- **Relying party.** `RP_ID` and `RP_ORIGIN` (`features.rbac.passkey.id` and `origin`). When empty they are derived from the request's host headers, so set both in production. WebAuthn needs https or `http://localhost` ([INSTALL.md](../INSTALL.md#access-the-dashboard)).
 - **Verification.** `go-webauthn` verifies every registration and assertion. A credential it refuses isn't registered, and there is no fallback parser.
 - **Storage.** `Passkey` CRs holding only the public key, written through the exporter's Internal routes.
 - **Reads** skip the response cache, so a cached or planted list can't keep a revoked passkey signing in.
@@ -193,7 +212,7 @@ Requirements decide who may call a route, guards what the caller may change (`au
 
 #### The bootstrap admin
 
-There is one, named by `app.auth.bootstrap.admin` (`BOOTSTRAP_ADMIN`). Only an `AuthRequest` creates, promotes or recovers it: auth grants the Admin role and `bootstrap: true` and removes every non-passkey identity. Other admins are ordinary users with Admin on `ALL`.
+There is one with RBAC on, named by `features.rbac.adminEmail` (`BOOTSTRAP_ADMIN`). Only an `AuthRequest` creates, promotes or recovers it: auth grants the Admin role and `bootstrap: true` and removes every non-passkey identity. Other admins are ordinary users with Admin on `ALL`.
 
 #### The request object
 
@@ -212,7 +231,7 @@ There is one, named by `app.auth.bootstrap.admin` (`BOOTSTRAP_ADMIN`). Only an `
 Before the pin, `telark auth enroll` acts at once. After it, it opens a request: a **recovery** for the pinned account's own email, or a **replacement** when `BOOTSTRAP_ADMIN` names another one.
 
 - **Opening.** The exporter reads the object back from the API server and refuses a missing, mismatched or already run one. One request is open at a time.
-- **Completing** takes `app.auth.request.waitHours` (24 by default) with no sign-in of the pinned account, or, for a replacement only, its [passkey approval](#auth-request-approvals).
+- **Completing** takes `features.rbac.enrollWaitHours` (24 by default) with no sign-in of the pinned account, or, for a replacement only, its [passkey approval](#auth-request-approvals).
 - **Canceling.** A sign-in of the pinned account or a deny cancels it.
 - **One run at a time.** Auth holds a lock across replicas, and the exporter serializes open, cancel and complete, so a late cancel never lands inside a recovery's last step.
 - **Who reads them.** Admins on `ALL`, or only the pinned account while auth alerts are off. No route deletes one.
@@ -271,7 +290,7 @@ It moves the marker and the pin to the account `BOOTSTRAP_ADMIN` names. For 24 h
 - **An empty anchor is trust on first use**: it takes the account's stored passkeys when the first one is registered and at each exporter start.
 - **Deleting a passkey** removes it from the anchor and ends its sessions, but **the last entry stays**, so a compromised auth can't empty the anchor and plant its own passkey. Deleting the last passkey therefore takes a recovery or a reset to get back in.
 - **A stored passkey that isn't anchored** signs nothing in: sign in with an anchored one, delete it and add it again.
-- **Who may change it.** The always-on policy `telark-bootstrap-anchor` lets only the exporter change `status.bootstrap` or delete a `TelarkConfig`, whatever `app.security.crdGuard` says, since a deleted config would seed a new anchor from stored passkeys. Anyone may delete it in a terminating namespace.
+- **Who may change it.** The policy `telark-bootstrap-anchor`, rendered with RBAC on, lets only the exporter change `status.bootstrap` or delete a `TelarkConfig`, whatever `crds.guard` says, since a deleted config would seed a new anchor from stored passkeys. Anyone may delete it in a terminating namespace.
 - **Restores have no exception**: restore a backup into a namespace without Telark. It brings back the backup's anchor, passkeys deleted since included ([Upgrade](../UPGRADE.md#upgrade)).
 - **Not protected** from whoever can change admission policies or write etcd.
 - **Reads.** Only the pinned account and Internal callers see the anchor and the freeze.
@@ -287,7 +306,7 @@ Once the anchor holds a passkey, the exporter refuses the pinned account's plain
 
 #### Device-bound only
 
-With `app.auth.bootstrap.deviceBoundOnly` (off by default, [settings](../CONFIGURATION.md#device-bound-bootstrap-passkeys)), the exporter anchors and stores no bootstrap passkey that can be synced, and accepts no assertion of one, so its sessions end too. Without attestation the flag is the authenticator's own word: this keeps a synced copy out, not a hostile registrant.
+With `features.rbac.deviceBoundOnly` (off by default, [settings](../CONFIGURATION.md#device-bound-bootstrap-passkeys)), the exporter anchors and stores no bootstrap passkey that can be synced, and accepts no assertion of one, so its sessions end too. Without attestation the flag is the authenticator's own word: this keeps a synced copy out, not a hostile registrant.
 
 #### Privilege edits, administrator accounts and deletion
 
@@ -324,8 +343,8 @@ Each service runs under its own ServiceAccount, such as `telark-discovery-servic
 
 | Service | Cluster-wide | In the release namespace |
 |---|---|---|
-| discovery | **read** core workloads, ConfigMaps, Secrets, PVCs, ServiceAccounts, events, namespaces, apps, batch, networking, HPAs, VPAs, pod metrics and `applications`; **create and update**, for rollback, Services, ConfigMaps, Secrets, PVCs, ServiceAccounts, Deployments, StatefulSets, DaemonSets, CronJobs, Ingresses, NetworkPolicies, HPAs and VPAs; patch `applications/status`; create, list, update, patch and delete Kyverno `namespacedvalidatingpolicies`; create `tokenreviews` | create `serviceaccounts/token` for `telark-kubelet-reader-sa` only |
-| exporter | `system:auth-delegator`, to check tokens | full access to each `telark.io` resource, named without a wildcard; get, update and patch on the status of `applications`, `authrequests`, `protectionplans` and `telarkconfigs`, and on the OIDC trust Secret by name; read PVCs |
+| discovery | **read** core workloads, ConfigMaps, Secrets, PVCs, ServiceAccounts, events, namespaces, apps, batch, networking, HPAs, VPAs, pod metrics and `applications`; **create and update**, for rollback, Services, ConfigMaps, Secrets, PVCs, ServiceAccounts, Deployments, StatefulSets, DaemonSets, CronJobs, Ingresses, NetworkPolicies, HPAs and VPAs; patch `applications/status`; with plans on, create, list, update, patch and delete Kyverno `namespacedvalidatingpolicies`; create `tokenreviews` | create `serviceaccounts/token` for `telark-kubelet-reader-sa` only |
+| exporter | `system:auth-delegator`, to check tokens | full access to each `telark.io` resource, named without a wildcard; get, update and patch on the status of `applications`, `authrequests`, `protectionplans` and `telarkconfigs`, and, by name, on the OIDC trust Secret (RBAC on) or the admin credential Secrets (RBAC off); read PVCs |
 | analyzer | get and list pods, events, services, apps workloads, PDBs, HPAs, NetworkPolicies | none |
 | auth, scanner, ui | none, and no Kubernetes API token mounted | none |
 | kubelet reader (no pod) | get `nodes/stats` and `nodes/metrics` | none |
@@ -341,17 +360,17 @@ No service can create RBAC objects, escalate, bind or impersonate. But discovery
 - **`telark-inject-modifier`** stamps who last changed an object, outside the Telark and system namespaces. It fails open and skips Secrets ([settings](../CONFIGURATION.md#last-modified-annotations)).
 - **The uninstall hook** `telark-kyverno-webhook-cleanup`, with the bundled Kyverno, runs under a ServiceAccount that exists only during an uninstall. It may delete only Kyverno's own controllers and webhook configurations, by name.
 
-**CRD write guard** (`app.security.crdGuard`, on and enforcing by default, `enforce: false` only audits). It covers every `telark.io` resource and subresource in every namespace.
+**CRD write guard** (`crds.guard`, on and enforcing by default, `enforce: false` only audits). It covers every `telark.io` resource and subresource in every namespace.
 
 - Only the exporter and `extraAllowedUsers` write, plus discovery for `applications/status`. Creating an `AuthRequest` in the release namespace is left to its own policy.
-- A second policy guards the OIDC trust Secret, so namespace `edit` can't plant a key set and mint logins.
+- A second policy guards the OIDC trust Secret with RBAC on, so namespace `edit` can't plant a key set and mint logins, or the admin credential's `passwordHash` with RBAC off, so it can't plant a hash. Clearing the hash stays allowed (the reset), so someone with `edit` can clear it, restart the exporter and read the new initial password. The guard makes that takeover visible (a new initial password, every `admin` session ends), not impossible: keep namespace write rights with cluster operators.
 - Both let anyone delete in a terminating namespace.
 - The CRD schemas also pin `Session` names to `session-<64 hex>` and `User` `spec.status.phase` to `active`, `inactive` or `suspended`.
 
 **Auth requests** (`templates/policies/auth-request-policy.yaml`):
 
-- **The role.** The ClusterRole `telark-auth` (create and read `authrequests`, get `telarkconfigs`) isn't aggregated into `admin` or `edit`, and is bound only to `app.auth.request.subjects`, empty by default. A cluster admin needs no binding.
-- **The policy** `telark-auth-request` is always on and fails closed. `spec.requestedBy` must equal the caller's username, finalizers are refused, and only the exporter updates or deletes, with no exception for `extraAllowedUsers`, except in a terminating namespace.
+- **The role.** The ClusterRole `telark-auth` (create and read `authrequests`, get `telarkconfigs`) isn't aggregated into `admin` or `edit`, and is bound only to `features.rbac.enrollSubjects`, empty by default. A cluster admin needs no binding. The role, its binding and the policies below render only with RBAC on.
+- **The policy** `telark-auth-request` fails closed. `spec.requestedBy` must equal the caller's username, finalizers are refused, and only the exporter updates or deletes, with no exception for `extraAllowedUsers`, except in a terminating namespace.
 - **A reset** also needs `create` on `authrequests/reset`. The ClusterRole `telark-auth-reset` grants it and the chart binds it to nobody.
 - **Audit them** in the API server's audit policy:
 
@@ -433,6 +452,9 @@ Never bypass, weaken or work around these. A change that needs to is a design ch
 13. **An auth request serves the bootstrap admin only.** Its `spec.email` selects an account and grants nothing: any address but `BOOTSTRAP_ADMIN` is refused before any read or write.
 14. **One bootstrap account, pinned in `TelarkConfig`.** Only a completed replacement moves it ([Recovery requests](../CONFIGURATION.md#recovery-requests)). A reset keeps the pin.
 15. **The bootstrap account answers to its anchor**, verified by the exporter itself, never on auth's word.
+16. **The `admin` password hash has one writer.** Only the exporter sets it, once, and never overwrites a set hash; auth forwards a password and never verifies it.
+
+Invariants 13 to 15 hold with RBAC on, 16 with it off.
 
 ## Release provenance
 
@@ -440,7 +462,7 @@ Every released image, chart and CLI archive carries a SLSA v1.0 Build Level 3 pr
 
 ## Not provided by the code
 
-- **No login lockout**, and no rate limit beyond the four sign-in starts. A flood from many addresses can hold a start at its route limit, so sign-in answers 429 to everyone meanwhile. A wrong `RATE_LIMIT_TRUSTED_HOPS` weakens the per-client limit.
+- **No login lockout**, and no rate limit beyond the sign-in starts. A flood from many addresses can hold a start at its route limit, so sign-in answers 429 to everyone meanwhile. A wrong `RATE_LIMIT_TRUSTED_HOPS` weakens the per-client limit.
 - **`POST auth/login/start` shows which email is the bootstrap account**, since only its start sets the `telark_signin` cookie. Accepted: the email is no credential.
 - **Valkey traffic is in clear text** unless you turn TLS on.
 - **Valkey's users don't separate databases**: auth uses database 1, but only the key prefixes keep services apart.

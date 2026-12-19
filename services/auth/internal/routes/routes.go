@@ -21,6 +21,8 @@ var Routes = []router.Route{
 	router.CreateRoute(base.Post, autheps.StartLogin, authhandler.LoginStart),
 	router.CreateRoute(base.Post, autheps.FinishLogin, authhandler.LoginFinish),
 	router.CreateRoute(base.Post, autheps.Logout, authhandler.Logout),
+	router.CreateRoute(base.Post, autheps.LoginPassword, authhandler.LoginPassword),
+	router.CreateRoute(base.Update, autheps.ChangeAdminPassword, authhandler.ChangeAdminPassword),
 
 	// Authorization
 	router.CreateRoute(base.Get, autheps.GetMyPermissions, authorizationhandler.GetPermissions),

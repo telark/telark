@@ -35,7 +35,8 @@ func TestEnvironmentRaisesApproval(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			req := &planseps.PrepareProtectionPlanRequest{EnvironmentRef: c.env}
-			testutil.Equal(t, "raises", update.EnvironmentRaisesApproval(&c.stored, req), c.want)
+			testutil.Equal(t, "raises", update.EnvironmentRaisesApproval(&c.stored, req, false), c.want)
+			testutil.Equal(t, "raises in single-admin mode", update.EnvironmentRaisesApproval(&c.stored, req, true), false)
 		})
 	}
 }

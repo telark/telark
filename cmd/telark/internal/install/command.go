@@ -88,7 +88,11 @@ func (o *installOptions) run(ctx context.Context, stdout, stderr io.Writer) erro
 	if o.dryRun {
 		return writeDryRun(stdout, released.Manifest(), chart.Metadata.Version, o.kube.Namespace, vals)
 	}
-	admin := stringAt(vals, constants.KeyApp, constants.KeyAuth, constants.KeyBootstrap, constants.KeyAdmin)
+	if !isTrue(vals, constants.KeyFeatures, constants.KeyRBAC, constants.KeyEnabled) {
+		_, err = fmt.Fprintf(stdout, constants.MsgInstalledAdmin, chart.Metadata.Version, o.kube.Namespace, constants.ReleaseName, o.kube.Namespace)
+		return err
+	}
+	admin := stringAt(vals, constants.KeyFeatures, constants.KeyRBAC, constants.KeyAdminEmail)
 	_, err = fmt.Fprintf(stdout, constants.MsgInstalled, chart.Metadata.Version, o.kube.Namespace, admin)
 	return err
 }
@@ -96,12 +100,14 @@ func (o *installOptions) run(ctx context.Context, stdout, stderr io.Writer) erro
 func (o *installOptions) settings() (map[string]any, check.Options, error) {
 	if o.bootstrapAdmin != constants.EmptyString {
 		o.values.LiteralValues = append(o.values.LiteralValues, fmt.Sprintf(constants.ValueAdmin, o.bootstrapAdmin))
+		o.values.Values = append(o.values.Values, constants.ValueRBACOn)
 	}
 	vals, err := merge(&o.values)
 	if err != nil {
 		return nil, check.Options{}, err
 	}
-	if stringAt(vals, constants.KeyApp, constants.KeyAuth, constants.KeyBootstrap, constants.KeyAdmin) == constants.EmptyString {
+	if isTrue(vals, constants.KeyFeatures, constants.KeyRBAC, constants.KeyEnabled) &&
+		stringAt(vals, constants.KeyFeatures, constants.KeyRBAC, constants.KeyAdminEmail) == constants.EmptyString {
 		return nil, check.Options{}, errBootstrapAdmin
 	}
 	return vals, check.Options{Pre: true, Kyverno: isTrue(vals, constants.KeyKyverno, constants.KeyEnabled),

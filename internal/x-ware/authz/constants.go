@@ -78,3 +78,10 @@ const (
 	callerAssignment  = "="
 	accountUserFormat = "system:serviceaccount:%s:%s"
 )
+
+// Codes of a route the install's mode turns off; the dashboard reads them.
+const (
+	DisabledProtectionPlans = "protection_plans_disabled"
+	DisabledRBAC            = "rbac_disabled"
+	DisabledSingleAdmin     = "single_admin_disabled"
+)

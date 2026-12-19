@@ -32,17 +32,8 @@ Kubernetes: `>=1.34.0-0`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| app.auth.bootstrap.admin | string | `""` |  |
-| app.auth.bootstrap.deviceBoundOnly | bool | `false` |  |
-| app.auth.oidc.existingSecret | string | `""` |  |
-| app.auth.passkey.id | string | `""` |  |
-| app.auth.passkey.name | string | `"Dashboard App"` |  |
-| app.auth.passkey.origin | string | `""` |  |
-| app.auth.request.subjects | list | `[]` |  |
-| app.auth.request.waitHours | int | `24` |  |
 | app.image.kubectl | string | `"registry.k8s.io/kubectl:v1.37.1@sha256:b7cab618e281b1ee7484e7b706a96e2135fbb6e072c2a573a7dab4e87d7f2385"` |  |
 | app.image.pullPolicy | string | `"Always"` |  |
-| app.image.pullSecrets | list | `[]` |  |
 | app.image.registry | string | `"ghcr.io/telark"` |  |
 | app.name | string | `"telark"` |  |
 | app.namespace | string | `"telark"` |  |
@@ -51,9 +42,6 @@ Kubernetes: `>=1.34.0-0`
 | app.persistence.enabled | bool | `true` |  |
 | app.persistence.size | string | `"512Mi"` |  |
 | app.persistence.storageClass | string | `""` |  |
-| app.security.crdGuard.enabled | bool | `true` |  |
-| app.security.crdGuard.enforce | bool | `true` |  |
-| app.security.crdGuard.extraAllowedUsers | list | `[]` |  |
 | app.security.exec.allowedUsers | list | `[]` |  |
 | app.security.networkPolicy.enabled | bool | `true` |  |
 | app.security.networkPolicy.privateRegistryCIDRs | list | `[]` | Private registry and mirror ranges (at most /8 IPv4, /32 IPv6) the scanner and registry reader reach on their egressPorts. |
@@ -114,6 +102,19 @@ Kubernetes: `>=1.34.0-0`
 | app.webhooks.existingSecret | string | `""` |  |
 | app.webhooks.targets | list | `[]` |  |
 | crds.enabled | bool | `true` |  |
+| crds.guard.enabled | bool | `true` |  |
+| crds.guard.enforce | bool | `true` |  |
+| crds.guard.extraAllowedUsers | list | `[]` |  |
+| features.protectionPlans.enabled | bool | `false` |  |
+| features.rbac.adminEmail | string | `""` |  |
+| features.rbac.deviceBoundOnly | bool | `false` |  |
+| features.rbac.enabled | bool | `false` |  |
+| features.rbac.enrollSubjects | list | `[]` |  |
+| features.rbac.enrollWaitHours | int | `24` |  |
+| features.rbac.oidc.existingSecret | string | `""` |  |
+| features.rbac.passkey.id | string | `""` |  |
+| features.rbac.passkey.name | string | `"Dashboard App"` |  |
+| features.rbac.passkey.origin | string | `""` |  |
 | gateway.annotations | object | `{}` |  |
 | gateway.enabled | bool | `false` |  |
 | gateway.hostnames | list | `[]` |  |
@@ -164,10 +165,6 @@ Kubernetes: `>=1.34.0-0`
 | metrics-server.resources.limits.memory | string | `"400Mi"` |  |
 | metrics-server.resources.requests.cpu | string | `"100m"` |  |
 | metrics-server.resources.requests.memory | string | `"200Mi"` |  |
-| monitoring.serviceMonitor.enabled | bool | `false` |  |
-| monitoring.serviceMonitor.interval | string | `"30s"` |  |
-| monitoring.serviceMonitor.labels | object | `{}` |  |
-| monitoring.serviceMonitor.path | string | `"/metrics"` |  |
 | ollama.enabled | bool | `false` |  |
 | ollama.extraEnv[0].name | string | `"OLLAMA_NO_CLOUD"` |  |
 | ollama.extraEnv[0].value | string | `"true"` |  |
@@ -222,19 +219,21 @@ Kubernetes: `>=1.34.0-0`
 | services.auth.automountServiceAccountToken | bool | `false` |  |
 | services.auth.category | string | `"auth"` |  |
 | services.auth.enabled | bool | `true` |  |
-| services.auth.env.AUTH_REQUEST_WAIT_HOURS | string | `"{{ .Values.app.auth.request.waitHours }}"` |  |
-| services.auth.env.BOOTSTRAP_ADMIN | string | `"{{ .Values.app.auth.bootstrap.admin }}"` |  |
+| services.auth.env.AUTH_REQUEST_WAIT_HOURS | string | `"{{ .Values.features.rbac.enrollWaitHours }}"` |  |
+| services.auth.env.BOOTSTRAP_ADMIN | string | `"{{ .Values.features.rbac.adminEmail }}"` |  |
 | services.auth.env.CLEANUP_WORKERS_PER_TYPE | string | `"2"` |  |
 | services.auth.env.CORS_ALLOWED_ORIGINS | string | `""` |  |
 | services.auth.env.ENROLL_INVITE_TTL_SEC | string | `"3600"` |  |
+| services.auth.env.PROTECTION_PLANS_ENABLED | string | `"{{ .Values.features.protectionPlans.enabled }}"` |  |
 | services.auth.env.RATE_LIMIT_GLOBAL | string | `"3000"` |  |
 | services.auth.env.RATE_LIMIT_PER_CLIENT | string | `"30"` |  |
 | services.auth.env.RATE_LIMIT_TRUSTED_HOPS | string | `"{{ if or .Values.ingress.enabled .Values.gateway.enabled }}1{{ else }}0{{ end }}"` |  |
+| services.auth.env.RBAC_ENABLED | string | `"{{ .Values.features.rbac.enabled }}"` |  |
 | services.auth.env.REDIS_DB | string | `"1"` |  |
 | services.auth.env.REDIS_POOL_SIZE | string | `"16"` |  |
-| services.auth.env.RP_ID | string | `"{{ .Values.app.auth.passkey.id }}"` |  |
-| services.auth.env.RP_NAME | string | `"{{ .Values.app.auth.passkey.name }}"` |  |
-| services.auth.env.RP_ORIGIN | string | `"{{ .Values.app.auth.passkey.origin }}"` |  |
+| services.auth.env.RP_ID | string | `"{{ .Values.features.rbac.passkey.id }}"` |  |
+| services.auth.env.RP_NAME | string | `"{{ .Values.features.rbac.passkey.name }}"` |  |
+| services.auth.env.RP_ORIGIN | string | `"{{ .Values.features.rbac.passkey.origin }}"` |  |
 | services.auth.env.SESSION_EXPIRY | string | `"24"` |  |
 | services.auth.name | string | `"auth-service"` |  |
 | services.auth.repository | string | `"auth"` |  |
@@ -246,6 +245,7 @@ Kubernetes: `>=1.34.0-0`
 | services.auth.volumeMounts[0].readOnly | bool | `true` |  |
 | services.auth.volumes[0].name | string | `"oidc-trust"` |  |
 | services.auth.volumes[0].secret.name | string | `"{{ include \"telark.oidcTrustSecretName\" . }}"` |  |
+| services.auth.volumes[0].secret.optional | bool | `true` |  |
 | services.discovery.category | string | `"discovery"` |  |
 | services.discovery.enabled | bool | `true` |  |
 | services.discovery.env.APPLICATION_APPLY_WORKERS | string | `"8"` |  |
@@ -265,8 +265,10 @@ Kubernetes: `>=1.34.0-0`
 | services.discovery.env.DISCOVERY_KUBELET_READER_SA | string | `"{{ include \"telark.kubeletReaderAccount\" . }}"` |  |
 | services.discovery.env.DISCOVERY_REGISTRY_READER_SA | string | `"{{ if .Values.services.registry.enabled }}{{ include \"telark.serviceAccountName\" (dict \"root\" . \"serviceConfig\" .Values.services.registry) }}{{ end }}"` |  |
 | services.discovery.env.DISCOVERY_SCANNER_ENABLED | string | `"{{ .Values.services.scanner.enabled }}"` |  |
+| services.discovery.env.PROTECTION_PLANS_ENABLED | string | `"{{ .Values.features.protectionPlans.enabled }}"` |  |
 | services.discovery.env.PROTECTION_PLAN_REPORT_CHECKPOINT_SEC | string | `"900"` |  |
 | services.discovery.env.PROTECTION_PLAN_REPORT_MAX_VIOLATIONS | string | `"5000"` |  |
+| services.discovery.env.RBAC_ENABLED | string | `"{{ .Values.features.rbac.enabled }}"` |  |
 | services.discovery.env.REDIS_POOL_SIZE | string | `"20"` |  |
 | services.discovery.env.SELF_MONITORING_ENABLED | string | `"{{ .Values.app.selfMonitoring.enabled }}"` |  |
 | services.discovery.env.TELARK_SERVICE_CALLERS | string | `"{{ include \"telark.serviceCallers\" (dict \"root\" . \"services\" (list \"discovery\" \"registry\")) }}"` |  |
@@ -286,14 +288,18 @@ Kubernetes: `>=1.34.0-0`
 | services.exporter.autoscaling.enabled | bool | `false` |  |
 | services.exporter.category | string | `"persistence-manager"` |  |
 | services.exporter.enabled | bool | `true` |  |
+| services.exporter.env.ADMIN_CREDENTIAL_SECRET_NAME | string | `"{{ if not .Values.features.rbac.enabled }}{{ include \"telark.adminCredentialSecretName\" . }}{{ end }}"` |  |
 | services.exporter.env.AUTH_REQUEST_RETENTION_DAYS | string | `"30"` |  |
-| services.exporter.env.AUTH_REQUEST_WAIT_HOURS | string | `"{{ .Values.app.auth.request.waitHours }}"` |  |
-| services.exporter.env.BOOTSTRAP_ADMIN | string | `"{{ .Values.app.auth.bootstrap.admin }}"` |  |
-| services.exporter.env.BOOTSTRAP_DEVICE_BOUND_ONLY | string | `"{{ .Values.app.auth.bootstrap.deviceBoundOnly }}"` |  |
+| services.exporter.env.AUTH_REQUEST_WAIT_HOURS | string | `"{{ .Values.features.rbac.enrollWaitHours }}"` |  |
+| services.exporter.env.BOOTSTRAP_ADMIN | string | `"{{ .Values.features.rbac.adminEmail }}"` |  |
+| services.exporter.env.BOOTSTRAP_DEVICE_BOUND_ONLY | string | `"{{ .Values.features.rbac.deviceBoundOnly }}"` |  |
 | services.exporter.env.CORS_ALLOWED_ORIGINS | string | `""` |  |
 | services.exporter.env.EXPORTER_K8S_CLIENT_BURST | string | `"100"` |  |
 | services.exporter.env.EXPORTER_K8S_CLIENT_QPS | string | `"50"` |  |
-| services.exporter.env.OIDC_TRUST_SECRET_NAME | string | `"{{ include \"telark.oidcTrustSecretName\" . }}"` |  |
+| services.exporter.env.INITIAL_ADMIN_SECRET_NAME | string | `"{{ if not .Values.features.rbac.enabled }}{{ include \"telark.initialAdminSecretName\" . }}{{ end }}"` |  |
+| services.exporter.env.OIDC_TRUST_SECRET_NAME | string | `"{{ if .Values.features.rbac.enabled }}{{ include \"telark.oidcTrustSecretName\" . }}{{ end }}"` |  |
+| services.exporter.env.PROTECTION_PLANS_ENABLED | string | `"{{ .Values.features.protectionPlans.enabled }}"` |  |
+| services.exporter.env.RBAC_ENABLED | string | `"{{ .Values.features.rbac.enabled }}"` |  |
 | services.exporter.env.REPORTS_PVC_NAME | string | `"{{ include \"telark.exporterPvcName\" . }}"` |  |
 | services.exporter.env.REPORTS_PVC_NAMESPACE | string | `"{{ .Values.app.namespace }}"` |  |
 | services.exporter.env.SESSION_EXPIRY | string | `"{{ .Values.services.auth.env.SESSION_EXPIRY }}"` |  |

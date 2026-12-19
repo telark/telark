@@ -18,6 +18,7 @@ import (
 	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/services/auth/internal/constants"
 	redishelper "github.com/telark/telark/services/auth/internal/helpers/redis"
+	"github.com/telark/telark/services/auth/internal/helpers/shared"
 	"github.com/telark/telark/services/auth/internal/ratelimit"
 	"github.com/telark/telark/services/auth/internal/tests/testutil"
 )
@@ -83,13 +84,19 @@ func limitedRouter(t *testing.T, env map[string]string) http.Handler {
 		router.CreateRoute(base.Post, bootstrapeps.StartAssertion, ok),
 		router.CreateRoute(base.Post, autheps.OIDCGoogleNonce, ok),
 		router.CreateRoute(base.Post, autheps.FinishLogin, ok),
+		router.CreateRoute(base.Post, autheps.LoginPassword, ok),
+		router.CreateRoute(base.Update, autheps.ChangeAdminPassword, ok),
 	})
 	rt.Use(ratelimit.New())
 	return rt
 }
 
 func start(handler http.Handler, path string, forwarded ...string) *httptest.ResponseRecorder {
-	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, path, nil)
+	return send(handler, http.MethodPost, path, forwarded...)
+}
+
+func send(handler http.Handler, method, path string, forwarded ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequestWithContext(context.Background(), method, path, nil)
 	r.RemoteAddr = remoteAddr
 	for _, value := range forwarded {
 		r.Header.Add(constants.HeaderForwardedFor, value)
@@ -207,6 +214,44 @@ func TestFailsOpen(t *testing.T) {
 			for range repeats {
 				testutil.Equal(t, "start", start(handler, login, clientA).Code, http.StatusOK)
 			}
+		})
+	}
+}
+
+// The password login has no write of its own to fail at, so when its count can't be taken it answers 503, never a guess.
+func TestPasswordLoginFailsClosed(t *testing.T) {
+	passwordKey := constants.RedisKeyPrefixRateLimit + router.Key(base.Post, autheps.LoginPassword) +
+		constants.ColonSeparator + clientA
+	cases := map[string]func(t *testing.T){
+		"Redis down": func(t *testing.T) {
+			redisServer.SetError(redisLoading)
+			t.Cleanup(func() { redisServer.SetError(constants.EmptyString) })
+		},
+		"client counter of another type": func(*testing.T) { redisServer.HSet(passwordKey, counterField, oneAttempt) },
+	}
+	for name, breakIt := range cases {
+		t.Run(name, func(t *testing.T) {
+			handler := limitedRouter(t, nil)
+			breakIt(t)
+			refused := start(handler, router.Pattern(autheps.LoginPassword), clientA)
+			testutil.Equal(t, "status", refused.Code, http.StatusServiceUnavailable)
+			testutil.Equal(t, "says why", strings.Contains(refused.Body.String(),
+				shared.ErrBackendUnavailable.Error()), true)
+		})
+	}
+}
+
+// The password login and the admin password change are limited per client like the starts.
+func TestPasswordRoutesAreLimited(t *testing.T) {
+	cases := []struct{ method, path string }{
+		{http.MethodPost, router.Pattern(autheps.LoginPassword)},
+		{http.MethodPut, router.Pattern(autheps.ChangeAdminPassword)},
+	}
+	for _, c := range cases {
+		t.Run(c.path, func(t *testing.T) {
+			handler := limitedRouter(t, map[string]string{constants.EnvRateLimitPerClient: oneAttempt})
+			testutil.Equal(t, "first", send(handler, c.method, c.path, clientA).Code, http.StatusOK)
+			testutil.Equal(t, "second", send(handler, c.method, c.path, clientA).Code, http.StatusTooManyRequests)
 		})
 	}
 }

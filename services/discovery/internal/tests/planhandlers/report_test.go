@@ -66,7 +66,7 @@ func TestReportErrorStatusMapsBusyTo429WithRetryAfter(t *testing.T) {
 }
 
 func TestGenerateReportRouteRequiresWrite(t *testing.T) {
-	requirement, found := authz.Requirements()[router.Key(base.Post, planseps.GenerateProtectionPlanReport)]
+	requirement, found := authz.Requirements(true, true)[router.Key(base.Post, planseps.GenerateProtectionPlanReport)]
 	if !found {
 		t.Fatal("generate-report route has no authz requirement")
 	}

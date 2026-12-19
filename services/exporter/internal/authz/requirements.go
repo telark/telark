@@ -1,6 +1,8 @@
 package authz
 
 import (
+	"maps"
+
 	"github.com/telark/telark/internal/api/base"
 	roleendpoints "github.com/telark/telark/internal/api/endpoints/accessroles"
 	applicationendpoints "github.com/telark/telark/internal/api/endpoints/applications"
@@ -22,26 +24,62 @@ import (
 )
 
 // A route absent from this map is denied; the coverage test enforces that.
-func Requirements() map[string]authz.Requirement {
+func Requirements(rbacEnabled, protectionPlansEnabled bool) map[string]authz.Requirement {
 	requirements := map[string]authz.Requirement{}
 
 	addStatus(requirements)
 	addUsers(requirements)
-	addGroups(requirements)
 	addRoles(requirements)
 	addCategories(requirements)
 	addApplications(requirements)
 	addSnapshots(requirements)
-	addReports(requirements)
-	addPlans(requirements)
+	plans := map[string]authz.Requirement{}
+	addReports(plans)
+	addPlans(plans)
+	disableUnless(plans, protectionPlansEnabled, authz.DisabledProtectionPlans)
+	maps.Copy(requirements, plans)
 	addNotifications(requirements)
 	addConfig(requirements)
-	addBootstrap(requirements)
-	addCleanup(requirements)
 	addSessions(requirements)
-	addPasskeys(requirements)
+	rbac := map[string]authz.Requirement{}
+	addGroups(rbac)
+	addBootstrap(rbac)
+	addCleanup(rbac)
+	addPasskeys(rbac)
+	// The admin single-admin mode seeds is the only account: nothing creates, changes or signs in another.
+	for _, key := range []string{
+		router.Key(base.Post, userendpoints.CreateUser),
+		router.Key(base.Patch, userendpoints.PatchUserByID),
+		router.Key(base.Delete, userendpoints.DeleteUserByID),
+		router.Key(base.Post, roleendpoints.CreateAccessRole),
+		router.Key(base.Patch, roleendpoints.PatchAccessRoleByID),
+		router.Key(base.Delete, roleendpoints.DeleteAccessRoleByID),
+		router.Key(base.Post, authendpoints.CreateSessionByUser),
+	} {
+		rbac[key] = requirements[key]
+	}
+	disableUnless(rbac, rbacEnabled, authz.DisabledRBAC)
+	maps.Copy(requirements, rbac)
+	// Auth relays the password sign-in and change; the exporter checks the password itself.
+	singleAdmin := map[string]authz.Requirement{
+		router.Key(base.Post, authendpoints.CreateAdminSession):    authz.Internal,
+		router.Key(base.Update, authendpoints.ChangeAdminPassword): authz.Internal,
+	}
+	disableUnless(singleAdmin, !rbacEnabled, authz.DisabledSingleAdmin)
+	maps.Copy(requirements, singleAdmin)
 
 	return requirements
+}
+
+// Routes stay mapped when their mode is off, so the middleware answers the mode's code instead of an unmapped deny.
+func disableUnless(r map[string]authz.Requirement, enabled bool, code string) {
+	if enabled {
+		return
+	}
+	for key, requirement := range r {
+		requirement.Disabled = code
+		r[key] = requirement
+	}
 }
 
 // Kubelet holds no session; denying these means the pod never becomes ready.

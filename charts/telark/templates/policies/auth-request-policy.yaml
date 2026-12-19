@@ -1,7 +1,8 @@
 {{- /*
 An AuthRequest names who asked for the bootstrap account's enrollment link, so the name must be the caller's own, and
-what happened to it afterward must be the exporter's word alone. Always on: it doesn't follow app.security.crdGuard.
+what happened to it afterward must be the exporter's word alone. On with features.rbac, whatever crds.guard says.
 */}}
+{{- if $.Values.features.rbac.enabled }}
 {{- $exporter := printf "system:serviceaccount:%s:%s" $.Values.app.namespace (include "telark.serviceAccountName" (dict "root" $ "serviceConfig" $.Values.services.exporter)) }}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -59,3 +60,4 @@ spec:
   policyName: {{ $.Values.app.name }}-auth-request
   validationActions:
     - Deny
+{{- end }}

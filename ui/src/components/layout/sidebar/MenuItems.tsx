@@ -1,5 +1,10 @@
 import { memo } from 'react';
+import { useSelector } from 'react-redux';
 import { BUTTON_CONFIGS, MENU_LABELS } from '../../../constants';
+import {
+  selectProtectionPlansEnabled,
+  selectRbacEnabled,
+} from '../../../features/auth/store/slices/authConfigSlice';
 import SidebarSectionLabel from './SidebarSectionLabel';
 import {
   HomeMenuButton,
@@ -19,6 +24,8 @@ interface MenuItemsProps {
 }
 
 const MenuItems = memo(({ isCollapsed = false }: MenuItemsProps) => {
+  const plansEnabled = useSelector(selectProtectionPlansEnabled);
+  const rbacEnabled = useSelector(selectRbacEnabled);
   return (
     <nav
       style={{
@@ -31,13 +38,17 @@ const MenuItems = memo(({ isCollapsed = false }: MenuItemsProps) => {
       <HomeMenuButton isCollapsed={isCollapsed} />
       <SidebarSectionLabel label={MENU_LABELS.OPERATIONS} isCollapsed={isCollapsed} />
       <ApplicationsMenuButton isCollapsed={isCollapsed} />
-      <ProtectionPlansMenuButton isCollapsed={isCollapsed} />
+      {plansEnabled && <ProtectionPlansMenuButton isCollapsed={isCollapsed} />}
       <InsightsMenuButton isCollapsed={isCollapsed} />
       <ImagesMenuButton isCollapsed={isCollapsed} />
       <SidebarSectionLabel label={MENU_LABELS.ADMINISTRATION} isCollapsed={isCollapsed} />
-      <UsersMenuButton isCollapsed={isCollapsed} />
-      <GroupsMenuButton isCollapsed={isCollapsed} />
-      <RolesMenuButton isCollapsed={isCollapsed} />
+      {rbacEnabled && (
+        <>
+          <UsersMenuButton isCollapsed={isCollapsed} />
+          <GroupsMenuButton isCollapsed={isCollapsed} />
+          <RolesMenuButton isCollapsed={isCollapsed} />
+        </>
+      )}
       <CategoriesMenuButton isCollapsed={isCollapsed} />
       <SettingsMenuButton isCollapsed={isCollapsed} />
     </nav>

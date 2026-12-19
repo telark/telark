@@ -1,5 +1,7 @@
 import { useMemo, useCallback, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import { selectRbacEnabled } from '../../auth/store/slices/authConfigSlice';
 import { SETTINGS_SECTIONS_LIST } from '../constants';
 import type { SettingsSectionKey } from '../constants';
 import type { SectionHeaderBreadcrumbItem } from '../components/SectionHeader';
@@ -34,28 +36,38 @@ const SLUG_TO_SECTION: Record<string, SettingsSectionKey> = {
   about: 'about',
 };
 
+// Sections that exist only with RBAC: single-admin mode treats their URLs as unknown.
+const RBAC_ONLY_SECTIONS: ReadonlySet<SettingsSectionKey> = new Set([
+  'security',
+  'identityProvider',
+  'myPermissions',
+]);
+
 export function useSettingsNavigation(initialSection: SettingsSectionKey = 'profile') {
   const location = useLocation();
   const navigate = useNavigate();
-  const activeSection = useMemo<SettingsSectionKey>(() => {
+  const rbacEnabled = useSelector(selectRbacEnabled);
+  const requestedSection = useMemo<SettingsSectionKey>(() => {
     const prefix = `${APP_ROUTES.SETTINGS}/`;
     if (!location.pathname.startsWith(prefix)) return initialSection;
     const segment = location.pathname.slice(prefix.length).split('/')[0];
     return SLUG_TO_SECTION[segment] ?? initialSection;
   }, [initialSection, location.pathname]);
+  const blocked = !rbacEnabled && RBAC_ONLY_SECTIONS.has(requestedSection);
+  const activeSection = blocked ? 'profile' : requestedSection;
 
   useEffect(() => {
-    if (location.pathname === APP_ROUTES.SETTINGS) {
+    if (location.pathname === APP_ROUTES.SETTINGS || blocked) {
       navigate(`${APP_ROUTES.SETTINGS}/profile`, { replace: true });
     }
-  }, [location.pathname, navigate]);
+  }, [location.pathname, blocked, navigate]);
 
   const activeSectionConfig = useMemo(
     () => SETTINGS_SECTIONS_LIST.find((s) => s.key === activeSection),
     [activeSection],
   );
 
-  const isPasskeysView = location.pathname === APP_ROUTES.PASSKEYS;
+  const isPasskeysView = !blocked && location.pathname === APP_ROUTES.PASSKEYS;
 
   const onSectionChange = useCallback(
     (key: SettingsSectionKey) => {

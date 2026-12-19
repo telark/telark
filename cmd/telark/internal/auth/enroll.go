@@ -159,7 +159,7 @@ func (e *enrollment) line(status authrequest.Status) {
 	_, _ = fmt.Fprintf(e.out, constants.MsgRequestStep+constants.NewLine, status.Phase, status.Reason)
 }
 
-// Without app.auth.passkey.origin, auth starts its URLs with a placeholder the reader replaces.
+// Without features.rbac.passkey.origin, auth starts its URLs with a placeholder the reader replaces.
 func (e *enrollment) urls(urlFormat, url, timeFormat, at string) {
 	_, _ = fmt.Fprintf(e.out, urlFormat, url)
 	_, _ = fmt.Fprintf(e.out, timeFormat, at)

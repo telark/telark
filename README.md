@@ -41,7 +41,7 @@
 | "What changed?" costs an hour | Every change recorded field by field, deletions included, with a one-click snapshot rollback |
 | Safeguards may be removed | Tampered policies flagged, a report per window |
 | Incidents pieced together by hand | **Insights** names the affected workload and likely cause |
-| All-or-nothing namespace access | Roles per area with per-action rules ("may edit plans, not approve them") |
+| All-or-nothing namespace access | Opt-in RBAC: roles per area with per-action rules ("may edit plans, not approve them") |
 
 | Freezes with | Stop | Miss |
 |---|---|---|
@@ -75,23 +75,25 @@ Needs Kubernetes 1.34+ and a default StorageClass. Install with Helm:
 
 ```sh
 helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
-  --set app.auth.bootstrap.admin=test@example.com
+  --set features.protectionPlans.enabled=true
 ```
 
 Or with the `telark` CLI:
 
 ```sh
 brew install telark/tap/telark   # or: curl -sSfL https://telark.io/install.sh | sh
-telark install --bootstrap-admin test@example.com
+telark install --set features.protectionPlans.enabled=true
 ```
 
-The default install runs auth, discovery, exporter, the dashboard and Valkey; Kyverno, metrics-server, Insights and the registry reader are opt-in ([Install](docs/INSTALL.md#1-install)). When pods run, enroll as first admin and open the dashboard:
+The default install runs auth, discovery, exporter, the dashboard and Valkey with one built-in `admin` account. Protection plans, RBAC (users, groups and roles), Kyverno, metrics-server, Insights and the registry reader are opt-in ([Install](docs/INSTALL.md#1-install), [features](docs/CONFIGURATION.md#optional-features)). When pods run, read the `admin` password and open the dashboard:
 
 ```sh
-telark auth enroll -n telark --email test@example.com
+kubectl get secret -n telark telark-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
 kubectl port-forward -n telark svc/telark-ui-service 3000:8080
-# open the printed link with http://localhost:3000 as <dashboard-url>
+# open http://localhost:3000 and sign in as admin
 ```
+
+For users, groups and roles, install with `telark install --bootstrap-admin <email>` or `features.rbac.enabled`.
 
 [Getting started](docs/getting-started.md) covers a first plan.
 

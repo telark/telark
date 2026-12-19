@@ -54,6 +54,7 @@ type Service struct {
 	names          *NameLocks
 	environments   validation.EnvironmentLister
 	presence       *protpolicies.Presence
+	singleAdmin    bool
 }
 
 type ServiceDeps struct {
@@ -66,6 +67,8 @@ type ServiceDeps struct {
 	Logger         Logger
 	Notifier       *ApprovalNotifier
 	Presence       *protpolicies.Presence
+	// Zero keeps approvals as configured, so a caller that leaves it out never drops a required review.
+	SingleAdmin bool
 }
 
 func NewService(deps ServiceDeps) *Service {
@@ -81,6 +84,7 @@ func NewService(deps ServiceDeps) *Service {
 		notifier:       deps.Notifier,
 		names:          NewNameLocks(nil),
 		presence:       deps.Presence,
+		singleAdmin:    deps.SingleAdmin,
 	}
 }
 
@@ -91,6 +95,7 @@ func (s *Service) ListNamespaces() validation.NamespaceLister { return s.listNam
 func (s *Service) Environments() validation.EnvironmentLister { return s.environments }
 func (s *Service) AppLogger() Logger                          { return s.logger }
 func (s *Service) Clock() time.Time                           { return s.clock() }
+func (s *Service) SingleAdmin() bool                          { return s.singleAdmin }
 func (s *Service) Notifier() *ApprovalNotifier                { return s.notifier }
 func (s *Service) Reports() *reports.Generator                { return s.reports }
 func (s *Service) EnforcementAvailable() bool                 { return s.presence.Available() }
@@ -732,7 +737,7 @@ func (s *Service) buildPlan(
 	if req.TimeMode == plans.TimeModeRepeating {
 		plan.Repeat = req.Repeat
 	}
-	plan.ApprovalMode = ResolveApprovalMode(req.ApprovalMode, plan.EnvironmentRef, callerOwner)
+	plan.ApprovalMode = ResolveApprovalMode(req.ApprovalMode, plan.EnvironmentRef, callerOwner, s.singleAdmin)
 	return plan
 }
 

@@ -72,7 +72,7 @@ const (
 	MsgKyvernoNoWebhooks  = "Kyverno has no webhooks registered, so protection plans record but do not enforce"
 	MsgKyvernoNoControl   = "Kyverno's admission controller isn't available"
 	MsgGuardEnforced      = "The CRD guard is enforced"
-	MsgGuardAudits        = "The CRD guard only audits: set app.security.crdGuard.enforce=true to enforce it"
+	MsgGuardAudits        = "The CRD guard only audits: set crds.guard.enforce=true to enforce it"
 	MsgGuardOff           = "The CRD guard is off, so any account that may write Telark's resources can change them directly"
 	MsgBootstrapPinned    = "The bootstrap account %s is pinned"
 	MsgBootstrapUnpinned  = "The bootstrap account isn't pinned yet: run `telark auth enroll --email %s`"
@@ -149,6 +149,8 @@ const (
 	ExporterComponent       = "exporter-service"
 	EnvBootstrapAdmin       = "BOOTSTRAP_ADMIN"
 	EnvRecoveryWaitHours    = "AUTH_REQUEST_WAIT_HOURS"
+	EnvPlansEnabled         = "PROTECTION_PLANS_ENABLED"
+	EnvRBACEnabled          = "RBAC_ENABLED"
 	DefaultRecoveryWaitHour = 24
 	CRDsPath                = "/apis/apiextensions.k8s.io/v1/customresourcedefinitions"
 	TelarkResourcePath      = "/apis/%s/%s/namespaces/%s/%s"

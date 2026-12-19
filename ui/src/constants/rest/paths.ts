@@ -48,7 +48,9 @@ export const AUTH_PATHS = {
   LOGIN: {
     START: 'auth/login/start',
     FINISH: 'auth/login/finish',
+    PASSWORD: 'auth/login/password',
   },
+  ADMIN_PASSWORD: 'auth/admin/password',
   REGISTER: {
     START: 'auth/register/start',
   },

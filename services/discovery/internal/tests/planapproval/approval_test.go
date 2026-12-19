@@ -110,7 +110,10 @@ func TestResolveApprovalMode(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			testutil.Equal(t, "mode", protection.ResolveApprovalMode(c.req, c.env, c.owner), c.want)
+			testutil.Equal(t, "mode", protection.ResolveApprovalMode(c.req, c.env, c.owner, false), c.want)
+			// Single-admin mode: whatever the request, the environment or the caller, no approval is required.
+			testutil.Equal(t, "single-admin mode", protection.ResolveApprovalMode(c.req, c.env, c.owner, true),
+				plans.ApprovalModeAutomatic)
 		})
 	}
 	testutil.Equal(t, "effective empty", protection.EffectiveApprovalMode(constants.EmptyString), plans.ApprovalModeAutomatic)
@@ -438,7 +441,7 @@ func TestContributorAutomaticOnProductionIsParked(t *testing.T) {
 	plan := &plans.ProtectionPlan{
 		CreatedBy:      requester,
 		EnvironmentRef: apiconstants.CategoryIDEnvProduction,
-		ApprovalMode:   protection.ResolveApprovalMode(strptr(plans.ApprovalModeAutomatic), apiconstants.CategoryIDEnvProduction, false),
+		ApprovalMode:   protection.ResolveApprovalMode(strptr(plans.ApprovalModeAutomatic), apiconstants.CategoryIDEnvProduction, false, false),
 	}
 	protection.InitialPhase(plan, testNow)
 	testutil.Equal(t, labelPhase, plan.Phase, plans.PhasePendingApproval)
@@ -512,4 +515,10 @@ func TestRecordEditorKeepsStateAndAppendsEditor(t *testing.T) {
 	testutil.Equal(t, labelHistoryLen, len(recorded.History), len(previous.History)+singleEvent)
 	testutil.Equal(t, labelLastEvent, recorded.History[len(recorded.History)-1].By, approver)
 	testutil.Equal(t, "previous untouched", len(previous.History), singleEvent)
+}
+
+// The mode reaches the update path through the service, and a service built without it stays strict.
+func TestServiceCarriesSingleAdminMode(t *testing.T) {
+	testutil.Equal(t, "unset", protection.NewService(protection.ServiceDeps{}).SingleAdmin(), false)
+	testutil.Equal(t, "single-admin", protection.NewService(protection.ServiceDeps{SingleAdmin: true}).SingleAdmin(), true)
 }

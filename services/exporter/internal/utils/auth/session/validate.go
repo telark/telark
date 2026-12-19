@@ -3,6 +3,7 @@ package session
 import (
 	authdata "github.com/telark/telark/internal/api/auth"
 	"github.com/telark/telark/services/exporter/internal/constants"
+	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	"github.com/telark/telark/services/exporter/internal/utils/auth/shared"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -22,4 +23,9 @@ func ValidateSessionExpiration(resource *unstructured.Unstructured) (*authdata.S
 	}
 
 	return session, nil
+}
+
+// Single-admin mode serves admin alone: a replica still in RBAC mode during a switch can mint another account's session.
+func ServedInMode(userID string) bool {
+	return envmanager.RBACEnabled() || userID == constants.AdminUserName
 }

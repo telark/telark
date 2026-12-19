@@ -30,10 +30,10 @@ Next:
 `
 	dryRunOutput = `Dry run of Telark 1.2.0 in namespace "telark": nothing changed.
 Values:
-app:
-  auth:
-    bootstrap:
-      admin: test@example.com
+features:
+  rbac:
+    adminEmail: test@example.com
+    enabled: true
 Objects:
   ConfigMap                          1
   CustomResourceDefinition           2
@@ -48,6 +48,8 @@ Objects:
 	unbuiltDirectory = "testdata/unbuilt"
 	valuesFile       = "app:\n  tier: team\n  persistence:\n    storageClass: standard\n"
 	valuesName       = "values.yaml"
+	keyAdmin         = "admin"
+	keyRBAC          = "rbac"
 )
 
 func TestInstall(t *testing.T) {
@@ -57,7 +59,8 @@ func TestInstall(t *testing.T) {
 	testutil.Equal(t, stderrLabel, result.Stderr, "")
 	testutil.Equal(t, codeLabel, result.Code, passed)
 	testutil.Equal(t, keyTier, data(cluster, keyTier), "free")
-	testutil.Equal(t, "admin", data(cluster, "admin"), adminEmail)
+	testutil.Equal(t, keyAdmin, data(cluster, keyAdmin), adminEmail)
+	testutil.Equal(t, keyRBAC, data(cluster, keyRBAC), "true")
 	testutil.Equal(t, keyChart, data(cluster, keyChart), previous)
 	testutil.Equal(t, releaseLabel, status(cluster, firstRelease), deployed)
 	testutil.Equal(t, "namespace created", cluster.Find("namespaces", namespace) != nil, true)
@@ -80,7 +83,7 @@ func TestInstallValues(t *testing.T) {
 	}
 	cluster, kubeconfig := start(t, testutil.KyvernoWebhook(kyvernoWebhook))
 	result := testutil.Run(t, installCommand, kubeconfigFlag, kubeconfig, versionFlag, previous, "-f", file,
-		setFlag, "app.auth.bootstrap.admin="+adminEmail)
+		setFlag, "features.rbac.enabled=true", setFlag, "features.rbac.adminEmail="+adminEmail)
 	for _, line := range []string{
 		"✔ standard exists, for the volume claims\n",
 		"✔ Kyverno runs in the cluster, and Telark will use it (kyverno.enabled=false)\n",
@@ -130,11 +133,21 @@ func TestInstallChecksWhatTheValuesSet(t *testing.T) {
 	}
 }
 
+// Without --bootstrap-admin the release runs with RBAC off, and the next step is the admin password.
+func TestInstallSingleAdmin(t *testing.T) {
+	cluster, kubeconfig := start(t)
+	result := testutil.Run(t, installCommand, kubeconfigFlag, kubeconfig, versionFlag, previous)
+	testutil.Contains(t, stdoutLabel, result.Stdout, "Installed Telark 1.2.0 in namespace \"telark\".\nNext:\n  telark check\n"+
+		"  helm get notes telark -n telark (how to read the admin password)\n")
+	testutil.Equal(t, codeLabel, result.Code, passed)
+	testutil.Equal(t, keyAdmin, data(cluster, keyAdmin), "")
+	testutil.Equal(t, keyRBAC, data(cluster, keyRBAC), "false")
+}
+
 func TestInstallRefusesBadSettings(t *testing.T) {
 	cases := map[string]refusalCase{
-		"no bootstrap admin": {nil, "Error: pass --bootstrap-admin <email>: the chart requires the bootstrap admin (app.auth.bootstrap.admin)\n"},
-		"values without an app section": {[]string{setFlag, "app=telark"},
-			"Error: pass --bootstrap-admin <email>: the chart requires the bootstrap admin (app.auth.bootstrap.admin)\n"},
+		"RBAC without a bootstrap admin": {[]string{setFlag, "features.rbac.enabled=true"},
+			"Error: pass --bootstrap-admin <email>: RBAC (features.rbac.enabled) requires the bootstrap admin (features.rbac.adminEmail)\n"},
 		"a missing values file": {[]string{adminFlag, adminEmail, "-f", "testdata/missing.yaml"},
 			"Error: open testdata/missing.yaml: no such file or directory\n"},
 		"an argument": {[]string{"extra"}, "Error: unknown command \"extra\" for \"telark install\"\n"},

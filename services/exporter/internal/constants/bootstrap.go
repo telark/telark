@@ -43,6 +43,7 @@ const (
 	ErrBootstrapPasskeyRequired errors.Error     = "passkey is required"
 	ErrBootstrapDeviceBound     errors.Error     = "the bootstrap account takes only device-bound passkeys: this one can be synced or backed up"
 	ErrDeviceBoundOnlyInvalid   errors.Error     = "%s must be true or false, not %q"
+	ErrFeatureFlagInvalid       errors.Error     = "%s must be true or false, not %q"
 	ErrBootstrapUnanchor        errors.Error     = "removing the passkey %q of the bootstrap account %s from the anchor failed: %v"
 	InfBootstrapCoSigned        messages.Message = "anchored the passkey %q of the bootstrap account %s, co-signed by %q"
 	InfBootstrapUnanchored      messages.Message = "removed the passkey %q of the bootstrap account %s from the anchor"

@@ -18,7 +18,7 @@ import (
 // Two session cookies count as no session: a Public route still runs, and one that needs a session, such as the
 // self session the dashboard's session check reads, answers 401 with the code the dashboard explains.
 func TestDuplicateSessionCookies(t *testing.T) {
-	middleware, err := xauthz.New(xauthz.Config{Resolver: stubResolver{}, Requirements: authz.Requirements(),
+	middleware, err := xauthz.New(xauthz.Config{Resolver: stubResolver{}, Requirements: authz.Requirements(true, true),
 		RouteKey: router.KeyFromRequest})
 	if err != nil {
 		t.Fatal(err)

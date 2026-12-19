@@ -24,6 +24,11 @@ type ServiceConfig struct {
 	IdleTimeout       time.Duration
 }
 
+type Capabilities struct {
+	RBAC            bool `json:"rbac"`
+	ProtectionPlans bool `json:"protectionPlans"`
+}
+
 type WebAuthnConfig struct {
 	RPID          string
 	RPName        string
@@ -35,6 +40,7 @@ var (
 	globalConfig    *Config
 	errGlobalConfig error
 	configOnce      sync.Once
+	capabilities    Capabilities
 )
 
 // sync.Once publishes both results to every later caller, so a first load that
@@ -78,6 +84,36 @@ func loadConfigInternal() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// No default: a missing or mistyped flag would silently pick a mode, so the boot stops instead.
+func LoadCapabilities() error {
+	rbac, err := boolEnvOrFail(constants.EnvRBACEnabled)
+	if err != nil {
+		return err
+	}
+	plans, err := boolEnvOrFail(constants.EnvProtectionPlansEnabled)
+	if err != nil {
+		return err
+	}
+	capabilities = Capabilities{RBAC: rbac, ProtectionPlans: plans}
+	return nil
+}
+
+func boolEnvOrFail(key string) (bool, error) {
+	raw, err := getEnvOrFail(key)
+	if err != nil {
+		return false, err
+	}
+	value, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf(string(constants.ErrInvalidEnvVarValue), key, raw)
+	}
+	return value, nil
+}
+
+func GetCapabilities() Capabilities {
+	return capabilities
 }
 
 func getEnvOrDefault(key, defaultValue string) string {

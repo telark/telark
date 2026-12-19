@@ -58,6 +58,8 @@ func authRoutes() []string {
 		router.Key(base.Delete, cleanupendpoints.RemoveFinalizer),
 
 		router.Key(base.Post, authendpoints.CreateSessionByUser),
+		router.Key(base.Post, authendpoints.CreateAdminSession),
+		router.Key(base.Update, authendpoints.ChangeAdminPassword),
 		router.Key(base.Get, authendpoints.GetAllSessionsByUser),
 		router.Key(base.Get, authendpoints.GetSelfSession),
 		router.Key(base.Delete, authendpoints.DeleteSelfSession),

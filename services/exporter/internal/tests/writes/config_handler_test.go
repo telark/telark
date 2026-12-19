@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/internal/api/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	confighandler "github.com/telark/telark/services/exporter/internal/handlers/config"
+	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 )
 
 const (
@@ -102,6 +105,59 @@ func TestPatchClusterTakesOnlyTheClusterKeyFromAService(t *testing.T) {
 			}
 			if wrote := len(writes(t, client)) != constants.DefaultInitValue; wrote != (tt.want == http.StatusOK) {
 				t.Fatalf("status %d, wrote = %v", w.Code, wrote)
+			}
+		})
+	}
+}
+
+func rbacMode(t *testing.T, on bool) {
+	t.Helper()
+	t.Setenv(constants.RBACEnabledEnv, strconv.FormatBool(on))
+	if err := envmanager.InitRBACEnabled(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		t.Setenv(constants.RBACEnabledEnv, strconv.FormatBool(false))
+		_ = envmanager.InitRBACEnabled()
+	})
+}
+
+// Single-admin mode grants no read of the trust Secret, so a patch without the JWK never asks for it.
+func TestPatchConfigSkipsTheTrustSecretInSingleAdminMode(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		t.Run("rbac "+strconv.FormatBool(on), func(t *testing.T) {
+			rbacMode(t, on)
+			client := installFake(t, defaultConfig(), trustSecret(oldJWK))
+			w := patchHandlerAs(t, confighandler.PatchConfig(), adminCaller(), `{"snapshots":{"maxPerApp":3}}`)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, body %s", w.Code, w.Body.String())
+			}
+			read := false
+			for _, action := range client.Actions() {
+				read = read || (action.GetVerb() == "get" && action.GetResource() == secretGVR)
+			}
+			if read != on {
+				t.Fatalf("trust Secret read = %v, want %v", read, on)
+			}
+		})
+	}
+}
+
+// Single-admin mode renders no OIDC trust Secret, so a JWK patch is refused before anything is written.
+func TestPatchConfigRefusesTheGoogleJWKInSingleAdminMode(t *testing.T) {
+	for _, value := range []string{jwk, ""} {
+		t.Run("jwk "+strconv.Quote(value), func(t *testing.T) {
+			rbacMode(t, false)
+			client := installFake(t, defaultConfig(), trustSecret(oldJWK))
+			w := serveOn(t, http.HandlerFunc(confighandler.PatchConfig()), xauthz.Identity{Internal: true}, http.MethodPatch, configPath,
+				`{"oidc":{"enabled":true,"`+telarkconfig.OIDCSecretKey+`":`+jsonString(t, value)+`}}`)
+			var body response.RefusalResponse
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Code != xauthz.DisabledRBAC {
+				t.Fatalf("code = %q (%v), want %q", body.Code, err, xauthz.DisabledRBAC)
+			}
+			expectMessage(t, t.Name(), w, http.StatusForbidden, "this feature is turned off on this install")
+			if got := writes(t, client); len(got) != constants.DefaultInitValue {
+				t.Fatalf("a refused patch wrote %v", got)
 			}
 		})
 	}

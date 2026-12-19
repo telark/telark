@@ -13,6 +13,7 @@ import (
 	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -110,6 +111,10 @@ func EnsureCategoryUnused(w http.ResponseWriter, scope, catID string) bool {
 	}
 
 	list, err := sharedutils.ListResources(reference.resource, constants.ErrCategoryUsersListInvalid)
+	// Only the API server's NotFound means the kind is not served (plans off, groups in single-admin mode): no references.
+	if k8serrors.IsNotFound(err) {
+		return true
+	}
 	if err != nil {
 		handleCategoryError(w, err)
 		return false

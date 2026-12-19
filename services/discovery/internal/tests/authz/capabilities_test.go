@@ -40,7 +40,7 @@ func TestServicesReachOnlyTheReset(t *testing.T) {
 	pulls := router.Key(base.Get, imageseps.RegistryPulls)
 	middleware, err := xauthz.New(xauthz.Config{
 		Resolver:     authz.NewResolver(),
-		Requirements: authz.Requirements(),
+		Requirements: authz.Requirements(true, true),
 		RouteKey:     func(r *http.Request) string { return r.Header.Get(routeHeader) },
 		Services: tokenServices{
 			tokenOfDiscovery: constants.ServiceDiscovery,
@@ -80,7 +80,7 @@ func TestServicesReachOnlyTheReset(t *testing.T) {
 	}
 
 	for key := range authz.Callers() {
-		if _, found := authz.Requirements()[key]; !found {
+		if _, found := authz.Requirements(true, true)[key]; !found {
 			t.Errorf("callers of %q match no route requirement", key)
 		}
 	}

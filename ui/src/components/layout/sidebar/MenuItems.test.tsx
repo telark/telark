@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MENU_LABELS, BETA_TAG_TEXT, SIDEBAR_LAYOUT } from '../../../constants';
 import { renderApp } from '../../../test';
+import { ownerCapabilitiesSeed } from '../../../test/helpers/authApi';
 import MenuItems from './MenuItems';
 
 const withTag = (label: string) => `${label}, ${BETA_TAG_TEXT}`;
@@ -44,12 +45,41 @@ describe('MenuItems', () => {
     ['expanded, with their tags', false, withTag],
     ['collapsed, without the hidden tags', true, (label: string) => label],
   ])('names the tagged items %s, and no other item', (_state, isCollapsed, name) => {
-    renderApp(<MenuItems isCollapsed={isCollapsed} />);
+    renderApp(<MenuItems isCollapsed={isCollapsed} />, {
+      seed: ownerCapabilitiesSeed(false),
+    });
 
     TAGGED_ITEMS.forEach((label) =>
       expect(screen.getByRole('button', { name: name(label) })).toBeInTheDocument(),
     );
     expect(screen.getByRole('button', { name: MENU_LABELS.ROLES })).toBeInTheDocument();
+  });
+
+  it('lists Protection plans after Applications only when plans are on', () => {
+    const { unmount } = renderApp(<MenuItems isCollapsed />);
+    expect(
+      screen.queryByRole('button', { name: MENU_LABELS.PROTECTION_PLANS }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    renderApp(<MenuItems isCollapsed />, {
+      seed: ownerCapabilitiesSeed(true),
+    });
+    const names = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+    expect(names[names.indexOf(MENU_LABELS.APPLICATIONS) + 1]).toBe(MENU_LABELS.PROTECTION_PLANS);
+  });
+
+  it('lists Users, Groups and Roles only when RBAC is on', () => {
+    const { unmount } = renderApp(<MenuItems isCollapsed />);
+    expect(screen.queryByRole('button', { name: MENU_LABELS.USERS })).not.toBeInTheDocument();
+    unmount();
+
+    renderApp(<MenuItems isCollapsed />, {
+      seed: ownerCapabilitiesSeed(false),
+    });
+    [MENU_LABELS.USERS, MENU_LABELS.GROUPS, MENU_LABELS.ROLES].forEach((label) =>
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument(),
+    );
   });
 
   it('places Images right after Insights in Operations', () => {

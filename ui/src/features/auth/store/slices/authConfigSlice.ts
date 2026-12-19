@@ -67,6 +67,14 @@ export const selectAuthConfigState = (s: RootState) => s.authConfig;
 export const selectSelfRegistrationEnabled = (s: RootState): boolean =>
   s.authConfig.data?.selfRegistrationEnabled === true;
 
+// Missing or unreadable means single-admin mode.
+export const selectRbacEnabled = (s: RootState): boolean =>
+  s.authConfig.data?.capabilities?.rbac === true;
+
+// Off until the server says on: a plan route or API call never rests on a guess.
+export const selectProtectionPlansEnabled = (s: RootState): boolean =>
+  s.authConfig.data?.capabilities?.protectionPlans === true;
+
 // Absent unless the provider is enabled and actually usable, so the caller can gate
 // the sign-in button on this alone.
 export const selectGoogleClientID = (s: RootState): string | undefined =>

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	dataerrors "github.com/telark/telark/internal/api/errors"
 	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/internal/api/messages"
 	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
@@ -18,6 +19,7 @@ import (
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
+	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	"github.com/telark/telark/services/exporter/internal/oidctrust"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
@@ -32,12 +34,20 @@ func GetConfig() func(http.ResponseWriter, *http.Request) {
 		if !ok {
 			return
 		}
-		jwk, err := oidctrust.ReadJWK()
-		if err != nil {
-			lg.Warn(fmt.Sprintf(string(constants.WarnOIDCTrustMergeFailed), err))
-		}
-		sendConfigView(w, out, jwk, messages.SuccessGetRes)
+		sendConfigView(w, out, storedJWK(), messages.SuccessGetRes)
 	}
+}
+
+// Single-admin mode renders no trust Secret and no Role rule for it: reading it would log a 403 on every call.
+func storedJWK() string {
+	if !envmanager.RBACEnabled() {
+		return constants.EmptyString
+	}
+	jwk, err := oidctrust.ReadJWK()
+	if err != nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnOIDCTrustMergeFailed), err))
+	}
+	return jwk
 }
 
 func PatchConfig() func(http.ResponseWriter, *http.Request) {
@@ -121,11 +131,16 @@ func writeJWK(w http.ResponseWriter, specPatch map[string]any) (string, bool) {
 		return constants.EmptyString, false
 	}
 	if !present {
-		stored, readErr := oidctrust.ReadJWK()
-		if readErr != nil {
-			lg.Warn(fmt.Sprintf(string(constants.WarnOIDCTrustMergeFailed), readErr))
-		}
-		return stored, true
+		return storedJWK(), true
+	}
+	// Single-admin mode renders no trust Secret: signing in with Google is off there.
+	if !envmanager.RBACEnabled() {
+		response.SendRefusalResponse(w, &response.RefusalResponse{
+			GenericResponse: *response.NewGenericResponse(http.StatusForbidden, response.OperationForbidden, nil,
+				string(dataerrors.ErrAuthzFeatureDisabled)),
+			Code: xauthz.DisabledRBAC,
+		})
+		return constants.EmptyString, false
 	}
 	if err := oidctrust.WriteJWK(jwk); err != nil {
 		sharedutils.LogAndReturnError(w, http.StatusInternalServerError, string(constants.ErrConfigPatchFailed), err)

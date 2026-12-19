@@ -233,3 +233,56 @@ describe('login page', () => {
     expect(await screen.findByText(LOGIN_CONSTANTS.MESSAGES.ACCOUNT_SUSPENDED)).toBeInTheDocument();
   });
 });
+
+describe('login page in single-admin mode', () => {
+  const PASSWORD = LOGIN_CONSTANTS.PASSWORD;
+
+  beforeEach(() => {
+    mockAuthConfig({ capabilities: { rbac: false } });
+  });
+
+  const submitPassword = async (user: UserEvent, password = 'correct horse battery') => {
+    await user.type(await screen.findByPlaceholderText(PASSWORD.PLACEHOLDER), password);
+    await clickButton(user, PASSWORD.SUBMIT);
+  };
+
+  it('signs in with the admin password instead of a passkey', async () => {
+    const signedIn = buildUser();
+    const login = mockEndpoint<{ password: string }>('auth', Endpoints.AUTH.LOGIN.PASSWORD, {
+      user: signedIn as never,
+    });
+    mockMyPermissions(signedIn.id);
+    const { user } = renderLogin();
+
+    expect(screen.queryByText(UI.BUTTON_TEXT)).not.toBeInTheDocument();
+    await submitPassword(user);
+
+    expect(await screen.findByText(AUTH_SUCCESS_MESSAGES.LOGIN_SUCCESS)).toBeInTheDocument();
+    await waitFor(() => expect(currentLocation()).toBe(APP_ROUTES.HOME));
+    expect(login.calls[0].body).toEqual({ password: 'correct horse battery' });
+  });
+
+  it.each([
+    [401, PASSWORD.INVALID],
+    [429, PASSWORD.RATE_LIMITED],
+    [500, PASSWORD.FAILED],
+  ])('shows one message for a %i and clears the field', async (code, text) => {
+    mockEndpoint('auth', Endpoints.AUTH.LOGIN.PASSWORD, { message: 'refused' }, { status: code });
+    const { user } = renderLogin();
+
+    await submitPassword(user);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(PASSWORD.PLACEHOLDER)).toHaveValue('');
+  });
+
+  it('refuses a login answer without a user', async () => {
+    mockEndpoint('auth', Endpoints.AUTH.LOGIN.PASSWORD, {});
+    mockEndpoint('auth', Endpoints.AUTH.LOGOUT, {});
+    const { user } = renderLogin();
+
+    await submitPassword(user);
+
+    expect(await screen.findByText(LOGIN_CONSTANTS.SESSION.SET_FAILED)).toBeInTheDocument();
+  });
+});

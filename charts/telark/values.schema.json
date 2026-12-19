@@ -14,20 +14,60 @@
     "crds": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "enabled": { "type": "boolean" } }
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "guard": { "$ref": "#/definitions/crdGuard" }
+      }
     },
-    "monitoring": {
+    "features": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "serviceMonitor": {
+        "rbac": {
           "type": "object",
           "additionalProperties": false,
+          "required": ["enabled"],
           "properties": {
             "enabled": { "type": "boolean" },
-            "path": { "type": "string" },
-            "interval": { "type": "string" },
-            "labels": { "type": "object" }
+            "adminEmail": { "type": "string", "anyOf": [{ "const": "" }, { "format": "email" }] },
+            "deviceBoundOnly": { "type": "boolean" },
+            "enrollWaitHours": { "type": "integer", "minimum": 1 },
+            "enrollSubjects": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["kind", "name"],
+                "properties": {
+                  "kind": { "type": "string", "enum": ["User", "Group"] },
+                  "name": { "type": "string", "minLength": 1 }
+                }
+              }
+            },
+            "passkey": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "origin": { "type": "string" }
+              }
+            },
+            "oidc": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "existingSecret": { "type": "string" }
+              }
+            }
+          }
+        },
+        "protectionPlans": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": { "type": "boolean" }
           }
         }
       }
@@ -72,57 +112,7 @@
           "properties": {
             "registry": { "type": "string", "minLength": 1 },
             "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] },
-            "pullSecrets": { "type": "array" },
             "kubectl": { "type": "string" }
-          }
-        },
-        "auth": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "bootstrap": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "admin": { "type": "string", "anyOf": [{ "const": "" }, { "format": "email" }] },
-                "deviceBoundOnly": { "type": "boolean" }
-              }
-            },
-            "request": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "waitHours": { "type": "integer", "minimum": 1 },
-                "subjects": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["kind", "name"],
-                    "properties": {
-                      "kind": { "type": "string", "enum": ["User", "Group"] },
-                      "name": { "type": "string", "minLength": 1 }
-                    }
-                  }
-                }
-              }
-            },
-            "passkey": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "id": { "type": "string" },
-                "name": { "type": "string" },
-                "origin": { "type": "string" }
-              }
-            },
-            "oidc": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "existingSecret": { "type": "string" }
-              }
-            }
           }
         },
         "ollama": {
@@ -137,7 +127,6 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "crdGuard": { "$ref": "#/definitions/crdGuard" },
             "exec": {
               "type": "object",
               "additionalProperties": false,

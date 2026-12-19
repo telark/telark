@@ -30,6 +30,8 @@ type Requirement struct {
 	// Deny identifier from RuleKey; a role listing it in the scope's Rules is
 	// refused the action. Empty for actions a role cannot single out.
 	Rule string
+	// Set when an install's mode turns the route off: every caller gets 403 with this code.
+	Disabled string
 }
 
 type Grants struct {

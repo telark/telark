@@ -121,7 +121,7 @@ func (stubResolver) GrantsForUser(string) (xauthz.Grants, error) { return xauthz
 // X-User-ID with the session's, so the handler never sees the spoofed value.
 func TestDeletePasskeyRouteReplacesSpoofedUserID(t *testing.T) {
 	endpoint := autheps.DeletePasskeyByUserAndCredentialIDViaProxy
-	requirement := authz.Requirements()[router.Key(base.Delete, endpoint)]
+	requirement := authz.Requirements(true)[router.Key(base.Delete, endpoint)]
 	testutil.Equal(t, "access", requirement.Access, xauthz.AccessAuthenticated)
 
 	var seenUserID string
@@ -136,7 +136,7 @@ func TestDeletePasskeyRouteReplacesSpoofedUserID(t *testing.T) {
 
 	middleware, err := xauthz.New(xauthz.Config{
 		Resolver:     stubResolver{userID: attackerUserID},
-		Requirements: authz.Requirements(),
+		Requirements: authz.Requirements(true),
 		RouteKey:     router.KeyFromRequest,
 	})
 	if err != nil {

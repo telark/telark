@@ -12,6 +12,11 @@ const (
 	StartRegister base.Endpoint = "auth/register/start"
 	Logout        base.Endpoint = "auth/logout"
 
+	// Single-admin mode only. Auth and the exporter both serve the password change; the exporter's routes are Internal.
+	LoginPassword       base.Endpoint = "auth/login/password"
+	CreateAdminSession  base.Endpoint = "auth/admin/sessions"
+	ChangeAdminPassword base.Endpoint = "auth/admin/password"
+
 	// Public bootstrap config (no authentication).
 	Config base.Endpoint = "auth/config"
 

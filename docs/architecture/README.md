@@ -74,9 +74,9 @@ analyzer        -> exporter         config, applications, plans, categories (rea
 
 **Notifications.** Producers post one per recipient to the exporter, which wakes that user's open streams. The bell polls only while its stream is down. Webhook event types are also queued on `notif:events`, and discovery verifies and delivers each to the targets that list its type ([webhooks](../CONFIGURATION.md#webhooks)).
 
-**Protection plans.** [protection-plans.md](protection-plans.md).
+**Protection plans.** [protection-plans.md](protection-plans.md). Off by default (`features.protectionPlans.enabled`).
 
-**Sign-in.** auth verifies the passkey assertion or Google ID token, creates the `Session` through the exporter and sets the session cookie. Each service resolves that cookie itself ([security](../security/README.md#authentication)).
+**Sign-in.** With RBAC off, auth passes the `admin` password to the exporter, which verifies it and creates the `Session`. With RBAC on, auth verifies the passkey assertion or Google ID token, creates the `Session` through the exporter and sets the session cookie. Each service resolves that cookie itself ([security](../security/README.md#authentication)).
 
 **User, group and role deletion.** auth deletes through the exporter, where a finalizer keeps the record, and queues `auth:cleanup:<kind>`. Its reconciler deletes the user's sessions, strips references, then removes the finalizer.
 
@@ -84,7 +84,7 @@ analyzer        -> exporter         config, applications, plans, categories (rea
 
 | Service | Order | Probes (`/api/v1/status/...`) |
 |---|---|---|
-| exporter | directories → Valkey → default `TelarkConfig` if absent → bootstrap pin and anchor → built-in roles and categories → informers → HTTP | `live`, `ready` (Valkey and the application mirror) |
+| exporter | directories → Valkey → default `TelarkConfig` if absent → bootstrap pin and anchor (RBAC on) or the admin credential (RBAC off) → built-in roles and categories → informers → HTTP | `live`, `ready` (Valkey and the application mirror) |
 | discovery | HTTP, then the rest in the background: Valkey, informers, insights index, leader loops, update and webhook workers | `live`, `ready` (fails only on Valkey, the rest reports degraded) |
-| auth | config and bootstrap checks → WebAuthn → Valkey → cleanup → HTTP | `health`, `ready`, `live` |
+| auth | config and bootstrap checks (RBAC on) → WebAuthn → Valkey → cleanup (RBAC on) → HTTP | `health`, `ready`, `live` |
 | analyzer | HTTP, then config poll, job worker and review loop | `live`, `ready` (Valkey) |

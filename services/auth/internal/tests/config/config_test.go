@@ -196,3 +196,35 @@ func TestAuthRequestWait(t *testing.T) {
 		})
 	}
 }
+
+// Neither flag has a default: an empty or unparsable value refuses to load, naming the variable.
+func TestLoadCapabilities(t *testing.T) {
+	const on, off = "true", "false"
+	cases := []struct {
+		rbac, plans string
+		want        config.Capabilities
+		failsOn     string
+	}{
+		{on, on, config.Capabilities{RBAC: true, ProtectionPlans: true}, constants.EmptyString},
+		{off, on, config.Capabilities{ProtectionPlans: true}, constants.EmptyString},
+		{on, off, config.Capabilities{RBAC: true}, constants.EmptyString},
+		{off, off, config.Capabilities{}, constants.EmptyString},
+		{constants.EmptyString, on, config.Capabilities{}, constants.EnvRBACEnabled},
+		{"yes", on, config.Capabilities{}, constants.EnvRBACEnabled},
+		{off, constants.EmptyString, config.Capabilities{}, constants.EnvProtectionPlansEnabled},
+		{off, "yes", config.Capabilities{}, constants.EnvProtectionPlansEnabled},
+	}
+	for _, c := range cases {
+		t.Run(c.rbac+"/"+c.plans, func(t *testing.T) {
+			t.Setenv(constants.EnvRBACEnabled, c.rbac)
+			t.Setenv(constants.EnvProtectionPlansEnabled, c.plans)
+			err := config.LoadCapabilities()
+			testutil.Equal(t, "refused", err != nil, c.failsOn != constants.EmptyString)
+			if err != nil {
+				testutil.Equal(t, "names the variable", strings.Contains(err.Error(), c.failsOn), true)
+				return
+			}
+			testutil.Equal(t, "capabilities", config.GetCapabilities(), c.want)
+		})
+	}
+}

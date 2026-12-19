@@ -46,9 +46,20 @@ func main() {
 		os.Exit(constants.ExitCodeError)
 	}
 
-	if _, err := config.LoadBootstrapConfig(); err != nil {
-		lg.Error(fmt.Sprintf(string(constants.ErrFailedLoadBootstrapConfig), err))
+	if err := config.LoadCapabilities(); err != nil {
+		lg.Error(fmt.Sprintf(string(constants.ErrFailedLoadConfig), err))
 		os.Exit(constants.ExitCodeError)
+	}
+	rbacEnabled := config.GetCapabilities().RBAC
+
+	if rbacEnabled {
+		if _, err := config.LoadBootstrapConfig(); err != nil {
+			lg.Error(fmt.Sprintf(string(constants.ErrFailedLoadBootstrapConfig), err))
+			os.Exit(constants.ExitCodeError)
+		}
+		if !oidchelper.TrustFilePresent() {
+			lg.Info(fmt.Sprintf(string(constants.InfOIDCTrustFileMissing), config.OIDCTrustFile()))
+		}
 	}
 
 	if err := webauthn.InitWebAuthn(&cfg.WebAuthn); err != nil {
@@ -64,12 +75,14 @@ func main() {
 	lg.Info(string(constants.SuccessRedisConnected))
 	authhelper.InitAsyncWorker()
 
-	startCleanupSystem(rdb)
 	requestsCtx, stopRequests := context.WithCancel(context.Background())
-	go authrequest.Start(requestsCtx)
+	if rbacEnabled {
+		startCleanupSystem(rdb)
+		go authrequest.Start(requestsCtx)
+	}
 
 	// No service calls auth, so it verifies no service token and refuses each one.
-	authzMiddleware, err := xauthz.NewFromEnv(authauthz.NewResolver(), authauthz.Requirements(), nil, nil)
+	authzMiddleware, err := xauthz.NewFromEnv(authauthz.NewResolver(), authauthz.Requirements(rbacEnabled), nil, nil)
 	if err != nil {
 		lg.Error(fmt.Sprintf(string(dataerrors.ErrAuthzInitFailed), err))
 		os.Exit(constants.ExitCodeError)

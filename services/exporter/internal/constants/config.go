@@ -67,6 +67,7 @@ const (
 	ListBlobLocalEntries    = 4
 	BootstrapAdminEnv       = "BOOTSTRAP_ADMIN"
 	DeviceBoundOnlyEnv      = "BOOTSTRAP_DEVICE_BOUND_ONLY"
+	RBACEnabledEnv          = "RBAC_ENABLED"
 	AuthRequestWaitHoursEnv = "AUTH_REQUEST_WAIT_HOURS"
 	SessionExpiryEnv        = "SESSION_EXPIRY"
 	// Under the 30 s a create's caller waits (auth's REST client, the create route's deadline), so it gets the 503.

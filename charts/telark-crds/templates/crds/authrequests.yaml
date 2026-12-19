@@ -1,3 +1,4 @@
+{{- define "telark-crds.crd.authrequests" -}}
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
@@ -107,3 +108,7 @@ spec:
                   type: string
                   format: date-time
                   description: When the exporter ran the reset that spec.reset asked for. A request that carries it never resets again.
+{{- end -}}
+{{- if .Values.features.rbac.enabled }}
+{{ include "telark-crds.crd.authrequests" $ }}
+{{- end }}

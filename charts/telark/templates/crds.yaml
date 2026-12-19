@@ -1,0 +1,13 @@
+{{- /* CRDs gated by a feature: the telark-crds subchart can't read these keys, so its named templates render here. */}}
+{{- if and .Values.crds.enabled .Values.features.rbac.enabled }}
+---
+{{ include "telark-crds.crd.groups" $ }}
+---
+{{ include "telark-crds.crd.passkeys" $ }}
+---
+{{ include "telark-crds.crd.authrequests" $ }}
+{{- end }}
+{{- if and .Values.crds.enabled .Values.features.protectionPlans.enabled }}
+---
+{{ include "telark-crds.crd.protectionplans" $ }}
+{{- end }}

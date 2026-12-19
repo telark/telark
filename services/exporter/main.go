@@ -54,31 +54,38 @@ func main() {
 	initReportsConfig()
 	envmanager.InitBootstrapAdmin()
 	err := errors.Join(envmanager.InitAuthRequestWait(), envmanager.InitAuthRequestRetention(), envmanager.InitDeviceBoundOnly(),
-		envmanager.InitSessionExpiry())
+		envmanager.InitSessionExpiry(), envmanager.InitProtectionPlansEnabled(), envmanager.InitRBACEnabled())
 	if err != nil {
 		lg.Error(err.Error())
 		os.Exit(constants.ExitCodeFailure)
 	}
+	if !envmanager.ProtectionPlansEnabled() {
+		if err := startup.RefuseLivePlans(); err != nil {
+			lg.Error(err.Error())
+			os.Exit(constants.ExitCodeFailure)
+		}
+	}
 	optimizer := performance.NewOptimizer(initConnectivity())
 	startup.SeedTelarkConfig()
-	// At every start rather than as a one-time step, so a second marked account never outlives a restart.
-	if err := bootstrap.PinEnrolled(optimizer); err != nil {
-		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapReconcileFailed), err))
+	if err := prepareAccounts(optimizer); err != nil {
+		lg.Error(err.Error())
+		os.Exit(constants.ExitCodeFailure)
 	}
-	if err := bootstrap.SeedAnchor(); err != nil {
-		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapAnchorFailed), err))
-	}
-	startup.SeedBuiltins()
 	async.Init()
 	gcCtx, stopGC := context.WithCancel(context.Background())
 	go snapshotexp.StartSnapshotGC(gcCtx)
-	go reportsexp.StartReportsGC(gcCtx)
+	if envmanager.ProtectionPlansEnabled() {
+		go reportsexp.StartReportsGC(gcCtx)
+	}
 	go snaputil.StartStorageStatsRefresher(gcCtx)
 	startInformers(gcCtx, optimizer)
-	go authrequests.StartCleanup(gcCtx)
+	if envmanager.RBACEnabled() {
+		go informers.StartAuthRequests(gcCtx)
+		go authrequests.StartCleanup(gcCtx)
+		go membership.Reconcile(gcCtx, optimizer)
+	}
 	notifHub := notifstorage.NewHub(exprdb.Get())
 	go notifHub.Run(gcCtx)
-	go membership.Reconcile(gcCtx, optimizer)
 
 	authzMiddleware, err := newAuthzMiddleware()
 	if err != nil {
@@ -97,8 +104,17 @@ func main() {
 func startInformers(ctx context.Context, optimizer *performance.Optimizer) {
 	go informers.StartApplications(ctx, func() { optimizer.BumpListGeneration(constants.ResourceApplication) })
 	go informers.StartSessions(ctx)
-	go informers.StartAuthRequests(ctx)
 	go informers.StartTelarkConfig(ctx)
+}
+
+// At every start rather than as a one-time step, so a second marked account never outlives a restart.
+func seedBootstrap(optimizer *performance.Optimizer) {
+	if err := bootstrap.PinEnrolled(optimizer); err != nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapReconcileFailed), err))
+	}
+	if err := bootstrap.SeedAnchor(); err != nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnBootstrapAnchorFailed), err))
+	}
 }
 
 func newAuthzMiddleware() (func(http.Handler) http.Handler, error) {
@@ -111,7 +127,8 @@ func newAuthzMiddleware() (func(http.Handler) http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return xauthz.NewFromEnv(exporterauthz.NewResolver(), exporterauthz.Requirements(), services, exporterauthz.Callers())
+	return xauthz.NewFromEnv(exporterauthz.NewResolver(), exporterauthz.Requirements(envmanager.RBACEnabled(), envmanager.ProtectionPlansEnabled()),
+		services, exporterauthz.Callers())
 }
 
 func initSnapshotsConfig() {
@@ -204,4 +221,19 @@ func waitForShutdown(server *http.Server) {
 	if err := server.Shutdown(ctx); err != nil {
 		lg.Error(fmt.Sprintf(string(constants.InfServerForcedShutdown), err))
 	}
+}
+
+// RBAC mode removes the password admin before the bootstrap account starts; single-admin mode
+// needs the built-in Admin role before it seeds the admin user.
+func prepareAccounts(optimizer *performance.Optimizer) error {
+	if !envmanager.RBACEnabled() {
+		startup.SeedBuiltins()
+		return startup.PrepareSingleAdmin()
+	}
+	if err := startup.RemoveSingleAdmin(); err != nil {
+		return err
+	}
+	seedBootstrap(optimizer)
+	startup.SeedBuiltins()
+	return nil
 }

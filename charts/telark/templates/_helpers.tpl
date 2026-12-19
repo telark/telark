@@ -75,8 +75,8 @@ claimName and the *_PVC_NAME envs. Call with the root context.
 {{- end -}}
 
 {{/*
-imagePullSecrets block from global.imagePullSecrets + app.image.pullSecrets.
-Renders nothing when both are empty (public images pull anonymously).
+imagePullSecrets block from global.imagePullSecrets.
+Renders nothing when it is empty (public images pull anonymously).
   {{- include "telark.imagePullSecrets" $root | nindent 6 }}
 */}}
 {{- define "telark.imagePullSecrets" -}}
@@ -86,9 +86,6 @@ Renders nothing when both are empty (public images pull anonymously).
 {{- range .imagePullSecrets -}}
 {{- $secrets = append $secrets (kindIs "string" . | ternary (dict "name" .) .) -}}
 {{- end -}}
-{{- end -}}
-{{- range $root.Values.app.image.pullSecrets -}}
-{{- $secrets = append $secrets (kindIs "string" . | ternary (dict "name" .) .) -}}
 {{- end -}}
 {{- if $secrets -}}
 imagePullSecrets:
@@ -125,7 +122,7 @@ Call with dict "root" and "services". A disabled service is left out, so an acco
 {{/* "true" only when every passkey origin is https: the session cookie then takes the __Host- prefix. */}}
 {{- define "telark.sessionCookieHostPrefix" -}}
 {{- $https := true -}}
-{{- range splitList "," .Values.app.auth.passkey.origin -}}
+{{- range splitList "," .Values.features.rbac.passkey.origin -}}
 {{- if not (hasPrefix "https://" (trim .)) -}}
 {{- $https = false -}}
 {{- end -}}
@@ -134,7 +131,15 @@ Call with dict "root" and "services". A disabled service is left out, so an acco
 {{- end -}}
 
 {{- define "telark.oidcTrustSecretName" -}}
-{{- default (printf "%s-oidc-trust-secret" (include "telark.fullname" .)) .Values.app.auth.oidc.existingSecret -}}
+{{- default (printf "%s-oidc-trust-secret" (include "telark.fullname" .)) .Values.features.rbac.oidc.existingSecret -}}
+{{- end -}}
+
+{{- define "telark.adminCredentialSecretName" -}}
+{{- printf "%s-admin-credential" (include "telark.name" .) -}}
+{{- end -}}
+
+{{- define "telark.initialAdminSecretName" -}}
+{{- printf "%s-initial-admin-secret" (include "telark.name" .) -}}
 {{- end -}}
 
 {{- define "telark.webhooksSecretName" -}}

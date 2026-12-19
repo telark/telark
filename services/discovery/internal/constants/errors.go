@@ -16,6 +16,9 @@ const (
 	ErrTooManyRestartAttempts   errors.Error = "too many restart attempts, stopping supervisor"
 	ErrServiceHealthCheckFailed errors.Error = "service health check failed - attempting restart"
 
+	// Startup configuration.
+	ErrProtectionPlansFlagInvalid errors.Error = "%s must be true or false: %w"
+
 	// Error Messages.
 	ErrBootstrapPanicRecovered    errors.Error = "bootstrap panic recovered: %v"
 	ErrUpdatePublishAfterAttempts errors.Error = "gave up after %d attempts: %w"

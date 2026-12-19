@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext } from 'react';
-import { useStore } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 import type { RootState } from '../../../../store';
+import { selectProtectionPlansEnabled } from '../../../auth/store/slices/authConfigSlice';
 import CreatePlanPanel from '../../../plans/protection/components/panels/CreatePlanPanel';
 import { usePlanPanelState } from '../../../plans/protection/hooks/usePlanPanelState';
 import { selectProtectionPlans } from '../../../plans/protection/store';
@@ -12,9 +13,7 @@ const ProtectPanelContext = createContext<(application: ProtectTarget) => void>(
 
 export const useOpenProtectPanel = () => useContext(ProtectPanelContext);
 
-// One create-plan panel for a page's Protect buttons. It can't live in a button, which unmounts
-// once the new plan covers its app, and a card would also catch the panel's clicks.
-const ProtectPanelProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const PlanPanelHost: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { createPanelOpen, createForm, openCreatePanel, closeCreatePanel } = usePlanPanelState();
   const store = useStore<RootState>();
 
@@ -33,6 +32,13 @@ const ProtectPanelProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       <CreatePlanPanel open={createPanelOpen} onClose={closeCreatePanel} form={createForm} />
     </ProtectPanelContext.Provider>
   );
+};
+
+// One create-plan panel for a page's Protect buttons. It can't live in a button, which unmounts
+// once the new plan covers its app, and a card would also catch the panel's clicks.
+const ProtectPanelProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const plansEnabled = useSelector(selectProtectionPlansEnabled);
+  return plansEnabled ? <PlanPanelHost>{children}</PlanPanelHost> : <>{children}</>;
 };
 
 export default ProtectPanelProvider;

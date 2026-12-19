@@ -42,6 +42,14 @@ func (c *Client) CreateSessionByUser(userID string, session *authdata.Session, s
 		shared.MapToJSONPayload(session), stamp.Headers())
 }
 
+func (c *Client) CreateAdminSession(req *AdminSessionRequest) *response.GenericResponse {
+	return shared.ExecuteRequestWithHeaders(c.Client, base.Post, eps.CreateAdminSession, req, nil)
+}
+
+func (c *Client) ChangeAdminPassword(change *AdminPasswordChange) *response.GenericResponse {
+	return shared.ExecuteRequestWithHeaders(c.Client, base.Update, eps.ChangeAdminPassword, change, nil)
+}
+
 func (c *Client) GetAllSessionsByUser(userID string) ([]*authdata.Session, error) {
 	return shared.GetListTyped[*authdata.Session](c.Client, listByUser(userID))
 }

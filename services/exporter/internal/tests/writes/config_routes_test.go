@@ -48,7 +48,7 @@ func guardedConfigRouter(t *testing.T) http.Handler {
 	t.Helper()
 	middleware, err := xauthz.New(xauthz.Config{
 		Resolver:     noSessions{},
-		Requirements: authz.Requirements(),
+		Requirements: authz.Requirements(true, true),
 		RouteKey:     router.KeyFromRequest,
 		Services:     tokenIsService{},
 		Callers:      authz.Callers(),

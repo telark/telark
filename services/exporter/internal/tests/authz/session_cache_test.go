@@ -35,7 +35,7 @@ func TestSessionListIsNotServedFromCacheToAnotherUser(t *testing.T) {
 
 	middleware, err := xauthz.New(xauthz.Config{
 		Resolver:     stubResolver{},
-		Requirements: authz.Requirements(),
+		Requirements: authz.Requirements(true, true),
 		RouteKey:     router.KeyFromRequest,
 	})
 	if err != nil {

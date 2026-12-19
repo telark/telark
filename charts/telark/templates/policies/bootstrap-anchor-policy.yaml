@@ -1,8 +1,9 @@
 {{- /*
 The exporter decides who signs in as the bootstrap account from the TelarkConfig's status.bootstrap (pin, anchored
-passkeys, freeze, auth requests), so only the exporter changes or deletes it. Always on: it doesn't follow
-app.security.crdGuard.
+passkeys, freeze, auth requests), so only the exporter changes or deletes it. On with features.rbac, whatever
+crds.guard says.
 */}}
+{{- if $.Values.features.rbac.enabled }}
 {{- $exporter := printf "system:serviceaccount:%s:%s" $.Values.app.namespace (include "telark.serviceAccountName" (dict "root" $ "serviceConfig" $.Values.services.exporter)) }}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -52,3 +53,4 @@ spec:
   policyName: {{ $.Values.app.name }}-bootstrap-anchor
   validationActions:
     - Deny
+{{- end }}

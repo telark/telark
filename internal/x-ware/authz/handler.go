@@ -63,6 +63,10 @@ func (m *middleware) wrap(next http.Handler) http.Handler {
 			reject(w, denial{status: http.StatusForbidden, message: string(dataerrors.ErrAuthzForbidden)})
 			return
 		}
+		if requirement.Disabled != constants.EmptyString {
+			reject(w, denial{status: http.StatusForbidden, message: string(dataerrors.ErrAuthzFeatureDisabled), code: requirement.Disabled})
+			return
+		}
 
 		if requirement.Access == AccessPublic {
 			next.ServeHTTP(w, r)

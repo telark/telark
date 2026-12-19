@@ -2,22 +2,22 @@
 
 Install Telark, sign in, and protect a demo application with a plan in audit mode. It takes about 10 minutes, mostly waiting for pods.
 
-You need a Kubernetes cluster (1.34 or newer) with a default StorageClass, `kubectl` pointed at it, and a browser that supports passkeys.
+You need a Kubernetes cluster (1.34 or newer) with a default StorageClass and `kubectl` pointed at it.
 
 ## 1. Install Telark
 
-Use your own email in place of `test@example.com`. With Helm:
+Protection plans are off by default, so this install turns them on. With Helm:
 
 ```sh
 helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
-  --set app.auth.bootstrap.admin=test@example.com
+  --set features.protectionPlans.enabled=true
 ```
 
 Or with the `telark` CLI, which checks your cluster first and says what to fix:
 
 ```sh
 brew install telark/tap/telark   # or: curl -sSfL https://telark.io/install.sh | sh
-telark install --bootstrap-admin test@example.com
+telark install --set features.protectionPlans.enabled=true
 ```
 
 If the cluster already runs Kyverno, Telark uses it ([what it needs](INSTALL.md#a-cluster-that-already-runs-kyverno)).
@@ -28,7 +28,7 @@ Wait until every pod is `Running` and ready:
 kubectl get pods -n telark -l app.kubernetes.io/instance=telark
 ```
 
-## 2. Sign in as the first admin
+## 2. Sign in as admin
 
 Forward the dashboard and leave the command running:
 
@@ -36,15 +36,15 @@ Forward the dashboard and leave the command running:
 kubectl port-forward -n telark svc/telark-ui-service 3000:8080
 ```
 
-In another terminal, create a one-time link, valid for 10 minutes:
+In another terminal, read the generated password:
 
 ```sh
-telark auth enroll -n telark --email test@example.com
+kubectl get secret -n telark telark-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
 ```
 
-Open it in a private window, with `http://localhost:3000` in place of `<dashboard-url>`, and create your passkey. You are now signed in as Admin.
+Open `http://localhost:3000` and sign in as `admin` with it. Change it in Settings > Profile.
 
-A passkey only works on the host name you register it on. To use another host, see [Access the dashboard](INSTALL.md#access-the-dashboard).
+Users, groups and roles are opt-in: [Optional features](CONFIGURATION.md#optional-features). To use another host, see [Access the dashboard](INSTALL.md#access-the-dashboard).
 
 ## 3. See your applications
 

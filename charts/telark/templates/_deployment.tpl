@@ -153,6 +153,9 @@ spec:
           {{- if $volume.secret }}
           secret:
             secretName: {{ tpl ($volume.secret.name | toString) $root }}
+            {{- if $volume.secret.optional }}
+            optional: true
+            {{- end }}
           {{- end }}
           {{- if hasKey $volume "emptyDir" }}
           emptyDir: {{ $volume.emptyDir | default dict | toJson }}

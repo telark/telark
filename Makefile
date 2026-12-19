@@ -9,9 +9,9 @@ PYTHON       ?= python3
 HELM_DOCS    := go run github.com/norwoodj/helm-docs/cmd/helm-docs@v1.14.2
 GOLANGCI_CONFIG := $(CURDIR)/.golangci.yml
 
-# The app chart refuses to render without an admin (templates/_guards.tpl); lint and
-# validation use a placeholder one.
-RENDER_SET   := --set app.auth.bootstrap.admin=test@example.com
+# RBAC refuses to render without an admin (templates/_guards.tpl): a placeholder one.
+RBAC_SET     := --set features.rbac.enabled=true --set features.rbac.adminEmail=test@example.com
+PLANS_SET    := --set features.protectionPlans.enabled=true
 
 .PHONY: help build cli test lint fmt vet helm-lint helm-template helm-validate deps values-docs models-docs changelog publish-charts check
 
@@ -64,10 +64,11 @@ lint: helm-lint ## Run golangci-lint per service and package, or for one with SE
 
 helm-lint: ## Lint both charts
 	helm lint $(CRDS_DIR) -f $(CHART_DIR)/values.yaml
-	helm lint $(CHART_DIR) $(RENDER_SET)
+	helm lint $(CHART_DIR)
+	helm lint $(CHART_DIR) $(RBAC_SET) $(PLANS_SET)
 
 helm-template: ## Render the app chart with its defaults
-	helm template t $(CHART_DIR) $(RENDER_SET)
+	helm template t $(CHART_DIR)
 
 deps: ## Fetch subchart dependencies into charts/*/charts (git-ignored; rebuilt on demand)
 	helm repo add valkey         https://valkey.io/valkey-helm/
@@ -86,10 +87,11 @@ OPTIONAL_SET := --set kyverno.enabled=true --set metrics-server.enabled=true --s
 	--set services.analyzer.enabled=true --set services.registry.enabled=true --set services.scanner.enabled=true \
 	--set services.registry.apiServerEndpoints={192.0.2.1:6443,[2001:db8::1]:6443} --set app.security.networkPolicy.privateRegistryCIDRs={10.20.0.0/16}
 
-helm-validate: deps ## Schema-validate the default and full renders for every supported k8s version (kubeconform)
+helm-validate: deps ## Schema-validate the default, rbac, plans and full renders for every supported k8s version (kubeconform)
 	@mkdir -p /tmp/kubeconform-cache
-	@for m in default full; do \
-	  helm template t $(CHART_DIR) $(RENDER_SET) $$(test $$m = full && echo '$(OPTIONAL_SET)') --set app.persistence.storageClass=validate \
+	@for m in default rbac plans full; do \
+	  case $$m in rbac) s='$(RBAC_SET)';; plans) s='$(PLANS_SET)';; full) s='$(RBAC_SET) $(PLANS_SET) $(OPTIONAL_SET)';; *) s=;; esac; \
+	  helm template t $(CHART_DIR) $$s --set app.persistence.storageClass=validate \
 	    > /tmp/rendered-$$m.yaml || exit 1; \
 	  for v in $(K8S_VERSIONS); do \
 	    echo "== kubeconform $$m · k8s $$v =="; \

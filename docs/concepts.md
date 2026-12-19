@@ -103,7 +103,7 @@ Details: [how the analyzer works](../services/analyzer/ARCHITECTURE.md).
 
 ## Access control
 
-People sign in with a passkey or Google SSO. The bootstrap admin enrolls with a one-time link from `telark auth enroll`, and admins send everyone else theirs. Google SSO and self-registration are off until the bootstrap admin turns them on, and both create ReadOnly accounts ([first admin](INSTALL.md#2-first-admin), [SSO](../services/auth/OIDC.md)).
+By default one built-in `admin` signs in with a password ([single admin](CONFIGURATION.md#single-admin)). With `features.rbac.enabled`, people sign in with a passkey or Google SSO, the roles below apply. The bootstrap admin enrolls with a one-time link from `telark auth enroll`, and admins send everyone else theirs. Google SSO and self-registration are off until the bootstrap admin turns them on, and both create ReadOnly accounts ([first admin](INSTALL.md#2-first-admin), [SSO](../services/auth/OIDC.md)).
 
 A role grants a level on areas such as `applications` or `protection-plans`, or on `ALL`:
 

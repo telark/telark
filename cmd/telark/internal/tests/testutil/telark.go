@@ -32,6 +32,8 @@ const (
 	pinnedAt       = "2026-01-01T00:00:00Z"
 	envAdmin       = "BOOTSTRAP_ADMIN"
 	envWait        = "AUTH_REQUEST_WAIT_HOURS"
+	envPlans       = "PROTECTION_PLANS_ENABLED"
+	envRBAC        = "RBAC_ENABLED"
 	keyBootstrap   = "bootstrap"
 	keyHealth      = "health"
 	healthy        = "healthy"
@@ -53,7 +55,8 @@ func HealthyTelark() []runtime.Object {
 	kyverno := Deployment(namespace, controller, "telark-kyverno", "3.9.2", "reg.kyverno.io/kyverno/kyverno:v1.19.2")
 	kyverno.Labels[nameLabel] = kyvernoName
 	return append(CRDs(crdVersion),
-		ExporterDeployment(cliVersion, corev1.EnvVar{Name: envAdmin, Value: adminEmail}, corev1.EnvVar{Name: envWait, Value: "48"}),
+		ExporterDeployment(cliVersion, corev1.EnvVar{Name: envAdmin, Value: adminEmail}, corev1.EnvVar{Name: envWait, Value: "48"},
+			corev1.EnvVar{Name: envPlans, Value: "true"}, corev1.EnvVar{Name: envRBAC, Value: "true"}),
 		Deployment(namespace, auth, partOf, cliVersion, "ghcr.io/telark/auth:0.0.0"),
 		kyverno,
 		StatefulSet(namespace, redis, ready),

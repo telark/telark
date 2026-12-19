@@ -20,7 +20,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-func BuildService(kubeClient *kubernetes.Clientset, rdb *redis.Client, logger Logger) (*Service, error) {
+func BuildService(kubeClient *kubernetes.Clientset, rdb *redis.Client, logger Logger, rbacEnabled bool) (*Service, error) {
 	dyn, err := kcorek8s.InitDynamicClient()
 	if err != nil {
 		return nil, err
@@ -56,6 +56,7 @@ func BuildService(kubeClient *kubernetes.Clientset, rdb *redis.Client, logger Lo
 		Logger:         logger,
 		Notifier:       notifier,
 		Presence:       protpolicies.NewPresence(kubeClient.Discovery()),
+		SingleAdmin:    !rbacEnabled,
 	})
 	svc.environments = clients.NewCategoryClient().PlanEnvironmentRefs
 	if rdb != nil {

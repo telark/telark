@@ -105,7 +105,7 @@ func TestUpgradeKeepsTheValuesUnlessReset(t *testing.T) {
 	testutil.Equal(t, codeLabel, upgrade(t, kubeconfig, current).Code, passed)
 	testutil.Equal(t, "kept tier", data(cluster, keyTier), "team")
 	testutil.Equal(t, "kept admin", data(cluster, "admin"), adminEmail)
-	result := upgrade(t, kubeconfig, current, resetFlag, setFlag, "app.auth.bootstrap.admin="+adminEmail)
+	result := upgrade(t, kubeconfig, current, resetFlag, setFlag, "features.rbac.adminEmail="+adminEmail)
 	testutil.Contains(t, stdoutLabel, result.Stdout, "✔ 1.2.1 is the release already installed\n")
 	testutil.Equal(t, codeLabel, result.Code, passed)
 	testutil.Equal(t, "reset tier", data(cluster, keyTier), "free")

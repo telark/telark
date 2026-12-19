@@ -35,8 +35,7 @@ Signing is keyless (your OIDC identity, browser login), hence the cosign login. 
 ```sh
 helm show chart oci://ghcr.io/telark/charts/telark --version <version>
 helm pull       oci://ghcr.io/telark/charts/telark --version <version>
-helm template t oci://ghcr.io/telark/charts/telark --version <version> \
-  --set app.auth.bootstrap.admin=test@example.com
+helm template t oci://ghcr.io/telark/charts/telark --version <version>
 ```
 
 ## 4. Deploy from the registry
@@ -85,7 +84,7 @@ Proves stored data still reads and saves after the upgrade, a rollback and a sec
 
    ```sh
    helm install telark oci://ghcr.io/telark/charts/telark --version <previous version> -n telark --create-namespace \
-     --set app.auth.bootstrap.admin=test@example.com --wait --timeout 15m
+     --wait --timeout 15m
    kubectl create namespace upgrade-demo
    kubectl create deployment web -n upgrade-demo --image=nginx   # discovery turns it into an application
    ```
@@ -101,7 +100,7 @@ Proves stored data still reads and saves after the upgrade, a rollback and a sec
    ```sh
    helm dependency build charts/telark
    helm package charts/telark-crds --destination charts/telark/charts
-   helm upgrade telark charts/telark -n telark --set app.auth.bootstrap.admin=test@example.com --wait --timeout 15m
+   helm upgrade telark charts/telark -n telark --wait --timeout 15m
    ```
 
 3. Check that every object reads and saves:

@@ -7,6 +7,7 @@ import FullPageLoader from '../../../components/display/views/FullPageLoader';
 import { LIST_PAGE } from '../../../constants/shared/pages';
 import { ACTION_PERMISSIONS, usePermission } from '../../auth/hooks/permissions/permissionEngine';
 import { selectPermissionsReady } from '../../auth/store/selectors/permissionsSelectors';
+import { selectProtectionPlansEnabled } from '../../auth/store/slices/authConfigSlice';
 import {
   filterByExcludedNamespaces,
   loadApplicationsSilent,
@@ -87,13 +88,17 @@ const INSIGHTS_NO_ACCESS: NoAccess = {
 const Dashboard: React.FC = () => {
   const permissionsReady = useSelector(selectPermissionsReady);
   const canViewApplications = usePermission(viewApplications.scope, viewApplications.level);
-  const canViewPlans = usePermission(viewPlans.scope, viewPlans.level, viewPlans.deny);
+  const plansEnabled = useSelector(selectProtectionPlansEnabled);
+  const mayViewPlans = usePermission(viewPlans.scope, viewPlans.level, viewPlans.deny);
+  const mayViewReports = usePermission(viewReports.scope, viewReports.level, viewReports.deny);
+  // Plans off: nothing is fetched for them and no plan box shows.
+  const canViewPlans = plansEnabled && mayViewPlans;
+  const canViewReports = plansEnabled && mayViewReports;
   const canViewSnapshots = usePermission(
     viewSnapshots.scope,
     viewSnapshots.level,
     viewSnapshots.deny,
   );
-  const canViewReports = usePermission(viewReports.scope, viewReports.level, viewReports.deny);
   const canViewSettings = usePermission(viewSettings.scope, viewSettings.level);
   const canViewInsights = usePermission(viewInsights.scope, viewInsights.level);
   const canViewImages = usePermission(viewImages.scope, viewImages.level);
@@ -175,18 +180,20 @@ const Dashboard: React.FC = () => {
             breakdown={appsView.breakdown}
             {...appsView.state}
           />
-          <SummaryBox
-            title={T.PLANS.TITLE}
-            icon={HOME_BOX_ICONS.PLANS}
-            viewAllTo={APP_ROUTES.PROTECTION_PLANS}
-            value={plansView.total}
-            breakdown={plansView.breakdown}
-            {...plansView.state}
-          />
+          {plansEnabled && (
+            <SummaryBox
+              title={T.PLANS.TITLE}
+              icon={HOME_BOX_ICONS.PLANS}
+              viewAllTo={APP_ROUTES.PROTECTION_PLANS}
+              value={plansView.total}
+              breakdown={plansView.breakdown}
+              {...plansView.state}
+            />
+          )}
           <InventoryBox noAccess={canViewImages ? undefined : INVENTORY_NO_ACCESS} />
           <StorageBox
             snapshots={storage.snapshots}
-            reports={storage.reports}
+            reports={plansEnabled ? storage.reports : undefined}
             snapshotsNoAccess={canViewSnapshots ? undefined : SNAPSHOTS_NO_ACCESS}
             reportsNoAccess={canViewReports ? undefined : REPORTS_NO_ACCESS}
           />
@@ -199,15 +206,17 @@ const Dashboard: React.FC = () => {
             noAccess={canViewSettings ? undefined : CLUSTER_NO_ACCESS}
           />
           <AttentionBox page={attention.page} {...attentionState} />
-          <ListBox
-            title={T.PLANS_ATTENTION.TITLE}
-            icon={HOME_BOX_ICONS.PLANS_ATTENTION}
-            viewAllTo={APP_ROUTES.PROTECTION_PLANS}
-            rows={plansView.attentionRows}
-            emptyText={plans.length === 0 ? T.PLANS_ATTENTION.NO_PLANS : T.PLANS_ATTENTION.EMPTY}
-            emptyIcon={plans.length === 0 ? HOME_BOX_ICONS.PLANS : SuccessCheck}
-            {...plansView.state}
-          />
+          {plansEnabled && (
+            <ListBox
+              title={T.PLANS_ATTENTION.TITLE}
+              icon={HOME_BOX_ICONS.PLANS_ATTENTION}
+              viewAllTo={APP_ROUTES.PROTECTION_PLANS}
+              rows={plansView.attentionRows}
+              emptyText={plans.length === 0 ? T.PLANS_ATTENTION.NO_PLANS : T.PLANS_ATTENTION.EMPTY}
+              emptyIcon={plans.length === 0 ? HOME_BOX_ICONS.PLANS : SuccessCheck}
+              {...plansView.state}
+            />
+          )}
           <ListBox
             title={T.RECENT_CHANGES.TITLE}
             icon={HOME_BOX_ICONS.RECENT_CHANGES}
@@ -230,16 +239,18 @@ const Dashboard: React.FC = () => {
             >
               <ActivityChart {...appsView.activity} />
             </ChartBox>
-            <ChartBox
-              title={CT.PLAN_ACTIVITY.TITLE}
-              icon={HOME_BOX_ICONS.ACTIVITY}
-              meta={CT.RANGE}
-              isEmpty={plansView.activity.data.length === 0}
-              emptyText={CT.PLAN_ACTIVITY.EMPTY}
-              {...plansView.state}
-            >
-              <ActivityChart {...plansView.activity} />
-            </ChartBox>
+            {plansEnabled && (
+              <ChartBox
+                title={CT.PLAN_ACTIVITY.TITLE}
+                icon={HOME_BOX_ICONS.ACTIVITY}
+                meta={CT.RANGE}
+                isEmpty={plansView.activity.data.length === 0}
+                emptyText={CT.PLAN_ACTIVITY.EMPTY}
+                {...plansView.state}
+              >
+                <ActivityChart {...plansView.activity} />
+              </ChartBox>
+            )}
           </div>
         )}
       </div>

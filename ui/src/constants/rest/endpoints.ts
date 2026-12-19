@@ -169,6 +169,14 @@ export const Endpoints = {
         path: AUTH_PATHS.LOGIN.FINISH,
         method: 'POST',
       },
+      PASSWORD: {
+        path: AUTH_PATHS.LOGIN.PASSWORD,
+        method: 'POST',
+      },
+    },
+    ADMIN_PASSWORD: {
+      path: AUTH_PATHS.ADMIN_PASSWORD,
+      method: 'PUT',
     },
     REGISTER: {
       START: {

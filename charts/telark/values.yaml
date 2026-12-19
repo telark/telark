@@ -1,86 +1,31 @@
 # telark chart values; every key is described in ./README.md. Keys are camelCase, env keys SCREAMING_SNAKE_CASE.
-# Each services.<svc> inherits app.serviceDefaults, and its gates opt it into the app.shared fragments. A service's
-#   own resources block overrides only the app.shared.resources keys it names.
 # storageClass: "" is the cluster default, "-" disables provisioning, "<name>" picks that class.
 
-# The one pull-secret setting that also reaches the subcharts' pods.
 global:
   imagePullSecrets: []
 
-# Installs the CRD definitions; false when GitOps applies them. app.security.crdGuard guards writes either way.
-crds:
-  enabled: true
-
-ingress:
-  enabled: false
-  className: ""            # e.g. nginx
-  host: ""                 # e.g. telark.example.com ("" = match any host)
-  service: ui              # services.<key> to route to (the dashboard)
-  path: /
-  pathType: Prefix
-  annotations: {}
-  tls: []                  # [{ secretName: telark-tls, hosts: [telark.example.com] }]
-
-# HTTPRoute alternative to the Ingress, attached to a Gateway you run (needs the Gateway API v1 CRDs).
-gateway:
-  enabled: false
-  parentRefs: []           # [{ name: <gateway>, namespace: <ns>, sectionName: <listener> }]
-  hostnames: []            # e.g. [telark.example.com] ([] = any host)
-  service: ui              # services.<key> to route to (the dashboard)
-  annotations: {}
-
-# Needs the Prometheus Operator CRDs. labels must match your Prometheus serviceMonitorSelector.
-monitoring:
-  serviceMonitor:
-    enabled: false
-    path: /metrics
-    interval: 30s
-    labels: {}
-
 app:
-  name: "telark"           # source of truth for every resource name
+  name: "telark"
   namespace: "telark"
 
   image:
     registry: "ghcr.io/telark"
-    pullPolicy: "Always"   # dev builds re-push the same tag, so never IfNotPresent
-    pullSecrets: []
+    pullPolicy: "Always"
     # The uninstall hooks run it: mirror it for air-gapped installs.
     kubectl: registry.k8s.io/kubectl:v1.37.1@sha256:b7cab618e281b1ee7484e7b706a96e2135fbb6e072c2a573a7dab4e87d7f2385
 
-  auth:
-    bootstrap:
-      admin: ""            # your admin email: the render fails without one
-      deviceBoundOnly: false   # true: the bootstrap account takes no passkey that can be synced or backed up
-    request:
-      waitHours: 24        # how long an auth request waits before it completes on its own
-      subjects: []         # who may run `telark auth enroll`: [{kind: User|Group, name: ...}]; empty binds nobody
-    passkey:
-      id: ""  # required with ingress/gateway; empty follows the request host
-      name: "Dashboard App"
-      origin: ""  # required with ingress/gateway; empty follows the request Origin
-    oidc:
-      existingSecret: ""  # GitOps: your Secret with key googleJwkJson; empty = chart-managed
-
   security:
-    # Only the owning service accounts may write telark resources: they hold the role model, so this is the
-    # boundary, not an option. Independent of crds.enabled.
-    crdGuard:
-      enabled: true
-      enforce: true
-      extraAllowedUsers: []     # emergency-access usernames; owning SAs always allowed
     exec:
       allowedUsers: []          # the only usernames that may exec into, attach to or debug a pod of the release namespace
     networkPolicy:
       enabled: true             # ingress policies for the telark pods; needs an enforcing CNI
       # -- Private registry and mirror ranges (at most /8 IPv4, /32 IPv6) the scanner and registry reader reach on their egressPorts.
       privateRegistryCIDRs: []
-    # Keys that sign Redis entries, generated on install and read back on upgrade. Cluster-less (GitOps) renders
-    # name their own Secrets (key "key").
+    # Generated on install; cluster-less (GitOps) renders name their own Secrets (key "key").
     signingKeys:
-      auth: ""                  # auth's ceremony entries
-      events: ""                # the events the exporter and discovery queue for discovery
-      scanner: ""               # the calls to the image scanner
+      auth: ""
+      events: ""
+      scanner: ""
     # Valkey's server certificate from cert-manager, into valkey.tls.existingSecret (needs valkey.tls.enabled).
     valkeyTLS:
       certManager:
@@ -89,14 +34,13 @@ app:
         duration: 2160h
         renewBefore: 720h
 
-  # The exporter's claim (snapshots and reports), kept on uninstall. With storageClass "" an upgrade keeps its class,
-  # and a new class moves the exporter to a new claim (telark upgrade copies the data first).
+  # The exporter's claim for snapshots and reports, kept on uninstall.
   persistence:
     enabled: true
     storageClass: ""
     size: 512Mi
 
-  # Signed webhook deliveries by discovery. URLs and secrets are credentials, so they render into a Secret (GitOps: existingSecret, key targets.json).
+  # URLs and secrets are credentials, rendered into a Secret (GitOps: existingSecret, key targets.json).
   webhooks:
     existingSecret: ""
     targets: []
@@ -126,7 +70,6 @@ app:
     redis:
       REDIS_HOST: "{{ .Release.Name }}-valkey"
       REDIS_PORT: "6379"
-    # ephemeral-storage: logs (the kubelet keeps five 10Mi files) and disk emptyDirs.
     resources:
       requests:
         cpu: "25m"
@@ -138,8 +81,6 @@ app:
         ephemeral-storage: "2Gi"
     healthCheck:
       port: http
-      # The exporter and auth listen only once Redis answers, and a node loss keeps Redis
-      # away while its volume moves: 5 minutes before liveness may restart them.
       startupProbe:
         path: /api/v1/status/live
         periodSeconds: 5
@@ -175,7 +116,139 @@ app:
       seccompProfile:
         type: RuntimeDefault
 
+# Optional features, off by default.
+features:
+  # false: one built-in admin with a password. true: users, groups and roles, started by the bootstrap account below.
+  rbac:
+    enabled: false
+    adminEmail: ""          # required when enabled: the bootstrap admin's email
+    deviceBoundOnly: false  # true: the bootstrap account takes no passkey that can be synced or backed up
+    enrollWaitHours: 24     # how long an auth request waits before it completes on its own
+    enrollSubjects: []      # who may run `telark auth enroll`: [{kind: User|Group, name: ...}]; empty binds nobody
+    passkey:
+      id: ""                # required with ingress/gateway when enabled; empty follows the request host
+      name: "Dashboard App"
+      origin: ""            # the dashboard's URL, read in both modes: required with ingress/gateway
+    oidc:
+      existingSecret: ""    # GitOps: your Secret with key googleJwkJson; empty = chart-managed
+  # false: no plan is reconciled and no Kyverno policy is rendered. Independent of kyverno.enabled.
+  protectionPlans:
+    enabled: false
+
+crds:
+  enabled: true             # false when GitOps applies the CRDs; the guard works either way
+  guard:
+    enabled: true
+    enforce: true
+    extraAllowedUsers: []   # emergency-access usernames; owning SAs always allowed
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""                 # e.g. telark.example.com ("" = match any host)
+  service: ui
+  path: /
+  pathType: Prefix
+  annotations: {}
+  tls: []                  # [{ secretName: telark-tls, hosts: [telark.example.com] }]
+
+# HTTPRoute alternative to the Ingress, attached to a Gateway you run (needs the Gateway API v1 CRDs).
+gateway:
+  enabled: false
+  parentRefs: []           # [{ name: <gateway>, namespace: <ns>, sectionName: <listener> }]
+  hostnames: []            # e.g. [telark.example.com] ([] = any host)
+  service: ui
+  annotations: {}
+
 services:
+  ui:
+    enabled: true
+    name: "ui-service"
+    repository: "ui"
+    # @ignore
+    version: 0.3.0
+    category: "ui"
+    resources:
+      requests:
+        cpu: "10m"
+        memory: "16Mi"
+    terminationGracePeriodSec: 30
+    includeSecurity: false
+    useRedis: false
+    serviceToken: false
+    env:
+      # nginx proxies to the analyzer only when its Service renders: "true" without it stops nginx.
+      TELARK_ANALYZER_INSTALLED: '{{ .Values.services.analyzer.enabled }}'
+    automountServiceAccountToken: false
+    healthCheck:
+      startupProbe:
+        path: /healthz
+      livenessProbe:
+        path: /healthz
+      readinessProbe:
+        path: /healthz
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 101
+      runAsGroup: 101
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+    volumes:
+      - name: nginx-cache
+        emptyDir: {}
+      - name: tmp
+        emptyDir: {}
+    volumeMounts:
+      - name: nginx-cache
+        path: /var/cache/nginx
+      - name: tmp
+        path: /tmp
+  auth:
+    enabled: true
+    name: "auth-service"
+    repository: "auth"
+    # @ignore
+    version: 0.3.0
+    category: "auth"
+    resources:
+      requests:
+        memory: "48Mi"
+    terminationGracePeriodSec: 30
+    signingKeys: [auth]
+    automountServiceAccountToken: false
+    env:
+      CORS_ALLOWED_ORIGINS: ""
+      REDIS_DB: "1"
+      # 3 × CLEANUP_WORKERS_PER_TYPE stream reads each block a pooled connection: keep the pool well above them.
+      REDIS_POOL_SIZE: "16"
+      CLEANUP_WORKERS_PER_TYPE: "2"
+      BOOTSTRAP_ADMIN: '{{ .Values.features.rbac.adminEmail }}'
+      AUTH_REQUEST_WAIT_HOURS: '{{ .Values.features.rbac.enrollWaitHours }}'
+      ENROLL_INVITE_TTL_SEC: "3600"
+      RP_ID: '{{ .Values.features.rbac.passkey.id }}'
+      RP_NAME: '{{ .Values.features.rbac.passkey.name }}'
+      RP_ORIGIN: '{{ .Values.features.rbac.passkey.origin }}'
+      RBAC_ENABLED: '{{ .Values.features.rbac.enabled }}'
+      PROTECTION_PLANS_ENABLED: '{{ .Values.features.protectionPlans.enabled }}'
+      SESSION_EXPIRY: "24"
+      RATE_LIMIT_PER_CLIENT: "30"
+      RATE_LIMIT_GLOBAL: "3000"
+      # Proxies in front of the ui: the ingress or gateway is one; add one per L7 proxy in front of it.
+      RATE_LIMIT_TRUSTED_HOPS: '{{ if or .Values.ingress.enabled .Values.gateway.enabled }}1{{ else }}0{{ end }}'
+    volumes:
+      - name: oidc-trust
+        secret:
+          name: '{{ include "telark.oidcTrustSecretName" . }}'
+          optional: true    # the Secret exists only with features.rbac.enabled
+    volumeMounts:
+      - name: oidc-trust
+        path: /etc/telark/oidc
+        readOnly: true
   exporter:
     enabled: true
     name: "exporter-service"
@@ -187,14 +260,12 @@ services:
       limits:
         memory: "512Mi"
     # More than one replica needs a ReadWriteMany app.persistence.storageClass; an auth request recovery needs one (INSTALL).
-    # Never autoscaled: the volume, not CPU, bounds it.
     replicas: 1
     autoscaling:
       enabled: false
     signingKeys: [events]
     env:
       CORS_ALLOWED_ORIGINS: ""
-      # The ServiceAccounts whose tokens the exporter takes as these services.
       TELARK_SERVICE_CALLERS: '{{ include "telark.serviceCallers" (dict "root" . "services" (list "auth" "discovery" "analyzer")) }}'
       SNAPSHOTS_PVC_NAME: '{{ include "telark.exporterPvcName" . }}'
       SNAPSHOTS_PVC_NAMESPACE: '{{ .Values.app.namespace }}'
@@ -203,12 +274,16 @@ services:
       SNAPSHOT_GC_INTERVAL_SEC: "3600"   # 0 = no orphan sweep
       EXPORTER_K8S_CLIENT_QPS: "50"
       EXPORTER_K8S_CLIENT_BURST: "100"
-      BOOTSTRAP_ADMIN: '{{ .Values.app.auth.bootstrap.admin }}'
-      AUTH_REQUEST_WAIT_HOURS: '{{ .Values.app.auth.request.waitHours }}'
+      BOOTSTRAP_ADMIN: '{{ .Values.features.rbac.adminEmail }}'
+      AUTH_REQUEST_WAIT_HOURS: '{{ .Values.features.rbac.enrollWaitHours }}'
       SESSION_EXPIRY: '{{ .Values.services.auth.env.SESSION_EXPIRY }}'   # auth's value bounds the bootstrap account's sessions
-      BOOTSTRAP_DEVICE_BOUND_ONLY: '{{ .Values.app.auth.bootstrap.deviceBoundOnly }}'
-      AUTH_REQUEST_RETENTION_DAYS: "30"   # AuthRequest objects older than this are deleted
-      OIDC_TRUST_SECRET_NAME: '{{ include "telark.oidcTrustSecretName" . }}'
+      BOOTSTRAP_DEVICE_BOUND_ONLY: '{{ .Values.features.rbac.deviceBoundOnly }}'
+      AUTH_REQUEST_RETENTION_DAYS: "30"
+      OIDC_TRUST_SECRET_NAME: '{{ if .Values.features.rbac.enabled }}{{ include "telark.oidcTrustSecretName" . }}{{ end }}'
+      ADMIN_CREDENTIAL_SECRET_NAME: '{{ if not .Values.features.rbac.enabled }}{{ include "telark.adminCredentialSecretName" . }}{{ end }}'
+      INITIAL_ADMIN_SECRET_NAME: '{{ if not .Values.features.rbac.enabled }}{{ include "telark.initialAdminSecretName" . }}{{ end }}'
+      RBAC_ENABLED: '{{ .Values.features.rbac.enabled }}'
+      PROTECTION_PLANS_ENABLED: '{{ .Values.features.protectionPlans.enabled }}'
     volumes:
       - name: exporter-storage
         persistentVolumeClaim:
@@ -233,12 +308,12 @@ services:
         memory: "128Mi"
       limits:
         memory: "512Mi"
-    signingKeys: [events, scanner]   # scanner only while services.scanner runs: it signs the calls to the scanner
+    signingKeys: [events, scanner]
     env:
       CORS_ALLOWED_ORIGINS: ""
-      # Another replica forwards a reset to the leader.
       TELARK_SERVICE_CALLERS: '{{ include "telark.serviceCallers" (dict "root" . "services" (list "discovery" "registry")) }}'
-      # The account a cluster admin grants get on the registry Secret; empty while the reader is off.
+      RBAC_ENABLED: '{{ .Values.features.rbac.enabled }}'
+      PROTECTION_PLANS_ENABLED: '{{ .Values.features.protectionPlans.enabled }}'
       DISCOVERY_REGISTRY_READER_SA: '{{ if .Values.services.registry.enabled }}{{ include "telark.serviceAccountName" (dict "root" . "serviceConfig" .Values.services.registry) }}{{ end }}'
       DISCOVERY_K8S_CLIENT_QPS: "100"
       DISCOVERY_K8S_CLIENT_BURST: "200"
@@ -258,7 +333,7 @@ services:
       PROTECTION_PLAN_REPORT_MAX_VIOLATIONS: "5000"
       PROTECTION_PLAN_REPORT_CHECKPOINT_SEC: "900"
       SELF_MONITORING_ENABLED: '{{ .Values.app.selfMonitoring.enabled }}'
-      APPLICATION_APPLY_WORKERS: "8"   # one app always maps to the same worker, so its events stay ordered
+      APPLICATION_APPLY_WORKERS: "8"
     volumes:
       - name: webhooks
         secret:
@@ -290,9 +365,7 @@ services:
       REDIS_POOL_SIZE: "10"
       OLLAMA_HOST: '{{ default (printf "http://%s-ollama:11434" .Release.Name) .Values.app.ollama.runtimeUrl }}'
       OLLAMA_AUTO_PULL: '{{ .Values.app.ollama.autoPull }}'
-      # Only the bundled runtime: models on a runtimeUrl you run are never deleted.
       OLLAMA_PRUNE_MODELS: '{{ and (dig "ollama" "enabled" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) }}'
-      # The bundled runtime's size, for each model's fit in Settings; empty for a runtimeUrl you run.
       RUNTIME_MEMORY_REQUEST: '{{ if and (dig "ollama" "enabled" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) }}{{ dig "requests" "memory" "" .Values.ollama.resources }}{{ end }}'
       RUNTIME_VOLUME_SIZE: '{{ if and (dig "ollama" "enabled" .Values.ollama.enabled .Values.app) (empty .Values.app.ollama.runtimeUrl) .Values.ollama.persistentVolume.enabled (not .Values.ollama.persistentVolume.existingClaim) }}{{ .Values.ollama.persistentVolume.size }}{{ end }}'
       RUNTIME_GPU: '{{ dig "ollama" "gpu" "enabled" false .Values.ollama }}'
@@ -304,8 +377,7 @@ services:
       # -- Namespaces or plan environments matching it count as production.
       # @default -- `(^\|[-_.])(prod\|production\|prd)($\|[-_.])`
       ANALYZER_PRODUCTION_PATTERN: '(^|[-_.])(prod|production|prd)($|[-_.])'
-  # Reads image metadata from the registries, the only pod with egress to them and the only one that reads the
-  # registry Secret a cluster admin granted it (docs/IMAGES.md, "Registry metadata"). false when air-gapped.
+  # Reads image metadata from the registries (docs/IMAGES.md). false when air-gapped.
   registry:
     enabled: false
     name: "registry-reader"
@@ -323,11 +395,9 @@ services:
     apiServerEndpoints: []
     env:
       REGISTRY_READER_INTERVAL_SEC: "30"
-      REGISTRY_READER_DOCKER_HUB_GAP_SEC: "600"   # Docker Hub counts each read against the quota the nodes' pulls share
+      REGISTRY_READER_DOCKER_HUB_GAP_SEC: "600"
     signingKeys: [scanner]   # only while services.scanner runs: it signs the pull tokens it hands over
-  # Scans the images that run for known vulnerabilities with Trivy (docs/IMAGES.md, "Image vulnerability scanning"). Off by
-  # default: it downloads a database of about 2 GB from the internet or your mirror. On, it runs in its own pod, without a
-  # Kubernetes token, and reaches only DNS, Valkey and the registries outside the cluster (scanner-networkpolicy).
+  # Trivy vulnerability scanning (docs/IMAGES.md). Off by default: it downloads a database of about 2 GB.
   scanner:
     enabled: false
     name: "scanner-service"
@@ -338,14 +408,13 @@ services:
     serviceToken: false
     automountServiceAccountToken: false
     signingKeys: [scanner]
-    replicas: 1   # one queue, one volume
+    replicas: 1
     strategy: Recreate
     autoscaling:
       enabled: false
     pdb:
       enabled: false
     egressPorts: [443]   # the registries' and the databases' ports: add 5000 for such a registry or mirror
-    # A match takes hundreds of MB, and the disk holds the databases.
     resources:
       requests:
         memory: "256Mi"
@@ -353,7 +422,6 @@ services:
       limits:
         memory: "1Gi"
         ephemeral-storage: "8Gi"
-    # A claim keeps the databases and the SBOMs across restarts; without one, a new pod downloads and pulls them again.
     persistence:
       enabled: false
       storageClass: ""
@@ -370,104 +438,15 @@ services:
       - name: data
         emptyDir:
           sizeLimit: 8Gi
-  auth:
-    enabled: true
-    name: "auth-service"
-    repository: "auth"
-    # @ignore
-    version: 0.3.0
-    category: "auth"
-    resources:
-      requests:
-        memory: "48Mi"
-    terminationGracePeriodSec: 30
-    signingKeys: [auth]
-    automountServiceAccountToken: false
-    env:
-      CORS_ALLOWED_ORIGINS: ""
-      REDIS_DB: "1"
-      # 3 × CLEANUP_WORKERS_PER_TYPE stream reads each block a pooled connection: keep the pool well above them.
-      REDIS_POOL_SIZE: "16"
-      CLEANUP_WORKERS_PER_TYPE: "2"
-      BOOTSTRAP_ADMIN: '{{ .Values.app.auth.bootstrap.admin }}'
-      AUTH_REQUEST_WAIT_HOURS: '{{ .Values.app.auth.request.waitHours }}'
-      ENROLL_INVITE_TTL_SEC: "3600"
-      RP_ID: '{{ .Values.app.auth.passkey.id }}'
-      RP_NAME: '{{ .Values.app.auth.passkey.name }}'
-      RP_ORIGIN: '{{ .Values.app.auth.passkey.origin }}'
-      SESSION_EXPIRY: "24"
-      RATE_LIMIT_PER_CLIENT: "30"
-      RATE_LIMIT_GLOBAL: "3000"
-      # Proxies in front of the ui: the ingress or gateway is one; add one per L7 proxy in front of it.
-      RATE_LIMIT_TRUSTED_HOPS: '{{ if or .Values.ingress.enabled .Values.gateway.enabled }}1{{ else }}0{{ end }}'
-    volumes:
-      - name: oidc-trust
-        secret:
-          name: '{{ include "telark.oidcTrustSecretName" . }}'
-    volumeMounts:
-      - name: oidc-trust
-        path: /etc/telark/oidc
-        readOnly: true
-  ui:
-    enabled: true
-    name: "ui-service"
-    repository: "ui"
-    # @ignore
-    version: 0.3.0
-    category: "ui"
-    resources:
-      requests:
-        cpu: "10m"
-        memory: "16Mi"
-    terminationGracePeriodSec: 30
-    # nginx runs as its own uid 101, not the shared 1001, so it gets its own contexts.
-    includeSecurity: false
-    useRedis: false
-    serviceToken: false      # nginx only proxies browser calls; it never calls a service itself
-    env:
-      # nginx proxies to the analyzer only when its Service renders: "true" without it stops nginx.
-      TELARK_ANALYZER_INSTALLED: '{{ .Values.services.analyzer.enabled }}'
-    automountServiceAccountToken: false
-    # nginx answers /healthz itself, with no upstream call.
-    healthCheck:
-      startupProbe:
-        path: /healthz
-      livenessProbe:
-        path: /healthz
-      readinessProbe:
-        path: /healthz
-    podSecurityContext:
-      runAsNonRoot: true
-      runAsUser: 101
-      runAsGroup: 101
-      seccompProfile:
-        type: RuntimeDefault
-    containerSecurityContext:
-      allowPrivilegeEscalation: false
-      readOnlyRootFilesystem: true
-      capabilities:
-        drop: ["ALL"]
-    volumes:
-      - name: nginx-cache
-        emptyDir: {}
-      - name: tmp
-        emptyDir: {}
-    volumeMounts:
-      - name: nginx-cache
-        path: /var/cache/nginx
-      - name: tmp
-        path: /tmp
 
 valkey:
   auth:
     enabled: true
-    # Chart-generated (templates/shared/valkey.yaml) and read back on upgrade. GitOps: name
-    # a Secret you manage, one key per user below; the chart then generates none.
+    # Chart-generated. GitOps: a Secret you manage, one key per user below.
     usersExistingSecret: '{{ .Release.Name }}-valkey-users'
-    # One user per service, limited to its own keys. No user gets @admin or @dangerous (CONFIG, ACL, FLUSHALL, KEYS).
     aclUsers:
       default:
-        permissions: "resetchannels -@all +ping"   # the pod's probes only
+        permissions: "resetchannels -@all +ping"
       auth:
         permissions: "resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"
       discovery:
@@ -485,7 +464,6 @@ valkey:
     serverPublicKey: tls.crt
     serverKey: tls.key
     caPublicKey: ca.crt
-  # Defense in depth behind the users: ingress only from pods labeled <release>-valkey-client.
   networkPolicy:
     enabled: true
     allowExternal: false
@@ -493,17 +471,14 @@ valkey:
     enabled: true
     size: 1Gi
     keepOnUninstall: true
-  # The chart reads global.imagePullSecrets as names only, so telark renders the ServiceAccount, with the pull secrets on it.
   serviceAccount:
     create: false
     name: telark-valkey
-  # The reload interval makes Valkey serve a renewed certificate without a restart.
   extraConfig: |
     appendonly yes
     save ""
     tls-auto-reload-interval 3600
-  # Valkey never evicts, so the limit must hold every app's analyzer documents, which grow with
-  # the number of applications.
+  # Valkey never evicts: the limit must hold every app's analyzer documents.
   resources:
     requests:
       cpu: 25m
@@ -590,8 +565,7 @@ metrics-server:
       cpu: 200m
       memory: 400Mi
 
-# Analyzer model runtime. Nothing is pulled at start: the analyzer pulls the model chosen in Settings.
-# Off by default: Insights runs on its rules without it, and Settings > Insights shows how to install it.
+# Analyzer model runtime, off by default: Insights runs on its rules without it.
 ollama:
   enabled: false
   ollama:
@@ -609,12 +583,10 @@ ollama:
     requests:
       cpu: 250m
       memory: 1536Mi
-    # No memory limit: Ollama's free-memory check counts page cache inside the
-    # cgroup, so pulled blobs eventually fill any limit and loads are refused.
+    # No memory limit: Ollama counts page cache in the cgroup, so any limit ends up refusing loads.
     limits:
       cpu: "2"
-  # Runs as root: the image keeps its models and key under /root/.ollama (a 0700 home), where the
-  # volume mounts. It writes nothing else, so the root filesystem stays read-only.
+  # Runs as root: the image keeps its models under /root/.ollama. The root filesystem stays read-only.
   securityContext:
     allowPrivilegeEscalation: false
     readOnlyRootFilesystem: true

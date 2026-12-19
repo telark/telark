@@ -3,12 +3,16 @@ Settings that install cleanly but leave a release unusable or unsafe fail the
 render instead, with the value to set.
 */}}
 {{- define "validateSecuritySettings" -}}
-{{- $auth := .Values.app.auth -}}
-{{- if and .Values.services.auth.enabled (not $auth.bootstrap.admin) -}}
-{{- fail "app.auth.bootstrap.admin is empty. The bootstrap admin is the only account that can turn on SSO or self-registration, so auth refuses to start without one. Set your admin email: --set app.auth.bootstrap.admin=test@example.com" -}}
+{{- $rbac := .Values.features.rbac -}}
+{{- $exposed := or .Values.ingress.enabled .Values.gateway.enabled -}}
+{{- if and $rbac.enabled .Values.services.auth.enabled (not $rbac.adminEmail) -}}
+{{- fail "features.rbac.adminEmail is empty. The bootstrap admin is the only account that can turn on SSO or self-registration, so auth refuses to start without one. Set your admin email: --set features.rbac.adminEmail=test@example.com" -}}
 {{- end -}}
-{{- if and (or .Values.ingress.enabled .Values.gateway.enabled) (or (not $auth.passkey.id) (not $auth.passkey.origin)) -}}
-{{- fail "The dashboard is exposed (ingress or gateway) but app.auth.passkey.id or app.auth.passkey.origin is empty, so passkey ceremonies would trust client-supplied Host and Origin headers. Pin both: --set app.auth.passkey.id=telark.example.com --set app.auth.passkey.origin=https://telark.example.com" -}}
+{{- if and $exposed (not $rbac.passkey.origin) -}}
+{{- fail "The dashboard is exposed (ingress or gateway) but features.rbac.passkey.origin is empty, so the session cookie loses its __Host- prefix. Set it in either mode: --set features.rbac.passkey.origin=https://telark.example.com" -}}
+{{- end -}}
+{{- if and $exposed $rbac.enabled (not $rbac.passkey.id) -}}
+{{- fail "The dashboard is exposed (ingress or gateway) but features.rbac.passkey.id is empty, so passkey ceremonies would trust the client-supplied Host header. Pin it: --set features.rbac.passkey.id=telark.example.com" -}}
 {{- end -}}
 {{- range $key := list "nameOverride" "fullnameOverride" "namespaceOverride" -}}
 {{- if and (get $.Values.kyverno $key) (include "telark.values" $ | fromYaml).kyverno.enabled -}}

@@ -14,6 +14,7 @@ Done = both charts lint and validate (default and full render), the render holds
 - Shared sizing: every service gets `app.shared.resources`; its own `resources:` holds only differing keys, merged over it. No copied shared keys or sizing template branches (copies drift and hide where values come from).
 - Reuse existing chart directories and subcharts (e.g. install an existing subchart as its own release), no parallel chart folders.
 - Lean `values.yaml`, like a product release: header of about a dozen lines, a one-line inline comment only for a non-obvious why, no dividers or per-key narration. Per-key docs go in the chart's `README.md`.
+- A Secret a service writes is rendered by the chart (empty when its value comes later), and the service's Role grants only `get` and `update` on it by `resourceNames`, never `create` or `delete`: `create` can't be limited by name, so a compromised pod could mint any Secret, a ServiceAccount token Secret included.
 - Vendored subcharts (`charts/*/charts/`) are git-ignored, rebuilt by `make deps`; `Chart.lock` is committed.
 
 ## While editing
@@ -52,9 +53,11 @@ make values-docs     # regenerates VALUES.md; CI fails when it drifts
 Then read the rendered output you changed, each affected optional component on:
 
 ```sh
-helm template t charts/telark --set app.auth.bootstrap.admin=test@example.com --set app.persistence.storageClass=validate > rendered.yaml
+helm template t charts/telark --set features.rbac.enabled=true --set features.rbac.adminEmail=test@example.com --set features.protectionPlans.enabled=true --set app.persistence.storageClass=validate > rendered.yaml
 grep -c '^# Source:' rendered.yaml
 ```
+
+A change behind a `features.*` flag renders with the flag on and off (`make helm-validate` renders the four combinations).
 
 The placeholder class makes the render cover a named class (over one exporter replica refuses to render without one: `templates/_storage_guard.tpl`). `helm template` can't look up live objects, so the cluster-reading storage logic (`templates/_storage.tpl`) needs `helm upgrade --dry-run=server` against a release. Check the document count before trusting a grep; delete `rendered.yaml` afterwards.
 

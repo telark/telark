@@ -57,6 +57,7 @@ const (
 	ErrAuthzResolverUnavailable    Error = "authorization backend unavailable"
 	ErrAuthzCSRFHeaderMissing      Error = "a request that changes something needs a session header or X-Requested-With"
 	ErrAuthzSessionCookieDuplicate Error = "the request carries more than one session cookie"
+	ErrAuthzFeatureDisabled        Error = "this feature is turned off on this install"
 
 	// Text field checks returned to the caller as 400.
 	ErrTextRequired      Error = "%s is required"

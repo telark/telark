@@ -1,10 +1,12 @@
 {{- $ns := .Values.app.namespace }}
 {{- $fullname := include "telark.fullname" . }}
 {{- $ui := .Values.services.ui }}
-{{- $admin := .Values.app.auth.bootstrap.admin }}
-{{- $security := (include "telark.values" . | fromYaml).app.security }}
+{{- $admin := .Values.features.rbac.adminEmail }}
+{{- $values := include "telark.values" . | fromYaml }}
+{{- $security := $values.app.security }}
+{{- $guard := $values.crds.guard }}
 {{- /* an auth request builds its link from the first origin */}}
-{{- $origin := splitList "," .Values.app.auth.passkey.origin | first | trim -}}
+{{- $origin := splitList "," .Values.features.rbac.passkey.origin | first | trim -}}
 Telark {{ .Chart.AppVersion }} is {{ ternary "installed" "upgraded" .Release.IsInstall }}: release "{{ .Release.Name }}" in namespace "{{ $ns }}".
 {{- if ne $ns .Release.Namespace }}
 
@@ -26,11 +28,15 @@ Reinstall with -n {{ $ns }}, or set app.namespace={{ .Release.Namespace }}.
 2. Open the dashboard at http://localhost:3000 while this port-forward runs:
    kubectl port-forward -n {{ $ns }} svc/{{ $fullname }}-{{ $ui.name }} 3000:{{ $ui.port | default .Values.app.serviceDefaults.port }}
 {{- end }}
-{{- if and .Release.IsInstall .Values.services.auth.enabled $admin }}
+{{- if and .Release.IsInstall .Values.services.auth.enabled (not .Values.features.rbac.enabled) }}
+
+3. Sign in as admin with the generated password, then change it in Settings > Profile:
+   kubectl get secret -n {{ $ns }} {{ include "telark.initialAdminSecretName" . }} -o jsonpath='{.data.password}' | base64 -d
+{{- else if and .Release.IsInstall .Values.services.auth.enabled $admin }}
 
 3. Sign in as the bootstrap admin, {{ $admin }}. Create your passkey link with the telark CLI:
    telark auth enroll --email {{ $admin }} -n {{ $ns }}
-   It prints a link, valid 10 minutes. A cluster admin can run it as is; anyone else needs app.auth.request.subjects.
+   It prints a link, valid 10 minutes. A cluster admin can run it as is; anyone else needs features.rbac.enrollSubjects.
    Open it {{ if $origin }}in your browser{{ else }}with {{ ternary "http://localhost:3000" "your dashboard's address" $ui.enabled }} in place of <dashboard-url>{{ end }}.
    Next, invite users from Members, or turn on SSO in Settings.
 {{- end }}
@@ -53,15 +59,15 @@ WARNING: ingress.tls is empty, so the dashboard and its APIs are served over pla
 HTTP, session tokens included. Set ingress.tls, or terminate TLS in front of the
 ingress controller.
 {{- end }}
-{{- if not $security.crdGuard.enabled }}
+{{- if not $guard.enabled }}
 
 WARNING: the CRD write guard is off. Anyone who can write to namespace "{{ $ns }}"
 can make themselves Admin by editing Telark's custom resources.
-Set app.security.crdGuard.enabled=true.
-{{- else if not $security.crdGuard.enforce }}
+Set crds.guard.enabled=true.
+{{- else if not $guard.enforce }}
 
 The CRD write guard is in audit mode. Once its audit log is clean,
-set app.security.crdGuard.enforce=true.
+set crds.guard.enforce=true.
 {{- end }}
 {{- if not $security.networkPolicy.enabled }}
 

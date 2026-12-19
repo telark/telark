@@ -989,3 +989,45 @@ func TestSessionEnded(t *testing.T) {
 		})
 	}
 }
+
+// A route the install's mode turns off answers 403 with its code to every caller, before any identity check.
+func TestDisabledRouteIsRefusedForEveryCaller(t *testing.T) {
+	admin := stubResolver{userID: testUserID, grants: authz.Grants{Levels: levels(roledata.ScopeAll, roledata.PermissionLevelAdmin)}}
+	tests := map[string]struct {
+		route  string
+		header string
+		token  string
+	}{
+		"admin session on a scoped route":    {testRouteKey, constants.HeaderSessionToken, testSessionToken},
+		"service token on an internal route": {testInternalKey, constants.HeaderServiceToken, testServiceToken},
+		"anonymous on a public route":        {testPublicKey, constants.HeaderSessionToken, constants.EmptyString},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			config := newTestConfig(admin)
+			requirement := config.Requirements[tc.route]
+			requirement.Disabled = authz.DisabledProtectionPlans
+			config.Requirements[tc.route] = requirement
+			r := request(tc.route)
+			if tc.token != constants.EmptyString {
+				r.Header.Set(tc.header, tc.token)
+			}
+
+			rec, got := serve(t, config, r)
+
+			var body struct {
+				Code string `json:"code"`
+			}
+			if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+				t.Fatalf("decode body: %v", err)
+			}
+			if rec.Code != http.StatusForbidden || body.Code != authz.DisabledProtectionPlans {
+				t.Errorf("status = %d, code = %q, want %d and %q", rec.Code, body.Code, http.StatusForbidden, authz.DisabledProtectionPlans)
+			}
+			if got.called {
+				t.Error("a disabled route reached the handler")
+			}
+		})
+	}
+}

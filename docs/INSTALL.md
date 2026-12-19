@@ -6,7 +6,7 @@ Install Telark, create the first admin and expose the dashboard. A guided demo: 
 
 - Kubernetes 1.34+ ([compatibility](../README.md#compatibility)), with rights to create CRDs and cluster roles.
 - A default StorageClass ([Exporter storage](CONFIGURATION.md#exporter-storage)); managed clusters, kind, minikube and k3d have one.
-- The [telark CLI](CLI.md#installing-the-cli), needed for the first admin.
+- The [telark CLI](CLI.md#installing-the-cli), needed for the first admin with RBAC on.
 - Helm 3+, only for Helm installs.
 
 ## 1. Install
@@ -17,20 +17,21 @@ brew install telark/tap/telark
 curl -sSfL https://telark.io/install.sh | sh
 ```
 
-Both ways create the release `telark` in namespace `telark`, with your own admin email. The default install runs five pods (auth, discovery, exporter, ui, Valkey) and ten CRDs; Kyverno, metrics-server, Insights and the registry reader are opt-in.
+Both ways create the release `telark` in namespace `telark`. The default install runs five pods (auth, discovery, exporter, ui, Valkey) with one built-in `admin` account and the [core CRDs](CRDS.md#kinds); RBAC (users, groups and roles), protection plans, Kyverno, metrics-server, Insights and the registry reader are opt-in ([features](CONFIGURATION.md#optional-features)).
 
 ### With Helm
 
 ```sh
-helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace \
-  --set app.auth.bootstrap.admin=test@example.com
+helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namespace
 ```
 
 ### With the telark CLI
 
 ```sh
-telark install --bootstrap-admin test@example.com
+telark install
 ```
+
+`telark install --bootstrap-admin test@example.com` turns RBAC on with that email as the bootstrap admin.
 
 It checks the cluster first, and the chart signature with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) installed. `telark check --pre` runs the checks alone; `--dry-run` previews ([flags](CLI.md#telark-install)).
 
@@ -41,15 +42,17 @@ Argo CD and Flux need a few more values ([GitOps](CONFIGURATION.md#gitops-cluste
 Both tools take the same values; put yours in one `values.yaml`:
 
 ```yaml
-app:
-  auth:
-    bootstrap:
-      admin: test@example.com
+features:
+  rbac:
+    enabled: true
+    adminEmail: test@example.com
+  protectionPlans:
+    enabled: true
 ```
 
 Install with `telark install -f values.yaml` or `helm install … -f values.yaml`. Change settings with `telark upgrade -f values.yaml`, which keeps the values already set, or `helm upgrade … --version <installed version> -f values.yaml` with every value.
 
-`telark upgrade` installs its own version unless given `--version`. The chart installs the CRDs and keeps them on uninstall; to manage them yourself, set `crds.enabled=false` and install the [CRD chart](../charts/telark-crds/README.md) first.
+`telark upgrade` installs its own version unless given `--version`. The chart installs the CRDs and keeps them on uninstall; to manage them yourself, set `crds.enabled=false` and install the [CRD chart](../charts/telark-crds/README.md) first, with the same `features.rbac.enabled` and `features.protectionPlans.enabled` values: each feature needs its CRDs, and the CRD chart syncs before the app.
 
 ### A cluster that already runs Kyverno
 
@@ -62,7 +65,13 @@ Only the bundled Kyverno records change authors ([Last-modified annotations](CON
 
 ## 2. First admin
 
-The bootstrap admin is the email you installed with. Create its link from your own terminal, never CI:
+The default install has one account, `admin`, with a generated password. Read it, sign in, then change it in Settings > Profile ([Single admin](CONFIGURATION.md#single-admin)):
+
+```sh
+kubectl get secret -n telark telark-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+```
+
+With [RBAC](CONFIGURATION.md#optional-features) on, the bootstrap admin is the `features.rbac.adminEmail` you installed with. Create its link from your own terminal, never CI:
 
 ```sh
 telark auth enroll --email test@example.com
@@ -74,7 +83,7 @@ telark auth enroll --email test@example.com
 3. Add a second passkey: Settings → Security → Passkeys, "Add on another device", confirmed with an existing passkey.
 4. Give at least two regular users Admin, through Members and an [enrollment link](CONFIGURATION.md#enrollment-links).
 
-Recovery and reset: [Bootstrap account](CONFIGURATION.md#bootstrap-account).
+Recovery and reset: [Bootstrap account](CONFIGURATION.md#bootstrap-account) with RBAC, [Single admin](CONFIGURATION.md#single-admin) without.
 
 ## 3. Verify
 
@@ -82,7 +91,7 @@ Recovery and reset: [Bootstrap account](CONFIGURATION.md#bootstrap-account).
 telark check
 ```
 
-It checks CRDs, workloads, Kyverno, the bootstrap account and plans, and names fixes ([checks](CLI.md#telark-check)). First pulls take a few minutes.
+It checks CRDs, workloads, Kyverno and, for the features that are on, the bootstrap account and plans, and names fixes ([checks](CLI.md#telark-check)). First pulls take a few minutes.
 
 ## Access the dashboard
 
@@ -93,9 +102,9 @@ Use a [port-forward](#port-forward) for trials, a [NodePort](#nodeport) or [Load
 ### Passkeys and HTTPS
 
 - **HTTPS:** browsers allow WebAuthn only on `https://` with a trusted certificate, or `http://localhost`.
-- **Host-bound:** passkeys follow the relying party (by default the request host): register again per host or after changing `app.auth.passkey.id`.
-- **Pin it in production:** set `app.auth.passkey.id=<domain>` and `app.auth.passkey.origin=https://<domain>`. Ingress and Gateway require both; set them yourself for NodePort and LoadBalancer.
-- **Cookie:** the session cookie is `Secure`: through a port-forward use `localhost`, not `127.0.0.1` (not in Safari). Switching the origin between http and https signs everyone out.
+- **Host-bound:** with RBAC on, passkeys follow the relying party (by default the request host): register again per host or after changing `features.rbac.passkey.id`.
+- **Pin it in production:** set `features.rbac.passkey.origin=https://<domain>`, and with RBAC on also `features.rbac.passkey.id=<domain>`. Ingress and Gateway require the origin in both modes and the id with RBAC; set them yourself for NodePort and LoadBalancer.
+- **Cookie:** the session cookie is `Secure`: through a port-forward use `localhost`, not `127.0.0.1` (not in Safari). The origin also decides its `__Host-` prefix. Switching the origin between http and https signs everyone out.
 
 ### Port-forward
 
@@ -130,10 +139,10 @@ services:
 Needs an ingress controller, such as [ingress-nginx](https://kubernetes.github.io/ingress-nginx/).
 
 ```yaml
-app:
-  auth:
+features:
+  rbac:
     passkey:
-      id: telark.example.com
+      id: telark.example.com       # RBAC only
       origin: https://telark.example.com
 ingress:
   enabled: true
@@ -181,7 +190,7 @@ The chart can attach an `HTTPRoute` v1 to your Gateway (Envoy Gateway, NGINX Gat
 kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.2/standard-install.yaml
 ```
 
-With the same `app.auth.passkey` values as the Ingress:
+With the same `features.rbac.passkey` values as the Ingress:
 
 ```yaml
 gateway:
@@ -195,7 +204,7 @@ Other keys: [VALUES.md](../charts/telark/VALUES.md).
 
 ## Uninstall
 
-Let running rollbacks finish. With Helm, clear the cleanup finalizers on users, groups and roles once auth stops:
+Let running rollbacks finish. With Helm, clear the cleanup finalizers on users, groups and roles once auth stops (drop `groups.telark.io` from the list when RBAC was never on: that kind is not installed):
 
 ```sh
 helm uninstall telark -n telark

@@ -175,6 +175,9 @@ func examples(list []string) string {
 func enforcePlans(ctx context.Context, core kubernetes.Interface, namespace string) check.Result {
 	path := fmt.Sprintf(constants.TelarkResourcePath, v1alpha1.Group, v1alpha1.V1Alpha1, namespace, v1alpha1.PluralProtectionPlans)
 	raw, err := core.Discovery().RESTClient().Get().AbsPath(path).DoRaw(ctx)
+	if apierrors.IsNotFound(err) {
+		return check.Pass(constants.CheckEnforcePlans, constants.MsgNoEnforcePlans)
+	}
 	if err != nil {
 		return check.ReadFailed(constants.CheckEnforcePlans, constants.ReadProtectionPlans, err)
 	}

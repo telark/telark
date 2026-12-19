@@ -3,3 +3,9 @@
 app:
   name: "telark"
   namespace: "telark"
+# The telark chart renders these through its own features keys; standalone installs read them here.
+features:
+  rbac:
+    enabled: false
+  protectionPlans:
+    enabled: false

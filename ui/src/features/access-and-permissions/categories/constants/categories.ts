@@ -8,12 +8,18 @@ const SCOPES = {
 
 export type CategoryScope = (typeof SCOPES)[keyof typeof SCOPES];
 
-const PAGE_TABS: { value: CategoryScope; label: string; featureName: string }[] = [
+// `plans` marks a tab that exists only while protection plans are on.
+const PAGE_TABS: { value: CategoryScope; label: string; featureName: string; plans?: true }[] = [
   { value: SCOPES.GROUPS, label: 'Groups', featureName: 'Group categories' },
   { value: SCOPES.ROLES, label: 'Roles', featureName: 'Role categories' },
-  { value: SCOPES.PLAN_KINDS, label: 'Plan kinds', featureName: 'Plan kinds' },
-  { value: SCOPES.PLAN_ENVIRONMENTS, label: 'Plan environments', featureName: 'Plan environments' },
-  { value: SCOPES.PLAN_TAGS, label: 'Plan tags', featureName: 'Plan tags' },
+  { value: SCOPES.PLAN_KINDS, label: 'Plan kinds', featureName: 'Plan kinds', plans: true },
+  {
+    value: SCOPES.PLAN_ENVIRONMENTS,
+    label: 'Plan environments',
+    featureName: 'Plan environments',
+    plans: true,
+  },
+  { value: SCOPES.PLAN_TAGS, label: 'Plan tags', featureName: 'Plan tags', plans: true },
 ];
 
 const TYPES = {

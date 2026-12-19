@@ -1,6 +1,6 @@
 # auth service
 
-Sign-in for Telark: WebAuthn passkeys and Google OIDC. It issues sessions, runs the bootstrap admin's auth requests, and clears every reference to a deleted user, group or role. It has no database and no Kubernetes permission: users, passkeys and sessions are custom resources written through the [exporter](../exporter).
+Sign-in for Telark: the built-in `admin`'s password (`features.rbac.enabled` off, the default) or, with it on, WebAuthn passkeys and Google OIDC; the other mode's routes answer 403 ([modes](../../docs/security/README.md#modes)). It issues sessions, runs the bootstrap admin's auth requests, and clears every reference to a deleted user, group or role. It has no database and no Kubernetes permission: users, passkeys and sessions are custom resources written through the [exporter](../exporter).
 
 ## Architecture
 
@@ -55,7 +55,8 @@ Every variable: [chart README](../../charts/telark/README.md#servicesauthenv). T
 
 | Variable | Default | Description |
 |---|---|---|
-| `BOOTSTRAP_ADMIN` | required | The bootstrap admin's email |
+| `RBAC_ENABLED`, `PROTECTION_PLANS_ENABLED` | required | The two [features](../../docs/CONFIGURATION.md#optional-features), read once at start. An unparsable value stops auth |
+| `BOOTSTRAP_ADMIN` | required with RBAC on | The bootstrap admin's email |
 | `RP_NAME` | required | Name a browser shows for the passkey |
 | `RP_ID`, `RP_ORIGIN` | request host | Passkey domain and allowed origins |
 | `SESSION_EXPIRY` | `24` | Session lifetime in hours |
@@ -74,6 +75,8 @@ Under `/api/v1/`. Levels and deny rules: `internal/authz/requirements.go`.
 |---|---|---|
 | `GET` | `auth/config` | Public sign-in options |
 | `POST` | `auth/login/start`, `auth/login/finish` | Passkey sign-in |
+| `POST` | `auth/login/password` | Password sign-in of the built-in `admin`, RBAC off only |
+| `PUT` | `auth/admin/password` | Change that password (12 to 72 bytes), RBAC off only |
 | `POST` | `auth/logout` | End the session, clear the cookie |
 | `POST` | `auth/register/start` | Open a registration by link or email |
 | `GET`, `POST` | `auth/passkeys` | List, save a passkey |

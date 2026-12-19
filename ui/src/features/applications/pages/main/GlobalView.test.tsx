@@ -28,6 +28,7 @@ import {
   buildDiscoveryStatus,
 } from '../../../../test/factories/applications';
 import { buildPlan } from '../../../../test/factories/plans';
+import { ownerCapabilitiesSeed } from '../../../../test/helpers/authApi';
 import { clickInDialog } from '../../../../test/helpers/dialogs';
 import { mockApplicationsPage, seedGlobalConfig } from '../../../../test/helpers/featureApi';
 import { applyFilters } from '../../../../test/helpers/filterPanel';
@@ -137,7 +138,9 @@ describe('applications list', () => {
       scope: { type: 'applications', applicationRefs: ['orders'], namespaces: [] },
     });
     mockApplicationsPage([ORDERS], [plan]);
-    const { user } = renderApp(<GlobalView />);
+    const { user } = renderApp(<GlobalView />, {
+      seed: ownerCapabilitiesSeed(true),
+    });
 
     const link = await screen.findByRole('link', { name: plan.name });
     const planPath = APP_ROUTES.PROTECTION_PLAN_DETAILS.replace(':name', plan.name);
@@ -148,6 +151,17 @@ describe('applications list', () => {
     await user.keyboard('{Enter}');
 
     expect(currentLocation()).toBe(planPath);
+  });
+
+  it('shows no coverage, Protect button or plan request while plans are off', async () => {
+    mockApplicationsPage([ORDERS], [buildPlan()]);
+    const planList = mockEndpoint('exporter', Endpoints.PROTECTION_PLANS.LIST, { data: [] });
+    renderApp(<GlobalView />, { seed: ownerCapabilitiesSeed(false) });
+
+    expect(await screen.findByText(ORDERS.displayName ?? ORDERS.name)).toBeInTheDocument();
+    expect(screen.queryByText(APPLICATION_CARD.COVERAGE.NO_PLAN)).not.toBeInTheDocument();
+    expect(screen.queryByText(APPLICATION_CARD.COVERAGE.PROTECT)).not.toBeInTheDocument();
+    expect(planList.calls).toHaveLength(0);
   });
 
   it('reports a failed reload instead of an empty list', async () => {

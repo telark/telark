@@ -15,8 +15,9 @@ flowchart LR
 ## Responsibilities
 
 - **Custom resources.** Reads return `id` (the object's name) and the status fields at the top level ([CRDS.md](../../docs/CRDS.md)). At most 10 creates run at once. One that waits too long answers 503 and creates nothing.
-- **Startup.** Seeds the built-ins before it serves, and aligns group membership to the user side, which is the one that grants.
-- **Bootstrap account** (`internal/bootstrap`). Holds the [pin](../../docs/security/README.md#the-pin), the [anchor](../../docs/security/README.md#the-anchor), the [fence](../../docs/security/README.md#the-freeze-and-its-fence) and the [auth requests](../../docs/security/README.md#the-auth-request). It verifies every proof itself against the API server's status, never on auth's word, so a compromised auth can't take the account over.
+- **Startup.** Seeds the built-ins before it serves, and aligns group membership to the user side, which is the one that grants. With RBAC off it instead [generates the `admin` password](../../docs/security/README.md#single-admin) when none is set and sweeps every non-admin session. With plans off it refuses to start while a plan is `scheduled`, `active` or `pending_approval`.
+- **Features.** Reads `RBAC_ENABLED` and `PROTECTION_PLANS_ENABLED` once. A route a mode turns off answers 403 `rbac_disabled`, `single_admin_disabled` or `protection_plans_disabled` in the middleware ([modes](../../docs/security/README.md#modes)).
+- **Bootstrap account** (`internal/bootstrap`, RBAC on). Holds the [pin](../../docs/security/README.md#the-pin), the [anchor](../../docs/security/README.md#the-anchor), the [fence](../../docs/security/README.md#the-freeze-and-its-fence) and the [auth requests](../../docs/security/README.md#the-auth-request). It verifies every proof itself against the API server's status, never on auth's word, so a compromised auth can't take the account over.
 - **`AuthRequest` objects.** Serves them to auth, which has no Kubernetes access, writes their status, and deletes old ones ([operator view](../../docs/CONFIGURATION.md#authrequest-objects)).
 - **Snapshots and reports.** Files on the volume. A sweep, one replica at a time, deletes what no application or plan references. Reports kept after a plan's deletion stay until a user deletes them.
 - **Notifications.** Per-user lists in Valkey, pushed to open browsers as server-sent events. Webhook events are signed and queued for discovery to [deliver](../../docs/CONFIGURATION.md#webhooks), one copy per event.
@@ -46,7 +47,9 @@ Every variable: [chart README](../../charts/telark/README.md#servicesexporterenv
 | `SNAPSHOTS_PVC_NAME`, `REPORTS_PVC_NAME` | set by the chart | The claim, shared by both |
 | `SNAPSHOT_GC_INTERVAL_SEC` | `3600` | Sweep interval of snapshots and reports. `0` turns both off |
 | `EXPORTER_K8S_CLIENT_QPS`, `EXPORTER_K8S_CLIENT_BURST` | `50`, `100` | Kubernetes client limits |
-| `OIDC_TRUST_SECRET_NAME` | `telark-oidc-trust-secret` | Secret with Google's keys |
+| `RBAC_ENABLED`, `PROTECTION_PLANS_ENABLED` | set by the chart | The two [features](../../docs/CONFIGURATION.md#optional-features) |
+| `ADMIN_CREDENTIAL_SECRET_NAME`, `INITIAL_ADMIN_SECRET_NAME` | set by the chart | The admin password hash and the initial password, RBAC off |
+| `OIDC_TRUST_SECRET_NAME` | `telark-oidc-trust-secret` | Secret with Google's keys, RBAC on |
 | `AUTH_REQUEST_WAIT_HOURS` | `24` | Wait before an unapproved auth request completes |
 | `AUTH_REQUEST_RETENTION_DAYS` | `30` | Age at which an `AuthRequest` is deleted |
 | `BOOTSTRAP_DEVICE_BOUND_ONLY` | `false` | Refuse [synced passkeys](../../docs/CONFIGURATION.md#device-bound-bootstrap-passkeys) for the bootstrap account |
@@ -96,6 +99,8 @@ Under `/api/v1/`. Read, Write and Owner are levels on the route's scope, and Ses
 | `PATCH` | `auth/sessions/self` | Internal | Update |
 | `DELETE` | `auth/sessions/{name}` | Session | Revoke another of one's own |
 | `POST` | `internal/auth/users/{userId}/sessions` | Internal | Create |
+| `POST` | `auth/admin/sessions` | Internal | Verify the `admin` password and create its session, RBAC off |
+| `PUT` | `auth/admin/password` | Internal | Change the `admin` password, RBAC off |
 | `GET`, `POST` | `internal/auth/passkeys` | Internal | List, store |
 | `GET`, `PATCH`, `DELETE` | `internal/auth/passkeys/{credentialId}` | Internal | One passkey |
 | `GET` | `internal/auth/requests/pending` | Internal | `AuthRequest` objects to run |

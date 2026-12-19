@@ -24,6 +24,7 @@ import {
   mockHomeLists,
   seedGlobalConfig,
 } from '../../../test/helpers/featureApi';
+import { capabilitiesSeed } from '../../../test/helpers/authApi';
 import { mockInsightsApi } from '../../../test/helpers/insightsApi';
 import type { Application } from '../../applications/models';
 import { ACTION_PERMISSIONS } from '../../auth/hooks/permissions/permissionEngine';
@@ -42,12 +43,12 @@ const APP = buildApplication({
   health: { status: 'degraded', readyReplicas: 1, totalReplicas: 2 },
 });
 
-const renderDashboard = (seed: StoreSeed = permissionsSeed()) =>
+const renderDashboard = (seed: StoreSeed = permissionsSeed(), plansEnabled = true) =>
   renderApp(
     <AttentionInsightsProvider active>
       <Dashboard />
     </AttentionInsightsProvider>,
-    { seed },
+    { seed: { ...seed, ...capabilitiesSeed(plansEnabled) } },
   );
 
 interface DashboardOptions {
@@ -55,16 +56,17 @@ interface DashboardOptions {
   inventory?: ImageInventory;
   insights?: Parameters<typeof mockInsightsApi>[0];
   seed?: StoreSeed;
+  plansEnabled?: boolean;
 }
 
 const openDashboard = (
   applications: Application[] = [APP],
   plans: ProtectionPlan[] = [],
-  { storage, inventory, insights, seed }: DashboardOptions = {},
+  { storage, inventory, insights, seed, plansEnabled }: DashboardOptions = {},
 ) => {
   mockHomeLists(applications, plans, storage, inventory);
   mockInsightsApi(insights);
-  return renderDashboard(seed);
+  return renderDashboard(seed, plansEnabled);
 };
 
 describe('home dashboard', () => {
@@ -167,6 +169,47 @@ describe('home dashboard', () => {
         [T.CLUSTER.TITLE, A.TITLE, T.PLANS_ATTENTION.TITLE, T.RECENT_CHANGES.TITLE],
       ]),
     );
+  });
+
+  it('drops every plan box and fetches no plan data while plans are off', async () => {
+    openDashboard([APP], [buildPlan()], {
+      plansEnabled: false,
+      storage: { snapshots: buildSnapshotStorage() },
+    });
+    const planList = mockEndpoint('exporter', Endpoints.PROTECTION_PLANS.LIST, { data: [] });
+    const reportStorage = mockEndpoint('exporter', Endpoints.REPORTS.STORAGE, { data: null });
+
+    await within(await findBox(T.APPLICATIONS.TITLE)).findByText(T.APPLICATIONS.DEGRADED);
+    expect(boxTitlesByRow()).toEqual(
+      expect.arrayContaining([
+        [T.APPLICATIONS.TITLE, INV.TITLE, T.STORAGE.TITLE],
+        [T.CLUSTER.TITLE, A.TITLE, T.RECENT_CHANGES.TITLE],
+      ]),
+    );
+    expect(screen.queryByRole('heading', { name: T.PLANS.TITLE })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: T.PLANS_ATTENTION.TITLE }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(T.GET_STARTED.TITLE)).not.toBeInTheDocument();
+    const storage = within(await findBox(T.STORAGE.TITLE));
+    expect(
+      await storage.findByText(
+        `250 / 1000 ${T.STORAGE.MB}${T.META_SEPARATOR}${T.STORAGE.SNAPSHOT_COUNT(12)}`,
+      ),
+    ).toBeInTheDocument();
+    expect(storage.queryByText(T.STORAGE.REPORTS)).not.toBeInTheDocument();
+    expect(planList.calls).toHaveLength(0);
+    expect(reportStorage.calls).toHaveLength(0);
+  });
+
+  it('locks the storage box when plans are off and the snapshots are denied', async () => {
+    openDashboard([APP], [], {
+      plansEnabled: false,
+      seed: permissionsSeed('Owner', [ACTION_PERMISSIONS.applications.viewSnapshots.deny]),
+    });
+
+    const box = within(await findBox(T.STORAGE.TITLE));
+    expect(await box.findByText(NO_PERMISSION_CONSTANTS.LABELS.EMPTY_TITLE)).toBeInTheDocument();
   });
 
   it('counts the inventory repositories by what they run', async () => {

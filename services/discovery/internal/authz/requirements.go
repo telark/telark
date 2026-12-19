@@ -15,7 +15,7 @@ import (
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
-func Requirements() map[string]authz.Requirement {
+func Requirements(rbacEnabled, protectionPlansEnabled bool) map[string]authz.Requirement {
 	requirements := map[string]authz.Requirement{}
 
 	addStatus(requirements)
@@ -23,7 +23,20 @@ func Requirements() map[string]authz.Requirement {
 	addApplications(requirements)
 	addInsights(requirements)
 	addImages(requirements)
-	addPlans(requirements)
+	plans := map[string]authz.Requirement{}
+	addPlans(plans)
+	for key, requirement := range plans {
+		if !protectionPlansEnabled {
+			requirement.Disabled = authz.DisabledProtectionPlans
+		}
+		requirements[key] = requirement
+	}
+	// One account cannot be its own second reviewer: plans resolve to automatic approval instead.
+	decide := router.Key(base.Post, planseps.DecideProtectionPlan)
+	if requirement := requirements[decide]; !rbacEnabled && requirement.Disabled == constants.EmptyString {
+		requirement.Disabled = authz.DisabledRBAC
+		requirements[decide] = requirement
+	}
 
 	return requirements
 }

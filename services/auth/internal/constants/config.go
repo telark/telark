@@ -64,6 +64,8 @@ const (
 	EnvSessionExpiry            = "SESSION_EXPIRY"
 	EnvBootstrapAdmin           = "BOOTSTRAP_ADMIN"
 	EnvAuthRequestWaitHours     = "AUTH_REQUEST_WAIT_HOURS"
+	EnvProtectionPlansEnabled   = "PROTECTION_PLANS_ENABLED"
+	EnvRBACEnabled              = "RBAC_ENABLED"
 	DefaultAuthRequestWaitHours = 24
 	EnvReplicaID                = "HOSTNAME"
 	EnvOIDCTrustFile            = "OIDC_TRUST_FILE"

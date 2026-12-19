@@ -61,7 +61,7 @@ Python 3.15: the image's `python3.15`, else `uv venv --python 3.15 --seed <dir>`
 | `make deps` | `helm repo add` and `helm dependency build`: fetches the git-ignored subchart packages (`charts/*/charts/*.tgz`), once or after editing chart dependencies |
 | `make helm-lint` | `helm lint` on `telark-crds` (with the app values) and `telark`, after any chart change once `make deps` ran |
 | `make helm-template` | Renders the app chart with its defaults, to inspect manifests after `make deps` |
-| `make helm-validate` | `make deps`, then renders the default and the full install (every optional component on) and checks the schemas with `kubeconform`, after any chart change |
+| `make helm-validate` | `make deps`, then renders the default, RBAC, plans and full installs (every optional component on) and checks the schemas with `kubeconform`, after any chart change |
 | `make values-docs` | Regenerates each chart's `VALUES.md` with helm-docs, after editing any `values.yaml` (CI fails on drift) |
 | `make models-docs` | Regenerates the model table in the chart README and the "Analyzer models" row of `THIRD-PARTY-NOTICES.md` from `services/analyzer/core/catalog.json`, after editing it (the analyzer's tests fail on drift). Pass the analyzer's venv as `PYTHON=<venv>/bin/python` |
 | `make changelog` | Previews the next release's `CHANGELOG.md` section (`git-cliff`, format in `cliff.toml`) without writing it, since the release workflow prepends it. PR links and contributors need `GITHUB_TOKEN`, else the preview runs offline without them |

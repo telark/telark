@@ -16,6 +16,7 @@ import {
 } from '../../../../test';
 import { confirmDialog, findRow } from '../../../../test/contracts/accessPage';
 import { buildCategory } from '../../../../test/factories/categories';
+import { capabilitiesSeed, ownerCapabilitiesSeed } from '../../../../test/helpers/authApi';
 import { findPanel } from '../../../../test/helpers/panel';
 import { ACTION_PERMISSIONS } from '../../../auth/hooks';
 import { CATEGORIES_CONSTANTS as CC, labelsFor } from '../constants';
@@ -41,10 +42,15 @@ const mockScope = (scope: CategoryScope, categories: Category[]) =>
     data: { items: categories },
   });
 
+const withPlans = (seed: StoreSeed = permissionsSeed()): StoreSeed => ({
+  ...seed,
+  ...capabilitiesSeed(true),
+});
+
 const renderScope = (
   scope: CategoryScope,
   categories: Category[] = [categoryIn(scope)],
-  seed: StoreSeed = permissionsSeed(),
+  seed: StoreSeed = withPlans(),
 ) => {
   const list = mockScope(scope, categories);
   return { list, ...renderApp(<CategoriesPage />, { route: categoriesPageRoute(scope), seed }) };
@@ -89,6 +95,33 @@ describe('categories page', () => {
     renderApp(<CategoriesPage />, { route: `${APP_ROUTES.CATEGORIES}?${CC.PAGE.TYPE_PARAM}=none` });
 
     expect(await findRow('ops_category')).toBeInTheDocument();
+  });
+
+  it('offers the plan tabs only when plans are on', async () => {
+    renderScope(GROUPS);
+    await findRow('ops_category');
+
+    CC.PAGE.TABS.forEach(({ label }) =>
+      expect(screen.getByRole('radio', { name: label })).toBeInTheDocument(),
+    );
+  });
+
+  it('drops the plan tabs while plans are off and sends a link to one to the first tab', async () => {
+    const list = mockScope(GROUPS, [categoryIn(GROUPS)]);
+
+    renderApp(<CategoriesPage />, {
+      route: categoriesPageRoute(CC.SCOPES.PLAN_KINDS),
+      seed: ownerCapabilitiesSeed(false),
+    });
+
+    expect(await findRow('ops_category')).toBeInTheDocument();
+    CC.PAGE.TABS.filter(({ plans }) => plans).forEach(({ label }) =>
+      expect(screen.queryByRole('radio', { name: label })).not.toBeInTheDocument(),
+    );
+    CC.PAGE.TABS.filter(({ plans }) => !plans).forEach(({ label }) =>
+      expect(screen.getByRole('radio', { name: label })).toBeInTheDocument(),
+    );
+    expect(list.calls.map(({ url }) => url.searchParams.get('scope'))).toEqual([GROUPS]);
   });
 
   it('switches type from the tabs and keeps it in the URL', async () => {
@@ -172,7 +205,7 @@ describe('categories page', () => {
     [CC.SCOPES.ROLES, ACTION_PERMISSIONS.roles.viewCategories.deny],
     [CC.SCOPES.PLAN_KINDS, ACTION_PERMISSIONS.protectionPlans.view.deny],
   ])('shows no access on %s and asks nothing of the server', async (scope, deny) => {
-    const { list } = renderScope(scope, undefined, permissionsSeed('Owner', [deny]));
+    const { list } = renderScope(scope, undefined, withPlans(permissionsSeed('Owner', [deny])));
 
     expect(
       await screen.findByText(NO_PERMISSION_CONSTANTS.LABELS.TITLE(tabOf(scope).featureName)),

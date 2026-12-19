@@ -12,11 +12,12 @@ import {
   mockServerError,
 } from '../../../../test';
 import { buildApplication, buildChangeLogEntry } from '../../../../test/factories/applications';
+import { ownerCapabilitiesSeed } from '../../../../test/helpers/authApi';
 import { detailsPage } from '../../../../test/helpers/detailsPage';
 import { mockApplicationDetails } from '../../../../test/helpers/featureApi';
 import { clickInDialog } from '../../../../test/helpers/dialogs';
 import { CLUSTER_INSIGHTS, insightsAppKey } from '../../../insights';
-import { APPLICATION_DETAILS_CONSTANTS, APPLICATIONS_UI } from '../../constants';
+import { APPLICATION_CARD, APPLICATION_DETAILS_CONSTANTS, APPLICATIONS_UI } from '../../constants';
 import type { Application } from '../../models';
 import DetailsView from './DetailsView';
 
@@ -52,6 +53,22 @@ describe('application details', () => {
 
     expect(screen.getByText(UI.SECTIONS.OVERVIEW.REPLICAS_READY(1, 3))).toBeInTheDocument();
     expect(screen.getAllByText(degraded.managed.chart as string).length).toBeGreaterThan(0);
+  });
+
+  it('shows the protection row when plans are on', async () => {
+    await openDetails(application, ownerCapabilitiesSeed(true));
+
+    expect(screen.getByText(APPLICATION_CARD.COVERAGE.LABEL)).toBeInTheDocument();
+  });
+
+  it('drops the protection row and never reads plans when plans are off', async () => {
+    const planList = mockEndpoint('exporter', Endpoints.PROTECTION_PLANS.LIST, { data: [] });
+
+    await openDetails(application, ownerCapabilitiesSeed(false));
+
+    expect(screen.getByText(UI.SECTIONS.OVERVIEW.REPLICAS_READY(2, 2))).toBeInTheDocument();
+    expect(screen.queryByText(APPLICATION_CARD.COVERAGE.LABEL)).not.toBeInTheDocument();
+    expect(planList.calls).toHaveLength(0);
   });
 
   it('saves edited metadata', async () => {

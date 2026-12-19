@@ -77,6 +77,7 @@ func TestSelfRegistrationFollowsTheTelarkConfig(t *testing.T) {
 	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test"}); err != nil {
 		t.Fatalf("InitWebAuthn: %v", err)
 	}
+	loadCapabilities(t, "true", "true")
 	fake := &testutil.FakeExporter{Config: selfRegistrationOn()}
 	testutil.StubBackend(t, fake)
 	awaitSelfRegistration(t, true)

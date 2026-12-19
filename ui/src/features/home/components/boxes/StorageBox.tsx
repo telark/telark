@@ -71,15 +71,16 @@ const StorageMeter: React.FC<MeterProps> = ({ label, infos, count, noAccess }) =
 
 interface StorageBoxProps {
   snapshots: StorageState<SnapshotStorageInfos>;
-  reports: StorageState<ReportStorageInfos>;
+  // Absent while plans are off: the box then holds the snapshots meter alone.
+  reports?: StorageState<ReportStorageInfos>;
   snapshotsNoAccess?: NoAccess;
   reportsNoAccess?: NoAccess;
 }
 
-const pending = (state: StorageState<unknown>, noAccess?: NoAccess) =>
-  !noAccess && !state.infos && !state.failed;
-const unavailable = (state: StorageState<unknown>, noAccess?: NoAccess) =>
-  Boolean(noAccess) || (state.failed && !state.infos);
+const pending = (state: StorageState<unknown> | undefined, noAccess?: NoAccess) =>
+  state !== undefined && !noAccess && !state.infos && !state.failed;
+const unavailable = (state: StorageState<unknown> | undefined, noAccess?: NoAccess) =>
+  state === undefined || Boolean(noAccess) || (state.failed && !state.infos);
 
 const StorageBox: React.FC<StorageBoxProps> = memo(
   ({ snapshots, reports, snapshotsNoAccess, reportsNoAccess }) => (
@@ -98,12 +99,14 @@ const StorageBox: React.FC<StorageBoxProps> = memo(
           count={S.SNAPSHOT_COUNT(snapshots.infos?.totalSnapshots ?? 0)}
           noAccess={Boolean(snapshotsNoAccess)}
         />
-        <StorageMeter
-          label={S.REPORTS}
-          infos={reports.infos}
-          count={S.REPORT_COUNT(reports.infos?.totalReports ?? 0)}
-          noAccess={Boolean(reportsNoAccess)}
-        />
+        {reports && (
+          <StorageMeter
+            label={S.REPORTS}
+            infos={reports.infos}
+            count={S.REPORT_COUNT(reports.infos?.totalReports ?? 0)}
+            noAccess={Boolean(reportsNoAccess)}
+          />
+        )}
       </div>
     </DashboardBox>
   ),

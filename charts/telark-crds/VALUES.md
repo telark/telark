@@ -26,4 +26,6 @@ Kubernetes: `>=1.34.0-0`
 |-----|------|---------|-------------|
 | app.name | string | `"telark"` |  |
 | app.namespace | string | `"telark"` |  |
+| features.protectionPlans.enabled | bool | `false` |  |
+| features.rbac.enabled | bool | `false` |  |
 

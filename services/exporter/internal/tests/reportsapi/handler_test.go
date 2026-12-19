@@ -274,7 +274,7 @@ func TestLedgerPutGetRoundTripAnd404(t *testing.T) {
 }
 
 func TestRequirementsCoverEveryRoute(t *testing.T) {
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	registered := map[string]bool{}
 	for _, route := range routes.InitRoutes(&performance.Optimizer{}, nil) {
 		key := route.Method + " " + route.Pattern

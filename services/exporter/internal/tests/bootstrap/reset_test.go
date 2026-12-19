@@ -210,7 +210,7 @@ func unchanged(t *testing.T, client *dynamicfake.FakeDynamicClient, anchored int
 // account's included.
 func TestResetRouteIsInternal(t *testing.T) {
 	key := router.Key(base.Post, bootstrapeps.ResetAccount)
-	equal(t, "requirement", authz.Requirements()[key].Access, xauthz.AccessInternal)
+	equal(t, "requirement", authz.Requirements(true, true)[key].Access, xauthz.AccessInternal)
 	equal(t, "callers", slices.Equal(authz.Callers()[key], []string{apiconstants.ServiceAuth}), true)
 	client := resettable(t, pinned())
 	equal(t, "not JSON", serveAs(t, internal, http.MethodPost, resetPath, notJSON).Code, http.StatusUnprocessableEntity)

@@ -23,6 +23,7 @@ import (
 	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/internal/api/router"
 	restserver "github.com/telark/telark/internal/api/server"
 	"github.com/telark/telark/internal/kcore/k8sclient"
@@ -68,6 +69,9 @@ var (
 	server          *http.Server
 	lg              = logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	authzMiddleware func(http.Handler) http.Handler
+	// Read once at startup; the plan engine, its routes and the insights plan list follow it.
+	protectionPlansEnabled bool
+	rbacEnabled            bool
 )
 
 var (
@@ -82,6 +86,17 @@ var (
 func main() {
 	if msg := startup.ValidateRendererRegistry(); msg != constants.EmptyString {
 		lg.Error(msg)
+		os.Exit(constants.ExitCodeFatal)
+	}
+	enabled, err := config.ProtectionPlansEnabled()
+	if err != nil {
+		lg.Error(err.Error())
+		os.Exit(constants.ExitCodeFatal)
+	}
+	protectionPlansEnabled = enabled
+	rbacEnabled, err = config.RBACEnabled()
+	if err != nil {
+		lg.Error(err.Error())
 		os.Exit(constants.ExitCodeFatal)
 	}
 	// A misconfigured authz layer must never degrade into an open API, so this
@@ -137,7 +152,8 @@ func newAuthzMiddleware() (func(http.Handler) http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return xauthz.NewFromEnv(discoveryauthz.NewResolver(), discoveryauthz.Requirements(), services, discoveryauthz.Callers())
+	return xauthz.NewFromEnv(discoveryauthz.NewResolver(), discoveryauthz.Requirements(rbacEnabled, protectionPlansEnabled),
+		services, discoveryauthz.Callers())
 }
 
 func startMainService() {
@@ -223,12 +239,15 @@ func startAutoCleanupIfEnabled(ctx context.Context, rdb *goredis.Client) {
 }
 
 func startProtectionPlanLeaderGated(ctx context.Context, rdb *goredis.Client) {
+	if !protectionPlansEnabled {
+		return
+	}
 	kubeClient, err := k8sclient.InitKubernetesClient()
 	if err != nil || kubeClient == nil {
 		lg.Error(fmt.Sprintf(string(constants.ErrRollbackKubeClientInitFailed), err))
 		return
 	}
-	svc, err := protection.BuildService(kubeClient, rdb, lg)
+	svc, err := protection.BuildService(kubeClient, rdb, lg, rbacEnabled)
 	if err != nil {
 		lg.Error(fmt.Sprintf(string(constants.ErrRollbackKubeClientInitFailed), err))
 		return
@@ -289,7 +308,15 @@ func startInsightsIndex(ctx context.Context, rdb *goredis.Client) {
 		},
 	})
 	insightshandler.InitIndex(idx)
-	go idx.Run(ctx, rdb, clients.NewProtectionPlanClient().List)
+	listPlans := noProtectionPlans
+	if protectionPlansEnabled {
+		listPlans = clients.NewProtectionPlanClient().List
+	}
+	go idx.Run(ctx, rdb, listPlans)
+}
+
+func noProtectionPlans() ([]plans.ProtectionPlan, error) {
+	return nil, nil
 }
 
 func startImageInventory(ctx context.Context, rdb *goredis.Client) {

@@ -146,6 +146,12 @@ const (
 	DefaultSelfMonitoringEnabled = false
 )
 
+// Required, with no default: the chart's features.protectionPlans.enabled decides it.
+const (
+	EnvProtectionPlansEnabled = "PROTECTION_PLANS_ENABLED"
+	EnvRBACEnabled            = "RBAC_ENABLED"
+)
+
 // Logger prefixes.
 const (
 	LoggerPrefixDiscoveryManager   = "DiscoveryManager: "

@@ -79,7 +79,7 @@ func guardedRouter(services xauthz.ServiceVerifier, endpoints ...base.Endpoint) 
 
 	middleware, err := xauthz.New(xauthz.Config{
 		Resolver:     stubResolver{},
-		Requirements: authz.Requirements(),
+		Requirements: authz.Requirements(true, true),
 		RouteKey:     router.KeyFromRequest,
 		Services:     services,
 		Callers:      authz.Callers(),

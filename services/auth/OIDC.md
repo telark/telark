@@ -1,6 +1,6 @@
 # Login and single sign-on
 
-How Google sign-in works, for admins who set it up and for contributors. Passkeys and the first admin: [INSTALL.md](../../docs/INSTALL.md#2-first-admin).
+How Google sign-in works, for admins who set it up and for contributors. It exists only with `features.rbac.enabled`: with RBAC off, the SSO routes answer 403 `rbac_disabled`. Passkeys and the first admin: [INSTALL.md](../../docs/INSTALL.md#2-first-admin).
 
 ```mermaid
 sequenceDiagram
@@ -38,7 +38,7 @@ SSO never grants Admin. Token checks: [security model](../../docs/security/READM
 
 ## Notes for developers
 
-- **Storage.** The settings are `spec.oidc` of the `TelarkConfig` named `default`. The pasted keys are the trust anchor, so they live apart in the Secret `telark-oidc-trust-secret` (or `app.auth.oidc.existingSecret`), which its own admission policy guards. Auth reads them from the mounted `OIDC_TRUST_FILE`, so other replicas follow after the kubelet sync, about a minute.
+- **Storage.** The settings are `spec.oidc` of the `TelarkConfig` named `default`. The pasted keys are the trust anchor, so they live apart in the Secret `telark-oidc-trust-secret` (or `features.rbac.oidc.existingSecret`), which its own admission policy guards. Auth reads them from the mounted `OIDC_TRUST_FILE`, so other replicas follow after the kubelet sync, about a minute.
 - **Clearing the keys.** Send `"googleJwkJson": ""` to `PATCH auth/oidc/config`. Omitting the field keeps the stored set.
 - **Authorization.** The exporter takes the `oidc` block only from auth, so auth's bootstrap check is the one that counts.
 - **Public config.** `GET auth/config` shows the client ID, which is no secret, only while SSO is usable.

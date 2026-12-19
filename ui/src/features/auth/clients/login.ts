@@ -30,6 +30,26 @@ export const loginFinish = async (request: LoginFinishRequest): Promise<LoginFin
   });
 };
 
+// Single-admin mode: the password goes in this request body and nowhere else.
+export const loginWithPassword = async (password: string): Promise<LoginFinishResponse> => {
+  const { path, method } = Endpoints.AUTH.LOGIN.PASSWORD;
+  return await Client<LoginFinishResponse>(authApiClient, path, {
+    method,
+    data: { password },
+  });
+};
+
+export const changeAdminPassword = async (
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> => {
+  const { path, method } = Endpoints.AUTH.ADMIN_PASSWORD;
+  await Client<unknown>(authApiClient, path, {
+    method,
+    data: { currentPassword, newPassword },
+  });
+};
+
 export interface OIDCCallbackRequest extends DeviceMetadata {
   idToken: string;
 }

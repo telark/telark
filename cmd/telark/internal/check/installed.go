@@ -24,19 +24,29 @@ import (
 	"k8s.io/utils/ptr"
 )
 
-var expectedCRDs = []string{
-	v1alpha1.PluralApplications, v1alpha1.PluralProtectionPlans, v1alpha1.PluralTelarkConfigs,
-	v1alpha1.PluralCategories, v1alpha1.PluralUsers, v1alpha1.PluralGroups,
-	v1alpha1.PluralAccessRoles, v1alpha1.PluralPasskeys, v1alpha1.PluralSessions,
-	v1alpha1.PluralAuthRequests,
-}
+var (
+	expectedCRDs = []string{
+		v1alpha1.PluralApplications, v1alpha1.PluralTelarkConfigs,
+		v1alpha1.PluralCategories, v1alpha1.PluralUsers,
+		v1alpha1.PluralAccessRoles, v1alpha1.PluralSessions,
+	}
+	rbacCRDs = []string{v1alpha1.PluralGroups, v1alpha1.PluralPasskeys, v1alpha1.PluralAuthRequests}
+)
 
 func (r *runner) installed(ctx context.Context) []Result {
 	telark, release, err := r.deployments(ctx)
-	results := []Result{r.crds(ctx)}
+	// The chart renders the flags as true or false; anything else reads as off, as ParseBool's false.
+	rbacOn, _ := strconv.ParseBool(exporterEnv(telark, constants.EnvRBACEnabled))
+	plansOn, _ := strconv.ParseBool(exporterEnv(telark, constants.EnvPlansEnabled))
+	results := []Result{r.crds(ctx, rbacOn, plansOn)}
 	results = append(results, r.release(ctx, telark, release, err)...)
 	results = append(results, r.kyverno(ctx), r.crdGuard(ctx))
-	results = append(results, r.bootstrap(ctx, telark)...)
+	if rbacOn {
+		results = append(results, r.bootstrap(ctx, telark)...)
+	}
+	if !plansOn {
+		return results
+	}
 	return append(results, r.plans(ctx))
 }
 
@@ -75,13 +85,20 @@ func (r *runner) release(ctx context.Context, telark, release []appsv1.Deploymen
 	return []Result{r.workloads(ctx, release, selector), r.restarts(ctx, selector), versionMatch(r.namespace, telark)}
 }
 
-func (r *runner) crds(ctx context.Context) Result {
+func (r *runner) crds(ctx context.Context, rbacOn, plansOn bool) Result {
 	found, err := r.telarkCRDs(ctx)
 	if err != nil {
 		return ReadFailed(constants.CheckCRDs, constants.ReadCRDs, err)
 	}
+	expected := slices.Clone(expectedCRDs)
+	if rbacOn {
+		expected = append(expected, rbacCRDs...)
+	}
+	if plansOn {
+		expected = append(expected, v1alpha1.PluralProtectionPlans)
+	}
 	var missing, versions []string
-	for _, plural := range expectedCRDs {
+	for _, plural := range expected {
 		name := qualified(plural, v1alpha1.Group)
 		crd, ok := found[name]
 		if !ok || !established(crd) {
@@ -102,7 +119,7 @@ func (r *runner) crds(ctx context.Context) Result {
 	if versions[constants.DefaultInitValue] != constants.UnknownValue {
 		chart = fmt.Sprintf(constants.MsgCRDsVersion, versions[constants.DefaultInitValue])
 	}
-	return Pass(constants.CheckCRDs, fmt.Sprintf(constants.MsgCRDsOK, len(expectedCRDs), chart))
+	return Pass(constants.CheckCRDs, fmt.Sprintf(constants.MsgCRDsOK, len(expected), chart))
 }
 
 // The CRDs are read by name rather than by label, so CRDs a GitOps tool applied without the chart's labels count too.

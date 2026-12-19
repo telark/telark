@@ -1,10 +1,14 @@
 {{- if $.Values.services.exporter.enabled }}
-{{ include "serviceRole" (dict "kind" "Role" "service" "exporter" "root" $ "rules" (list
+{{ include "serviceRole" (dict "kind" "Role" "service" "exporter" "root" $ "rules" (concat (list
   (dict "apiGroups" (list (include "telark.apiGroup" $)) "resources" (list "accessroles" "applications" "authrequests" "categories" "groups" "passkeys" "protectionplans" "sessions" "telarkconfigs" "users") "verbs" (list "get" "list" "watch" "create" "update" "patch" "delete"))
   (dict "apiGroups" (list (include "telark.apiGroup" $)) "resources" (list "applications/status" "authrequests/status" "protectionplans/status" "telarkconfigs/status") "verbs" (list "get" "update" "patch"))
   (dict "apiGroups" (list "") "resources" (list "persistentvolumeclaims") "verbs" (list "get" "list" "watch"))
+) (ternary (list
   (dict "apiGroups" (list "") "resources" (list "secrets") "resourceNames" (list (include "telark.oidcTrustSecretName" $)) "verbs" (list "get" "update" "patch"))
-)) }}
+) (list
+  (dict "apiGroups" (list "") "resources" (list "secrets") "resourceNames" (list (include "telark.adminCredentialSecretName" $)) "verbs" (list "get" "update"))
+  (dict "apiGroups" (list "") "resources" (list "secrets") "resourceNames" (list (include "telark.initialAdminSecretName" $)) "verbs" (list "get" "update"))
+) $.Values.features.rbac.enabled))) }}
 ---
 {{/* The exporter asks the API server who a caller's ServiceAccount token belongs to: this role only reviews tokens and access. */}}
 apiVersion: rbac.authorization.k8s.io/v1

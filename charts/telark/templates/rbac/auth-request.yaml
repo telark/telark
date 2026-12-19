@@ -1,7 +1,8 @@
 {{- /*
 Without an aggregation label the built-in admin and edit roles never include it, and the binding names only
-app.auth.request.subjects (empty by default): whoever may bind roles grants it.
+features.rbac.enrollSubjects (empty by default): whoever may bind roles grants it.
 */}}
+{{- if $.Values.features.rbac.enabled }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -32,7 +33,7 @@ rules:
   - apiGroups: [{{ include "telark.apiGroup" $ | quote }}]
     resources: ["authrequests/reset"]
     verbs: ["create"]
-{{- with $.Values.app.auth.request.subjects }}
+{{- with $.Values.features.rbac.enrollSubjects }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -52,4 +53,5 @@ roleRef:
   kind: ClusterRole
   name: {{ $.Values.app.name }}-auth
   apiGroup: rbac.authorization.k8s.io
+{{- end }}
 {{- end }}

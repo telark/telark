@@ -12,6 +12,7 @@ import (
 var (
 	bootstrapAdminEmail  string
 	deviceBoundOnly      bool
+	rbacEnabled          bool
 	authRequestWait      = time.Duration(constants.DefaultAuthRequestWaitHours) * time.Hour
 	authRequestRetention = constants.DefaultAuthRequestRetentionDays * constants.AuthRequestDay
 	sessionExpiry        = time.Duration(constants.DefaultSessionExpiryHours) * time.Hour
@@ -43,6 +44,39 @@ func InitDeviceBoundOnly() error {
 
 func DeviceBoundOnly() bool {
 	return deviceBoundOnly
+}
+
+// No default: a missing or mistyped value stops the exporter rather than guess the mode.
+func InitRBACEnabled() error {
+	on, err := featureFlag(constants.RBACEnabledEnv)
+	if err != nil {
+		return err
+	}
+	rbacEnabled = on
+	return nil
+}
+
+func featureFlag(name string) (bool, error) {
+	envVal := getEnv(name)
+	on, err := strconv.ParseBool(envVal)
+	if err != nil {
+		return false, fmt.Errorf(string(constants.ErrFeatureFlagInvalid), name, envVal)
+	}
+	return on, nil
+}
+
+func RBACEnabled() bool {
+	return rbacEnabled
+}
+
+// The chart derives both names from the release, so a missing one is a broken install, never a default.
+func AdminSecretNames() (credential, initial string, err error) {
+	credential, initial = getEnv(constants.EnvAdminCredentialSecretName), getEnv(constants.EnvInitialAdminSecretName)
+	if credential == constants.EmptyString || initial == constants.EmptyString {
+		return constants.EmptyString, constants.EmptyString, fmt.Errorf(string(constants.ErrAdminSecretNamesMissing),
+			constants.EnvAdminCredentialSecretName, constants.EnvInitialAdminSecretName)
+	}
+	return credential, initial, nil
 }
 
 func InitAuthRequestWait() error {

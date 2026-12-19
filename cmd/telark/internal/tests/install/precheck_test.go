@@ -90,6 +90,9 @@ func TestUpgradeWarnings(t *testing.T) {
 			line: "‼ Protection plans enforce now (1): Kyverno restarts during the upgrade, and its failure policy " +
 				"decides what happens to changes meanwhile\n",
 		},
+		"a release without the ProtectionPlan kind": {
+			refused: map[string]int32{listPlans: http.StatusNotFound}, line: "✔ No protection plan enforces now\n",
+		},
 		"unreadable plans": {
 			refused: map[string]int32{listPlans: http.StatusInternalServerError}, line: "‼ Couldn't read the protection plans: ",
 		},

@@ -27,7 +27,7 @@
 
 5. **Roll back** one release if needed, after its notes: `helm rollback telark <revision> -n telark` (`helm history` lists revisions). Further back, [restore the backup](#restore-a-backup).
 
-With `crds.enabled=false`, upgrade `telark-crds` first, every time. Shrinking `valkey.persistence.size` or `ollama.persistentVolume.size` stops an upgrade: keep the size.
+With `crds.enabled=false`, upgrade `telark-crds` first, every time, with the same `features.rbac.enabled` and `features.protectionPlans.enabled` values as the app ([features](CONFIGURATION.md#optional-features)). Shrinking `valkey.persistence.size` or `ollama.persistentVolume.size` stops an upgrade: keep the size.
 
 ## Restore a backup
 
@@ -41,9 +41,9 @@ With `crds.enabled=false`, upgrade `telark-crds` first, every time. Shrinking `v
    ```
 
 3. **Install the backup's Telark version.** Everyone signs in again.
-4. **Remove bootstrap passkeys deleted since the backup** again, or run `telark auth reset` ([Recovery requests](CONFIGURATION.md#recovery-requests)).
+4. **With RBAC on, remove bootstrap passkeys deleted since the backup** again, or run `telark auth reset` ([Recovery requests](CONFIGURATION.md#recovery-requests)).
 
-To restore other objects into a running release, add Velero's ServiceAccount to `app.security.crdGuard.extraAllowedUsers`.
+To restore other objects into a running release, add Velero's ServiceAccount to `crds.guard.extraAllowedUsers`.
 
 ## Upgrade notes
 

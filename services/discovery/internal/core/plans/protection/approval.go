@@ -23,7 +23,11 @@ var (
 
 // The gate must not be one the requester can lower: Production always requires approval, and a
 // client-sent mode weaker than the derived one counts only from an Owner.
-func ResolveApprovalMode(req *string, environmentRef string, callerOwner bool) string {
+// Single-admin mode has no second reviewer and no decide route, so a required approval could never be given.
+func ResolveApprovalMode(req *string, environmentRef string, callerOwner, singleAdmin bool) string {
+	if singleAdmin {
+		return plans.ApprovalModeAutomatic
+	}
 	derived := DerivedApprovalMode(environmentRef)
 	if derived == plans.ApprovalModeRequired || req == nil {
 		return derived

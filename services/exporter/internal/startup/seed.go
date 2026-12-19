@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 
 	categorydata "github.com/telark/telark/internal/api/classification/category"
 	"github.com/telark/telark/internal/api/logger"
@@ -13,6 +15,7 @@ import (
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -25,6 +28,28 @@ func SeedBuiltins() {
 	lg.Info(string(constants.InfSeedStarting))
 	seedRoles()
 	seedCategories()
+}
+
+// Only the API server's NotFound means the kind is not served, so no plan exists; any other failure stops the start.
+func RefuseLivePlans() error {
+	list, err := sharedutils.ListResources(v1alpha1.ProtectionPlanMetadata, constants.ErrInvalidListOrEmptyItems)
+	if k8serrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf(string(constants.ErrLivePlansCheckFailed), err)
+	}
+	var live []string
+	for i := range list.Items {
+		phase, _, _ := unstructured.NestedString(list.Items[i].Object, constants.FieldStatus, constants.FieldPhase)
+		if slices.Contains(constants.LivePlanPhases, phase) {
+			live = append(live, fmt.Sprintf(constants.LivePlanFormat, list.Items[i].GetName(), phase))
+		}
+	}
+	if len(live) == constants.DefaultInitValue {
+		return nil
+	}
+	return fmt.Errorf(string(constants.ErrLivePlansWithPlansOff), strings.Join(live, constants.ListSeparator))
 }
 
 func seedRoles() {

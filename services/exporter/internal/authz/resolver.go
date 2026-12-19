@@ -36,6 +36,9 @@ func (*Resolver) UserIDForToken(token string) (string, error) {
 	if err != nil {
 		return constants.EmptyString, authz.ErrSessionExpired
 	}
+	if !sessionutils.ServedInMode(session.UserID) {
+		return constants.EmptyString, authz.ErrNotFound
+	}
 
 	// An unproven session of the pinned account has ended; a bootstrap status that can't be read is an outage.
 	if err := pin.ProveSession(resource.GetName(), session); err != nil {

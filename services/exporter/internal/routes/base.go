@@ -22,6 +22,7 @@ import (
 	exporterauthz "github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
+	adminhandler "github.com/telark/telark/services/exporter/internal/handlers/auth/admin"
 	passkeyhandler "github.com/telark/telark/services/exporter/internal/handlers/auth/passkey"
 	sessionhandler "github.com/telark/telark/services/exporter/internal/handlers/auth/session"
 	authrequesthandler "github.com/telark/telark/services/exporter/internal/handlers/authrequests"
@@ -318,6 +319,8 @@ func groupRoutes(optimizer *performance.Optimizer) []router.Route {
 
 func sessionRoutes(optimizer *performance.Optimizer) []router.Route {
 	return []router.Route{
+		router.CreateRoute(base.Post, authendpoints.CreateAdminSession, adminhandler.CreateAdminSession(optimizer)),
+		router.CreateRoute(base.Update, authendpoints.ChangeAdminPassword, adminhandler.ChangeAdminPassword),
 		router.CreateRoute(base.Post, authendpoints.CreateSessionByUser,
 			performance.NewDynamicOptimizedHandlerFunc(
 				sessionhandler.CreateSessionByUserWithCacheInvalidation(optimizer),

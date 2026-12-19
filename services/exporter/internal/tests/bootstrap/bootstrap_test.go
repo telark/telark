@@ -891,7 +891,7 @@ func TestRecordOutlivesNotices(t *testing.T) {
 // Admins on ALL read the record; only peers move a request, so a session, the bootstrap account's included, approves
 // only through auth's passkey ceremony.
 func TestRequestRoutesAreInternal(t *testing.T) {
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	equal(t, "read", requirements[router.Key(base.Get, bootstrapeps.GetBootstrap)], xauthz.Administer(roledata.ScopeAll))
 	for _, endpoint := range []base.Endpoint{bootstrapeps.OpenRequest, bootstrapeps.ApproveRequest,
 		bootstrapeps.CancelRequest, bootstrapeps.CompleteRequest} {

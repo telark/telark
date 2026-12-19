@@ -5,10 +5,11 @@ The web dashboard of [Telark](https://github.com/telark/telark), a protection ga
 ## What is in the dashboard
 
 - **Applications**: discovered apps and workloads, their plans, change history, rollback, Insights.
-- **Protection plans**: create, schedule, approve, cancel, reactivate; health, admission decisions, reports (download, delete, keep on plan deletion); weekly windows; kinds, environments, tags.
+- **Protection plans** (only with `features.protectionPlans.enabled`): create, schedule, approve, cancel, reactivate; health, admission decisions, reports (download, delete, keep on plan deletion); weekly windows; kinds, environments, tags.
 - **Insights**: live incident cards and setup recommendations.
 - **Administration**: members, groups, access roles, categories.
 - **Settings**: profile, appearance, security, authentication (Google SSO, self-registration, bootstrap auth requests), AI runtime, discovery scope, storage.
+- **Single admin** (RBAC off): a password form on the login page and a password change in Settings > Profile. The access screens show only with `features.rbac.enabled`; the UI reads both features from `capabilities` in `GET auth/config`.
 - **Auth request approval**: `/auth/request#request=<id>`, printed by `telark auth enroll`; the bootstrap account approves or denies with a passkey, without signing in.
 
 Every action is permission-gated (deny rules included), and the backend enforces the same checks. Stack: React 19, TypeScript 7, Vite 8, Redux Toolkit, Ant Design 6.

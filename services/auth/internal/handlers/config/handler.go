@@ -22,14 +22,17 @@ var lg = logger.GetLogger(constants.LoggerPrefixHandler)
 // cached config: page loads never reach the exporter more than once per TTL.
 func GetConfig(w http.ResponseWriter, _ *http.Request) {
 	cfg := authconfig.TelarkConfig()
+	capabilities := authconfig.GetCapabilities()
 	data := map[string]any{
-		constants.JSONKeySelfRegEnabled: cfg.SelfRegistration.Enabled,
+		// Both stay stored for a switch back to RBAC, but their routes are off without it.
+		constants.JSONKeySelfRegEnabled: capabilities.RBAC && cfg.SelfRegistration.Enabled,
 		constants.JSONKeyOIDCEnabled:    false,
+		constants.JSONKeyCapabilities:   capabilities,
 	}
 
 	oidc := cfg.OIDC
 	oidc.GoogleJWKJSON = oidchelper.TrustJWK()
-	if oidchelper.Usable(oidc) {
+	if capabilities.RBAC && oidchelper.Usable(oidc) {
 		data[constants.JSONKeyOIDCEnabled] = true
 		data[constants.JSONKeyGoogleClientID] = oidc.GoogleClientID
 	}

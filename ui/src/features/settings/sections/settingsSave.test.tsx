@@ -17,6 +17,7 @@ import {
   buildSnapshotStorage,
 } from '../../../test/factories/settings';
 import { buildUser } from '../../../test/factories/users';
+import { capabilitiesSeed } from '../../../test/helpers/authApi';
 import { seedGlobalConfig } from '../../../test/helpers/featureApi';
 import { mockInsightsApi } from '../../../test/helpers/insightsApi';
 import { signIn } from '../../../test/helpers/session';
@@ -257,10 +258,14 @@ describe('Google sign-in validation', () => {
 });
 
 describe('storage section', () => {
-  const renderStorage = (seed: StoreSeed = {}) => {
+  const renderStorage = (seed: StoreSeed = {}, plansEnabled = true) => {
     CONFIG_GET();
     return renderApp(<StorageSectionContent />, {
-      seed: { ...seedGlobalConfig({ snapshots: { maxPerApp: 5 } }), ...seed },
+      seed: {
+        ...seedGlobalConfig({ snapshots: { maxPerApp: 5 } }),
+        ...capabilitiesSeed(plansEnabled),
+        ...seed,
+      },
     });
   };
 
@@ -277,6 +282,20 @@ describe('storage section', () => {
 
     expect(await screen.findByText('250.00 MB (25.00%)')).toBeInTheDocument();
     expect(await screen.findByText('50.00 MB (5.00%)')).toBeInTheDocument();
+  });
+
+  it('leaves out the report usage and never reads it while plans are off', async () => {
+    mockStorageReads();
+    const reportStorage = mockEndpoint('exporter', Endpoints.REPORTS.STORAGE, {
+      data: buildReportStorage(),
+    });
+
+    renderStorage({}, false);
+
+    expect(await screen.findByText('250.00 MB (25.00%)')).toBeInTheDocument();
+    expect(screen.queryByText(GOV.LABELS.REPORT_STORAGE_TITLE)).not.toBeInTheDocument();
+    expect(screen.queryByText('50.00 MB (5.00%)')).not.toBeInTheDocument();
+    expect(reportStorage.calls).toHaveLength(0);
   });
 
   it('confirms before lowering the snapshot limit', async () => {

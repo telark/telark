@@ -73,5 +73,6 @@ func buildUpdateDeps(svc *protection.Service) update.Deps {
 		Activate:        svc.Activate,
 		CaptureRun:      svc.Reports().CaptureAsync,
 		Checkpoint:      svc.Reports().Checkpoint,
+		SingleAdmin:     svc.SingleAdmin(),
 	}
 }

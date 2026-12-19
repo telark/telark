@@ -4,7 +4,8 @@ metadata:
   name: telark-settings
 data:
   tier: {{ .Values.app.tier | quote }}
-  admin: {{ .Values.app.auth.bootstrap.admin | quote }}
+  admin: {{ .Values.features.rbac.adminEmail | quote }}
+  rbac: {{ .Values.features.rbac.enabled | quote }}
   chart: {{ .Chart.Version | quote }}
 {{- if .Values.extra.enabled }}
 ---

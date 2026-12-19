@@ -25,7 +25,7 @@ var callerless = []string{
 // An Internal route without a caller is unreachable, so a new one must name the services that call it.
 func TestEveryInternalRouteHasACaller(t *testing.T) {
 	callers := authz.Callers()
-	for key, requirement := range authz.Requirements() {
+	for key, requirement := range authz.Requirements(true, true) {
 		if requirement.Access != xauthz.AccessInternal {
 			continue
 		}
@@ -40,7 +40,7 @@ func TestCallersNameRealRoutesAndServices(t *testing.T) {
 	services := []string{
 		constants.ServiceAuth, constants.ServiceDiscovery, constants.ServiceAnalyzer,
 	}
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	for key, listed := range authz.Callers() {
 		if _, found := requirements[key]; !found {
 			t.Errorf("callers of %q match no route requirement", key)
@@ -59,7 +59,7 @@ func TestCallersNameRealRoutesAndServices(t *testing.T) {
 // The analyzer runs a model over cluster data, so its token only reads, and an Internal route that mints or
 // moves a credential (sessions, passkeys, the bootstrap anchor, auth requests) answers auth alone.
 func TestAnalyzerOnlyReadsAndCredentialRoutesAnswerAuthAlone(t *testing.T) {
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	for key, listed := range authz.Callers() {
 		if slices.Contains(listed, constants.ServiceAnalyzer) && !strings.HasPrefix(key, string(base.Get)+" ") {
 			t.Errorf("the analyzer is listed on the write route %q", key)

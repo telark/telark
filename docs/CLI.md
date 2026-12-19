@@ -48,15 +48,15 @@ One line per check: ✔ pass, ‼ warning (exit 0), × fail (exit 1). `--wait` r
 
 | Check | Passes when |
 |---|---|
-| CRDs | All ten established. ‼ if from mixed telark-crds versions |
+| CRDs | Every CRD the [enabled features](CONFIGURATION.md#optional-features) need is established. ‼ if from mixed telark-crds versions |
 | Workloads | Every release Deployment and StatefulSet is available |
 | Pod restarts | None in the last hour (‼) |
 | Versions | CLI and server share major and minor (‼) |
 | Kyverno | Webhooks and admission controller up. ‼ if absent: plans are recording only (record changes, don't block) |
 | CRD guard | `telark-crd-guard` denies. ‼ if audit-only or off |
-| Bootstrap | The bootstrap account is pinned. ‼ with the enroll command |
-| Recovery request | None open. ‼ with its completion time |
-| Protection plans | None `drifted` or `degraded` (‼) |
+| Bootstrap | With RBAC on, the bootstrap account is pinned. ‼ with the enroll command. Not run with RBAC off |
+| Recovery request | With RBAC on, none open. ‼ with its completion time |
+| Protection plans | None `drifted` or `degraded` (‼). With plans off, none exist |
 | Update | No newer release (‼). One GET from your machine to `api.github.com`, 2 s timeout. Unreachable passes as skipped |
 
 Needs read access to workloads, pods and Telark resources in the namespace, and CRDs, webhooks and admission policies cluster-wide.
@@ -75,7 +75,7 @@ Needs read access to workloads, pods and Telark resources in the namespace, and 
 ## telark install
 
 ```sh
-telark install --bootstrap-admin <email> [-f <values>]... [--set <key>=<value>]... \
+telark install [--bootstrap-admin <email>] [-f <values>]... [--set <key>=<value>]... \
   [--version <version>] [--chart-directory <dir>] [--wait] [--dry-run]
 ```
 
@@ -83,7 +83,7 @@ Installs the release with the Helm 4 SDK, creating the namespace; `helm` works o
 
 | Flag | Effect |
 |---|---|
-| `--bootstrap-admin` | Sets `app.auth.bootstrap.admin` (required), over values |
+| `--bootstrap-admin` | Turns RBAC on and sets `features.rbac.adminEmail`, over values. Without it the install is single-admin; `features.rbac.enabled=true` in values then requires `features.rbac.adminEmail` |
 | `-f, --values`, `--set` | Repeatable, merged as Helm does |
 | `--version` | Chart version, default the CLI's |
 | `--chart-directory` | Local chart, unverified, after `make deps` |
@@ -93,7 +93,7 @@ Installs the release with the Helm 4 SDK, creating the namespace; `helm` works o
 1. Runs the `--pre` checks with the merged values. Any × stops it, a dry run too.
 2. Pulls `oci://ghcr.io/telark/charts/telark` and verifies its [signature](#the-chart-signature), using a saved ghcr.io login unless refused.
 3. Installs with server-side apply, five-minute timeout.
-4. Prints the next steps, `telark check` and `telark auth enroll`.
+4. Prints the next steps: `telark check`, then `telark auth enroll` with RBAC on, or `helm get notes` for the admin password without.
 
 Needs rights to create everything the chart installs, CRDs and cluster roles included.
 
@@ -178,7 +178,7 @@ With no release it only clears finalizers; with neither, it exits 0. Needs `helm
 telark auth enroll --email <the bootstrap admin>
 ```
 
-Enrolls the bootstrap admin, or recovers it once pinned, through an [`AuthRequest` object](CONFIGURATION.md#authrequest-objects). Needs only the `telark-auth` role (`app.auth.request.subjects`) or cluster admin.
+Enrolls the bootstrap admin, or recovers it once pinned, through an [`AuthRequest` object](CONFIGURATION.md#authrequest-objects). Needs only the `telark-auth` role (`features.rbac.enrollSubjects`) or cluster admin, and `features.rbac.enabled`: with RBAC off the `AuthRequest` kind is not installed and the command fails.
 
 It creates the request under your Kubernetes username with the public key of an in-memory X25519 pair, then follows its phase:
 
@@ -187,7 +187,7 @@ It creates the request under your Kubernetes username with the public key of an 
 - `Completed`: passkey registered, exit 0.
 - `Denied`, `Canceled`, `Expired`, `Failed`, deleted: reason on stderr, exit 1.
 
-With `app.auth.passkey.origin` empty, replace `<dashboard-url>` in links with your dashboard address.
+With `features.rbac.passkey.origin` empty, replace `<dashboard-url>` in links with your dashboard address.
 
 ## telark auth reset
 

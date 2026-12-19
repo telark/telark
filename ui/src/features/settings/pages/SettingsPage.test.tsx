@@ -11,6 +11,7 @@ import {
   mockServerError,
 } from '../../../test';
 import { signIn } from '../../../test/helpers/session';
+import { capabilitiesSeed } from '../../../test/helpers/authApi';
 import { mockStaticAsset } from '../../../test/helpers/staticAsset';
 import { NO_PERMISSION_CONSTANTS } from '../../../components/shared/noPermission.constants';
 import { SETTINGS_CONSTANTS as C } from '../constants';
@@ -19,10 +20,11 @@ import { ABOUT_SECTION_CONSTANTS as ABOUT } from '../sections/about/constants';
 import { APPEARANCE_SECTION_CONSTANTS as APPEARANCE } from '../sections/appearance/constants';
 import { PASSKEYS_CONSTANTS } from '../../auth/constants/passkeys';
 import { THEME_TEXTS } from '../../theme';
+import { PROFILE_SECTION_CONSTANTS as PROFILE } from '../sections/profile/constants';
 import { SettingsPage } from '..';
 
-const renderSettings = (route: string, seed = permissionsSeed()) =>
-  renderApp(<SettingsPage />, { route, seed });
+const renderSettings = (route: string, seed = permissionsSeed(), rbac = true) =>
+  renderApp(<SettingsPage />, { route, seed: { ...capabilitiesSeed(false, rbac), ...seed } });
 
 const signInDarkTheme = () => {
   const account = signIn({ settings: { theme: 'dark' } });
@@ -39,6 +41,23 @@ describe('settings page', () => {
 
     expect(await screen.findByText(C.SECTIONS.PROFILE.label)).toBeInTheDocument();
     await waitFor(() => expect(currentLocation()).toBe(`${APP_ROUTES.SETTINGS}/profile`));
+  });
+
+  it.each([
+    `${APP_ROUTES.SETTINGS}/security`,
+    APP_ROUTES.PASSKEYS,
+    `${APP_ROUTES.SETTINGS}/permissions`,
+    APP_ROUTES.AUTHENTICATION,
+  ])('sends %s to Profile with its password form in single-admin mode', async (route) => {
+    signInDarkTheme();
+    mockEmptyLists('exporter', [Endpoints.USERS.GET_ALL]);
+
+    renderSettings(route, permissionsSeed(), false);
+
+    await waitFor(() => expect(currentLocation()).toBe(`${APP_ROUTES.SETTINGS}/profile`));
+    expect(
+      await screen.findByRole('button', { name: PROFILE.LABELS.ADMIN_PASSWORD.SUBMIT }),
+    ).toBeInTheDocument();
   });
 
   it.each([

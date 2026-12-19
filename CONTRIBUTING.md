@@ -53,8 +53,8 @@ After any chart change:
 ```sh
 make deps            # once, or after editing dependencies
 make helm-lint
-make helm-validate   # renders the default and the full install and schema-validates with kubeconform
-helm template t ./charts/telark --set app.auth.bootstrap.admin=test@example.com
+make helm-validate   # renders the default, RBAC, plans and full installs and schema-validates with kubeconform
+helm template t ./charts/telark --set features.rbac.enabled=true --set features.rbac.adminEmail=test@example.com
 ```
 
 - After changing `values.yaml`, run `make values-docs` to refresh each chart's `VALUES.md`; CI fails if it drifts.

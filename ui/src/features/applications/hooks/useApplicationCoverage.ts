@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { ACTION_PERMISSIONS, usePermission } from '../../auth/hooks';
+import { selectProtectionPlansEnabled } from '../../auth/store/slices/authConfigSlice';
 import { useProtectionPlans } from '../../plans/protection/hooks/useProtectionPlans';
 import type { Application, ApplicationCoverage } from '../models';
 import { APPLICATION_COVERAGE_STATES } from '../constants/coverage';
@@ -20,8 +22,13 @@ const sameNames = (a: string[], b: string[]): boolean =>
 const sameCoverage = (a: ApplicationCoverage, b: ApplicationCoverage): boolean =>
   a.known === b.known && APPLICATION_COVERAGE_STATES.every((s) => sameNames(a[s], b[s]));
 
-export const useApplicationCoverage = (): ((application: Application) => ApplicationCoverage) => {
-  const canViewPlans = usePermission(viewPlans.scope, viewPlans.level, viewPlans.deny);
+// Plans off: no plan call is made and there is no coverage to show.
+export const useApplicationCoverage = (): ((
+  application: Application,
+) => ApplicationCoverage | undefined) => {
+  const plansEnabled = useSelector(selectProtectionPlansEnabled);
+  const mayViewPlans = usePermission(viewPlans.scope, viewPlans.level, viewPlans.deny);
+  const canViewPlans = plansEnabled && mayViewPlans;
   const { plans, loaded } = useProtectionPlans(canViewPlans);
   const index = useMemo(() => buildCoverageIndex(plans), [plans]);
   // Known once the list holds plans (persisted ones count) or a fetch has landed, even an
@@ -32,6 +39,7 @@ export const useApplicationCoverage = (): ((application: Application) => Applica
   const [previous] = useState(() => new Map<string, ApplicationCoverage>());
   return useCallback(
     (application: Application) => {
+      if (!plansEnabled) return undefined;
       if (!canViewPlans) return NO_PLANS_ACCESS;
       const next = { known, ...getApplicationCoverage(index, application) };
       const prev = previous.get(application.name);
@@ -39,6 +47,6 @@ export const useApplicationCoverage = (): ((application: Application) => Applica
       previous.set(application.name, next);
       return next;
     },
-    [canViewPlans, index, known, previous],
+    [plansEnabled, canViewPlans, index, known, previous],
   );
 };

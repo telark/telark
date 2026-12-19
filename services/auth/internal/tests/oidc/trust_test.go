@@ -77,9 +77,11 @@ func writeTrust(t *testing.T, path, content string, step int) {
 func TestTrustJWKFollowsTheFile(t *testing.T) {
 	path := trustFile(t)
 	testutil.Equal(t, "missing file", oidc.TrustJWK(), constants.EmptyString)
+	testutil.Equal(t, "missing file reported", oidc.TrustFilePresent(), false)
 
 	writeTrust(t, path, "  "+kidOld+"\n", firstWrite)
 	testutil.Equal(t, "read and trimmed", oidc.TrustJWK(), kidOld)
+	testutil.Equal(t, "present file reported", oidc.TrustFilePresent(), true)
 
 	writeTrust(t, path, kidNew, secondWrite)
 	testutil.Equal(t, "re-read on mtime change", oidc.TrustJWK(), kidNew)

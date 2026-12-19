@@ -213,7 +213,7 @@ func (m *module) routes(t *testing.T) map[*types.Const][]string {
 	if _, err := m.Import(authzPath); err != nil {
 		t.Fatal(err)
 	}
-	served, routes := authz.Requirements(), map[*types.Const][]string{}
+	served, routes := authz.Requirements(true, true), map[*types.Const][]string{}
 	for _, file := range m.files[authzPath] {
 		ast.Inspect(file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)

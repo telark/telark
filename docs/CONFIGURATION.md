@@ -2,14 +2,54 @@
 
 Pass settings with `-f values.yaml` (or `--set`) on install and every [upgrade](UPGRADE.md#upgrade). The [chart README](../charts/telark/README.md#values-reference) explains the keys that matter, [`VALUES.md`](../charts/telark/VALUES.md) lists all. Images and scanning: [IMAGES.md](IMAGES.md).
 
+## Optional features
+
+Both features are off by default and share one `features` block:
+
+```yaml
+features:
+  rbac:
+    enabled: true            # default false
+    adminEmail: test@example.com
+  protectionPlans:
+    enabled: true            # default false
+```
+
+- **`features.rbac`:** off, one built-in account, `admin`, signs in with a password ([Single admin](#single-admin)). On, users, groups and roles, started by the [bootstrap account](#bootstrap-account) of `adminEmail`, which the render requires. `telark install --bootstrap-admin <email>` sets both keys.
+- **`features.protectionPlans`:** off, no plan is reconciled, no Kyverno policy is rendered and the plan and report routes answer 403 `protection_plans_disabled`. It is independent of `kyverno.enabled`. With RBAC off, plans need no approval.
+- **Access screens and plan screens** appear in the dashboard only for the features that are on.
+
+**CRDs.** `Group`, `Passkey` and `AuthRequest` install with `features.rbac.enabled`, `ProtectionPlan` with `features.protectionPlans.enabled`. The app chart installs them while `crds.enabled` is true; with `crds.enabled: false`, install the [CRD chart](../charts/telark-crds/README.md) with the same two flags, and before the app (an earlier sync wave in GitOps). Until the kinds exist, enrollment fails (RBAC) or the plan routes return the API server's error (plans). Turning a flag off removes no CRD or object.
+
+**Switching.** Turning RBAC on removes `admin` and its sessions; run `telark auth enroll` for the first link ([First admin](INSTALL.md#2-first-admin)). Turning it off keeps users, groups, roles, passkeys and the pinned bootstrap account stored and dormant; turning it on again restores them. With plans off, the exporter refuses to start while a plan is `scheduled`, `active` or `pending_approval`, naming it: end every plan first. Finished plans and the CRD stay; `kubectl delete crd protectionplans.telark.io` removes both. Kyverno keeps enforcing the existing policies meanwhile.
+
+### Single admin
+
+With RBAC off, the exporter generates a password for `admin` on its first start and stores only the bcrypt hash, in the Secret `telark-admin-credential`. The password itself sits in `telark-initial-admin-secret` (key `password`) until the first change empties it; `helm get notes telark -n telark` prints how to read it:
+
+```sh
+kubectl get secret -n telark telark-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+```
+
+- **Sign in** on the login page as `admin`. The sign-in is rate-limited ([limits](#sign-in-rate-limits)) and failures answer a generic 401.
+- **Change it** in Settings > Profile (12 to 72 bytes). The change empties the initial-admin Secret and ends every `admin` session.
+- **Reset** a lost password by clearing the hash and restarting the exporter, which generates a new one and fills the initial-admin Secret again. `helm upgrade --force` or `kubectl replace` of the credential Secret also clears the hash, so either acts as a reset:
+
+```sh
+kubectl patch secret telark-admin-credential -n telark --type=json -p '[{"op":"remove","path":"/data/passwordHash"}]'
+kubectl rollout restart deployment telark-exporter-service -n telark
+```
+
+- **Refused:** passkeys, SSO, registration, invites, auth requests and user, group and role writes answer 403 `rbac_disabled`. Only the exporter and `crds.guard.extraAllowedUsers` can set a hash.
+
 ## Bootstrap account
 
-The account of `app.auth.bootstrap.admin` belongs to the chart: without it the render fails. Only `telark auth enroll` creates or recovers it ([First admin](INSTALL.md#2-first-admin)).
+With `features.rbac.enabled`, the account of `features.rbac.adminEmail` belongs to the chart: without it the render fails. Only `telark auth enroll` creates or recovers it ([First admin](INSTALL.md#2-first-admin)).
 
 - **Role:** built-in Admin on `ALL`; the only account that turns on SSO or self-registration.
 - **Protected:** can't be deleted or suspended, only it edits its record, and nobody can give its email to another account.
 - **Hidden:** shown only as "Bootstrap account".
-- **Links** start with `app.auth.passkey.origin` (else `<dashboard-url>`) and live 10 minutes; the `enroll=` token after `#` never reaches a server. Before the first passkey, an existing account with the chart's email becomes the bootstrap admin.
+- **Links** start with `features.rbac.passkey.origin` (else `<dashboard-url>`) and live 10 minutes; the `enroll=` token after `#` never reaches a server. Before the first passkey, an existing account with the chart's email becomes the bootstrap admin.
 - **Another device:** confirm with a phone (QR code) or a security key holding an existing passkey; a canceled confirmation uses up the link ([why](security/README.md#the-co-signed-add)).
 
 ### Self-registration and SSO
@@ -27,22 +67,22 @@ New accounts start as ReadOnly; the login page refuses the bootstrap email.
 - Keep the command running until it prints the link: only it holds the key, so the object, etcd backups and audit logs hold ciphertext.
 - `kubectl get tauth -n telark` lists requests; `telark auth status` prints the pinned account and newest request.
 - The exporter deletes objects after `services.exporter.env.AUTH_REQUEST_RETENTION_DAYS` (`"30"`).
-- **Who may ask:** ClusterRole `telark-auth`, bound in the release namespace to `app.auth.request.subjects` (`{kind: User|Group, name: ops-admin}`, default `[]`: cluster admins only). No aggregation label, so `admin` and `edit` never include it.
-- The always-on policy `telark-auth-request` refuses a create whose `spec.requestedBy` isn't the caller and lets only the exporter update or delete, whatever `app.security.crdGuard` says ([how](security/README.md#kubernetes-privileges)).
+- **Who may ask:** ClusterRole `telark-auth`, bound in the release namespace to `features.rbac.enrollSubjects` (`{kind: User|Group, name: ops-admin}`, default `[]`: cluster admins only). No aggregation label, so `admin` and `edit` never include it.
+- The policy `telark-auth-request`, rendered with RBAC on, refuses a create whose `spec.requestedBy` isn't the caller and lets only the exporter update or delete, whatever `crds.guard` says ([how](security/README.md#kubernetes-privileges)).
 
 To audit who created each, add `{level: Metadata, resources: [{group: telark.io, resources: ["authrequests"]}]}` to the API server's audit policy.
 
 ### Recovery requests
 
-Once the bootstrap account is pinned (`TelarkConfig` `status.bootstrap`), only a completed request moves the role; changing `app.auth.bootstrap.admin` creates no second account. `telark auth enroll` opens or continues one of two requests:
+Once the bootstrap account is pinned (`TelarkConfig` `status.bootstrap`), only a completed request moves the role; changing `features.rbac.adminEmail` creates no second account. `telark auth enroll` opens or continues one of two requests:
 
 - **Recovery** (the pinned email): completes after the wait, can't be approved. Result: one new passkey; every other passkey, passkey sign-in and session gone.
-- **Replacement** (a new `app.auth.bootstrap.admin` email): completes on approval with a bootstrap passkey, or after the wait. The role moves to the new email's account (created or promoted); the old one keeps its roles and passkeys.
+- **Replacement** (a new `features.rbac.adminEmail` email): completes on approval with a bootstrap passkey, or after the wait. The role moves to the new email's account (created or promoted); the old one keeps its roles and passkeys.
 
 A bootstrap sign-in, or a deny on the request page, cancels either.
 
 1. **Open it.** The command prints the request page (`https://<dashboard-host>/auth/request#request=<id>&kind=<recover|replace>`) and when it completes.
-2. **Wait** `app.auth.request.waitHours` (default 24); a change applies to open requests.
+2. **Wait** `features.rbac.enrollWaitHours` (default 24); a change applies to open requests.
 3. **Run the command again.** It prints a 10-minute link when the account needs a passkey.
 4. **Register the passkey.**
 
@@ -72,7 +112,7 @@ Members → "Create enrollment link" lets someone register one passkey on an acc
 
 ### Device-bound bootstrap passkeys
 
-`app.auth.bootstrap.deviceBoundOnly: true` (default off) makes the bootstrap account refuse passkeys that can be synced (`backupEligible`, the authenticator's own claim): existing ones stop working and their sessions end ([security model](security/README.md#device-bound-only)).
+`features.rbac.deviceBoundOnly: true` (default off) makes the bootstrap account refuse passkeys that can be synced (`backupEligible`, the authenticator's own claim): existing ones stop working and their sessions end ([security model](security/README.md#device-bound-only)).
 
 - iCloud Keychain and Google Password Manager passkeys are always synced, so Apple devices need a hardware key; Windows Hello works. Register two: a lost device means a 24-hour [recovery](#recovery-requests).
 - Register a device-bound passkey **first**, or the account is locked out until a recovery or [`telark auth reset`](CLI.md#telark-auth-reset).
@@ -212,10 +252,6 @@ An autoscaled service gets no `spec.replicas`, so Helm and the HPA don't conflic
 
 Discovery skips the release namespace unless `app.selfMonitoring.enabled: true`. Turned off again, auto-cleanup removes those Application CRs within two cycles. Plans never target the release namespace.
 
-## Monitoring (Prometheus)
-
-No service serves `/metrics` yet, so keep `monitoring.serviceMonitor.enabled` off. It renders a ServiceMonitor (needs the Prometheus Operator CRDs) whose `labels` must match Prometheus's `serviceMonitorSelector`, for example `release: kube-prometheus-stack`. With [network policies](#network-policies), a Prometheus in another namespace needs an allow rule.
-
 ## Webhooks
 
 Discovery sends `rollback.completed`, `plan.approval.requested`, `plan.approval.decided` and `incident.critical` events, signed per [Standard Webhooks](https://www.standardwebhooks.com/), to each target listing the type. Other notification types fail the render.
@@ -245,15 +281,14 @@ Read before production.
 
 ### CRD write guard
 
-`app.security.crdGuard` (a ValidatingAdmissionPolicy) rejects writes to every `telark.io` resource, in every namespace, from anyone but the owning ServiceAccounts (discovery: `applications/status` only); `AuthRequest` creates follow [their own policy](#authrequest-objects). A second policy guards the OIDC trust Secret. Deletes pass in a terminating namespace. Edit rights elsewhere don't become Telark Admin, but `helm upgrade`, `pods/exec`, Secret read or an allowlist entry in `telark` do ([Trust boundaries](security/README.md#trust-boundaries)).
+`crds.guard` (a ValidatingAdmissionPolicy) rejects writes to every `telark.io` resource, in every namespace, from anyone but the owning ServiceAccounts (discovery: `applications/status` only); `AuthRequest` creates follow [their own policy](#authrequest-objects). A second policy guards the OIDC trust Secret with RBAC on, or the admin credential's password hash with it off. Deletes pass in a terminating namespace. Edit rights elsewhere don't become Telark Admin, but `helm upgrade`, `pods/exec`, Secret read or an allowlist entry in `telark` do ([Trust boundaries](security/README.md#trust-boundaries)).
 
 ```yaml
-app:
-  security:
-    crdGuard:
-      enabled: true        # false removes it (the install notes warn)
-      enforce: true        # false only audits
-      extraAllowedUsers: [system:serviceaccount:ops:emergency]
+crds:
+  guard:
+    enabled: true        # false removes it (the install notes warn)
+    enforce: true        # false only audits
+    extraAllowedUsers: [system:serviceaccount:ops:emergency]
 ```
 
 ### Network policies
@@ -305,7 +340,7 @@ kubectl create secret generic telark-auth-key -n telark --from-literal=key="$(r 
 kubectl create secret generic telark-events-key -n telark --from-literal=key="$(r 32)"
 kubectl create secret generic telark-gitops-valkey-users -n telark \
   $(for u in default auth discovery exporter analyzer scanner; do echo "--from-literal=$u=$(r 24)"; done)
-kubectl create secret generic telark-oidc-trust -n telark --from-literal=googleJwkJson=''
+kubectl create secret generic telark-oidc-trust -n telark --from-literal=googleJwkJson=''   # RBAC only
 ```
 
 ```yaml
@@ -315,9 +350,10 @@ app:
       auth: telark-auth-key
       events: telark-events-key
       scanner: ""                    # with the scanner, a third key Secret
-  auth:
+features:
+  rbac:
     oidc:
-      existingSecret: telark-oidc-trust
+      existingSecret: telark-oidc-trust   # RBAC only
 valkey:
   auth:
     usersExistingSecret: telark-gitops-valkey-users
@@ -329,7 +365,8 @@ kyverno:
 
 - With the registry reader, set `services.registry.apiServerEndpoints` to the API server's `address:port` pairs (`kubectl get endpointslice kubernetes -n default`), or the render fails ([Registry metadata](IMAGES.md#registry-metadata)).
 - Don't name the Valkey Secret `telark-valkey-users`, which the chart renders over. Generated Secrets are kept on uninstall.
-- The exporter writes the OIDC trust Secret you name when the bootstrap admin saves the JWK set.
+- With RBAC, the exporter writes the OIDC trust Secret you name when the bootstrap admin saves the JWK set.
+- With `crds.enabled: false`, sync the [CRD chart](../charts/telark-crds/README.md) first, with the same `features.*` values ([Optional features](#optional-features)).
 - Argo CD runs the bundled Kyverno's pre-upgrade Job `telark-kyverno-check-legacy-policies` on every sync, failing while a legacy `kyverno.io` policy exists; the value above turns it off.
 
 ### metrics-server kubelet TLS
@@ -342,7 +379,7 @@ The APIs send no CORS headers unless `services.{exporter,discovery,auth,analyzer
 
 ### Sign-in rate limits
 
-Auth limits the four public sign-in starts (passkey sign-in and registration, auth request approval, Google nonce) per minute: `RATE_LIMIT_PER_CLIENT` (30) per client, `RATE_LIMIT_GLOBAL` (3000) overall, then 429 with `Retry-After: 60`. While Valkey is down, starts pass.
+Auth limits the public sign-in starts (password login, passkey sign-in and registration, auth request approval, Google nonce) and the admin password change per minute: `RATE_LIMIT_PER_CLIENT` (30) per client, `RATE_LIMIT_GLOBAL` (3000) overall, then 429 with `Retry-After: 60`. While Valkey is down, the password login answers 503 and the others pass.
 
 The client is the `X-Forwarded-For` entry `RATE_LIMIT_TRUSTED_HOPS` from the right (IPv6 per /64): 1 with ingress or gateway, else 0, plus one per L7 proxy in front. A wrong count weakens only the per-client limit. With NodePort or LoadBalancer, keep client addresses:
 

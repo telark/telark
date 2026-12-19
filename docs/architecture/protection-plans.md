@@ -2,6 +2,12 @@
 
 How plans are implemented, for contributors and reviewers. [Concepts](../concepts.md#protection-plans) explains them to users. discovery owns the lifecycle and the Kyverno policies (`services/discovery/internal/core/plans/protection/`), and the exporter stores the `ProtectionPlan` CR and the reports.
 
+## The feature flag
+
+`features.protectionPlans.enabled` (default off) gates all of this. Off, discovery builds no plan service or controller and gives the insights index a lister that returns no plans. The plan and report routes of discovery and the exporter answer 403 `protection_plans_disabled` in the middleware, the exporter starts no reports sweep, the chart renders no discovery Kyverno rule and no plan policy, and a `ProtectionPlan` kind the API server doesn't serve counts as no references when a category is deleted. With RBAC off and plans on, approval resolves to `automatic` and the decide route answers `rbac_disabled`.
+
+Turning plans off with a plan still running stops the exporter at start ([Switching](../CONFIGURATION.md#optional-features)).
+
 ## The resource
 
 The Go type is in `internal/api/plans/protectionplan.go`. The plan's id is its `metadata.name`.

@@ -44,6 +44,8 @@ type (
 		CaptureRun func(plan *plans.ProtectionPlan, endedAt, actor, reason, trigger string) <-chan struct{}
 		// Reports collect denials only for the plan's current policies, so withdrawn ones go in first.
 		Checkpoint func(ctx context.Context, plan *plans.ProtectionPlan) (*reports.PlanReportLedger, error)
+		// Unset keeps the move-to-Production refusal, so a builder that leaves it out stays strict.
+		SingleAdmin bool
 	}
 )
 
@@ -405,9 +407,9 @@ func applyPatch(
 }
 
 // Moving an automatic plan into an environment that derives required would label it with a
-// gate it never passed.
-func EnvironmentRaisesApproval(plan *plans.ProtectionPlan, req *planseps.PrepareProtectionPlanRequest) bool {
-	return req.EnvironmentRef != nil && *req.EnvironmentRef != plan.EnvironmentRef && !protection.RequiresApproval(plan) &&
+// gate it never passed. Single-admin mode has no such gate: every plan is automatic there.
+func EnvironmentRaisesApproval(plan *plans.ProtectionPlan, req *planseps.PrepareProtectionPlanRequest, singleAdmin bool) bool {
+	return !singleAdmin && req.EnvironmentRef != nil && *req.EnvironmentRef != plan.EnvironmentRef && !protection.RequiresApproval(plan) &&
 		protection.DerivedApprovalMode(*req.EnvironmentRef) == plans.ApprovalModeRequired
 }
 
@@ -442,7 +444,7 @@ func validateRequest(
 	if req.Scope.Type != plan.Scope.Type {
 		return validation.Invalidf(fmtRawString, ErrScopeTypeChange)
 	}
-	if ApprovalModeChanged(plan, req) || EnvironmentRaisesApproval(plan, req) {
+	if ApprovalModeChanged(plan, req) || EnvironmentRaisesApproval(plan, req, deps.SingleAdmin) {
 		return validation.Invalid(string(protection.ErrApprovalModeImmutable))
 	}
 	validation.Normalize(req)

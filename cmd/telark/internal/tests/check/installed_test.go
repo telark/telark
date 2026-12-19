@@ -2,12 +2,14 @@ package check
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/telark/telark/cmd/telark/internal/constants"
 	"github.com/telark/telark/cmd/telark/internal/tests/testutil"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
@@ -30,6 +32,8 @@ const (
 ✔ This CLI (0.0.0-dev) is the latest release
 `
 )
+
+var rbacOn = corev1.EnvVar{Name: "RBAC_ENABLED", Value: "true"}
 
 func TestCheckPassesOnAHealthyRelease(t *testing.T) {
 	result := run(t, testutil.Cluster{Objects: testutil.HealthyTelark()})
@@ -73,7 +77,6 @@ func TestCheckWorkloads(t *testing.T) {
 			cluster: objects(testutil.HealthyTelark()), args: []string{"-n", "other"},
 			lines: []string{
 				`× Couldn't read the workloads: no Telark deployments in namespace "other": pass the namespace Telark runs in with -n` + "\n",
-				"× TelarkConfig default doesn't exist yet: the exporter creates it when it starts\n",
 			},
 			code: failed,
 		},
@@ -139,7 +142,7 @@ func TestCheckAdmission(t *testing.T) {
 		},
 		"a CRD guard that audits": {
 			cluster: objects(with(testutil.HealthyTelark(), testutil.GuardBinding(admissionregistrationv1.Audit, admissionregistrationv1.Warn))),
-			lines:   []string{"‼ The CRD guard only audits: set app.security.crdGuard.enforce=true to enforce it\n"},
+			lines:   []string{"‼ The CRD guard only audits: set crds.guard.enforce=true to enforce it\n"},
 		},
 		"an unreadable CRD guard": {
 			cluster: forbidden("validatingadmissionpolicies.admissionregistration.k8s.io"),
@@ -166,8 +169,9 @@ func TestCheckBootstrap(t *testing.T) {
 			lines:   []string{"‼ The bootstrap account isn't pinned yet: run `telark auth enroll --email test@example.com`\n"},
 		},
 		"an unpinned bootstrap account and no admin in the exporter's env": {
-			cluster: objects(with(testutil.HealthyTelark(), testutil.TelarkConfig(map[string]any{}), testutil.ExporterDeployment(cliVersion))),
-			lines:   []string{"run `telark auth enroll --email <email>`\n"},
+			cluster: objects(with(testutil.HealthyTelark(), testutil.TelarkConfig(map[string]any{}),
+				testutil.ExporterDeployment(cliVersion, rbacOn))),
+			lines: []string{"run `telark auth enroll --email <email>`\n"},
 		},
 		"an open recovery request": {
 			cluster: objects(with(testutil.HealthyTelark(), testutil.TelarkConfig(requests("pending", pinnedAt)))),
@@ -175,7 +179,7 @@ func TestCheckBootstrap(t *testing.T) {
 		},
 		"an approved request and the default wait": {
 			cluster: objects(with(testutil.HealthyTelark(),
-				testutil.TelarkConfig(requests("approved", pinnedAt)), testutil.ExporterDeployment(cliVersion))),
+				testutil.TelarkConfig(requests("approved", pinnedAt)), testutil.ExporterDeployment(cliVersion, rbacOn))),
 			lines: []string{"‼ Request r1 (recover) is open and can complete at 2026-01-02T00:00:00Z\n"},
 		},
 		"an open request with a malformed time": {
@@ -200,6 +204,29 @@ func TestCheckProtectionPlans(t *testing.T) {
 			cluster: forbidden("protectionplans.telark.io"), lines: []string{"× Couldn't read the protection plans: "}, code: failed,
 		},
 	})
+}
+
+// With protection plans off, the release has no ProtectionPlan CRD to expect and a leftover plan is not checked.
+func TestCheckWithProtectionPlansOff(t *testing.T) {
+	cluster := objects(with(without(testutil.HealthyTelark(), "protectionplans.telark.io"),
+		testutil.ExporterDeployment(cliVersion, rbacOn),
+		testutil.ProtectionPlan("plan-a", "drifted")))
+	want := strings.ReplaceAll(healthyOutput, "✔ 10 CRDs", "✔ 9 CRDs")
+	want = strings.ReplaceAll(want, "✔ No protection plan is drifted or degraded\n", "")
+	result := run(t, cluster)
+	testutil.Equal(t, stdoutLabel, result.Stdout, want)
+	testutil.Equal(t, codeLabel, result.Code, passed)
+}
+
+// With RBAC off, the release has no Group, Passkey or AuthRequest CRD and no bootstrap account to check.
+func TestCheckWithRBACOff(t *testing.T) {
+	cluster := objects(with(without(testutil.HealthyTelark(), "groups.telark.io", "passkeys.telark.io", "authrequests.telark.io"),
+		testutil.ExporterDeployment(cliVersion, corev1.EnvVar{Name: "PROTECTION_PLANS_ENABLED", Value: "true"})))
+	want := strings.ReplaceAll(healthyOutput, "✔ 10 CRDs", "✔ 7 CRDs")
+	want = strings.ReplaceAll(want, "✔ The bootstrap account test@example.com is pinned\n✔ No recovery request is open\n", "")
+	result := run(t, cluster)
+	testutil.Equal(t, stdoutLabel, result.Stdout, want)
+	testutil.Equal(t, codeLabel, result.Code, passed)
 }
 
 func expect(t *testing.T, cases map[string]checkCase, flags ...string) {

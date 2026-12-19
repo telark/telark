@@ -19,6 +19,8 @@ import type { SortFieldConfig } from '../../../utils/layout/sort';
 import { IMAGE_SORT_KEYS as K, IMAGES_CONFIG, IMAGES_TEXTS } from '../constants/images';
 import type { ImageAppRef, RepositorySummary } from '../models/images';
 import { appLabel, applicationRoute, behindOf, splitRepository } from '../utils/images';
+import { severityOrder } from '../utils/scan';
+import { RollupCell } from './scan/ScanCells';
 import HealthChip from './HealthChip';
 import {
   BehindPill,
@@ -35,6 +37,7 @@ const C = IMAGES_TEXTS.COLUMNS;
 // Most important first; the last ones drop out first when the table runs out of room.
 const OPTIONAL_COLUMNS: ColumnKey[] = [
   'APPLICATIONS',
+  'VULNERABILITIES',
   'MEMORY',
   'OLDEST_TRAILS',
   'PULL_SECRET',
@@ -49,13 +52,19 @@ export const IMAGE_SORT_FIELDS: SortFieldConfig<RepositorySummary>[] = [
   { key: K.VERSIONS, type: 'number' },
   { key: K.OLDEST_TRAILS, type: 'number', getValue: (r) => behindOf(r) ?? NO_ORDER },
   { key: K.PODS, type: 'number' },
+  { key: K.VULNERABILITIES, type: 'number', getValue: (r) => severityOrder(r.scan) },
 ];
 
 // Health shows only once a row has a score, and then last, so the mock's columns keep their room.
-export const fittingImageColumns = (available: number, withHealth = false): Set<ColumnKey> => {
+export const fittingImageColumns = (
+  available: number,
+  withHealth = false,
+  withScans = false,
+): Set<ColumnKey> => {
   const fitting = new Set<ColumnKey>(['REPOSITORY', 'VERSIONS']);
   let used = REQUIRED_WIDTH;
-  for (const key of withHealth ? [...OPTIONAL_COLUMNS, 'HEALTH' as const] : OPTIONAL_COLUMNS) {
+  const optional = OPTIONAL_COLUMNS.filter((key) => withScans || key !== 'VULNERABILITIES');
+  for (const key of withHealth ? [...optional, 'HEALTH' as const] : optional) {
     used += W[key];
     if (available > 0 && used > available) break;
     fitting.add(key);
@@ -87,8 +96,10 @@ const mutedStyle: React.CSSProperties = {
   color: DEFAULT_COLORS.TEXT_MUTED,
 };
 
-// The "+N" tag opens its tooltip, never the row under it.
-const stopRowClick = (event: React.MouseEvent) => event.stopPropagation();
+// The "+N" button opens its tooltip, never the row under it. The space beside the pills is the row's.
+const stopButtonClick = (event: React.MouseEvent<HTMLElement>) => {
+  if ((event.target as Element).closest('button')) event.stopPropagation();
+};
 
 export const TagMovedPill: React.FC = () => (
   <Tag color={getPillColor(STATUS_COLORS.IMAGE_MARKER.tagMoved)}>{IMAGES_TEXTS.TAG_MOVED}</Tag>
@@ -101,7 +112,7 @@ export const ApplicationPills: React.FC<{
   max: number;
 }> = ({ apps, total = apps.length, max }) => {
   return (
-    <span role="none" style={CARD_TAG_ROW_STYLE} onClick={stopRowClick}>
+    <span role="none" style={CARD_TAG_ROW_STYLE} onClick={stopButtonClick}>
       <CardTagList
         tags={apps.map(appLabel)}
         max={max}
@@ -151,6 +162,11 @@ const VersionsCell: React.FC<{ row: RepositorySummary }> = ({ row }) => {
 const SPECS: ColumnSpec[] = [
   { key: 'REPOSITORY', sortKey: K.REPOSITORY, render: (r) => <RepositoryCell row={r} /> },
   { key: 'VERSIONS', sortKey: K.VERSIONS, render: (r) => <VersionsCell row={r} /> },
+  {
+    key: 'VULNERABILITIES',
+    sortKey: K.VULNERABILITIES,
+    render: (r) => <RollupCell rollup={r.scan} />,
+  },
   {
     key: 'OLDEST_TRAILS',
     sortKey: K.OLDEST_TRAILS,

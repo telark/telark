@@ -3,7 +3,7 @@ import { APP_ROUTES, DEFAULT_COLORS, FONT_WEIGHT } from '../../../../constants';
 import TimeAgo from '../../../../components/display/time/TimeAgo';
 import {
   INSIGHTS_UI,
-  useAnalyzerEnabled,
+  useAnalyzerStatus,
   useAutoAnalyze,
   type ClusterInsightsPage,
 } from '../../../insights';
@@ -25,13 +25,16 @@ const headline = (page: ClusterInsightsPage): string => {
   return critical > 0 ? A.CRITICAL_OPEN(critical) : A.OPEN(page.total);
 };
 
-// Its own component, so the runtime read behind useAnalyzerEnabled runs only with nothing open,
+// Its own component, so the runtime read behind useAnalyzerStatus runs only with nothing open,
 // which DashboardBox shows only to a viewer with Insights read.
 // Only "All clear" earns the success check: the others can't vouch for the cluster.
 const NothingOpen: React.FC<{ indexedAt?: string }> = ({ indexedAt }) => {
-  const enabled = useAnalyzerEnabled();
+  const { installed, enabled } = useAnalyzerStatus();
   const autoAnalyze = useAutoAnalyze();
   const icon = HOME_BOX_ICONS.NEEDS_ATTENTION;
+  if (installed === false) {
+    return <BoxEmpty icon={icon}>{INSIGHTS_UI.PAGE.ANALYZER_NOT_INSTALLED_TITLE}</BoxEmpty>;
+  }
   if (enabled === false) {
     return <BoxEmpty icon={icon}>{INSIGHTS_UI.PAGE.ANALYZER_OFF_TITLE}</BoxEmpty>;
   }

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	authendpoints "github.com/telark/telark/internal/rest/endpoints/auth"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/constants"
+	authendpoints "github.com/telark/telark/internal/api/endpoints/auth"
 	sessionutil "github.com/telark/telark/services/exporter/internal/utils/auth/session"
 )
 
@@ -66,7 +66,7 @@ func TestResolvedNamesStayValidResourceNames(t *testing.T) {
 func selfRequest(header string) *http.Request {
 	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/auth/sessions/self", nil)
 	if header != "" {
-		r.Header.Set(dataconstants.HeaderSessionToken, header)
+		r.Header.Set(constants.HeaderSessionToken, header)
 	}
 	return r
 }

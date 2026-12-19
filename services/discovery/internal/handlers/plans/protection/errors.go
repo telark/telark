@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
+	dataerrors "github.com/telark/telark/internal/api/errors"
 	"github.com/telark/telark/services/discovery/internal/circuitbreaker"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"

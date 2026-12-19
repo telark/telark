@@ -1,8 +1,8 @@
 package bootstrap
 
 import (
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	eps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	eps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 )
 
 type waitError string

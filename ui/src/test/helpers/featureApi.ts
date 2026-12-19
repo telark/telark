@@ -39,7 +39,9 @@ export const mockApplicationsPage = (applications: Application[], plans: Protect
 export const mockApplicationDetails = (application: Application) => {
   mockPlansList();
   mockEmptyLists('exporter', [Endpoints.USERS.GET_ALL]);
-  mockEmptyLists('discovery', [Endpoints.PROTECTION_PLANS.TEMPLATES]);
+  mockEndpoint('discovery', Endpoints.PROTECTION_PLANS.TEMPLATES, {
+    data: { templates: [], enforcementAvailable: true },
+  });
   mockEndpoint('exporter', Endpoints.SNAPSHOTS.GET_INFOS, { data: {} });
   return mockEndpoint('exporter', Endpoints.APPLICATIONS.GET_DETAILS(application.name), {
     data: application,
@@ -77,7 +79,9 @@ export const mockPlanDetails = (plan: ProtectionPlan) => {
     data: { planId: plan.id, total: 0, retentionWindow: '30d', violations: [] },
   });
   mockEndpoint('exporter', Endpoints.REPORTS.PLANS.LIST(plan.id), { data: [] });
-  mockEndpoint('discovery', Endpoints.PROTECTION_PLANS.TEMPLATES, { data: [] });
+  mockEndpoint('discovery', Endpoints.PROTECTION_PLANS.TEMPLATES, {
+    data: { templates: [], enforcementAvailable: true },
+  });
 };
 
 /** The lists the create and edit plan forms load. */
@@ -86,11 +90,13 @@ export const mockPlanForm = ({
   applications = [],
   namespaces = ['payments', 'ops'],
   users = [],
+  enforcementAvailable = true,
 }: {
   plans?: ProtectionPlan[];
   applications?: Application[];
   namespaces?: string[];
   users?: User[];
+  enforcementAvailable?: boolean;
 } = {}) => {
   mockPlanTaxonomies();
   mockPlansList(plans);
@@ -101,14 +107,17 @@ export const mockPlanForm = ({
   });
   mockEndpoint('discovery', Endpoints.NAMESPACES.GET, { data: namespaces });
   mockEndpoint('discovery', Endpoints.PROTECTION_PLANS.TEMPLATES, {
-    data: [
-      buildPlanTemplate({ id: 'block-delete', name: 'Block deletes' }),
-      buildPlanTemplate({
-        id: 'block-tags',
-        name: 'Block tags',
-        params: [{ key: 'tags', label: 'Tags', type: 'string-array', required: true }],
-      }),
-    ],
+    data: {
+      enforcementAvailable,
+      templates: [
+        buildPlanTemplate({ id: 'block-delete', name: 'Block deletes' }),
+        buildPlanTemplate({
+          id: 'block-tags',
+          name: 'Block tags',
+          params: [{ key: 'tags', label: 'Tags', type: 'string-array', required: true }],
+        }),
+      ],
+    },
   });
 };
 
@@ -134,3 +143,12 @@ export const seedGlobalConfig = (data: Partial<GlobalConfigModel>): StoreSeed =>
   ...permissionsSeed(),
   globalconfig: { data },
 });
+
+/** The gateway's answer for every analyzer route when the chart has no analyzer. */
+export const mockAnalyzerNotInstalled = () =>
+  mockEndpoint(
+    'analyzer',
+    Endpoints.INSIGHTS.RUNTIME,
+    { error: 'analyzer_not_installed' },
+    { status: HTTP_STATUS.SERVICE_UNAVAILABLE },
+  );

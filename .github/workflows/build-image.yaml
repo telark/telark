@@ -1,0 +1,51 @@
+# Reusable: build-images.yaml calls it per service, so the image's provenance names this workflow (SLSA Build L3).
+name: Build · Service Image
+on:
+  workflow_call:
+    inputs:
+      service:
+        required: true
+        type: string
+      scan:
+        required: true
+        type: string
+      build_type:
+        required: true
+        type: string
+      branch:
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout telark (charts + composite actions)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: release
+          ref: ${{ inputs.branch }}
+
+      - name: Release image
+        uses: ./release/.github/actions/release-service-image
+        with:
+          service: ${{ inputs.service }}
+          build_type: ${{ inputs.build_type }}
+          values_file: release/charts/telark/values.yaml
+          version_file: ${{ inputs.service == 'ui' && 'release/ui/package.json' || '' }}
+          context: ${{ inputs.service == 'ui' && 'release/ui' || inputs.service == 'analyzer' && 'release/services/analyzer/' || 'release/' }}
+          dockerfile: ${{ inputs.service == 'ui' && './release/ui/Dockerfile' || format('./release/services/{0}/Dockerfile', inputs.service) }}
+          platforms: ${{ inputs.service == 'ui' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
+          registry_username: ${{ github.actor }}
+          registry_password: ${{ secrets.GITHUB_TOKEN }}
+          image_scan: ${{ inputs.scan }}
+          setup_qemu: ${{ inputs.service == 'analyzer' }}

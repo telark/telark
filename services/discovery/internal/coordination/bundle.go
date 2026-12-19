@@ -3,7 +3,6 @@ package coordination
 import (
 	"github.com/redis/go-redis/v9"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
-	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
@@ -14,10 +13,9 @@ type CoordinationBundle struct {
 	Dedup    *xwareredis.DedupClient
 	Grace    *xwareredis.GraceClient
 	Election *xwareredis.ElectionClient
-	Config   config.CoordinationConfig
 }
 
-func NewCoordinationBundle(r *redis.Client, replicaID string, cfg config.CoordinationConfig) *CoordinationBundle {
+func NewCoordinationBundle(r *redis.Client, replicaID string) *CoordinationBundle {
 	return &CoordinationBundle{
 		Stream: xwareredis.NewStreamClient(r),
 		Lock:   xwareredis.NewLockClient(r),
@@ -28,8 +26,7 @@ func NewCoordinationBundle(r *redis.Client, replicaID string, cfg config.Coordin
 			r,
 			replicaID,
 			constants.KeyElectionPrewarm,
-			cfg.ElectionTTL,
+			constants.CoordinationElectionTTL,
 		),
-		Config: cfg,
 	}
 }

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/application"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
 	"github.com/telark/telark/internal/x-ware/async"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/handlers/rollback"
@@ -56,7 +56,7 @@ func (s *sentNotifications) drained() []notifclient.Notification {
 	return s.sent
 }
 
-// The notifier host is a fixed cluster DNS name, so emits are captured by
+// The exporter host is a fixed cluster DNS name, so emits are captured by
 // swapping the default transport the rest client dials through.
 func captureNotifications(t *testing.T) *sentNotifications {
 	t.Helper()

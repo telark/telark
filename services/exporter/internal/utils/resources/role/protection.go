@@ -5,10 +5,9 @@ import (
 	"net/http"
 	"slices"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
@@ -21,7 +20,7 @@ func ValidateProtectionFlags(existingRole *roledata.AccessRole, body map[string]
 	if denial == constants.EmptyString {
 		return true
 	}
-	responseutils.SendResponse(w, http.StatusForbidden, response.OperationError, string(denial), nil)
+	response.SendResponse(w, http.StatusForbidden, response.OperationError, string(denial), nil)
 	return false
 }
 

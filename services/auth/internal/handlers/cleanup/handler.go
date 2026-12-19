@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/resources/finalizers"
-	"github.com/telark/telark/internal/rest/base"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
-	restconstants "github.com/telark/telark/internal/rest/constants"
-	accessroleeps "github.com/telark/telark/internal/rest/endpoints/accessroles"
-	groupeps "github.com/telark/telark/internal/rest/endpoints/groups"
-	usereps "github.com/telark/telark/internal/rest/endpoints/users"
-	"github.com/telark/telark/internal/rest/response"
-	resputils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/base"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	accessroleeps "github.com/telark/telark/internal/api/endpoints/accessroles"
+	groupeps "github.com/telark/telark/internal/api/endpoints/groups"
+	usereps "github.com/telark/telark/internal/api/endpoints/users"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/auth/internal/authz"
 	authclients "github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -23,7 +23,7 @@ import (
 )
 
 var (
-	lg              = constants.GetLogger(constants.LoggerPrefixCleanup)
+	lg              = logger.GetLogger(constants.LoggerPrefixCleanup)
 	ingressInstance *coordcleanup.Ingress
 )
 
@@ -32,15 +32,15 @@ func InitIngress(i *coordcleanup.Ingress) {
 }
 
 func DeleteUser(w http.ResponseWriter, r *http.Request) {
-	handleDelete(w, r, finalizers.ResourceTypeUsers, authclients.GetUserClient().Client, usereps.DeleteUserByID, authz.GuardUserDelete)
+	handleDelete(w, r, v1alpha1.PluralUsers, authclients.GetUserClient().Client, usereps.DeleteUserByID, authz.GuardUserDelete)
 }
 
 func DeleteGroup(w http.ResponseWriter, r *http.Request) {
-	handleDelete(w, r, finalizers.ResourceTypeGroups, authclients.GetGroupClient().Client, groupeps.DeleteGroupByID, authz.GuardGroupDelete)
+	handleDelete(w, r, v1alpha1.PluralGroups, authclients.GetGroupClient().Client, groupeps.DeleteGroupByID, authz.GuardGroupDelete)
 }
 
 func DeleteAccessRole(w http.ResponseWriter, r *http.Request) {
-	handleDelete(w, r, finalizers.ResourceTypeRoles,
+	handleDelete(w, r, v1alpha1.PluralAccessRoles,
 		authclients.GetAccessRoleClient().Client, accessroleeps.DeleteAccessRoleByID, authz.GuardRoleDelete)
 }
 
@@ -55,7 +55,7 @@ func handleDelete(
 	id, err := sharedhelper.GetPathParam(r, constants.IDPathParam)
 	if err != nil || id == constants.EmptyString {
 		msg := fmt.Sprintf(string(dataerrors.ErrRestRequiredParam), constants.IDPathParam)
-		resputils.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
+		response.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
 			msg, nil, err)
 		return
 	}
@@ -67,15 +67,15 @@ func handleDelete(
 
 	// The exporter stamps the audit actor from this header; without it the stored editor stays.
 	userID := r.Header.Get(constants.HeaderUserID)
-	byID := client.WithParams(map[string]string{restconstants.IDParam: id})
+	byID := client.WithParams(map[string]string{apiconstants.IDParam: id})
 	deleteResp := restshared.ExecuteRequestWithHeaders(byID, base.Delete, endpoint, nil, map[string]string{constants.HeaderUserID: userID})
 	if deleteResp == nil {
-		resputils.LogAndSendResponse(w, http.StatusBadGateway, response.OperationError,
+		response.LogAndSendResponse(w, http.StatusBadGateway, response.OperationError,
 			string(constants.MsgCleanupDeletingInProgress), nil, nil)
 		return
 	}
 	if deleteResp.Status != http.StatusOK {
-		resputils.LogAndSendResponse(w, deleteResp.Status, response.OperationError,
+		response.LogAndSendResponse(w, deleteResp.Status, response.OperationError,
 			sharedhelper.ExporterMessage(deleteResp.Message), nil, nil)
 		return
 	}
@@ -91,7 +91,7 @@ func handleDelete(
 		}
 	}
 
-	resputils.LogAndSendResponse(w, http.StatusAccepted, response.OperationSuccess,
+	response.LogAndSendResponse(w, http.StatusAccepted, response.OperationSuccess,
 		string(constants.SuccessCleanupAccepted), map[string]any{
 			constants.IDPathParam:              id,
 			constants.CleanupFieldResourceType: resourceType,

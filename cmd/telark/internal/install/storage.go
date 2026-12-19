@@ -49,19 +49,34 @@ func planStorage(ctx context.Context, cfg *action.Configuration, core kubernetes
 	if len(moves) == constants.DefaultInitValue {
 		return nil, nil
 	}
+	for _, move := range moves {
+		if move.to.claim == constants.EmptyString {
+			return nil, []check.Result{check.Fail(constants.CheckStorage, fmt.Sprintf(constants.MsgStorageDropped, move.path, move.from.claim))}
+		}
+	}
 	exporter := runningExporter(cfg, installed, target.Name, moves)
 	if exporter == constants.EmptyString {
 		return nil, []check.Result{check.Fail(constants.CheckStorage, fmt.Sprintf(constants.MsgStorageUnmanaged, target.Name))}
 	}
 	plan := &storageCopy{cfg: cfg, core: core, namespace: installed.Namespace, force: forced(installed), name: target.Name,
 		exporter: exporter, selector: labels.Set(live.Spec.Selector.MatchLabels).String(), job: copyJob(target, moves)}
-	summary := make([]string, constants.DefaultInitValue, len(moves))
+	var summary, targets []string
 	for _, move := range moves {
-		plan.claims = append(plan.claims, document(manifest, constants.KindClaim, move.to))
-		summary = append(summary, fmt.Sprintf(constants.MsgStorageMove, move.from, move.to))
+		targets = appendNew(targets, move.to.claim)
+		summary = appendNew(summary, fmt.Sprintf(constants.MsgStorageMove, move.from.claim, move.to.claim))
+	}
+	for _, claim := range targets {
+		plan.claims = append(plan.claims, document(manifest, constants.KindClaim, claim))
 	}
 	plan.summary = strings.Join(summary, constants.ListSeparator)
 	return plan, []check.Result{check.Warn(constants.CheckStorage, fmt.Sprintf(constants.MsgStorageMoves, plan.summary))}
+}
+
+func appendNew(list []string, item string) []string {
+	if slices.Contains(list, item) {
+		return list
+	}
+	return append(list, item)
 }
 
 // Another kind can type a field differently than a Deployment does, so a document that doesn't decode is skipped.
@@ -97,31 +112,42 @@ func runningExporter(cfg *action.Configuration, installed *releasev1.Release, na
 		text := document(manifest, constants.KindDeployment, name)
 		var deployment appsv1.Deployment
 		if yaml.Unmarshal([]byte(text), &deployment) == nil && text != constants.EmptyString &&
-			!slices.ContainsFunc(moves, func(move storageMove) bool { return claimOf(&deployment, move.volume) != move.from }) {
+			!slices.ContainsFunc(moves, func(move storageMove) bool { return claimAt(&deployment, move.path).claim != move.from.claim }) {
 			return text
 		}
 	}
 	return constants.EmptyString
 }
 
+// Matched by path: a volume's name changes with the chart's layout, and one claim can serve several paths.
 func storageMoves(target, live *appsv1.Deployment) []storageMove {
 	var moves []storageMove
-	for _, mount := range target.Spec.Template.Spec.Containers[constants.DefaultInitValue].VolumeMounts {
-		from, to := claimOf(live, mount.Name), claimOf(target, mount.Name)
-		if from != constants.EmptyString && to != constants.EmptyString && from != to {
-			moves = append(moves, storageMove{volume: mount.Name, path: mount.MountPath, from: from, to: to})
+	for _, mount := range mountsOf(target) {
+		from, to := claimAt(live, mount.MountPath), claimAt(target, mount.MountPath)
+		if from.claim != constants.EmptyString && from.claim != to.claim {
+			moves = append(moves, storageMove{path: mount.MountPath, from: from, to: to})
 		}
 	}
 	return moves
 }
 
-func claimOf(deployment *appsv1.Deployment, volume string) string {
-	for _, candidate := range deployment.Spec.Template.Spec.Volumes {
-		if candidate.Name == volume && candidate.PersistentVolumeClaim != nil {
-			return candidate.PersistentVolumeClaim.ClaimName
+func mountsOf(deployment *appsv1.Deployment) []corev1.VolumeMount {
+	var mounted []corev1.VolumeMount
+	for _, container := range deployment.Spec.Template.Spec.Containers {
+		mounted = append(mounted, container.VolumeMounts...)
+	}
+	return mounted
+}
+
+func claimAt(deployment *appsv1.Deployment, path string) claimMount {
+	for _, mount := range mountsOf(deployment) {
+		for _, volume := range deployment.Spec.Template.Spec.Volumes {
+			if mount.MountPath == path && volume.Name == mount.Name && volume.PersistentVolumeClaim != nil {
+				return claimMount{volume: volume.Name, claim: volume.PersistentVolumeClaim.ClaimName, subPath: mount.SubPath}
+			}
 		}
 	}
-	return constants.EmptyString
+	return claimMount{}
 }
 
 // The Job runs the target's exporter image, which ships the copy binary, as the exporter's pod would run.
@@ -132,11 +158,12 @@ func copyJob(target *appsv1.Deployment, moves []storageMove) *batchv1.Job {
 		Command: []string{constants.StorageCopyCommand}, Resources: exporter.Resources, SecurityContext: exporter.SecurityContext}
 	volumes := make([]corev1.Volume, constants.DefaultInitValue, len(moves)*constants.StorageVolumesPerMove)
 	for _, move := range moves {
-		previous, source := constants.StoragePreviousPath+move.path, constants.StoragePreviousVolume+move.volume
+		previous, source := constants.StoragePreviousPath+move.path, constants.StoragePreviousVolume+move.from.volume
 		container.Args = append(container.Args, previous, move.path)
 		container.VolumeMounts = append(container.VolumeMounts,
-			corev1.VolumeMount{Name: source, MountPath: previous, ReadOnly: true}, corev1.VolumeMount{Name: move.volume, MountPath: move.path})
-		volumes = append(volumes, claimVolume(source, move.from, true), claimVolume(move.volume, move.to, false))
+			corev1.VolumeMount{Name: source, MountPath: previous, SubPath: move.from.subPath, ReadOnly: true},
+			corev1.VolumeMount{Name: move.to.volume, MountPath: move.path, SubPath: move.to.subPath})
+		volumes = withClaim(withClaim(volumes, source, move.from.claim, true), move.to.volume, move.to.claim, false)
 	}
 	return &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{GenerateName: constants.StorageCopyJobPrefix, Namespace: target.Namespace,
@@ -151,6 +178,13 @@ func copyJob(target *appsv1.Deployment, moves []storageMove) *batchv1.Job {
 			}},
 		},
 	}
+}
+
+func withClaim(volumes []corev1.Volume, name, claim string, readOnly bool) []corev1.Volume {
+	if slices.ContainsFunc(volumes, func(volume corev1.Volume) bool { return volume.Name == name }) {
+		return volumes
+	}
+	return append(volumes, claimVolume(name, claim, readOnly))
 }
 
 func claimVolume(name, claim string, readOnly bool) corev1.Volume {
@@ -296,7 +330,7 @@ func pullFailure(ctx context.Context, pods corev1client.PodInterface, job string
 		return err
 	}
 	for _, pod := range listed.Items {
-		for _, status := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+		for _, status := range pod.Status.ContainerStatuses {
 			if waiting := status.State.Waiting; waiting != nil &&
 				slices.Contains([]string{constants.ReasonImagePullBackOff, constants.ReasonErrImagePull}, waiting.Reason) {
 				return fmt.Errorf(constants.ErrCopyJobPull, pod.Name, status.Name, waiting.Reason, waiting.Message)

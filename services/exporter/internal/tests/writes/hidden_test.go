@@ -9,11 +9,10 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/routes"
@@ -86,7 +85,7 @@ func membersBody(ids ...string) string {
 	return `{"` + keyUserRefs + `":["` + strings.Join(ids, `","`) + `"]}`
 }
 
-func storedList(t *testing.T, client *dynamicfake.FakeDynamicClient, md base.Metadata, name, field string) []string {
+func storedList(t *testing.T, client *dynamicfake.FakeDynamicClient, md v1alpha1.Metadata, name, field string) []string {
 	t.Helper()
 	list, _, _ := unstructured.NestedStringSlice(stored(t, client, md, name).Object, keySpec, field)
 	return list

@@ -6,21 +6,21 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/finalizers"
-	groupdata "github.com/telark/telark/internal/data/resources/group"
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/finalizers"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	kubeshared "github.com/telark/telark/internal/kcore/shared"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/exporters/generics"
 	"github.com/telark/telark/services/exporter/internal/membership"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 	"github.com/telark/telark/services/exporter/internal/utils/concurrency"
 	notifdispatch "github.com/telark/telark/services/exporter/internal/utils/notifications"
 	"github.com/telark/telark/services/exporter/internal/utils/performance"
@@ -30,7 +30,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-var lg = constants.GetLogger(constants.PrefixMain)
+var lg = logger.GetLogger(constants.PrefixMain)
 
 func CreateGroupResourceWithCacheInvalidation(optimizer *performance.Optimizer) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -47,7 +47,7 @@ func CreateGroupResourceWithCacheInvalidation(optimizer *performance.Optimizer) 
 		resourcesutils.StampCreateAudit(r, body)
 		group, err := grouputils.ExtractGroupSpecFromRequestBody(body)
 		if err != nil {
-			responseutils.SendResponse(
+			response.SendResponse(
 				w,
 				http.StatusBadRequest,
 				response.OperationError,
@@ -86,7 +86,7 @@ func CreateGroupResourceWithCacheInvalidation(optimizer *performance.Optimizer) 
 // Counterparts first: see membership.MirrorGroupMembers.
 func mirrorMembers(w http.ResponseWriter, r *http.Request, optimizer *performance.Optimizer, groupID string, added, removed []string) bool {
 	if err := membership.MirrorGroupMembers(r.Context(), optimizer, groupID, added, removed); err != nil {
-		responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
+		response.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
 		return false
 	}
 	return true
@@ -95,7 +95,7 @@ func mirrorMembers(w http.ResponseWriter, r *http.Request, optimizer *performanc
 func createGroupResource(ctx context.Context, w http.ResponseWriter, group *groupdata.Group, optimizer *performance.Optimizer) {
 	spec, err := sharedutils.StructToSpecMap(group)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -171,7 +171,7 @@ func hiddenMembers(w http.ResponseWriter, r *http.Request) (map[string]bool, boo
 	}
 	hidden, err := authz.HiddenUserIDs()
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w, http.StatusServiceUnavailable, response.OperationUnavailable, string(constants.ErrResourceLookupFailed), nil, err,
 		)
 		return nil, false
@@ -338,7 +338,7 @@ func DeleteGroupByIDWithCacheInvalidation(optimizer *performance.Optimizer) func
 		deleteResult := deleteGroupResource(r.Context(), optimizer, groupID)
 		if deleteResult.Status != http.StatusOK {
 			errorMsg := sharedutils.GenerateResourceError(errors.ErrDeleteRes, groupID, deleteResult.Error)
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w,
 				deleteResult.Status,
 				response.OperationError,
@@ -356,7 +356,7 @@ func DeleteGroupByIDWithCacheInvalidation(optimizer *performance.Optimizer) func
 		}
 
 		msg := fmt.Sprintf(string(messages.SuccessDeleteRes), groupID, metadata.GroupMetadata.Kind)
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusOK,
 			response.OperationSuccess,

@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	plansmd "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	plansmd "github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	protectionhandler "github.com/telark/telark/services/exporter/internal/handlers/plans/protection"
 	reportshandler "github.com/telark/telark/services/exporter/internal/handlers/reports"

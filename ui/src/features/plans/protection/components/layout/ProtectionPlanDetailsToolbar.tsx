@@ -232,7 +232,7 @@ const ProtectionPlanDetailsToolbar: React.FC<ProtectionPlanDetailsToolbarProps> 
         }),
       );
     }
-    // Reactivate is the main verb when it applies: first and outlined, like Applications' Force Sync.
+    // Reactivate is the main verb when it applies: first and outlined.
     if (REACTIVATABLE_PHASES.includes(phase)) {
       const expired = isReactivateExpired(plan);
       buttons.push({

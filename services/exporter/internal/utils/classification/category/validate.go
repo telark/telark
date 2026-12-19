@@ -7,11 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	categorydata "github.com/telark/telark/internal/data/classification/category"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	categorydata "github.com/telark/telark/internal/api/classification/category"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -48,7 +47,7 @@ func EnsureNameAvailable(w http.ResponseWriter, scope, name, excludeID string) b
 		return false
 	}
 	if NameTaken(categories, scope, name, excludeID) {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusConflict,
 			response.OperationAlreadyExists,
@@ -69,7 +68,7 @@ func ValidateCategoryDeletion(w http.ResponseWriter) bool {
 	}
 
 	if len(categories) <= constants.MinCategoriesInCRD {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -127,7 +126,7 @@ func EnsureCategoryUnused(w http.ResponseWriter, scope, catID string) bool {
 		return true
 	}
 
-	responseutils.SendResponse(
+	response.SendResponse(
 		w,
 		http.StatusConflict,
 		response.OperationError,
@@ -139,7 +138,7 @@ func EnsureCategoryUnused(w http.ResponseWriter, scope, catID string) bool {
 
 func validateRequiredFieldAndRespond(w http.ResponseWriter, value string, errorMsg string) error {
 	if err := sharedutils.ValidateRequiredField(value, errorMsg); err != nil {
-		responseutils.SendResponse(
+		response.SendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -166,7 +165,7 @@ func ValidateAndPrepareCategory(category *categorydata.Category, w http.Response
 
 	catID, err := GenerateUniqueCategoryID()
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,

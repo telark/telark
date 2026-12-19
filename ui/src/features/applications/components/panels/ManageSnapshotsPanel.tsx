@@ -26,7 +26,6 @@ import {
 } from '../../utils/mergeApplicationSnapshotSources';
 import { ActionConfirmModal } from '../../../../components/display/modal';
 import ApplicationSnapshotRow from '../snapshots/ApplicationSnapshotRow';
-import type { RollbackDisabledReason } from '../snapshots/ApplicationSnapshotRow';
 import SnapshotManifestView from '../snapshots/SnapshotManifestView';
 import SnapshotCompareView from '../snapshots/SnapshotCompareView';
 import {
@@ -46,7 +45,6 @@ export interface ManageSnapshotsPanelProps {
   applicationName: string;
   detailSnapshots: Application['snapshots'];
   rollbackDisabled?: boolean;
-  rollbackDisabledReason?: RollbackDisabledReason;
   /** Set by a History entry's "Roll back to this": opens that generation's confirm. */
   rollbackRequest?: { generation: number } | null;
   onAfterRollback?: () => void;
@@ -60,7 +58,6 @@ interface SnapshotListProps {
   compareKeys: string[];
   rollbackBusyId: string | null;
   rollbackDisabled: boolean;
-  rollbackDisabledReason: RollbackDisabledReason;
   onViewManifest: (summary: ApplicationSnapshotSummary) => void;
   onRollback: (summary: ApplicationSnapshotSummary) => void;
   onToggleCompare: (summary: ApplicationSnapshotSummary, checked: boolean) => void;
@@ -74,7 +71,6 @@ const SnapshotList: React.FC<SnapshotListProps> = ({
   compareKeys,
   rollbackBusyId,
   rollbackDisabled,
-  rollbackDisabledReason,
   onViewManifest,
   onRollback,
   onToggleCompare,
@@ -127,7 +123,6 @@ const SnapshotList: React.FC<SnapshotListProps> = ({
           onRollback={onRollback}
           rollbackLoading={rollbackBusyId === applicationSnapshotStableKey(s)}
           rollbackDisabled={rollbackDisabled}
-          rollbackDisabledReason={rollbackDisabledReason}
           compareMode={compareMode}
           compareChecked={compareKeys.includes(applicationSnapshotStableKey(s))}
           compareDisabled={
@@ -192,7 +187,6 @@ const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
   applicationName,
   detailSnapshots,
   rollbackDisabled = false,
-  rollbackDisabledReason = null,
   rollbackRequest = null,
   onAfterRollback,
 }) => {
@@ -474,7 +468,6 @@ const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
       compareKeys={compareKeys}
       rollbackBusyId={rollbackBusyId}
       rollbackDisabled={rollbackDisabled}
-      rollbackDisabledReason={rollbackDisabledReason}
       onViewManifest={openManifest}
       onRollback={handleRollbackRequest}
       onToggleCompare={handleToggleCompareRow}

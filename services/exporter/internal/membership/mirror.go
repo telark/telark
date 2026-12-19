@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"slices"
 
-	metadatabase "github.com/telark/telark/internal/data/metadata/base"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/logger"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -20,7 +20,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-var lg = constants.GetLogger(constants.PrefixMain)
+var lg = logger.GetLogger(constants.PrefixMain)
 
 // Membership is stored on both sides and grants read the user side. The
 // counterparts are written before the caller's own record, so a failure
@@ -34,7 +34,7 @@ func MirrorGroupMembers(ctx context.Context, optimizer *performance.Optimizer, g
 	return mirror(ctx, optimizer, metadata.UserMetadata, constants.FieldGroupRefs, groupID, added, removed)
 }
 
-func mirror(ctx context.Context, optimizer *performance.Optimizer, md metadatabase.Metadata, field, member string, added, removed []string) error {
+func mirror(ctx context.Context, optimizer *performance.Optimizer, md metadata.Metadata, field, member string, added, removed []string) error {
 	for _, id := range added {
 		if err := setMember(ctx, optimizer, md, field, id, member, true); err != nil {
 			return err
@@ -50,7 +50,7 @@ func mirror(ctx context.Context, optimizer *performance.Optimizer, md metadataba
 
 // One counterpart lock at a time, never nested with the caller's own: the user
 // and group handlers would otherwise take the two locks in opposite orders.
-func setMember(ctx context.Context, optimizer *performance.Optimizer, md metadatabase.Metadata, field, id, member string, present bool) error {
+func setMember(ctx context.Context, optimizer *performance.Optimizer, md metadata.Metadata, field, id, member string, present bool) error {
 	lock := concurrency.GetLock(id)
 	lock.Lock()
 	defer lock.Unlock()
@@ -77,7 +77,7 @@ func setMember(ctx context.Context, optimizer *performance.Optimizer, md metadat
 	return patchList(ctx, optimizer, md, field, id, next)
 }
 
-func patchList(ctx context.Context, optimizer *performance.Optimizer, md metadatabase.Metadata, field, id string, list []string) error {
+func patchList(ctx context.Context, optimizer *performance.Optimizer, md metadata.Metadata, field, id string, list []string) error {
 	spec := map[string]any{field: list}
 	resourcesshared.AddLastUpdateDateToPatchBody(spec)
 	patch := sharedutils.PatchCustomResource(md, id, map[string]any{constants.SpecField: spec})
@@ -99,7 +99,7 @@ func WithMember(current []string, member string, present bool) (next []string, c
 	return slices.DeleteFunc(slices.Clone(current), func(id string) bool { return id == member }), true
 }
 
-func invalidate(ctx context.Context, optimizer *performance.Optimizer, md metadatabase.Metadata, id string) {
+func invalidate(ctx context.Context, optimizer *performance.Optimizer, md metadata.Metadata, id string) {
 	if md.Kind == metadata.UserMetadata.Kind {
 		userutils.InvalidateUserCaches(optimizer, id)
 		authz.ForgetUserGrants(ctx, id)

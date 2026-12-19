@@ -2,7 +2,7 @@
 
 ![Version: 0.2.0](https://img.shields.io/badge/Version-0.2.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.3.0](https://img.shields.io/badge/AppVersion-0.3.0-informational?style=flat-square)
 
-Custom resource definitions for Telark, a protection gate for Kubernetes applications. Bundled by the telark chart, or installed standalone.
+Telark custom resource definitions. Bundled by the telark chart, or installed standalone.
 
 **Homepage:** <https://telark.io>
 

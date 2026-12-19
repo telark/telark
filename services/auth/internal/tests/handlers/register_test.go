@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	userresource "github.com/telark/telark/internal/data/resources/user"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	passkeyhandler "github.com/telark/telark/services/auth/internal/handlers/passkey"
@@ -62,7 +62,7 @@ func (s registerStub) RoundTrip(r *http.Request) (*http.Response, error) {
 // session, naming its own email or none; naming another account is refused,
 // and without a session an account that already has passkeys is turned away.
 func TestRegisterStartForExistingUser(t *testing.T) {
-	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test", ChallengeTimeout: 60}); err != nil {
+	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test"}); err != nil {
 		t.Fatalf("InitWebAuthn: %v", err)
 	}
 	cases := []struct {
@@ -98,7 +98,7 @@ func TestRegisterStartForExistingUser(t *testing.T) {
 // presenting its token opens a registration for that user without a session, and
 // opening one spends nothing, so the same link can open another after a failed one.
 func TestEnrollLinkRegisterStart(t *testing.T) {
-	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test", ChallengeTimeout: 60}); err != nil {
+	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test"}); err != nil {
 		t.Fatalf("InitWebAuthn: %v", err)
 	}
 	stubExporter(t, registerStub{session: true})
@@ -238,14 +238,7 @@ func TestGetUserForRegistrationNamesTheCaller(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			stubExporter(t, c.stub)
 			if c.pending != constants.EmptyString {
-				key, pending := constants.RedisKeyPrefixPendingUser+stubUserID, c.pending
-				if c.signed {
-					pending = signedEntry(t, key, pending)
-				}
-				if err := redisServer.Set(key, pending); err != nil {
-					t.Fatalf("park pending user: %v", err)
-				}
-				t.Cleanup(func() { redisServer.Del(constants.RedisKeyPrefixPendingUser + stubUserID) })
+				parkPendingUser(t, c.pending, c.signed)
 			}
 			r := jsonReq(emptyJSON)
 			if c.stub.session {
@@ -253,13 +246,30 @@ func TestGetUserForRegistrationNamesTheCaller(t *testing.T) {
 			}
 			ceremony := func(*http.Request) (string, string, error) { return stubUserID, c.digest, nil }
 			_, userID, _, err := authhelper.GetUserForRegistration(r, ceremony)
-			if (err == nil) != (c.want != constants.EmptyString) || userID != c.want {
-				t.Fatalf("GetUserForRegistration = (%q, %v), want %q", userID, err, c.want)
-			}
-			if c.refusal != constants.EmptyString {
-				testutil.Equal(t, "refusal", err.Error(), c.refusal)
-			}
+			expectRegistrationUser(t, userID, err, c.want, c.refusal)
 		})
+	}
+}
+
+func parkPendingUser(t *testing.T, pending string, signed bool) {
+	t.Helper()
+	key := constants.RedisKeyPrefixPendingUser + stubUserID
+	if signed {
+		pending = signedEntry(t, key, pending)
+	}
+	if err := redisServer.Set(key, pending); err != nil {
+		t.Fatalf("park pending user: %v", err)
+	}
+	t.Cleanup(func() { redisServer.Del(constants.RedisKeyPrefixPendingUser + stubUserID) })
+}
+
+func expectRegistrationUser(t *testing.T, userID string, err error, want, refusal string) {
+	t.Helper()
+	if (err == nil) != (want != constants.EmptyString) || userID != want {
+		t.Fatalf("GetUserForRegistration = (%q, %v), want %q", userID, err, want)
+	}
+	if refusal != constants.EmptyString {
+		testutil.Equal(t, "refusal", err.Error(), refusal)
 	}
 }
 
@@ -309,7 +319,7 @@ func TestFakeExporterRefusesMalformedIdentities(t *testing.T) {
 // invite is written and no self-registration starts (500, a server fault).
 func TestLinksNeedASignatureAndAThawedAccount(t *testing.T) {
 	initWebAuthn(t)
-	unsigned := func(t *testing.T) { t.Setenv(dataconstants.EnvAuthSigningKey, constants.EmptyString) }
+	unsigned := func(t *testing.T) { t.Setenv(apiconstants.EnvAuthSigningKey, constants.EmptyString) }
 	linkFor := func(stub registerStub) func(t *testing.T) int {
 		return func(t *testing.T) int {
 			stubExporter(t, stub)

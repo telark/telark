@@ -9,7 +9,7 @@ export const API_PATHS = {
   // Insights are produced out of band and read windowed to the apps on screen,
   // so they sit outside the resource CRUD paths.
   INSIGHTS: 'insights',
-  IMAGES: 'images',
+  IMAGES: 'inventory',
   CLUSTER_NAMESPACES: 'cluster/namespaces',
   CATEGORIES: 'categories',
   DISCOVERY_STATUS: 'discovery/status',
@@ -26,7 +26,6 @@ export const byId = (base: string, id: string) => `${base}/${seg(id)}`;
 export const APPLICATION_PATHS = {
   BY_NAME: (name: string) => byId(API_PATHS.APPLICATIONS, name),
   RESET: (name: string) => `${byId(API_PATHS.APPLICATIONS, name)}/reset`,
-  SYNC: (name: string) => `${byId(API_PATHS.APPLICATIONS, name)}/sync`,
   ROLLBACKS: (name: string) => `${byId(API_PATHS.APPLICATIONS, name)}/rollbacks`,
   ROLLBACK: (name: string, rollbackId: string) =>
     `${byId(API_PATHS.APPLICATIONS, name)}/rollbacks/${seg(rollbackId)}`,

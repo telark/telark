@@ -47,10 +47,8 @@ from api.api_server import create_app, valid_app
 from core import exporter
 from core.app_logger import configure, logger
 from core.config import (
-    ANALYZER_CONFIG_POLL_SEC,
     ANALYZER_REVIEW_APPS_PER_MIN,
     ANALYZER_REVIEW_INTERVAL_SEC,
-    ANALYZER_REVIEW_TICK_SEC,
     API_PORT,
     LOG_LEVEL,
     OLLAMA_HOST,
@@ -62,6 +60,8 @@ from core.config import (
     REDIS_USERNAME,
 )
 from core.constants import (
+    ANALYZER_CONFIG_POLL_SEC,
+    ANALYZER_REVIEW_TICK_SEC,
     API_ERROR_INVALID_APP,
     API_HOST,
     APP_CATCHUP_ATTEMPTS,
@@ -688,16 +688,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     state.runtime = Runtime(state.ollama_client, state.broadcaster)
     tasks = [asyncio.create_task(config_poll(state)), asyncio.create_task(worker_loop(state)),
              asyncio.create_task(review_loop(state))]
-    yield
-    if state.runtime.pull_task:
-        tasks.append(state.runtime.pull_task)
-    for task in tasks:
-        task.cancel()
-    await asyncio.gather(*tasks, return_exceptions=True)
-    for client in (state.ollama_client, state.exporter_client, k8s_http):
-        if client:
-            await client.aclose()
-    await state.redis.aclose()
+    try:
+        yield
+    finally:
+        if state.runtime.pull_task:
+            tasks.append(state.runtime.pull_task)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        for client in (state.ollama_client, state.exporter_client, k8s_http):
+            if client:
+                await client.aclose()
+        await state.redis.aclose()
 
 
 def redis_options() -> dict:

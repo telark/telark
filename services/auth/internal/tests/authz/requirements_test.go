@@ -3,10 +3,10 @@ package authz
 import (
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/base"
-	autheps "github.com/telark/telark/internal/rest/endpoints/auth"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	autheps "github.com/telark/telark/internal/api/endpoints/auth"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/auth/internal/authz"
 	"github.com/telark/telark/services/auth/internal/constants"

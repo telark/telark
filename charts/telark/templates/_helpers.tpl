@@ -1,18 +1,17 @@
 {{/*
 Base name. app.name is the single source of truth for the app identity.
-Override with .Values.nameOverride.
 */}}
 {{- define "telark.name" -}}
-{{- default .Values.app.name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- .Values.app.name | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{/*
 Resource-name prefix for every rendered object. Stable and release-independent by
 design: services address each other by these names, so it must not vary with the
-release name. Override with .Values.fullnameOverride.
+release name.
 */}}
 {{- define "telark.fullname" -}}
-{{- default .Values.app.name .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- .Values.app.name | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{/*
@@ -36,9 +35,6 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- with .Chart.AppVersion }}
 app.kubernetes.io/version: {{ . | quote }}
 {{- end }}
-{{- with .Values.commonLabels }}
-{{ toYaml . }}
-{{- end }}
 {{- end -}}
 
 {{/*
@@ -55,27 +51,11 @@ app.kubernetes.io/component: {{ . }}
 {{- end -}}
 
 {{/*
-Common annotations, applied to every resource when set.
-  {{- include "telark.annotations" $root | nindent 4 }}
-*/}}
-{{- define "telark.annotations" -}}
-{{- with .Values.commonAnnotations }}
-{{ toYaml . }}
-{{- end }}
-{{- end -}}
-
-{{/*
-ServiceAccount name for a service. Honors a per-service serviceAccount.name
-override, otherwise <fullname>-<serviceName>-sa. Call with dict:
+ServiceAccount name for a service, <fullname>-<serviceName>-sa. Call with dict:
   {{- include "telark.serviceAccountName" (dict "root" $root "serviceConfig" $svc) }}
 */}}
 {{- define "telark.serviceAccountName" -}}
-{{- $sa := .serviceConfig.serviceAccount | default dict -}}
-{{- if $sa.name -}}
-{{- $sa.name -}}
-{{- else -}}
 {{- printf "%s-%s-sa" (include "telark.fullname" .root) .serviceConfig.name -}}
-{{- end -}}
 {{- end -}}
 
 {{/*
@@ -87,19 +67,11 @@ nodes/metrics. Call with the root context.
 {{- end -}}
 
 {{/*
-Name of the exporter snapshots PVC (telark.exporterStorage decides it). Single source
-for the volume claimName and the SNAPSHOTS_PVC_NAME env. Call with the root context.
+Name of the exporter's PVC (telark.exporterStorage decides it). Single source for the volume's
+claimName and the *_PVC_NAME envs. Call with the root context.
 */}}
-{{- define "telark.exporterSnapshotsPvcName" -}}
-{{- (include "telark.exporterStorage" . | fromYaml).claims.snapshots.name -}}
-{{- end -}}
-
-{{/*
-Name of the exporter reports PVC (telark.exporterStorage decides it). Single source
-for the volume claimName and the REPORTS_PVC_NAME env. Call with the root context.
-*/}}
-{{- define "telark.exporterReportsPvcName" -}}
-{{- (include "telark.exporterStorage" . | fromYaml).claims.reports.name -}}
+{{- define "telark.exporterPvcName" -}}
+{{- (include "telark.exporterStorage" . | fromYaml).name -}}
 {{- end -}}
 
 {{/*
@@ -174,20 +146,13 @@ Call with dict "root" and "services". A disabled service is left out, so an acco
 telark.io
 {{- end -}}
 
-{{/*
-Secret holding one NATS user's credentials (publisher or consumer):
-nats.existingSecrets.<user> when set, otherwise the chart-generated one.
-  {{- include "telark.natsSecretName" (dict "root" $root "user" "publisher") }}
-*/}}
-{{- define "telark.natsSecretName" -}}
-{{- $user := required "services.<svc>.natsUser must be publisher or consumer when useNatsCreds is true" .user -}}
-{{- $existing := index (.root.Values.nats.existingSecrets | default dict) $user -}}
-{{- default (printf "%s-nats-%s-secret" .root.Values.app.name $user) $existing -}}
-{{- end -}}
-
 {{/* Secret with one password per Valkey user; the valkey subchart (auth.usersExistingSecret) and every client read the same one. */}}
 {{- define "telark.valkeyUsersSecretName" -}}
 {{- tpl .Values.valkey.auth.usersExistingSecret . -}}
+{{- end -}}
+
+{{- define "telark.scannerClaimName" -}}
+{{- printf "%s-scanner-data" (include "telark.fullname" .) -}}
 {{- end -}}
 
 {{/*

@@ -4,20 +4,20 @@ import (
 	"context"
 	"net/http"
 
+	statuseps "github.com/telark/telark/internal/api/endpoints/status"
+	"github.com/telark/telark/internal/api/response"
+	"github.com/telark/telark/internal/api/server"
 	kcoreconst "github.com/telark/telark/internal/kcore/constants"
-	"github.com/telark/telark/internal/kcore/health"
-	statuseps "github.com/telark/telark/internal/rest/endpoints/status"
-	statushandler "github.com/telark/telark/internal/rest/handlers/status"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
 )
 
-var Liveness = statushandler.NewProbeHandler(
+var Liveness = server.NewProbeHandler(
 	string(statuseps.LivenessCheck),
 	nil,
-	statushandler.Messages{
+	server.Messages{
 		Ready:    string(constants.InfSuccessStatusMessage),
 		NotReady: string(constants.InfNotReadyStatusMessage),
 	},
@@ -53,7 +53,7 @@ func notReadyReasons(ctx context.Context) []string {
 }
 
 func degradedReasons(ctx context.Context) []string {
-	if health.IsK8sReachable(ctx, kcoreconst.ZeroValue, kcoreconst.ZeroValue) {
+	if k8sclient.IsK8sReachable(ctx, kcoreconst.ZeroValue, kcoreconst.ZeroValue) {
 		return nil
 	}
 	return []string{constants.ReadinessReasonKubernetes}

@@ -3,12 +3,11 @@ package authz
 import (
 	"slices"
 
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -47,7 +46,7 @@ func directory(roles map[string]*roledata.AccessRole) *dynamicfake.FakeDynamicCl
 		crs(v1alpha1.GroupMetadata, fakeGroups()),
 		crs(v1alpha1.AccessRoleMetadata, roles),
 		// The bootstrap marker guard reads the pin there: this one pins no account.
-		crs(v1alpha1.TelarkConfigMetadata, map[string]*telarkconfig.TelarkConfig{constants.TelarkConfigResourceName: {}}),
+		crs(v1alpha1.TelarkConfigMetadata, map[string]*telarkconfig.TelarkConfig{v1alpha1.TelarkConfigSingleton: {}}),
 	)...)
 	client.PrependReactor(verbGet, v1alpha1.AccessRoleMetadata.Plural, func(action k8stesting.Action) (bool, runtime.Object, error) {
 		get, isGet := action.(k8stesting.GetAction)
@@ -56,7 +55,7 @@ func directory(roles map[string]*roledata.AccessRole) *dynamicfake.FakeDynamicCl
 	return client
 }
 
-func crs[T any](md base.Metadata, records map[string]*T) []runtime.Object {
+func crs[T any](md v1alpha1.Metadata, records map[string]*T) []runtime.Object {
 	objects := make([]runtime.Object, constants.DefaultInitValue, len(records))
 	for name, record := range records {
 		spec, err := sharedutils.StructToSpecMap(record)

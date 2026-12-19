@@ -19,8 +19,9 @@ from pydantic import ValidationError
 
 from analysis.messages import bounded, render_recommendation
 from analysis.recommendations import card_key
-from core.config import ANALYZER_AUTO_COOLDOWN_SEC, ANALYZER_MANUAL_COOLDOWN_SEC
 from core.constants import (
+    ANALYZER_AUTO_COOLDOWN_SEC,
+    ANALYZER_MANUAL_COOLDOWN_SEC,
     CONFIDENCE_LOW,
     CONSUMER_GROUP,
     COOLDOWN_VALUE,

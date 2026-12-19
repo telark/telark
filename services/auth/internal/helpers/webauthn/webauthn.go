@@ -19,7 +19,8 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
-	authdata "github.com/telark/telark/internal/data/auth"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
@@ -31,7 +32,7 @@ var (
 	webAuthnMutex     sync.RWMutex
 	webAuthnInstances sync.Map
 	instanceCount     atomic.Int32
-	lg                = constants.GetLogger(constants.LoggerPrefixHelper)
+	lg                = logger.GetLogger(constants.LoggerPrefixHelper)
 )
 
 func InitWebAuthn(cfg *config.WebAuthnConfig) error {
@@ -80,8 +81,8 @@ func instanceFor(cfg *config.WebAuthnConfig, rpID string, origins []string) (*we
 
 	timeout := webauthn.TimeoutConfig{
 		Enforce:    constants.DefaultWebAuthnEnforce,
-		Timeout:    time.Duration(cfg.ChallengeTimeout) * time.Second,
-		TimeoutUVD: time.Duration(cfg.ChallengeTimeout) * time.Second,
+		Timeout:    constants.ChallengeTimeout * time.Second,
+		TimeoutUVD: constants.ChallengeTimeout * time.Second,
 	}
 	wa, err := webauthn.New(&webauthn.Config{
 		RPDisplayName: cfg.RPName,

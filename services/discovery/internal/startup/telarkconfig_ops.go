@@ -6,15 +6,16 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	"github.com/telark/telark/internal/kcore/resources/server"
-	cfgclient "github.com/telark/telark/internal/rest/clients/config"
+	cfgclient "github.com/telark/telark/internal/api/clients/config"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	"github.com/telark/telark/internal/kcore/resources/core"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
 func PatchClusterVersionAsync(ctx context.Context) {
 	go func() {
-		lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+		lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 		lg.Info(string(constants.InfoClusterVersionPatchStarting))
 		for attempt := constants.DefaultAddValue; attempt <= constants.ClusterVersionPatchMaxAttempts; attempt++ {
 			if ctx.Err() != nil {
@@ -50,7 +51,7 @@ func doPatchClusterVersion(ctx context.Context, lg interface {
 	if !WaitForTelarkConfigReady(ctx) {
 		return ctx.Err()
 	}
-	ver, err := server.GetServerVersion()
+	ver, err := core.GetServerVersion()
 	if err != nil || ver == nil {
 		return fmt.Errorf(string(constants.WarnClusterVersionPatchFailed), err)
 	}

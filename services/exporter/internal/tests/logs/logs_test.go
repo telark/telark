@@ -40,27 +40,32 @@ func TestNoCredentialsOrStructDumpsInMessages(t *testing.T) {
 			return parseErr
 		}
 
-		ast.Inspect(file, func(n ast.Node) bool {
-			lit, ok := n.(*ast.BasicLit)
-			if !ok || lit.Kind != token.STRING {
-				return true
-			}
-			value, unquoteErr := strconv.Unquote(lit.Value)
-			if unquoteErr != nil {
-				return true
-			}
-			for _, rule := range forbidden {
-				if rule.pattern.MatchString(value) {
-					t.Errorf("%s: %s in %q", fset.Position(lit.Pos()), rule.name, value)
-				}
-			}
-			return true
-		})
+		reportForbiddenLiterals(t, fset, file)
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
 	}
+}
+
+func reportForbiddenLiterals(t *testing.T, fset *token.FileSet, file *ast.File) {
+	t.Helper()
+	ast.Inspect(file, func(n ast.Node) bool {
+		lit, ok := n.(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING {
+			return true
+		}
+		value, unquoteErr := strconv.Unquote(lit.Value)
+		if unquoteErr != nil {
+			return true
+		}
+		for _, rule := range forbidden {
+			if rule.pattern.MatchString(value) {
+				t.Errorf("%s: %s in %q", fset.Position(lit.Pos()), rule.name, value)
+			}
+		}
+		return true
+	})
 }
 
 func isScannableSource(path string) bool {

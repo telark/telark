@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildApplication } from '../../../../test/factories/applications';
-import { FORCE_SYNC_PHASE, SNAPSHOT_MANIFEST_CACHE_LIMIT } from '../../constants';
-import type { ApplicationsState, SyncStatusValue } from '../../models';
+import { SNAPSHOT_MANIFEST_CACHE_LIMIT } from '../../constants';
+import type { ApplicationsState } from '../../models';
 import reducer, {
   clearAllFilters,
-  downgradeOrphanedSyncStatus,
-  endSync,
   fetchAllApplicationsSilentThunk,
   fetchAllApplicationsThunk,
   fetchApplicationDetailsThunk,
@@ -14,9 +12,6 @@ import reducer, {
   removeFilterValue,
   resetApplicationThunk,
   setSearchValue,
-  setSyncCompletedAt,
-  setSyncLastError,
-  startSync,
   toggleSelectedName,
 } from './applicationsSlice';
 
@@ -26,48 +21,6 @@ const initial = (over: Partial<ApplicationsState> = {}): ApplicationsState => ({
 });
 
 describe('applications slice', () => {
-  it('tracks a sync start and end', () => {
-    const syncing = reducer(initial(), startSync('orders'));
-    expect(syncing.syncing).toEqual({ orders: true });
-    expect(reducer(syncing, endSync('orders')).syncing).toEqual({});
-  });
-
-  it('ignores an empty name in the sync bookkeeping', () => {
-    const state = initial();
-
-    expect(reducer(state, startSync('')).syncing).toEqual({});
-    expect(reducer(state, setSyncCompletedAt({ name: '' })).syncCompletedAt).toEqual({});
-    expect(reducer(state, setSyncLastError({ name: '' })).syncLastError).toEqual({});
-  });
-
-  it('stores and clears sync metadata', () => {
-    const name = 'orders';
-    const completedAt = '2026-01-01T00:00:00Z';
-    let state = reducer(initial(), setSyncCompletedAt({ name, completedAt }));
-    state = reducer(state, setSyncLastError({ name, error: 'boom' }));
-
-    expect(state.syncCompletedAt[name]).toBe(completedAt);
-    expect(state.syncLastError[name]).toBe('boom');
-    state = reducer(state, setSyncCompletedAt({ name }));
-    state = reducer(state, setSyncLastError({ name }));
-    expect(state.syncCompletedAt).toEqual({});
-    expect(state.syncLastError).toEqual({});
-  });
-
-  it('downgrades a sync whose job is gone, keeping live ones', () => {
-    const state = initial({
-      syncStatus: {
-        gone: 'syncing',
-        live: 'syncing',
-        done: 'success',
-      } as Record<string, SyncStatusValue>,
-    });
-
-    const next = reducer(state, downgradeOrphanedSyncStatus(['live']));
-
-    expect(next.syncStatus).toEqual({ gone: 'failed', live: 'syncing', done: 'success' });
-  });
-
   it('resets the page whenever the view is narrowed', () => {
     const state = initial({ currentPage: 3 });
 
@@ -134,29 +87,6 @@ describe('applications thunk results in the slice', () => {
 
     expect(next.applications).toEqual([application]);
     expect(next.error).toBe('unreachable');
-  });
-
-  it.each([
-    ['a failed force sync, with its error', FORCE_SYNC_PHASE.FAILED, 'failed', 'quota exceeded'],
-    [
-      'a completed force sync, clearing the old error',
-      FORCE_SYNC_PHASE.COMPLETED,
-      'success',
-      undefined,
-    ],
-  ])('reads %s from the list', (_, phase, status, error) => {
-    const synced = buildApplication({
-      name: 'orders',
-      lastForceSync: { phase, error: 'quota exceeded' },
-    });
-
-    const next = reducer(
-      initial({ syncLastError: { orders: 'old' } }),
-      fetchAllApplicationsThunk.fulfilled([synced], 'id'),
-    );
-
-    expect(next.syncStatus.orders).toBe(status);
-    expect(next.syncLastError.orders).toBe(error);
   });
 
   it('a silent poll updates the list without an error flash', () => {

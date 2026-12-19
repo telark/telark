@@ -2,7 +2,6 @@ package check
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,8 +17,6 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-var errModeNeedsPre = errors.New(constants.ErrModeNeedsPre)
-
 func NewCommand(kubeFlags *kube.Flags) *cobra.Command {
 	opts := &options{kube: kubeFlags}
 	cmd := &cobra.Command{
@@ -28,9 +25,6 @@ func NewCommand(kubeFlags *kube.Flags) *cobra.Command {
 		Long:  constants.CheckLong,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := opts.validate(cmd.Flags().Changed(constants.FlagMode)); err != nil {
-				return err
-			}
 			return opts.run(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
@@ -38,20 +32,8 @@ func NewCommand(kubeFlags *kube.Flags) *cobra.Command {
 	flags.BoolVar(&opts.pre, constants.FlagPre, false, constants.FlagPreUsage)
 	flags.DurationVar(&opts.wait, constants.FlagWait, constants.DefaultInitValue, constants.FlagWaitUsage)
 	flags.BoolVar(&opts.skipUpdate, constants.FlagSkipUpdateCheck, false, constants.FlagSkipUpdateCheckUsage)
-	flags.StringVar(&opts.mode, constants.FlagMode, constants.ModeStandard, constants.FlagModeUsage)
-	_ = cmd.RegisterFlagCompletionFunc(constants.FlagMode, cobra.FixedCompletions(modes, cobra.ShellCompDirectiveNoFileComp))
 	output.AddFormatFlag(cmd, &opts.format)
 	return cmd
-}
-
-func (o *options) validate(modeSet bool) error {
-	if modeSet && !o.pre {
-		return errModeNeedsPre
-	}
-	if _, found := modeSizes[o.mode]; !found {
-		return fmt.Errorf(constants.ErrUnknownMode, o.mode)
-	}
-	return nil
 }
 
 func (o *options) run(ctx context.Context, stdout, stderr io.Writer) error {
@@ -59,7 +41,7 @@ func (o *options) run(ctx context.Context, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	opts := Options{Pre: o.pre, Wait: o.wait, Mode: o.mode, UpdateCheck: o.updateCheck()}
+	opts := Options{Pre: o.pre, Wait: o.wait, UpdateCheck: o.updateCheck()}
 	report := Run(ctx, client, o.kube.Namespace, stderr, opts)
 	if err := report.Write(stdout, o.format); err != nil {
 		return err

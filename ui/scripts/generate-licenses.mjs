@@ -134,7 +134,7 @@ for (const set of usedIconSets()) {
 
 const header = `Third-party software in the Telark dashboard
 
-The dashboard's own code is licensed under the Elastic License 2.0. The packages, icons and
+The dashboard's own code is licensed under the Apache License 2.0. The packages, icons and
 artwork below stay under their own licenses. The license of each @dicebear avatar style names
 the designer, source and license of its artwork.`;
 

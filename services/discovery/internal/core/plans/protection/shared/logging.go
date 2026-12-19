@@ -3,7 +3,7 @@ package shared
 import (
 	"fmt"
 
-	"github.com/telark/telark/internal/data/plans"
+	"github.com/telark/telark/internal/api/plans"
 )
 
 type ErrorLogger interface {

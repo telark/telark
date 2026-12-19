@@ -1,23 +1,19 @@
 # Publishing the Helm charts and the CLI
 
-Telark ships two charts, `telark` (the app) and `telark-crds`, as public OCI artifacts in
-GitHub Container Registry: `oci://ghcr.io/telark/charts`. The `telark` CLI ships with each release of the app chart ([The CLI](#the-cli)).
+`telark` and `telark-crds` ship as public OCI charts at `oci://ghcr.io/telark/charts`, the `telark` CLI with the app chart ([The CLI](#the-cli)). Run the [upgrade test](#upgrade-test) before each release.
 
-- **Before each release:** run the [upgrade test](#upgrade-test).
-- **Images first:** build every image that changed before the charts. *Build · Release Images* (`build-images.yaml`) builds the ticked services, one at a time, then the UI, all from one `branch` with one `build_type`; *Build · Service Image* and *Build · UI Image* build a single one. Each build commits its version bump to that branch: a service's in `services.<name>.version`, the UI's in `ui/package.json`, copied to `services.ui.version`. Builds create no git tag; only a release is tagged. GitHub offers a manual workflow only once it is on `main`; pick the release branch under "Use workflow from" to run that branch's version.
-- **Automated:** run *Release · Publish Charts* with `chart` (`both`, `telark`, `telark-crds`) and `bump` (`patch`, `minor`, `major`). Don't edit the versions in `Chart.yaml` first: the workflow bumps each selected chart from its own current version, writes it to `Chart.yaml`, packages, pushes and **cosign-signs** telark-crds, then commits the change. A version already in the registry fails the run before anything is pushed. See [`.github/workflows/release-charts.yaml`](../.github/workflows/release-charts.yaml).
-  - telark is published from its tag: the run tags `v<version>`, drafts the GitHub Release and starts a second run of the workflow on that tag, which packages, pushes and signs the chart, then publishes the release. Bump runs queue one at a time (a third one cancels the one waiting), while each tag run has its own queue, so no other run cancels it. The signature names the tag (`…/release-charts.yaml@refs/tags/v<version>`), and `telark install` and `telark upgrade` accept no other. If that second run fails, run the workflow again on the tag with `chart=telark` (`gh workflow run release-charts.yaml --ref v<version> -f chart=telark`, with the `release_type` of the first run when it wasn't `auto`).
-  - `appVersion` is the Telark release: telark's follows its new `version`, and telark-crds takes the same value when released with telark (`chart=both`). A CRD-only release keeps telark-crds' `appVersion`.
-  - On `chart=both`, telark's `telark-crds` dependency and `Chart.lock` move to the new CRD version in the same commit, so the app chart bundles those CRDs. A telark-only release keeps the pin.
-  - Only telark is tagged (`v<version>`) and gets a GitHub Release. `release_type` only picks the release kind (`auto`: a pre-release when the version has a suffix such as `-rc.1`) and never changes the version. The release notes and `CHANGELOG.md` both come from [`cliff.toml`](../cliff.toml): the run prepends the new version's section to `CHANGELOG.md` and never rewrites older ones. Each entry links its commit and the pull request GitHub associates with it (the one that merged it into `main`, or the open one of the branch the run releases), so open the release pull request before running the workflow. The dashboard's changes (`ui/`) are commits of this repository, so they are listed with the others; [`.cliffignore`](../.cliffignore) keeps out the histories imported with `ui/` and the shared modules, which earlier versions already released.
-  - Release tags come only from this run: pushing a `v*` tag yourself starts nothing. The run on the tag fails before it pushes when the tag doesn't match telark's version.
-  - After the chart, the run on the tag builds the CLI and attaches it to the drafted release, which it publishes last ([The CLI](#the-cli)).
-- **Manual:** the commands here, for testing a publish from your machine.
+1. **Images:** *Build · Release Images* (`build-images.yaml`) builds each ticked image from one `branch` with one `build_type`, one at a time after every gate passes, and commits its version bump (`services.<name>.version`; `ui/package.json`, copied to `services.ui.version`), tagging nothing. Run it from the release branch: a manual workflow appears only once it is on `main`.
+2. **Charts:** run *Release · Publish Charts* ([`release-charts.yaml`](../.github/workflows/release-charts.yaml)) with `chart` (`both`, `telark`, `telark-crds`), `bump` (`patch`, `minor`, `major`) and `release_type` (`auto`: pre-release for a suffix such as `-rc.1`), leaving `Chart.yaml` versions alone. It bumps, packages, pushes, **cosign-signs** telark-crds and commits, failing before any push if a version is already in the registry.
+3. **Manual:** the steps below.
+
+- The run tags telark `v<version>`, drafts the release and starts a run on the tag, which pushes and signs telark, builds the CLI and publishes the release. Rerun a failed tag run: `gh workflow run release-charts.yaml --ref v<version> -f chart=telark` (plus the first run's `release_type` unless `auto`).
+- Bump runs queue one at a time (a third cancels the one waiting). Only they create `v*` tags; a tag run fails when its tag differs from telark's version. The signature names the tag (`…/release-charts.yaml@refs/tags/v<version>`), the only one `telark install` and `telark upgrade` accept.
+- `chart=both` gives telark-crds telark's `appVersion` and moves telark's `telark-crds` dependency and `Chart.lock` to it.
+- [`cliff.toml`](../cliff.toml) builds the notes and the new `CHANGELOG.md` section. Entries link their pull request, so open it first. [`.cliffignore`](../.cliffignore) drops imported histories.
 
 ## Prerequisites
 
-- `helm` ≥ 3.8 (OCI is GA), `cosign`, and `oras` for ArtifactHub.
-- A GitHub PAT (classic) with **`write:packages`** and **`read:packages`**, exported as `CR_PAT`.
+`helm` ≥ 3.8, `cosign`, `oras`, and a classic GitHub PAT with `write:packages` and `read:packages` as `CR_PAT`.
 
 ## 1. Log in to the registry
 
@@ -26,34 +22,13 @@ echo "$CR_PAT" | helm registry login ghcr.io -u <your-gh-user> --password-stdin
 echo "$CR_PAT" | cosign login ghcr.io -u <your-gh-user> --password-stdin
 ```
 
-`make publish-charts` signs each chart right after pushing it, like the release workflow, so cosign needs its own login.
-
 ## 2. Package + push
 
 ```sh
-make publish-charts            # build deps, package both charts, push to $REGISTRY, cosign-sign each
+make publish-charts   # make deps, package both charts, push to $REGISTRY, cosign-sign each
 ```
 
-<details><summary>What that runs</summary>
-
-```sh
-helm repo add valkey https://valkey.io/valkey-helm/
-helm repo add nats https://nats-io.github.io/k8s/helm/charts/
-helm repo add kyverno https://kyverno.github.io/kyverno/
-helm repo add otwld https://helm.otwld.com/
-helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
-helm dependency build charts/telark
-mkdir -p .cr-release
-helm package charts/telark-crds --destination .cr-release
-helm package charts/telark      --destination .cr-release
-for pkg in .cr-release/*.tgz; do
-  helm push "$pkg" oci://ghcr.io/telark/charts          # prints Digest: sha256:…
-  cosign sign --yes ghcr.io/telark/charts/<chart>@<digest>   # keyless, opens a browser login
-done
-```
-</details>
-
-The signature is keyless (your OIDC identity, not the CI workflow's); to sign with a key instead, see step 5.
+Signing is keyless (your OIDC identity, browser login), hence the cosign login. For a key, see step 5.
 
 ## 3. Verify the publish
 
@@ -66,30 +41,20 @@ helm template t oci://ghcr.io/telark/charts/telark --version <version> \
 
 ## 4. Deploy from the registry
 
-The chart ships the services, subcharts and CRDs (telark-crds is a subchart). Size it with
-`--set app.mode=<mode>`; the exporter's volumes come from the default StorageClass
-([Exporter storage](INSTALL.md#exporter-storage)).
-
-```sh
-helm upgrade --install telark oci://ghcr.io/telark/charts/telark --version <version> \
-  -n telark --create-namespace \
-  --set app.auth.bootstrap.admin=test@example.com \
-  --wait --timeout 15m
-```
+Install as in [INSTALL.md](INSTALL.md) with `--version <version>` and `oci://ghcr.io/telark/charts/telark`. The chart bundles the CRDs, and the exporter's volume uses the default StorageClass ([Exporter storage](CONFIGURATION.md#exporter-storage)).
 
 ## 5. Sign with cosign
 
-CI signs **keyless** via GitHub OIDC automatically. To sign a manual push locally:
+To sign a manual push with a key (CI signs keyless):
 
 ```sh
-# key-based (fully offline)
 cosign generate-key-pair
-DIGEST=sha256:...                       # from the `helm push` output in step 2
+DIGEST=sha256:...                       # from the `helm push` output
 cosign sign   --key cosign.key ghcr.io/telark/charts/telark@$DIGEST
 cosign verify --key cosign.pub ghcr.io/telark/charts/telark@$DIGEST
 ```
 
-Verify a CI (keyless) signature. telark is signed from the run on its tag, telark-crds from the run on the release branch:
+Verify a CI signature (telark: the tag run, telark-crds: the release-branch run):
 
 ```sh
 cosign verify ghcr.io/telark/charts/telark@$DIGEST \
@@ -100,15 +65,9 @@ cosign verify ghcr.io/telark/charts/telark-crds@$DIGEST \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-telark charts published before 0.3.0 were signed from the release branch, so check those with the telark-crds identity.
-
 ## 6. Register on ArtifactHub
 
-Each OCI chart is its own Artifact Hub repository, with its own repository ID.
-
-1. Sign in to Artifact Hub, open **Control Panel → Repositories → Add**, pick **Helm charts** and use the URL `oci://ghcr.io/telark/charts/telark`.
-2. Copy the new repository's ID (on its card in the control panel) into `repositoryID` in [`charts/artifacthub-repo.yml`](../charts/artifacthub-repo.yml).
-3. Push the file to the chart's `artifacthub.io` tag, where Artifact Hub looks for it (ownership claim and the verified-publisher badge):
+Each OCI chart is its own repository with its own ID. Add `oci://ghcr.io/telark/charts/telark` (**Control Panel → Repositories → Add**, **Helm charts**), copy the new ID into `repositoryID` in [`charts/artifacthub-repo.yml`](../charts/artifacthub-repo.yml), then push the file:
 
 ```sh
 oras push ghcr.io/telark/charts/telark:artifacthub.io \
@@ -116,13 +75,11 @@ oras push ghcr.io/telark/charts/telark:artifacthub.io \
   charts/artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
 ```
 
-`telark` already bundles the CRDs, so listing `telark-crds` is optional: register `oci://ghcr.io/telark/charts/telark-crds` the same way and push a copy of the file with that repository's ID to `ghcr.io/telark/charts/telark-crds:artifacthub.io`.
-
-ArtifactHub auto-detects the cosign signatures and shows the charts as **Signed**.
+`telark-crds` is optional: repeat with its own ID, pushed to `ghcr.io/telark/charts/telark-crds:artifacthub.io`.
 
 ## Upgrade test
 
-It proves that what the previous release stored still reads and saves after the upgrade, again after rolling back one release, and again after upgrading once more. Run it from the release branch, after the release's images are built and before the charts are published, on a test cluster where you are cluster-admin (kind works). The release's [upgrade notes](INSTALL.md#upgrade-notes) say which schema changes and migration steps to expect.
+Proves stored data still reads and saves after the upgrade, a rollback and a second upgrade. Run it from the release branch, after the images are built and before the charts are published, on a test cluster where you are cluster-admin (kind works). The [upgrade notes](UPGRADE.md#upgrade-notes) list the migration steps to expect.
 
 1. Install the previous release with sample data:
 
@@ -133,13 +90,13 @@ It proves that what the previous release stored still reads and saves after the 
    kubectl create deployment web -n upgrade-demo --image=nginx   # discovery turns it into an application
    ```
 
-   Sign in as the bootstrap admin ([First admin](INSTALL.md#2-first-admin)) and create one of each in the dashboard: a user, a group, a role, a category, a protection plan on `upgrade-demo` that you start, and a settings change. Then list what is stored:
+   Sign in ([First admin](INSTALL.md#2-first-admin)), create one each of a user, group, role, category, a started protection plan on `upgrade-demo` and a settings change, then list what is stored:
 
    ```sh
    kubectl get telark,telark-auth -n telark -o custom-columns=KIND:.kind,NAME:.metadata.name --no-headers | sort > before.txt
    ```
 
-2. Upgrade to the branch. The app chart pulls `telark-crds` from the registry at its pinned version, so the second command replaces that copy with the branch's CRDs:
+2. Upgrade to the branch, replacing the registry copy of `telark-crds` with the branch's:
 
    ```sh
    helm dependency build charts/telark
@@ -157,65 +114,67 @@ It proves that what the previous release stored still reads and saves after the 
      echo every object saves
    ```
 
-   - The log names each step of the upgrade notes, then the step the stored data is at.
-   - The diff prints nothing, apart from sessions that your sign-ins added or that expired.
-   - The dry run writes every stored object back as the exporter would, against the new schema and the CRD write guard. A `Conflict` only means a service changed that object in between: run it again.
-   - In the dashboard, every page lists its objects, and editing and saving one of each kind works.
+   Expect: the log shows each upgrade-notes step, then the current one; the diff is empty but for sessions; the dry run passes (`Conflict`: rerun); every dashboard page lists its objects, and one of each kind edits and saves.
 
-4. Roll back one release, run any rollback step the [upgrade notes](INSTALL.md#upgrade-notes) give, then repeat step 3:
+4. Roll back one release, run any rollback step from the upgrade notes, then repeat step 3:
 
    ```sh
    helm rollback telark -n telark
    kubectl rollout status deploy/telark-exporter-service -n telark --timeout=5m
    ```
 
-   With a previous release of 0.2.3 or older, a rollback to its install revision fails on the two exporter claims ([why](INSTALL.md#upgrade)), so land on a revision an upgrade made: at the end of step 1, upgrade the previous release to itself. After a rollback that already failed this way, the same command ends `deployed` on the previous release.
+   After a migration step, the previous exporter logs `lowered the record to step <n>` and starts.
 
-   ```sh
-   helm upgrade telark oci://ghcr.io/telark/charts/telark --version <previous version> -n telark \
-     --set app.auth.bootstrap.admin=test@example.com --wait --timeout 15m
-   ```
-
-   A previous release from before 0.2.0 logs no migration line. If the release ran a migration step and the previous one is 0.2.0 or later, the previous exporter logs `lowered the record to step <n>`, with `<n>` its own last step, and starts.
-
-5. If the release ran a migration step, upgrade again with step 2's `helm upgrade` command and repeat step 3. The rollback lowered the record, so the log names the release's steps again.
+5. After a migration step, repeat step 2's `helm upgrade` and step 3: the log names the release's steps again.
 
 ## The CLI
 
-The `cli` job of the run on the tag builds `./cmd/telark` with [GoReleaser](https://goreleaser.com) ([`.goreleaser.yaml`](../.goreleaser.yaml)) and attaches to the drafted release:
+The tag run's `cli` job calls the reusable `release-cli.yaml`, which builds `./cmd/telark` with [GoReleaser](https://goreleaser.com) and attaches `telark_<version>_<os>_<arch>.tar.gz` (`.zip` on windows) to the draft release. [`.goreleaser.yaml`](../.goreleaser.yaml) defines the targets (linux, darwin, windows on amd64 and arm64), the reproducible build (`CGO_ENABLED=0`, `-trimpath`, stamped version, commit and date), the bundled `LICENSE.md`, `THIRD-PARTY-NOTICES.md` and `licenses/go-modules.txt`, `checksums.txt`, the SPDX SBOMs (syft) and the cask `Casks/telark.rb` for [`telark/homebrew-tap`](https://github.com/telark/homebrew-tap) (skipped for a suffix such as `-rc.1`; its post-install step clears macOS's quarantine flag until the binary is notarized). `release-cli.yaml` adds a [build provenance](#build-provenance) attestation per archive, then the `publish-cli` job signs `checksums.txt` keyless (bundle `checksums.txt.sigstore.json`, identity `release-charts.yaml` on the tag) and publishes the release. Users verify as in [Verifying downloads](CLI.md#verifying-downloads).
 
-- `telark_<version>_<os>_<arch>.tar.gz` for linux and darwin, `.zip` for windows, each on amd64 and arm64, built with `CGO_ENABLED=0`, `-trimpath` and the version, commit and commit date stamped in (so a rebuild of the tag gives the same binary), and holding `LICENSE.md`, `THIRD-PARTY-NOTICES.md` and `licenses/go-modules.txt` (that target's Go module notices, from `scripts/third-party-notices.sh`);
-- `checksums.txt` and `checksums.txt.sigstore.json`, its keyless cosign bundle from the same run identity as the chart;
-- an SPDX SBOM per archive (syft) and a build provenance attestation per archive (GitHub artifact attestations).
-
-It also writes the cask `Casks/telark.rb` to [`telark/homebrew-tap`](https://github.com/telark/homebrew-tap) (skipped for a version with a suffix such as `-rc.1`, whatever the release type), whose post-install step clears macOS's quarantine flag until the binary is notarized. Then it publishes the release. The bump run adds an "Install the CLI" part to the release notes, without the brew line for a version with a suffix, whose cask isn't written. Users check the assets as [Verifying downloads](CLI.md#verifying-downloads) shows; the install script that `curl -sSfL https://telark.io/install.sh | sh` runs lives in the website's repository.
-
-If the job fails, the chart is already published and the release stays a draft: fix the cause and rerun the failed job, which uploads the assets again over the ones the draft holds. A new run on the tag stops at the chart, which is never republished. GoReleaser writes the cask before the attestation and publish steps, so after a failure in one of those the tap names a release nobody can download yet: rerun the job soon. CI builds and archives every target of the CLI on each pull request (`goreleaser release --snapshot --clean --skip=sign,sbom`, GoReleaser v2.20.3); run the same command locally to check `.goreleaser.yaml`, which writes to the ignored `dist/`.
+If the job fails, the chart is published and the release stays a draft: rerun the failed job (a new tag run stops at the chart). The cask is written before the attestation and publish steps, so after a failure there the tap names a release nobody can download yet: rerun soon. CI runs `goreleaser release --snapshot --clean --skip=sbom` (v2.20.3) on each pull request; run it locally to check `.goreleaser.yaml`.
 
 ## Corresponding source images
 
-The analyzer and ui images contain GPL, LGPL and MPL Alpine packages. Every build of either image ends by pushing its source image to the image's own package, tagged `<tag>-source` (`ghcr.io/telark/<image>:<tag>-source`), with [`.github/scripts/build-source-image.sh`](../.github/scripts/build-source-image.sh): one `abuild srcpkg` bundle per such package (APKBUILD, patches and upstream archives, from the aports commit the package was built from) and an `index.txt`. The Go images are `FROM scratch` and get none. Images released before this step (0.1.0) have no `-source` tag: for a source request about one, run the script without `--push`.
-
-- Keep a `-source` tag as long as its image tag is published: delete the two together, never the `-source` tag alone.
-- If the step fails, the image and its version bump are already pushed. Rerun it by hand with the same tag, after `docker login ghcr.io`:
+The analyzer and ui images contain GPL, LGPL and MPL Alpine packages. Every build of either pushes `ghcr.io/telark/<image>:<tag>-source` with [`publish-sources.sh`](../.github/scripts/images/publish-sources.sh): an `abuild srcpkg` bundle per such package and `index.txt`. Go images are `FROM scratch` and get none. Delete a `-source` tag only with its image tag. If the step fails, rerun it after `docker login ghcr.io`:
 
 ```sh
-.github/scripts/build-source-image.sh ghcr.io/telark/analyzer:<tag> ghcr.io/telark/analyzer:<tag>-source --push
+.github/scripts/images/publish-sources.sh ghcr.io/telark/analyzer:<tag> ghcr.io/telark/analyzer:<tag>-source --push
 ```
 
 ## Notices of the Alpine packages and Rust crates
 
-The analyzer's and the dashboard's `THIRD-PARTY-NOTICES.md` reproduce the copyright notices of the permissive Alpine packages in their base image ("Alpine package notices") and, for the analyzer, of the Rust crates compiled into pydantic-core ("pydantic-core's Rust crates"). Alpine's `-doc` packages don't carry these files, so they come from upstream. Regenerate a section when its input changes:
+The analyzer's and dashboard's `THIRD-PARTY-NOTICES.md` hold the notices of the permissive Alpine packages in their base image ("Alpine package notices") and, for the analyzer, of pydantic-core's Rust crates ("pydantic-core's Rust crates"). Regenerate a section when its input changes:
 
-- **Base image bump:** list the packages from the image's apk database (the analyzer image has no shell or `apk`): `ctr=$(docker create <image>) && docker cp "$ctr:/lib/apk/db/installed" . && docker rm "$ctr"` gives each package's name (`P:`), version (`V:`), license (`L:`) and origin (`o:`). For each permissive package, take its license and copyright files from the source archive at the installed version: the `source=` of `main/<origin>/APKBUILD` in aports, mirrored at `https://distfiles.alpinelinux.org/distfiles/v<release>/`. Update the table, the versions and the texts.
-- **pydantic-core bump:** the `required` components of `pydantic_core-<version>.dist-info/sboms/pydantic-core.cyclonedx.json` are the crates. Take each crate's license files from `https://static.crates.io/crates/<name>/<name>-<version>.crate`, using MIT where a crate offers it, and keep one copy of each distinct text.
+- **Base image bump:** `ctr=$(docker create <image>) && docker cp "$ctr:/lib/apk/db/installed" . && docker rm "$ctr"` lists each package's name (`P:`), version (`V:`), license (`L:`) and origin (`o:`). Take each permissive package's license and copyright files from its source archive (`-doc` packages lack them): `source=` of `main/<origin>/APKBUILD` in aports, mirrored at `https://distfiles.alpinelinux.org/distfiles/v<release>/`.
+- **pydantic-core bump:** the `required` components of `pydantic_core-<version>.dist-info/sboms/pydantic-core.cyclonedx.json` are the crates. Take their licenses from `https://static.crates.io/crates/<name>/<name>-<version>.crate` (MIT where offered), one copy per distinct text.
+
+## Build provenance
+
+Every released artifact has a SLSA v1.0 Build Level 3 provenance attestation, signed by GitHub inside the reusable workflow that builds it, so the calling workflow can't forge it ([GitHub's setup](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-and-reusable-workflows-to-achieve-slsa-v1-build-level-3)).
+
+| Artifact | Reusable workflow | Called by |
+|---|---|---|
+| Service images | `build-image.yaml` | `build-images.yaml` |
+| `telark` and `telark-crds` charts | `build-charts.yaml` | `release-charts.yaml` |
+| CLI archives, SBOMs and `checksums.txt` | `release-cli.yaml` | `release-charts.yaml`, on the tag |
+
+```sh
+gh attestation verify oci://ghcr.io/telark/exporter:$VERSION --owner telark \
+  --signer-workflow telark/telark/.github/workflows/build-image.yaml
+gh attestation verify oci://ghcr.io/telark/charts/telark:$VERSION --owner telark \
+  --signer-workflow telark/telark/.github/workflows/build-charts.yaml
+gh attestation verify telark_${VERSION}_linux_amd64.tar.gz --owner telark \
+  --signer-workflow telark/telark/.github/workflows/release-cli.yaml
+```
+
+The cosign signatures of the charts and `checksums.txt` come from jobs in `release-charts.yaml`, so they keep the identity `telark install` checks.
 
 ## Repository settings the workflows rely on
 
-The build and release workflows push version-bump commits to the branch they run from and hold registry credentials (`GITHUB_TOKEN` with `packages: write` pushes the images to `ghcr.io/telark`) and `id-token: write` (cosign). The repository defines no GitHub environments, so nothing in the workflows asks for an approval; these settings are what keep them safe:
+The workflows push bump commits and hold `GITHUB_TOKEN` with `packages: write` and `id-token: write`; no GitHub environments exist, so nothing asks for approval. Set:
 
-- **Protect `main`**: require the CI checks and a CODEOWNERS review on pull requests, block force pushes and deletion. The bump commits are pushed with `GITHUB_TOKEN`, so either allow `github-actions[bot]` to bypass the pull-request rule or move the bumps to a bot branch merged by pull request.
-- **Protect the release tags**: a tag ruleset on `refs/tags/v*` that blocks moving and deleting them, with only maintainers as bypass. telark's signature names its tag, so a tag must never point at other code once a chart is signed from it, and *Release · Publish Charts* fails first when no such ruleset is active. The ruleset can't restrict creating tags: the bump run pushes the tag with `GITHUB_TOKEN`, and GitHub refuses the GitHub Actions app as a bypass actor. Since the workflow can be started on any existing tag, whoever can create a `v*` tag can have it sign a chart the CLI trusts, which is why write access stays with maintainers (below). Create the ruleset once, with your user id from `gh api user --jq .id`:
+- **Protect `main`:** require CI checks and a CODEOWNERS review, block force pushes and deletion, and let `github-actions[bot]` bypass the pull-request rule (bumps use `GITHUB_TOKEN`) or bump through a bot branch.
+- **Protect the release tags:** a ruleset on `refs/tags/v*` blocking moving and deleting, maintainers only as bypass (*Release · Publish Charts* fails first without it). Creation can't be restricted (the bump run pushes tags, and GitHub refuses the Actions app as bypass actor), so keep write access with maintainers: whoever creates a `v*` tag can make it sign a chart the CLI trusts. Create it once, with your user id from `gh api user --jq .id`:
 
   ```sh
   gh api -X POST repos/telark/telark/rulesets --input - <<'EOF'
@@ -225,5 +184,5 @@ The build and release workflows push version-bump commits to the branch they run
    "bypass_actors": [{"actor_id": <your user id>, "actor_type": "User", "bypass_mode": "always"}]}
   EOF
   ```
-- **Restrict who can run workflows**: `workflow_dispatch` runs with the repository's secrets from any branch a writer names, so keep write access to maintainers. To require an approval per run, create an environment (Settings → Environments, for example `release`) with required reviewers and add `environment: release` to the build and release jobs.
-- **`HOMEBREW_TAP_TOKEN`**: a fine-grained token on `telark/homebrew-tap` only, with contents read and write, as an Actions secret of this repository. The `cli` job writes the cask with it. Set it before the first release with the CLI: without it the job fails and the release stays a draft.
+- **Workflow runs:** `workflow_dispatch` runs with the repository's secrets from any branch a writer names. For an approval per run, use an environment (for example `release`) with required reviewers and `environment: release` on the build and release jobs.
+- **`HOMEBREW_TAP_TOKEN`:** an Actions secret, a fine-grained token on `telark/homebrew-tap` only, contents read and write. Without it the `cli` job fails and the release stays a draft.

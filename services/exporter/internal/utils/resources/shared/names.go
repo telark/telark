@@ -5,11 +5,10 @@ import (
 	"slices"
 	"strings"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	metadata "github.com/telark/telark/internal/data/metadata/base"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/utils/concurrency"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
@@ -19,7 +18,7 @@ import (
 // The caller holds the lock until its write lands, so two parallel writes of one
 // name cannot both pass. A body that keeps the current name is not checked and takes no lock.
 func ReserveNameOrRespond(
-	w http.ResponseWriter, md metadata.Metadata, body map[string]any, current string, takenErr dataerrors.Error,
+	w http.ResponseWriter, md v1alpha1.Metadata, body map[string]any, current string, takenErr dataerrors.Error,
 ) (unlock func(), ok bool) {
 	name, isString := body[constants.FieldName].(string)
 	if !isString || strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(current)) {
@@ -35,16 +34,16 @@ func ReserveNameOrRespond(
 	}
 	lock.Unlock()
 	if err != nil {
-		responseutils.LogAndSendResponse(w, sharedutils.StatusForK8sError(err), response.OperationError, err.Error(), nil, err)
+		response.LogAndSendResponse(w, sharedutils.StatusForK8sError(err), response.OperationError, err.Error(), nil, err)
 		return nil, false
 	}
-	responseutils.SendResponse(w, http.StatusConflict, response.OperationAlreadyExists, string(takenErr), nil)
+	response.SendResponse(w, http.StatusConflict, response.OperationAlreadyExists, string(takenErr), nil)
 	return nil, false
 }
 
 // Names compare trimmed and case-insensitively, as the dashboard does. A record being
 // deleted holds no name, nor does a role kept as Deleted, which the dashboard hides.
-func nameTaken(md metadata.Metadata, name string) (bool, error) {
+func nameTaken(md v1alpha1.Metadata, name string) (bool, error) {
 	list, err := sharedutils.ListResources(md, constants.ErrInvalidListOrEmptyItems)
 	if err != nil {
 		return false, err

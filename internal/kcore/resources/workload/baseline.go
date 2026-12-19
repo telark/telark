@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	"github.com/telark/telark/internal/kcore/resilience/timeout"
+	"github.com/telark/telark/internal/kcore/resilience"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -47,7 +47,7 @@ func ReadMetricsBaseline(namespace, kind, name string) application.MetricsBaseli
 	if err != nil {
 		return zeroMetricsBaseline()
 	}
-	ctx, cancel := timeout.ContextWithTimeoutCause(constants.WorkloadGetTimeout)
+	ctx, cancel := resilience.ContextWithTimeoutCause(constants.WorkloadGetTimeout)
 	defer cancel()
 
 	switch kind {

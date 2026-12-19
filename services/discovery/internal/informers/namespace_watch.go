@@ -7,7 +7,8 @@ import (
 	"strings"
 	"time"
 
-	kcoredynamic "github.com/telark/telark/internal/kcore/informers/dynamic"
+	"github.com/telark/telark/internal/api/logger"
+	kcoreinformers "github.com/telark/telark/internal/kcore/informers"
 	"github.com/telark/telark/internal/kcore/resources/core"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"
@@ -73,7 +74,7 @@ func (m *Manager) runNamespaceInformerLoop(
 	resync time.Duration,
 	ns string,
 ) {
-	factory := kcoredynamic.NewNamespacedInformerFactory(dyn, resync, ns)
+	factory := kcoreinformers.NewNamespacedInformerFactory(dyn, resync, ns)
 	syncers := make([]cache.InformerSynced, constants.DefaultInitValue, len(m.watchGVRs))
 	for i := range m.watchGVRs {
 		inf := m.attachInformer(factory, ns, m.watchGVRs[i])
@@ -82,7 +83,7 @@ func (m *Manager) runNamespaceInformerLoop(
 	factory.Start(ctx.Done())
 	start := time.Now()
 	_ = cache.WaitForCacheSync(ctx.Done(), syncers...)
-	constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Info(fmt.Sprintf(
+	logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Info(fmt.Sprintf(
 		string(constants.InfoInformerNamespaceSynced), ns, len(syncers), time.Since(start).Round(time.Millisecond),
 	))
 	<-ctx.Done()
@@ -107,4 +108,5 @@ func (m *Manager) removeInformersForNamespace(ns string) {
 			delete(m.informers, k)
 		}
 	}
+	m.forgetGroups(ns)
 }

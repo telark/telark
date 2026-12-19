@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"

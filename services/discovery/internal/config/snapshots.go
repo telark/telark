@@ -4,7 +4,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	cfgclient "github.com/telark/telark/internal/rest/clients/config"
+	cfgclient "github.com/telark/telark/internal/api/clients/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 

@@ -26,7 +26,7 @@ import { useKeyedRead } from '../../hooks/useKeyedRead';
 import type { RegistryAccess, SecretRef } from '../../models/images';
 import { copyWithToast, failureText, isSecretName } from '../../utils/images';
 
-const EDIT = ACTION_PERMISSIONS.settings.editRegistrySecret;
+const EDIT = ACTION_PERMISSIONS.settings.editImageSettings;
 const VIEW_APPLICATIONS = ACTION_PERMISSIONS.applications.view;
 const VIEW_INSIGHTS = ACTION_PERMISSIONS.insights.view;
 const READ_KEY = 'registry';
@@ -103,7 +103,7 @@ const RegistryAccessForm: React.FC<{ access: RegistryAccess; onSaved: () => void
   onSaved,
 }) => {
   const { message } = AntdApp.useApp();
-  const canEdit = usePermission(EDIT.scope, EDIT.level);
+  const canEdit = usePermission(EDIT.scope, EDIT.level, EDIT.deny);
   const { namespaces, failed } = useNamespaces();
   const saved = access.secret;
   // Unset until the first edit, so the form follows what the server holds.

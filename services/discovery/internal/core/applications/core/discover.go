@@ -8,9 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/telark/telark/internal/kcore/resources/autoscaling"
 	"github.com/telark/telark/internal/kcore/resources/core"
-	"github.com/telark/telark/internal/kcore/resources/networking"
 	"github.com/telark/telark/internal/kcore/resources/workload"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	apputils "github.com/telark/telark/services/discovery/internal/core/applications/history/utils"
@@ -248,14 +246,14 @@ var kindFetchers = map[string]kindFetcher{
 	appshared.KindCronJob: enrichByNs(workload.GetCronJobsByNamespace, func(c *batchv1.CronJob, r *enrichResult) {
 		r.spec = podSpecCopy(c.Spec.JobTemplate.Spec.Template.Spec)
 	}),
-	appshared.KindService:                 enrichByNs(networking.GetServicesByNamespace, serviceMappingsOf),
+	appshared.KindService:                 enrichByNs(core.GetServicesByNamespace, serviceMappingsOf),
 	appshared.KindConfigMap:               enrichByNs(core.GetConfigMapsByNamespace, nil),
 	appshared.KindSecret:                  enrichByNs(core.GetSecretsByNamespace, nil),
 	appshared.KindServiceAccount:          enrichByNs(core.GetServiceAccountsByNamespace, nil),
 	appshared.KindPersistentVolumeClaim:   enrichByNs(core.GetPersistentVolumeClaimsByNamespace, nil),
-	appshared.KindNetworkPolicy:           enrichByNs(networking.GetNetworkPoliciesByNamespace, nil),
-	appshared.KindIngress:                 enrichByNs(networking.GetIngressesByNamespace, ingressRulesOf),
-	appshared.KindHorizontalPodAutoscaler: enrichByNs(autoscaling.GetHorizontalPodAutoscalersByNamespace, nil),
+	appshared.KindNetworkPolicy:           enrichByNs(core.GetNetworkPoliciesByNamespace, nil),
+	appshared.KindIngress:                 enrichByNs(core.GetIngressesByNamespace, ingressRulesOf),
+	appshared.KindHorizontalPodAutoscaler: enrichByNs(core.GetHorizontalPodAutoscalersByNamespace, nil),
 }
 
 func fetchByNamespaceKindSync(ns, kind string) map[string]enrichResult {

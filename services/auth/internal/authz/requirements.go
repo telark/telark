@@ -1,12 +1,12 @@
 package authz
 
 import (
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/base"
-	autheps "github.com/telark/telark/internal/rest/endpoints/auth"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	statuseps "github.com/telark/telark/internal/rest/endpoints/status"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	autheps "github.com/telark/telark/internal/api/endpoints/auth"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	statuseps "github.com/telark/telark/internal/api/endpoints/status"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/internal/x-ware/authz"
 )
 

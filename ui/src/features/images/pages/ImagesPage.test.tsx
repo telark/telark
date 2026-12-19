@@ -34,7 +34,9 @@ import {
   buildImageInventory,
   buildImageRepository,
   buildRepositorySummary,
+  buildScanTotals,
 } from '../../../test/factories/images';
+import { SCAN_TEXTS } from '../constants/scan';
 import { IMAGE_DETAIL_TEXTS, IMAGES_CONFIG, IMAGES_TEXTS as T } from '../constants/images';
 import type { ImageAppRef, ImageInventory } from '../models/images';
 import ImagesPage from './ImagesPage';
@@ -120,7 +122,9 @@ describe('ImagesPage', () => {
 
     expect(await screen.findByTitle(repo(API))).toHaveTextContent('team/payments-api');
     expect(rowNames()).toEqual([repo(WORKER), repo(API)]);
-    for (const column of Object.values(T.COLUMNS).filter((c) => c !== T.COLUMNS.HEALTH)) {
+    for (const column of Object.values(T.COLUMNS).filter(
+      (c) => c !== T.COLUMNS.HEALTH && c !== T.COLUMNS.VULNERABILITIES,
+    )) {
       expect(screen.getByRole('columnheader', { name: column })).toBeInTheDocument();
     }
     const api = screen.getByRole('row', { name: new RegExp(API) });
@@ -140,6 +144,31 @@ describe('ImagesPage', () => {
     expect(within(worker).getByText(T.PUBLIC)).toBeInTheDocument();
     expect(within(worker).getByText(IMAGE_DETAIL_TEXTS.USAGE.NONE)).toBeInTheDocument();
     expect(screen.queryByText(T.TRUNCATED)).not.toBeInTheDocument();
+  });
+
+  it('shows the worst version of each scanned repository and filters by severity', async () => {
+    setLayoutWidth(1920);
+    const scan = {
+      scanned: 1,
+      pending: 1,
+      failed: 0,
+      unsupported: 0,
+      skipped: 0,
+      worst: buildScanTotals({ critical: 2 }),
+    };
+    const { user } = await renderPage(
+      buildImageInventory([{ ...ROWS[0], scan }, ROWS[1]], {
+        scanning: { available: true, enabled: true },
+      }),
+    );
+    await screen.findByTitle(repo(API));
+    expect(screen.getByRole('columnheader', { name: T.COLUMNS.VULNERABILITIES })).toBeVisible();
+    expect(screen.getByText(SCAN_TEXTS.PARTIAL(1, 2))).toBeInTheDocument();
+    expect(screen.getByText(SCAN_TEXTS.PENDING)).toBeInTheDocument();
+
+    await applyFilters(user, { [T.FILTER.BY_SEVERITY]: SCAN_TEXTS.SEVERITY.CRITICAL });
+
+    await waitFor(() => expect(rowNames()).toEqual([repo(WORKER)]));
   });
 
   it('warns when the inventory was cut at its limit', async () => {
@@ -348,7 +377,7 @@ describe('ImagesPage', () => {
 
     await open(user, row);
 
-    expect(currentLocation()).toBe(`/images/repository?name=${encodeURIComponent(repo(API))}`);
+    expect(currentLocation()).toBe('/inventory/repository?name=payments-api');
   });
 
   it('opens the registry link without opening the row', async () => {
@@ -363,7 +392,7 @@ describe('ImagesPage', () => {
   it('shows the no-access card and asks nothing without the images scope', async () => {
     signIn(LEDGER);
     const list = mockInventory(buildImageInventory(ROWS));
-    renderApp(<AppRoutes />, { route: '/images', seed: seedWithoutScope('images') });
+    renderApp(<AppRoutes />, { route: '/inventory', seed: seedWithoutScope('images') });
 
     expect(
       await screen.findByText(NO_PERMISSION_CONSTANTS.LABELS.TITLE(MENU_LABELS.IMAGES)),
@@ -386,8 +415,8 @@ describe('ImagesPage', () => {
   });
 
   it.each([
-    ['list', '/images', 'team/payments-api'],
-    ['detail', `/images/repository?name=${encodeURIComponent(repo(API))}`, 'History'],
+    ['list', '/inventory', 'team/payments-api'],
+    ['detail', '/inventory/repository?name=payments-api', 'History'],
   ])('opens the %s page from its route with the images scope', async (_page, route, text) => {
     signIn(LEDGER);
     mockInventory(buildImageInventory(ROWS));
@@ -523,6 +552,32 @@ const userEndpoints = (id: string) => ({
 const SERVER_SETTINGS = { timezone: 'Europe/Paris', theme: 'light' };
 
 describe('ImagesPage cards', () => {
+  const SCANNED = {
+    scanned: 1,
+    pending: 1,
+    failed: 0,
+    unsupported: 0,
+    skipped: 0,
+    worst: buildScanTotals({ critical: 2 }),
+  };
+
+  it.each([
+    ['on', { available: true, enabled: true }, true],
+    ['off', { available: true, enabled: false }, false],
+  ])(
+    'shows each card its scan result only while scanning is %s',
+    async (_case, scanning, shown) => {
+      signIn();
+      await renderPage(buildImageInventory([{ ...ROWS[0], scan: SCANNED }, ROWS[1]], { scanning }));
+      await card(repo(API));
+
+      const { COUNT, SEVERITY, PARTIAL, PENDING } = SCAN_TEXTS;
+      for (const text of [COUNT(2, SEVERITY.CRITICAL), PARTIAL(1, 2), PENDING]) {
+        expect(screen.queryByText(text) !== null).toBe(shown);
+      }
+    },
+  );
+
   it('opens on the cards, each with its registry, versions, applications, memory and pull secret', async () => {
     signIn();
     const { user } = await renderPage(buildImageInventory(WITH_APPS));
@@ -573,7 +628,19 @@ describe('ImagesPage cards', () => {
 
     await open(user);
 
-    expect(currentLocation()).toBe(`/images/repository?name=${encodeURIComponent(repo(WORKER))}`);
+    expect(currentLocation()).toBe('/inventory/repository?name=billing-worker');
+  });
+
+  it('opens a repository from the space beside its application pills', async () => {
+    signIn();
+    const { user } = await renderPage(buildImageInventory(WITH_APPS));
+    await card(repo(API));
+    const [pill] = screen.getAllByRole('link', { name: 'Checkout' });
+    const pillRow = screen.getAllByRole('none').findLast((box) => box.contains(pill));
+
+    await user.click(pillRow as HTMLElement);
+
+    expect(currentLocation()).toMatch(/^\/inventory\/repository\?name=/);
   });
 
   it('counts the running versions on a card whose tags give no order', async () => {

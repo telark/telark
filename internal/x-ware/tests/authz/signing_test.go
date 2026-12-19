@@ -3,7 +3,7 @@ package authz
 import (
 	"testing"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
+	"github.com/telark/telark/internal/api/constants"
 	"github.com/telark/telark/internal/x-ware/authz"
 )
 
@@ -74,7 +74,7 @@ func TestUnsignableEntriesAreNotTrusted(t *testing.T) {
 		t.Fatal(signFailed)
 	}
 
-	for _, blank := range []string{dataconstants.EmptyString, " \n"} {
+	for _, blank := range []string{constants.EmptyString, " \n"} {
 		if _, ok := authz.SignRedisEntry(blank, signedBinding, signedPayload); ok {
 			t.Errorf("signing succeeded with the key %q", blank)
 		}

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	authenticationclient "k8s.io/client-go/kubernetes/typed/authentication/v1"
 )
 
@@ -60,6 +60,13 @@ type (
 		verdicts map[[sha256.Size]byte]serviceVerdict
 	}
 )
+
+// RequestVerifier checks the signatures of SignRequest. It remembers them in memory, so a restart forgets them.
+type RequestVerifier struct {
+	key  string
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
 
 type Resolver interface {
 	UserIDForToken(token string) (string, error)

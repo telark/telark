@@ -8,10 +8,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/data/metadata/base"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	kcoredynamic "github.com/telark/telark/internal/kcore/informers/dynamic"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	kcoreinformers "github.com/telark/telark/internal/kcore/informers"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -21,7 +21,7 @@ import (
 )
 
 var (
-	lg           = constants.GetLogger(constants.PrefixInformers)
+	lg           = logger.GetLogger(constants.PrefixInformers)
 	applications atomic.Pointer[Source]
 )
 
@@ -78,7 +78,7 @@ func RunApplications(ctx context.Context, dyn dynamic.Interface, changed func())
 }
 
 type mirror struct {
-	md        base.Metadata
+	md        metadata.Metadata
 	install   func(k8scache.Store, k8scache.InformerSynced)
 	changed   func()
 	synced    messages.Message
@@ -86,7 +86,7 @@ type mirror struct {
 }
 
 func runMirror(ctx context.Context, dyn dynamic.Interface, m mirror) {
-	factory := kcoredynamic.NewNamespacedInformerFactory(dyn, constants.InformerNoResync, m.md.Namespace)
+	factory := kcoreinformers.NewNamespacedInformerFactory(dyn, constants.InformerNoResync, m.md.Namespace)
 	informer := factory.ForResource(schema.GroupVersionResource{
 		Group:    m.md.BaseGroup,
 		Version:  m.md.Version,

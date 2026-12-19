@@ -3,14 +3,14 @@ package shared
 import (
 	"errors"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	metadata "github.com/telark/telark/internal/data/metadata/base"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 func FindResourceBySpecField(
-	resourceMetadata metadata.Metadata,
+	resourceMetadata v1alpha1.Metadata,
 	listFormatErr dataerrors.Error,
 	fieldName string,
 	fieldValue string,
@@ -33,7 +33,7 @@ func FindResourceBySpecField(
 }
 
 func CheckFieldValueExists(
-	resourceMetadata metadata.Metadata,
+	resourceMetadata v1alpha1.Metadata,
 	listFormatErr dataerrors.Error,
 	fieldName string,
 	fieldValue string,

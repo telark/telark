@@ -133,6 +133,12 @@ func (c Counters) add(ref PodRef, s sample) {
 		return
 	}
 	name := s.labels[constants.KubeletLabelContainer]
+	if name == constants.EmptyString && (s.name == constants.MetricFSReads || s.name == constants.MetricFSWrites) {
+		if pod.IO == nil {
+			pod.IO = &ContainerCounters{}
+		}
+		pod.IO.add(s)
+	}
 	if name == constants.EmptyString || name == constants.KubeletPauseContainer {
 		return
 	}

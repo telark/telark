@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/internal/x-ware/async"
-	"github.com/telark/telark/services/exporter/internal/constants"
 	notifstorage "github.com/telark/telark/services/exporter/internal/redis/notifications"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 )
 
 const (
@@ -17,7 +17,7 @@ const (
 	logEmitFailed         = "notification emit failed: type=%s err=%v"
 )
 
-var lg = constants.GetLogger(loggerPrefix)
+var lg = logger.GetLogger(loggerPrefix)
 
 func Emit(n notiftypes.Notification) {
 	async.Dispatch(emitSyncWith(n))

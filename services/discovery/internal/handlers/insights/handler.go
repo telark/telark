@@ -7,9 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	appresource "github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/insightsindex"
 	"github.com/telark/telark/services/discovery/internal/discovery/cache"
@@ -35,7 +34,7 @@ type Response struct {
 func GetApplicationsInsights(w http.ResponseWriter, r *http.Request) {
 	keys := parseAppKeys(r.URL.Query().Get(appsParam))
 	if len(keys) > constants.InsightsReadMaxApps {
-		responseutils.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
+		response.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
 			fmt.Sprintf(string(constants.ErrInsightsTooManyApps), constants.InsightsReadMaxApps), nil, nil)
 		return
 	}
@@ -50,24 +49,30 @@ func GetApplicationsInsights(w http.ResponseWriter, r *http.Request) {
 	}
 
 	excluded := tcfghelper.FetchExcludedNamespaces(ctx)
+	wanted := make([]string, constants.DefaultInitValue, len(keys))
+	namespaces := make([]string, constants.DefaultInitValue, len(keys))
+	cacheKeys := make([]string, constants.DefaultInitValue, len(keys))
 	for _, key := range keys {
 		namespace, name, ok := splitAppKey(key)
 		if !ok || slices.Contains(excluded, namespace) {
 			continue
 		}
-		insights, err := cache.GetInsights(ctx, rdb, namespace, name)
-		if err != nil || insights == nil {
-			out.Pending = append(out.Pending, key)
+		wanted, namespaces = append(wanted, key), append(namespaces, namespace)
+		cacheKeys = append(cacheKeys, cache.CacheKey(namespace, name))
+	}
+	for i, insights := range cache.GetInsights(ctx, rdb, cacheKeys) {
+		if insights == nil {
+			out.Pending = append(out.Pending, wanted[i])
 			continue
 		}
 		// Version stays the stored one: the UI compares it with stream events to decide a refetch.
 		insights.Insights = slices.DeleteFunc(insights.Insights, func(card appresource.Insight) bool {
-			return slices.Contains(excluded, insightsindex.WorkloadNamespace(&card, namespace))
+			return slices.Contains(excluded, insightsindex.WorkloadNamespace(&card, namespaces[i]))
 		})
-		out.Results[key] = insights
+		out.Results[wanted[i]] = insights
 	}
 
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess,
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess,
 		string(constants.InfoInsightsRead), out, nil)
 }
 

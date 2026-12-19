@@ -17,11 +17,11 @@ import (
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"
@@ -78,7 +78,7 @@ func newSigner(t *testing.T, name string) signer {
 	return signer{priv: priv, credential: base64.RawURLEncoding.EncodeToString([]byte(name))}
 }
 
-// The COSE key as authData carries it, followed by trailing, as passkeys stored before 0.1.2 can be. The map's
+// The COSE key as authData carries it, followed by trailing extension bytes. The map's
 // encoding order varies, so a test takes the key once.
 func (s signer) publicKey(t *testing.T, trailing ...byte) string {
 	t.Helper()
@@ -105,7 +105,7 @@ func (s signer) assertion(t *testing.T, flags byte, ceremony string, binding [sh
 	rpIDHash := sha256.Sum256([]byte("telark.example.com"))
 	authData := binary.BigEndian.AppendUint32(append(rpIDHash[:], flags), one)
 	clientData, err := json.Marshal(map[string]any{"type": ceremony,
-		"challenge": enc(append(make([]byte, dataconstants.ChallengeRandomBytes), binding[:]...)), "origin": "https://telark.example.com"})
+		"challenge": enc(append(make([]byte, apiconstants.ChallengeRandomBytes), binding[:]...)), "origin": "https://telark.example.com"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func (c coSign) send(t *testing.T) *httptest.ResponseRecorder {
 func sendAdd(t *testing.T, body, generation string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, addPath, strings.NewReader(body))
-	r.Header.Set(dataconstants.HeaderAuthGeneration, generation)
+	r.Header.Set(apiconstants.HeaderAuthGeneration, generation)
 	return serve(t, r.WithContext(xauthz.WithIdentity(r.Context(), internal)))
 }
 
@@ -189,8 +189,8 @@ func pinnedPasskeys(t *testing.T, client *dynamicfake.FakeDynamicClient) int {
 	}))
 }
 
-// A passkey an anchored one signed for joins the anchor and is stored, whether the anchored key is stored as today or
-// with the extension bytes a passkey from before 0.1.2 can carry after it.
+// A passkey an anchored one signed for joins the anchor and is stored, whether the anchored key is stored alone or
+// followed by extension bytes.
 func TestCoSignedPasskeyJoinsTheAnchor(t *testing.T) {
 	for name, anchoredKey := range map[string]func(*testing.T, signer) string{
 		"an anchored key as stored today":         asStored,

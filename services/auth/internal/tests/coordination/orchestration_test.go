@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/resources/finalizers"
-	resourcesshared "github.com/telark/telark/internal/data/resources/shared"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/finalizers"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -43,7 +44,7 @@ func fastConfig() config.CleanupConfig {
 }
 
 func newReconciler(cfg config.CleanupConfig) *cleanupctrl.Reconciler {
-	return cleanupctrl.NewReconciler(cfg, cleanupctrl.DefaultTargets(), constants.GetLogger(constants.LoggerPrefixCleanup))
+	return cleanupctrl.NewReconciler(cfg, cleanupctrl.DefaultTargets(), logger.GetLogger(constants.LoggerPrefixCleanup))
 }
 
 // Bootstrap wires the whole cleanup system — a stream + consumer group per
@@ -63,7 +64,7 @@ func TestBootstrap(t *testing.T) {
 	}
 
 	res, err := sys.Ingress.Enqueue(context.Background(), cleanup.EnqueueRequest{
-		ResourceType: finalizers.ResourceTypeUsers, ResourceID: "u1",
+		ResourceType: v1alpha1.PluralUsers, ResourceID: "u1",
 	})
 	if err != nil || !res.Enqueued {
 		t.Fatalf("ingress enqueue = (%+v, %v)", res, err)
@@ -108,7 +109,7 @@ func TestSweeperRestoresMissingFinalizer(t *testing.T) {
 	cfg := fastConfig()
 	cfg.ListTimeout, cfg.PatchTimeout = time.Second, time.Second
 	deleting := "2026-01-01T00:00:00Z"
-	views := []resourcesshared.CleanupView{
+	views := []finalizers.CleanupView{
 		{Name: "stripped"},
 		{Name: "kept", Finalizers: []string{finalizers.UserCleanup}},
 		{Name: "gone", DeletionTimestamp: &deleting},
@@ -125,9 +126,9 @@ func TestSweeperRestoresMissingFinalizer(t *testing.T) {
 		mu.Unlock()
 		_, _ = w.Write([]byte(`{"status":200}`))
 	}))
-	stream := cleanup.NewStreamOps(xwareredis.NewStreamClient(rdb), finalizers.ResourceTypeUsers, cfg.StreamMaxLen, cfg.XClaimMinIdle)
-	ingress := cleanup.NewIngress(map[string]*cleanup.StreamOps{finalizers.ResourceTypeUsers: stream}, cleanup.NewDedup(rdb, cfg.DedupTTL))
-	sweeper := cleanup.NewSweeper(cfg, finalizers.ResourceTypeUsers, ingress)
+	stream := cleanup.NewStreamOps(xwareredis.NewStreamClient(rdb), v1alpha1.PluralUsers, cfg.StreamMaxLen, cfg.XClaimMinIdle)
+	ingress := cleanup.NewIngress(map[string]*cleanup.StreamOps{v1alpha1.PluralUsers: stream}, cleanup.NewDedup(rdb, cfg.DedupTTL))
+	sweeper := cleanup.NewSweeper(cfg, v1alpha1.PluralUsers, ingress)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()

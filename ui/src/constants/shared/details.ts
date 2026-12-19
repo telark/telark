@@ -18,20 +18,6 @@ export const SHARED_DETAILS_CONSTANTS = {
       display: 'flex',
     },
   },
-  SYNC: {
-    POLLING: {
-      INTERVAL_MS: 250,
-      MAX_WAIT_MS: 4000,
-    },
-    MESSAGE_DURATIONS: {
-      LOADING: 0,
-      SUCCESS: 2,
-      ERROR: 3,
-    },
-    DEFAULT_SYNC_EFFECT: 'NoUpdate',
-    POLLING_EFFECTS: ['Deleted', 'NotFound'] as const,
-    TIMEOUT_MESSAGE: 'Taking a bit longer than usual. Please try again in a moment.',
-  },
   MESSAGES: {
     LOADING: 'Loading...',
   },

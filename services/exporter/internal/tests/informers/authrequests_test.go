@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	authmetadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/authrequest"
+	authmetadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/authrequest"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"

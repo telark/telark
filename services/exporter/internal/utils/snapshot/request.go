@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	derrs "github.com/telark/telark/internal/data/errors"
-	restsnapshot "github.com/telark/telark/internal/rest/clients/snapshots"
+	restsnapshot "github.com/telark/telark/internal/api/clients/snapshots"
+	derrs "github.com/telark/telark/internal/api/errors"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	"github.com/telark/telark/services/exporter/internal/utils/artifact"

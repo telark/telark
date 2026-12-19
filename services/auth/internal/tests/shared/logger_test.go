@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/telark/telark/internal/data/logger"
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
 

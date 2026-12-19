@@ -9,7 +9,8 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
-	authdata "github.com/telark/telark/internal/data/auth"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/auth/internal/bootstrap"
 	"github.com/telark/telark/services/auth/internal/constants"
 	"github.com/telark/telark/services/auth/internal/helpers/auth"
@@ -17,7 +18,7 @@ import (
 	webauthnhelper "github.com/telark/telark/services/auth/internal/helpers/webauthn"
 )
 
-var lg = constants.GetLogger(constants.LoggerPrefixHandler)
+var lg = logger.GetLogger(constants.LoggerPrefixHandler)
 
 func LoginStart(w http.ResponseWriter, r *http.Request) {
 	var req LoginStartRequest

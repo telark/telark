@@ -30,9 +30,6 @@ const (
 	KeyStatus            = "status"
 	DashboardPlaceholder = "<dashboard-url>"
 	SealedKeyBytes       = 32
-	// The command a release older than 0.3.0 runs instead, in the auth pod.
-	OldEnrollCommand = "kubectl exec -n %s deploy/telark-auth-service -- ./main break-glass --email %s --enroll"
-	OldStatusCommand = "kubectl exec -n %s deploy/telark-auth-service -- ./main break-glass --email " + PlaceholderEmail
 )
 
 const (
@@ -50,13 +47,10 @@ const (
 	MsgWaitingPasskey  = "Waiting for the passkey\n"
 	MsgStatusPinned    = "The bootstrap account is %s, pinned since %s.\n"
 	MsgStatusUnpinned  = "The bootstrap account isn't pinned yet: run `telark auth enroll --email " + PlaceholderEmail + "`.\n"
-	MsgStatusRequest   = "Newest request: %s, %s, %s, opened %s.\n"
-	MsgStatusRequestBy = "Newest request: %s, %s, %s, opened %s by %s.\n"
+	MsgStatusRequest   = "Newest request: %s, %s, %s, opened %s by %s.\n"
 	MsgStatusNoRequest = "No request has been opened.\n"
 	MsgKindRecover     = "recover %s"
 	MsgKindReplace     = "make %s the bootstrap account"
-	ErrNoAuthRequests  = "this Telark serves no AuthRequest objects, so it is older than 0.3.0: run `%s` instead"
-	ErrReadAPI         = "read the telark.io API: %w"
 	ErrWhoAmI          = "read your Kubernetes username: %w"
 	ErrCreateRequest   = "create the AuthRequest: %w"
 	ErrReadStatus      = "read TelarkConfig default: %w"

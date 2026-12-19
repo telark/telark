@@ -1,7 +1,7 @@
 package role
 
 import (
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	rolepriority "github.com/telark/telark/services/exporter/internal/utils/compute/role/priority"
 	roleversion "github.com/telark/telark/services/exporter/internal/utils/compute/role/version"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"

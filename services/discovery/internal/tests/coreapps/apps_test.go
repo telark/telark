@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/core"
 )
@@ -13,7 +13,7 @@ import (
 // response is well-formed and empty — this walks the assembly entry point
 // without reaching Kubernetes.
 func TestGetApplicationsEmpty(t *testing.T) {
-	// No options: nothing is published or snapshotted, and the prewarm ones dial NATS for up to 30 s.
+	// No options: nothing is published or snapshotted.
 	resp := core.GetApplications(context.Background(), nil, nil, core.GetApplicationsOptions{})
 	data, ok := resp.Data.(appresource.ResponseData)
 	if !ok {

@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/application"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/internal/x-ware/async"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/discovery/internal/clients"
@@ -32,8 +32,7 @@ import (
 	"k8s.io/client-go/util/workqueue"
 
 	kcoreapi "github.com/telark/telark/internal/kcore/crds/api"
-	crdview "github.com/telark/telark/internal/kcore/crds/view"
-	kcorefactory "github.com/telark/telark/internal/kcore/informers/factory"
+	"github.com/telark/telark/internal/kcore/informers"
 	kcorek8s "github.com/telark/telark/internal/kcore/k8sclient"
 	kcoreshared "github.com/telark/telark/internal/kcore/shared"
 )
@@ -85,7 +84,7 @@ func (c *Controller) Run(ctx context.Context) {
 	queue := workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[string]())
 	factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(
 		c.dyn,
-		kcorefactory.JitteredResync(dconfig.RollbackInformerResync(), dconfig.InformerResyncJitterFraction()),
+		informers.JitteredResync(constants.RollbackInformerResyncSec*time.Second, constants.InformerResyncJitterFraction),
 		metav1.NamespaceAll,
 		nil,
 	)
@@ -109,13 +108,13 @@ func (c *Controller) Run(ctx context.Context) {
 }
 
 func (c *Controller) initClients() error {
-	qps, burst := dconfig.RollbackK8sClientRateLimit()
-	dyn, err := kcorek8s.NewDynamicClientWithRateLimit(qps, burst)
+	dyn, err := kcorek8s.NewDynamicClientWithRateLimit(constants.RollbackK8sClientQPS, constants.RollbackK8sClientBurst)
 	if err != nil {
 		return err
 	}
 	c.dyn = dyn
-	logger.Info(fmt.Sprintf(string(constants.InfoRollbackClientBudget), qps, burst))
+	logger.Info(fmt.Sprintf(string(constants.InfoRollbackClientBudget),
+		constants.RollbackK8sClientQPS, constants.RollbackK8sClientBurst))
 	c.mapper = kcorek8s.NewDeferredRESTMapper(c.kubeClient)
 	return nil
 }
@@ -718,7 +717,7 @@ func appendHistoryChangeLog(
 }
 
 func extractSpec(cr *unstructured.Unstructured) (*application.Application, error) {
-	view := crdview.ToView(cr, v1alpha1.ApplicationMetadata)
+	view := kcoreapi.ToView(cr, v1alpha1.ApplicationMetadata)
 	if view == nil {
 		return nil, errors.New(string(constants.ErrRollbackMissingSpec))
 	}

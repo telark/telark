@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	userresource "github.com/telark/telark/internal/data/resources/user"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhandler "github.com/telark/telark/services/auth/internal/handlers/auth"
 	oidchandler "github.com/telark/telark/services/auth/internal/handlers/oidc"
@@ -27,8 +27,8 @@ const (
 
 // The chart's SESSION_COOKIE_HOST_PREFIX value and the one cookie name auth then sets.
 var cookieNames = map[string]string{
-	"false": dataconstants.CookieSession,
-	"true":  dataconstants.CookieSessionHostPrefix + dataconstants.CookieSession,
+	"false": apiconstants.CookieSession,
+	"true":  apiconstants.CookieSessionHostPrefix + apiconstants.CookieSession,
 }
 
 // The session cookie a sign-in answers with, the only one it sets (the bootstrap account's also ends its ceremony
@@ -54,7 +54,7 @@ func TestSignInsSetOnlyTheCookie(t *testing.T) {
 	t.Setenv(constants.EnvRPName, rpName)
 	for hostPrefix, name := range cookieNames {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv(dataconstants.EnvSessionCookieHostPrefix, hostPrefix)
+			t.Setenv(apiconstants.EnvSessionCookieHostPrefix, hostPrefix)
 			t.Run("passkey", func(t *testing.T) {
 				priv := testutil.NewP256Key(t)
 				testutil.StubBackend(t, pinnedDirectory(t, priv, telarkconfig.BootstrapStateCompleted))
@@ -86,7 +86,7 @@ func TestLogoutClearsTheCookie(t *testing.T) {
 			"no session": httptest.NewRequestWithContext(t.Context(), http.MethodPost, testPath, nil),
 		} {
 			t.Run(name+" "+state, func(t *testing.T) {
-				t.Setenv(dataconstants.EnvSessionCookieHostPrefix, hostPrefix)
+				t.Setenv(apiconstants.EnvSessionCookieHostPrefix, hostPrefix)
 				rec := httptest.NewRecorder()
 				authhandler.Logout(rec, req)
 				cookies := rec.Result().Cookies()

@@ -1,29 +1,23 @@
 package api
 
 import (
-	"context"
 	"fmt"
-	"time"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/data/metadata/base"
-	crdutils "github.com/telark/telark/internal/kcore/crds/utils"
-	"github.com/telark/telark/internal/kcore/resilience/timeout"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/shared"
 	"k8s.io/client-go/dynamic"
 )
 
 type preparedCall struct {
-	ctx         context.Context //nolint:containedctx // single-call carrier consumed within callsite.
-	cancel      context.CancelFunc
 	client      dynamic.ResourceInterface
 	errEnvelope shared.KubernetesAPIData
 	ok          bool
 }
 
-func prepareNamed(name string, metadata base.Metadata, opTimeout time.Duration) preparedCall {
-	if vErr := crdutils.ValidateResourceName(name); vErr != nil {
+func prepareNamed(name string, metadata v1alpha1.Metadata) preparedCall {
+	if vErr := ValidateResourceName(name); vErr != nil {
 		return preparedCall{
 			errEnvelope: shared.CreateKubernetesAPIData(
 				shared.StatusBadRequest,
@@ -32,16 +26,15 @@ func prepareNamed(name string, metadata base.Metadata, opTimeout time.Duration) 
 			),
 		}
 	}
-	return prepare(metadata, opTimeout)
+	return prepare(metadata)
 }
 
-func prepare(metadata base.Metadata, opTimeout time.Duration) preparedCall {
-	client, cErr := crdutils.GetResourceClient(metadata)
+func prepare(metadata v1alpha1.Metadata) preparedCall {
+	client, cErr := GetResourceClient(metadata)
 	if cErr != nil {
 		return preparedCall{errEnvelope: shared.HandleClientError(cErr)}
 	}
-	ctx, cancel := timeout.ContextWithTimeoutCause(opTimeout)
-	return preparedCall{ctx: ctx, cancel: cancel, client: client, ok: true}
+	return preparedCall{client: client, ok: true}
 }
 
 func errorEnvelope(tpl errors.Error, name string, err error) shared.KubernetesAPIData {

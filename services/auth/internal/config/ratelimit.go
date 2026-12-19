@@ -3,10 +3,11 @@ package config
 import (
 	"fmt"
 
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
 
-var rateLimitLg = constants.GetLogger(constants.LoggerPrefixAuthService)
+var rateLimitLg = logger.GetLogger(constants.LoggerPrefixAuthService)
 
 func RateLimitPerClient() int64 {
 	return positiveOrDefault(constants.EnvRateLimitPerClient, constants.DefaultRateLimitPerClient)
@@ -27,7 +28,7 @@ func RateLimitTrustedHops() int {
 	return int(hops)
 }
 
-// A zero limit would refuse every start, so only a positive value is taken.
+// A zero limit would refuse every start and zero workers would stop the cleanup, so only a positive value is taken.
 func positiveOrDefault(key string, fallback int64) int64 {
 	value, err := getEnvAsInt64OrDefault(key, fallback)
 	if err != nil || value <= constants.DefaultInitValue {

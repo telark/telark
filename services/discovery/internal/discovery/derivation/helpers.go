@@ -8,25 +8,6 @@ import (
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
-func FirstGroupNameFromLabels(labels map[string]string) string {
-	if labels == nil {
-		return constants.EmptyString
-	}
-	for _, k := range GroupNameLabelKeys {
-		if v := labels[k]; v != constants.EmptyString {
-			return v
-		}
-	}
-	return constants.EmptyString
-}
-
-func GroupNameOrFallback(name string, labels map[string]string) string {
-	if v := FirstGroupNameFromLabels(labels); v != constants.EmptyString {
-		return v
-	}
-	return name
-}
-
 func copyStringSlice(s []string) []string {
 	if s == nil {
 		return []string{}

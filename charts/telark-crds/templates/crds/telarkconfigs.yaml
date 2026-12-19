@@ -104,6 +104,28 @@ spec:
                           type: string
                           maxLength: 253
                           pattern: '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$'
+                    scanning:
+                      type: object
+                      description: Vulnerability scans of the running images. Read only while the chart's scanner is installed (services.scanner.enabled).
+                      properties:
+                        enabled:
+                          type: boolean
+                          default: true
+                          description: whether new images are scanned and stored results are matched again. When false, the last results stay.
+                        rescanIntervalHours:
+                          type: integer
+                          minimum: 1
+                          maximum: 168
+                          default: 24
+                          description: Hours between two refreshes of the vulnerability database, each followed by a match of every stored image, with no pull.
+                        skipRegistries:
+                          type: array
+                          maxItems: 50
+                          description: Registry hosts whose images are never scanned, such as registry.example.com:5000.
+                          items:
+                            type: string
+                            maxLength: 253
+                            pattern: '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?(:[0-9]{1,5})?$'
             status:
               type: object
               properties:

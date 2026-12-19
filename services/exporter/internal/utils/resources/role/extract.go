@@ -3,7 +3,7 @@ package role
 import (
 	"strings"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/applications"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"

@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { Link, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { APP_ROUTES, Endpoints, EMPTY_VALUE } from '../../../constants';
 import { DATA_VIEW_ERROR_CONSTANTS } from '../../../components/shared/dataViewError.constants';
@@ -22,6 +23,8 @@ import {
   buildImageVersion,
   buildRegistryMeta,
   buildRepositorySummary,
+  buildScanSummary,
+  buildScanTotals,
   buildVersionUsage,
   buildWorkloadPull,
   buildWorkloadRef,
@@ -30,9 +33,10 @@ import {
 import { buildImageComparison } from '../../../test/factories/compare';
 import { COMPARE_TEXTS as CT } from '../constants/compare';
 import { IMAGE_DETAIL_TEXTS as T, IMAGES_TEXTS } from '../constants/images';
+import { SCAN_TEXTS } from '../constants/scan';
 import type { ImageRepository } from '../models/images';
 import { versionOptions } from '../utils/compare';
-import { shortDigest } from '../utils/images';
+import { imageDetailsRoute, imageDetailsState, shortDigest } from '../utils/images';
 import ImageDetailPage from './ImageDetailPage';
 
 const NAME = 'registry.example.com/team/checkout';
@@ -89,6 +93,39 @@ describe('ImageDetailPage versions', () => {
     expect(screen.queryByText(T.ORDER_UNKNOWN)).not.toBeInTheDocument();
     expect(screen.getByText(T.USAGE_LEGEND)).toBeInTheDocument();
     expect(read.calls[0].url.searchParams.get('name')).toBe(NAME);
+  });
+
+  it('shows what each version scanned, or why it did not, while scanning is on', async () => {
+    setLayoutWidth(1920);
+    const versions = [
+      buildImageVersion({
+        tags: ['1.3'],
+        scan: buildScanSummary({
+          findings: buildScanTotals({ critical: 2, high: 1 }, { high: 1 }),
+        }),
+      }),
+      buildImageVersion({
+        tags: ['1.2'],
+        scan: buildScanSummary({ state: 'failed', reason: 'timeout', findings: undefined }),
+      }),
+      buildImageVersion({ tags: ['1.1'], scan: buildScanSummary({ findings: buildScanTotals() }) }),
+      buildImageVersion({ tags: ['1.0'] }),
+    ];
+    renderDetail(buildImageRepository({ versions, scanning: { available: true, enabled: true } }));
+
+    const table = await tableIn(await versionsPanel());
+    expect(headersOf(table)).toContain(V.VULNERABILITIES);
+    const [found, failed, clean, pending] = bodyRows(table);
+    const { COUNT, SEVERITY } = SCAN_TEXTS;
+    expect(within(found).getByText(COUNT(2, SEVERITY.CRITICAL))).toBeInTheDocument();
+    expect(within(found).getByText(COUNT(1, SEVERITY.HIGH))).toBeInTheDocument();
+    expect(within(found).getByText(SCAN_TEXTS.TOTAL(3, 1))).toBeInTheDocument();
+    expect(within(failed).getByText(SCAN_TEXTS.FAILED)).toBeInTheDocument();
+    expect(
+      within(failed).getByText(new RegExp(SCAN_TEXTS.REASONS.timeout, 'i')),
+    ).toBeInTheDocument();
+    expect(within(clean).getByText(SCAN_TEXTS.NONE)).toBeInTheDocument();
+    expect(within(pending).getByText(SCAN_TEXTS.PENDING)).toBeInTheDocument();
   });
 
   it('says the order is unknown when the tags share no version scheme, and drops Trails', async () => {
@@ -582,7 +619,64 @@ describe('ImageDetailPage tabs', () => {
 
     const panel = await openTab(user, T.TABS.HISTORY);
 
-    expect(within(panel).getByText(T.HISTORY_EMPTY)).toBeInTheDocument();
+    expect(within(panel).getByText(T.HISTORY_EMPTY.TITLE)).toBeInTheDocument();
+    expect(within(panel).getByText(T.HISTORY_EMPTY.DESCRIPTION)).toBeInTheDocument();
+    expect(within(panel).queryByRole('table')).not.toBeInTheDocument();
+  });
+});
+
+describe('ImageDetailPage by image name', () => {
+  const OTHER = 'ghcr.io/other/checkout';
+  const SHORT_ROUTE = `${APP_ROUTES.IMAGE_DETAILS}?name=checkout`;
+  const mockNamed = (...repositories: string[]) => {
+    mockEndpoint('discovery', Endpoints.IMAGES.LIST, {
+      data: buildImageInventory(
+        repositories.map((repository) => buildRepositorySummary({ repository })),
+      ) as never,
+    });
+    return mockEndpoint('discovery', Endpoints.IMAGES.REPOSITORY, {
+      data: buildImageRepository() as never,
+    });
+  };
+
+  it('opens the one repository that has the name', async () => {
+    const read = mockNamed(NAME, 'ghcr.io/team/checkout-api');
+    renderApp(<ImageDetailPage />, { route: SHORT_ROUTE });
+
+    expect(await tab(T.TABS.VERSIONS)).toBeInTheDocument();
+    expect(read.calls[0].url.searchParams.get('name')).toBe(NAME);
+  });
+
+  it.each([
+    ['no repository', [OTHER.replace('checkout', 'web')], T.NOT_FOUND.TITLE],
+    ['several repositories', [NAME, OTHER], T.AMBIGUOUS.TITLE],
+  ])('opens nothing when %s has the name', async (_case, repositories, title) => {
+    const read = mockNamed(...repositories);
+    renderApp(<ImageDetailPage />, { route: SHORT_ROUTE });
+
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+    expect(read.calls).toHaveLength(0);
+  });
+
+  it('opens the repository its link means when several have the name', async () => {
+    const read = mockNamed(NAME, OTHER);
+    const { user } = renderApp(
+      <>
+        <Link to={imageDetailsRoute(OTHER)} state={imageDetailsState(OTHER)}>
+          open
+        </Link>
+        <Routes>
+          <Route path={APP_ROUTES.IMAGE_DETAILS} element={<ImageDetailPage />} />
+          <Route path="*" element={null} />
+        </Routes>
+      </>,
+    );
+
+    await user.click(screen.getByRole('link', { name: 'open' }));
+
+    expect(await tab(T.TABS.VERSIONS)).toBeInTheDocument();
+    expect(currentLocation()).toBe(SHORT_ROUTE);
+    expect(read.calls[0].url.searchParams.get('name')).toBe(OTHER);
   });
 });
 

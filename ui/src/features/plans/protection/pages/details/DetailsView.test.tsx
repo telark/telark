@@ -275,6 +275,19 @@ describe('plan details sections', () => {
     expect(await screen.findByText(L.HEALTH_DETAIL.EMPTY)).toBeInTheDocument();
   });
 
+  it('says a plan without a policy engine records changes but blocks none', async () => {
+    const recording = { ...plan, health: 'recording_only' as const };
+    mockPlanDetails(recording);
+    mockEndpoint('discovery', Endpoints.PROTECTION_PLANS.STATUS(plan.id), {
+      data: buildPlanStatus({ planId: plan.id, health: 'recording_only', policies: [] }),
+    });
+
+    renderDetails(recording);
+
+    expect(await screen.findByText(L.HEALTH_DETAIL.RECORDING_ONLY)).toBeInTheDocument();
+    expect(screen.getAllByText(L.HEALTH_LABELS.recording_only).length).toBeGreaterThan(0);
+  });
+
   it('asks the server again when the health check is refreshed', async () => {
     mockPlanDetails(plan);
     const status = mockEndpoint('discovery', Endpoints.PROTECTION_PLANS.STATUS(plan.id), {

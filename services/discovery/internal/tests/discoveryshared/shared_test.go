@@ -14,24 +14,6 @@ const (
 	groupA = "a"
 )
 
-// A comma list is split and trimmed; blank or the sentinel "ALL" means "no
-// filter" and yields nil.
-func TestParseNamespaceList(t *testing.T) {
-	cases := []struct {
-		raw  string
-		want int
-	}{
-		{"", constants.DefaultInitValue},
-		{"ALL", constants.DefaultInitValue},
-		{"all", constants.DefaultInitValue},
-		{"a, b ,,c", constants.ThreeValue},
-		{" solo ", constants.DefaultAddValue},
-	}
-	for _, c := range cases {
-		testutil.Equal(t, "len:"+c.raw, len(shared.ParseNamespaceList(c.raw)), c.want)
-	}
-}
-
 // Namespace items are sorted by name and carry their resource counts.
 func TestBuildNamespaceItems(t *testing.T) {
 	items := shared.BuildNamespaceItems(map[string]int{"z": 2, groupA: 1})
@@ -84,11 +66,7 @@ func TestOrderedGroupNames(t *testing.T) {
 	}
 }
 
-// CoalesceStrings never returns nil; ToDerivationInputs on nil is a no-op.
-func TestCoalesceAndDerivationInputs(t *testing.T) {
-	if got := shared.CoalesceStrings(nil); got == nil {
-		t.Fatal("nil coalesced to nil")
-	}
-	testutil.Equal(t, "non-nil pass-through", len(shared.CoalesceStrings([]string{"x"})), constants.DefaultAddValue)
+// ToDerivationInputs on nil is a no-op.
+func TestDerivationInputsNil(t *testing.T) {
 	testutil.Equal(t, "nil refs", len(shared.ToDerivationInputs(nil)), constants.DefaultInitValue)
 }

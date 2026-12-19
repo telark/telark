@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/telark/telark/internal/data/errors"
-	globallogger "github.com/telark/telark/internal/data/logger"
+	"github.com/telark/telark/internal/api/errors"
+	globallogger "github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/internal/kcore/constants"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"

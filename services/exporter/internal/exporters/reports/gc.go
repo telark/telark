@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	plansmd "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	plansmd "github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"

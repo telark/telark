@@ -3,8 +3,8 @@ package authz
 import (
 	"slices"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	"github.com/telark/telark/internal/api/constants"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 )
 
 // Deny is checked before level, so withholding one action does not depend on
@@ -25,7 +25,7 @@ func Allows(id Identity, req Requirement) bool {
 // A rule denies one action, not the whole scope: a role denied
 // "applications.deleteapplication" keeps every other application action.
 func isRuleDenied(grants Grants, req Requirement) bool {
-	if req.Rule == dataconstants.EmptyString {
+	if req.Rule == constants.EmptyString {
 		return false
 	}
 
@@ -45,7 +45,7 @@ func grantedLevel(grants Grants, scope string) (roledata.PermissionLevel, bool) 
 
 // Roles are additive: the strongest level any role grants for a scope wins.
 func MergeLevel(levels map[string]roledata.PermissionLevel, scope string, candidate roledata.PermissionLevel) {
-	if candidate.Rank() == dataconstants.DefaultInitValue {
+	if candidate.Rank() == constants.DefaultInitValue {
 		return
 	}
 

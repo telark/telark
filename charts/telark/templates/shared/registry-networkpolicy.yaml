@@ -1,10 +1,10 @@
 {{/*
-The registry reader holds a registry credential and parses what registries answer: it reaches DNS, discovery,
+The registry reader holds a registry credential and parses what registries answer: it reaches DNS, discovery, the scanner,
 the API server (for the one Secret it was granted) and the registries' ports outside the pod and service CIDRs,
-so no registry redirect reaches the cluster's services (Valkey, NATS, the other APIs). Ingress follows the shared
+so no registry redirect reaches the cluster's services (Valkey, the other APIs). Ingress follows the shared
 policies.
 */}}
-{{- $values := include "telark.modeValues" . | fromYaml }}
+{{- $values := include "telark.values" . | fromYaml }}
 {{- if and $values.app.security.networkPolicy.enabled .Values.services.registry.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -33,6 +33,10 @@ spec:
       ports:
         - port: http
           protocol: TCP
+        {{- if .Values.services.scanner.enabled }}
+        - port: scanner
+          protocol: TCP
+        {{- end }}
     {{- with .Values.services.registry.egressPorts }}
     # The registries and the API server sit outside the pod network's selectors, so an address block and the port
     # limit them. A rule without ports would open every port, hence the with.

@@ -1,16 +1,10 @@
 package auth
 
 import (
-	"fmt"
-	"slices"
-
 	"github.com/spf13/cobra"
 	"github.com/telark/telark/cmd/telark/internal/constants"
 	"github.com/telark/telark/cmd/telark/internal/kube"
 	"github.com/telark/telark/cmd/telark/internal/output"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 )
@@ -65,18 +59,4 @@ func (o *options) clients() (kubernetes.Interface, dynamic.Interface, error) {
 	}
 	core, err := o.kube.Clientset()
 	return core, objects, err
-}
-
-// AuthRequest objects arrived in 0.3.0; an older Telark still runs the command in the auth pod.
-func served(core kubernetes.Interface, oldCommand string) error {
-	resources, err := core.Discovery().ServerResourcesForGroupVersion(requestsResource.GroupVersion().String())
-	if err != nil && !apierrors.IsNotFound(err) {
-		return fmt.Errorf(constants.ErrReadAPI, err)
-	}
-	if err == nil && slices.ContainsFunc(resources.APIResources, func(resource metav1.APIResource) bool {
-		return resource.Name == v1alpha1.PluralAuthRequests
-	}) {
-		return nil
-	}
-	return fmt.Errorf(constants.ErrNoAuthRequests, oldCommand)
 }

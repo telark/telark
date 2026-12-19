@@ -5,7 +5,7 @@ import (
 
 	"github.com/telark/telark/cmd/telark/internal/kube"
 	"github.com/telark/telark/cmd/telark/internal/output"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
@@ -23,16 +23,15 @@ type Report struct {
 	Checks  []Result `json:"checks"`
 }
 
-// StorageClass, ExternalKyverno and Ollama carry the install's values: app.persistence.storageClass,
-// kyverno.enabled=false and ollama.enabled=true.
+// StorageClass, Kyverno and Ollama carry the install's values: app.persistence.storageClass,
+// kyverno.enabled=true and ollama.enabled=true.
 type Options struct {
-	Pre             bool
-	Wait            time.Duration
-	Mode            string
-	StorageClass    string
-	ExternalKyverno bool
-	Ollama          bool
-	UpdateCheck     bool
+	Pre          bool
+	Wait         time.Duration
+	StorageClass string
+	Kyverno      bool
+	Ollama       bool
+	UpdateCheck  bool
 }
 
 type options struct {
@@ -41,7 +40,6 @@ type options struct {
 	pre        bool
 	wait       time.Duration
 	skipUpdate bool
-	mode       string
 }
 
 type runner struct {
@@ -50,7 +48,7 @@ type runner struct {
 	opts      Options
 }
 
-type modeSize struct {
+type requestSize struct {
 	cpuMillis int64
 	memoryMiB int64
 }

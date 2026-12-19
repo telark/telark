@@ -120,7 +120,7 @@ func TestCheckAdmission(t *testing.T) {
 	expect(t, map[string]checkCase{
 		"no Kyverno webhooks": {
 			cluster: objects(without(testutil.HealthyTelark(), kyvernoWebhook)),
-			lines:   []string{"× Kyverno has no webhooks registered, so no protection plan is enforced\n"}, code: failed,
+			lines:   []string{"‼ Kyverno has no webhooks registered, so protection plans record but do not enforce\n"},
 		},
 		"unreadable webhooks": {
 			cluster: forbidden("validatingwebhookconfigurations.admissionregistration.k8s.io"),

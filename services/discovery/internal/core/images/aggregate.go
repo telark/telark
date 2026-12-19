@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	kimages "github.com/telark/telark/internal/kcore/images"
 	"github.com/telark/telark/internal/kcore/resources/workload"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -21,6 +21,7 @@ func newAggregate(excluded []string) *aggregate {
 		workloads: map[workloadKey]map[string]*containerAgg{},
 		tagged:    map[string]map[string]map[workloadKey]bool{},
 		pulls:     map[workloadKey]map[string]int{},
+		parsed:    map[string]parsedRef{},
 	}
 	for _, ns := range excluded {
 		a.excluded[ns] = true
@@ -44,7 +45,7 @@ func (a *aggregate) addPod(pod *corev1.Pod) {
 	a.pull(wk, pod)
 	for _, o := range kimages.ObservePod(pod) {
 		a.containers += constants.DefaultAddValue
-		ref, ok := kimages.ParseReference(o.Image)
+		ref, ok := a.parse(o.Image)
 		if !ok || !o.Resolved {
 			a.unresolved += constants.DefaultAddValue
 			continue
@@ -54,6 +55,15 @@ func (a *aggregate) addPod(pod *corev1.Pod) {
 			a.addContainer(wk, &o)
 		}
 	}
+}
+
+func (a *aggregate) parse(image string) (kimages.Reference, bool) {
+	p, seen := a.parsed[image]
+	if !seen {
+		p.ref, p.ok = kimages.ParseReference(image)
+		a.parsed[image] = p
+	}
+	return p.ref, p.ok
 }
 
 func (a *aggregate) addRepository(pod *corev1.Pod, wk workloadKey, o *kimages.Observation, ref kimages.Reference) {

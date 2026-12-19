@@ -80,7 +80,7 @@ def test_chat_payload_omits_empty_tools():
 
 
 def test_analyzer_mode_typo_fails_import(monkeypatch):
-    assert (config.ANALYZER_MODE, config.ANALYZER_NUM_THREAD, config.ANALYZER_NARRATE_TIMEOUT_SEC) == ("fast", 2, 45)
+    assert (config.ANALYZER_MODE, config.ANALYZER_NUM_THREAD) == ("fast", 2)
     monkeypatch.setenv("ANALYZER_MODE", "turbo")
     with pytest.raises(ValueError):
         importlib.reload(config)
@@ -143,23 +143,27 @@ def test_chat_parses_response():
     ],
 )
 def test_chat_maps_errors(status, body, expected):
+    failing = _respond(status, body)
     with pytest.raises(expected):
-        _call(_respond(status, body), _chat)
+        _call(failing, _chat)
 
 
 def test_non_json_body_is_an_ollama_error():
+    login_page = _respond(200, "<html>login</html>")
     with pytest.raises(ollama.OllamaError, match="JSONDecodeError"):
-        _call(_respond(200, "<html>login</html>"), ollama.tags)
+        _call(login_page, ollama.tags)
 
 
 def test_chat_maps_timeout():
+    slow = _raise(httpx.ReadTimeout("slow"))
     with pytest.raises(ollama.OllamaTimeout):
-        _call(_raise(httpx.ReadTimeout("slow")), _chat)
+        _call(slow, _chat)
 
 
 def test_show_missing_model():
+    missing = _respond(404, '{"error":"model not found"}')
     with pytest.raises(ollama.ModelMissing):
-        _call(_respond(404, '{"error":"model not found"}'), lambda c: ollama.show(c, "m"))
+        _call(missing, lambda c: ollama.show(c, "m"))
 
 
 def test_show_and_tags():
@@ -210,15 +214,16 @@ def _connect_error(cause):
 
 
 def test_dns_failure_is_absent():
-    dns = _connect_error(socket.gaierror(socket.EAI_NONAME, "nodename nor servname provided"))
+    dns = _raise(_connect_error(socket.gaierror(socket.EAI_NONAME, "nodename nor servname provided")))
     with pytest.raises(ollama.OllamaAbsent):
-        _call(_raise(dns), ollama.tags)
-    refused = _connect_error(ConnectionRefusedError(111, "refused"))
+        _call(dns, ollama.tags)
+    refused = _raise(_connect_error(ConnectionRefusedError(111, "refused")))
     with pytest.raises(ollama.OllamaUnreachable) as info:
-        _call(_raise(refused), ollama.tags)
+        _call(refused, ollama.tags)
     assert not isinstance(info.value, ollama.OllamaAbsent)
+    reset = _raise(httpx.RemoteProtocolError("reset"))
     with pytest.raises(ollama.OllamaUnreachable):
-        _call(_raise(httpx.RemoteProtocolError("reset")), lambda c: ollama.show(c, "m"))
+        _call(reset, lambda c: ollama.show(c, "m"))
 
 
 def _ndjson(*lines):
@@ -251,25 +256,31 @@ def test_pull_streams_progress():
 
 def test_pull_error_line_raises():
     body = _ndjson({"status": "pulling manifest"}, {"error": "pull model manifest: file does not exist"})
+    failing = _respond(200, body)
     with pytest.raises(ollama.OllamaError):
-        _call(_respond(200, body), lambda c: ollama.pull(c, "nope", lambda p: None))
+        _call(failing, lambda c: ollama.pull(c, "nope", lambda p: None))
 
 
 def test_pull_without_success_raises():
+    unfinished = _respond(200, _ndjson({"status": "pulling manifest"}))
     with pytest.raises(ollama.OllamaError):
-        _call(_respond(200, _ndjson({"status": "pulling manifest"})), lambda c: ollama.pull(c, "m", lambda p: None))
+        _call(unfinished, lambda c: ollama.pull(c, "m", lambda p: None))
 
 
 def test_pull_maps_http_and_transport_errors():
+    busy = _respond(503, "busy")
     with pytest.raises(ollama.OllamaBusy):
-        _call(_respond(503, "busy"), lambda c: ollama.pull(c, "m", lambda p: None))
+        _call(busy, lambda c: ollama.pull(c, "m", lambda p: None))
+    refusing = _raise(_connect_error(ConnectionRefusedError(111, "refused")))
     with pytest.raises(ollama.OllamaUnreachable):
-        _call(_raise(_connect_error(ConnectionRefusedError(111, "refused"))), lambda c: ollama.pull(c, "m", lambda p: None))
+        _call(refusing, lambda c: ollama.pull(c, "m", lambda p: None))
 
 
 def test_delete_tolerates_404_and_maps_errors():
     _call(_respond(404, '{"error": "model not found"}'), lambda c: ollama.delete(c, "m"))
+    failing = _respond(500, "disk error")
     with pytest.raises(ollama.OllamaError):
-        _call(_respond(500, "disk error"), lambda c: ollama.delete(c, "m"))
+        _call(failing, lambda c: ollama.delete(c, "m"))
+    refusing = _raise(_connect_error(ConnectionRefusedError(111, "refused")))
     with pytest.raises(ollama.OllamaUnreachable):
-        _call(_raise(_connect_error(ConnectionRefusedError(111, "refused"))), lambda c: ollama.delete(c, "m"))
+        _call(refusing, lambda c: ollama.delete(c, "m"))

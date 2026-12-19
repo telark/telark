@@ -248,17 +248,6 @@ describe('applications list actions', () => {
 
     await waitFor(() => expect(reset.calls).toHaveLength(1));
   });
-
-  it('force syncs an application from the card menu', async () => {
-    const sync = mockEndpoint('discovery', Endpoints.SYNC.APPLICATION(application.name), {
-      data: { jobId: 'job-1' },
-    });
-    const { user } = await renderList([application]);
-
-    await pickMenuItem(user, cardActions, APPLICATIONS_UI.CARD.ACTIONS.FORCE_SYNC);
-
-    await waitFor(() => expect(sync.calls).toHaveLength(1));
-  });
 });
 
 describe('applications bulk mode', () => {
@@ -301,16 +290,5 @@ describe('applications bulk mode', () => {
     await clickInDialog(user, APPLICATIONS_UI.CARD.ACTIONS.RESET);
 
     await waitFor(() => resets.forEach((reset) => expect(reset.calls).toHaveLength(1)));
-  });
-
-  it('force syncs every selected application', async () => {
-    const syncs = applications.map((app) =>
-      mockEndpoint('discovery', Endpoints.SYNC.APPLICATION(app.name), { data: {} }),
-    );
-    const { user } = await enterBulkAndSelectAll();
-
-    await clickButton(user, APPLICATIONS_UI.TOOLBAR_BULK_FORCE_SYNC);
-
-    await waitFor(() => syncs.forEach((sync) => expect(sync.calls).toHaveLength(1)));
   });
 });

@@ -4,11 +4,10 @@ import (
 	"context"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
 	discoveryauthz "github.com/telark/telark/services/discovery/internal/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
@@ -58,7 +57,7 @@ func Decide(w http.ResponseWriter, r *http.Request) {
 		respondDomainError(w, err)
 		return
 	}
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

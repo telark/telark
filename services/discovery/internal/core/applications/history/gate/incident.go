@@ -6,7 +6,8 @@ import (
 	"slices"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/changes"
@@ -22,7 +23,7 @@ func ApplyFilters(
 	if len(appChanges) == constants.DefaultInitValue {
 		return appChanges
 	}
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	if rdb != nil && changes.HasReplicaChange(appChanges) && fresh != nil {
 		gc := xwareredis.NewGraceClient(rdb)
 		_ = gc.SetScaleGrace(ctx, fresh.Name, fresh.Health.TotalReplicas, constants.GraceScaleTTL)
@@ -138,7 +139,7 @@ func PersistRedisState(ctx context.Context, rdb *redis.Client, appName string, e
 	}
 	sc := xwareredis.NewStateClient(rdb)
 	key := constants.KeyPrefixIncidentState + appName
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	switch {
 	case entry.IsIncident:
 		lg.Info(fmt.Sprintf(string(constants.InfoIncidentWritingChangeLog), appName))

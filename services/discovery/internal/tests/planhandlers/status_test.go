@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/gorilla/mux"
-	"github.com/telark/telark/internal/data/plans"
-	dpolicies "github.com/telark/telark/internal/data/policies"
-	_ "github.com/telark/telark/internal/data/policies/templates" // registers the renderers the check compares against
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
+	dpolicies "github.com/telark/telark/internal/api/policies"
+	_ "github.com/telark/telark/internal/api/policies/templates" // registers the renderers the check compares against
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
@@ -59,7 +59,16 @@ func TestStatusReportsEveryDriftKind(t *testing.T) {
 		body, marshalErr := json.Marshal(map[string]any{"status": http.StatusOK, "data": plan})
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body))}, marshalErr
 	})
-	handlers.InitService(protection.NewService(nil, nil, clients.NewProtectionPlanClient(), dyn, nil, nil, nil, nil))
+	handlers.InitService(protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    nil,
+		Exporter:       clients.NewProtectionPlanClient(),
+		Dyn:            dyn,
+		ListNamespaces: nil,
+		Reports:        nil,
+		Logger:         nil,
+		Notifier:       nil,
+	}))
 	t.Cleanup(func() {
 		http.DefaultTransport = prev
 		handlers.InitService(nil)

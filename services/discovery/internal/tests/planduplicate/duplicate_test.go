@@ -16,9 +16,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/telark/telark/internal/data/plans"
-	dpolicies "github.com/telark/telark/internal/data/policies"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
+	dpolicies "github.com/telark/telark/internal/api/policies"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
@@ -407,9 +407,16 @@ func TestDuplicateDropsVanishedApplications(t *testing.T) {
 			}
 			creates := stubExporter(t, source)
 			dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-			svc := protection.NewService(
-				protpolicies.NewApplier(dyn, nil), resolveOnlyLiveApp, clients.NewProtectionPlanClient(), dyn, nil, nil, nopLogger{}, nil,
-			)
+			svc := protection.NewService(protection.ServiceDeps{
+				Applier:        protpolicies.NewApplier(dyn, nil),
+				ResolveApps:    resolveOnlyLiveApp,
+				Exporter:       clients.NewProtectionPlanClient(),
+				Dyn:            dyn,
+				ListNamespaces: nil,
+				Reports:        nil,
+				Logger:         nopLogger{},
+				Notifier:       nil,
+			})
 
 			got, err := svc.Duplicate(context.Background(), requesterID, sourceID, planseps.DuplicateProtectionPlanRequest{})
 			testutil.Equal(t, "creates", *creates, len(c.wantRefs))
@@ -447,9 +454,16 @@ func TestDuplicateKeepsTheRepeatingSchedule(t *testing.T) {
 	}
 	creates := stubExporter(t, source)
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-	svc := protection.NewService(
-		protpolicies.NewApplier(dyn, nil), resolveOnlyLiveApp, clients.NewProtectionPlanClient(), dyn, nil, nil, nopLogger{}, nil,
-	)
+	svc := protection.NewService(protection.ServiceDeps{
+		Applier:        protpolicies.NewApplier(dyn, nil),
+		ResolveApps:    resolveOnlyLiveApp,
+		Exporter:       clients.NewProtectionPlanClient(),
+		Dyn:            dyn,
+		ListNamespaces: nil,
+		Reports:        nil,
+		Logger:         nopLogger{},
+		Notifier:       nil,
+	})
 
 	got, err := svc.Duplicate(context.Background(), requesterID, sourceID, planseps.DuplicateProtectionPlanRequest{})
 

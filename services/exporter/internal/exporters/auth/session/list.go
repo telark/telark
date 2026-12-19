@@ -3,9 +3,8 @@ package session
 import (
 	"net/http"
 
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sessionutils "github.com/telark/telark/services/exporter/internal/utils/auth/session"
 	userutils "github.com/telark/telark/services/exporter/internal/utils/resources/user"
@@ -20,7 +19,7 @@ func ListSessionsByUser(w http.ResponseWriter, userID string) {
 
 	sessions, err := sessionutils.FindSessionsByUserID(userID)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -32,7 +31,7 @@ func ListSessionsByUser(w http.ResponseWriter, userID string) {
 	}
 
 	if len(sessions) == constants.DefaultInitValue {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusOK,
 			response.OperationSuccess,
@@ -56,7 +55,7 @@ func ListSessionsByUser(w http.ResponseWriter, userID string) {
 		filteredItems = append(filteredItems, filtered)
 	}
 
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

@@ -19,7 +19,11 @@ import { buildInsightRow, buildRuntime } from '../../../test/factories/insights'
 import { buildReportStorage, buildSnapshotStorage } from '../../../test/factories/settings';
 import { buildPlan } from '../../../test/factories/plans';
 import { boxTitlesByRow, findBox } from '../../../test/helpers/dashboard';
-import { mockHomeLists, seedGlobalConfig } from '../../../test/helpers/featureApi';
+import {
+  mockAnalyzerNotInstalled,
+  mockHomeLists,
+  seedGlobalConfig,
+} from '../../../test/helpers/featureApi';
 import { mockInsightsApi } from '../../../test/helpers/insightsApi';
 import type { Application } from '../../applications/models';
 import { ACTION_PERMISSIONS } from '../../auth/hooks/permissions/permissionEngine';
@@ -177,9 +181,19 @@ describe('home dashboard', () => {
     expect(box.getByText(INV.BEHIND)).toHaveTextContent(`1${INV.BEHIND}`);
     expect(box.getByText(INV.TAG_MOVED)).toHaveTextContent(`1${INV.TAG_MOVED}`);
     expect(box.getByText('2')).toBeInTheDocument();
+    expect(box.getByText('repos')).toBeInTheDocument();
 
     await user.click(box.getByText(T.VIEW_ALL));
     expect(currentLocation()).toBe(APP_ROUTES.IMAGES);
+  });
+
+  it('counts a single inventory repository in the singular', async () => {
+    openDashboard([APP], [buildPlan()], {
+      inventory: buildImageInventory([buildRepositorySummary()]),
+    });
+
+    const box = within(await findBox(INV.TITLE));
+    expect(await box.findByText('repo')).toBeInTheDocument();
   });
 
   it.each([
@@ -235,7 +249,7 @@ describe('home dashboard', () => {
       box.getByText(`250 / 1000 ${T.STORAGE.MB}${T.META_SEPARATOR}${T.STORAGE.SNAPSHOT_COUNT(12)}`),
     ).toBeInTheDocument();
     expect(
-      box.getByText(`50 / 500 ${T.STORAGE.MB}${T.META_SEPARATOR}${T.STORAGE.REPORT_COUNT(3)}`),
+      box.getByText(`50 / 1000 ${T.STORAGE.MB}${T.META_SEPARATOR}${T.STORAGE.REPORT_COUNT(3)}`),
     ).toBeInTheDocument();
   });
 
@@ -248,7 +262,7 @@ describe('home dashboard', () => {
 
     const box = within(await findBox(T.STORAGE.TITLE));
     expect(await box.findByText(T.LOAD_FAILED)).toBeInTheDocument();
-    expect(box.getByText('10.0%')).toBeInTheDocument();
+    expect(box.getByText('5.0%')).toBeInTheDocument();
   });
 
   it('marks a box as failed when its list cannot be read', async () => {
@@ -309,6 +323,16 @@ describe('home dashboard', () => {
 
     const box = within(await findBox(A.TITLE));
     expect(await box.findByText(text, { exact: false })).toBeInTheDocument();
+  });
+
+  it('says Insights are not installed in Needs attention when the analyzer is absent', async () => {
+    mockHomeLists([APP], [buildPlan()]);
+    mockInsightsApi();
+    mockAnalyzerNotInstalled();
+    renderDashboard();
+
+    const box = within(await findBox(A.TITLE));
+    expect(await box.findByText(INSIGHTS_UI.PAGE.ANALYZER_NOT_INSTALLED_TITLE)).toBeInTheDocument();
   });
 
   it.each([

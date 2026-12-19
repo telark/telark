@@ -153,7 +153,8 @@ const HealthSection: React.FC<HealthSectionProps> = ({ plan, status, loading, er
       </div>
     );
   } else if (rows.length === 0) {
-    body = <Empty description={HD.EMPTY} />;
+    const recordingOnly = plan.health === 'recording_only';
+    body = <Empty description={recordingOnly ? HD.RECORDING_ONLY : HD.EMPTY} />;
   } else {
     body = (
       <div>

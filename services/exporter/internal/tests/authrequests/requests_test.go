@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/authrequest"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/authrequest"
 	"github.com/telark/telark/services/exporter/internal/authrequests"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

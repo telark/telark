@@ -12,6 +12,7 @@ import (
 	"github.com/telark/telark/cmd/telark/internal/insights"
 	"github.com/telark/telark/cmd/telark/internal/install"
 	"github.com/telark/telark/cmd/telark/internal/kube"
+	"github.com/telark/telark/cmd/telark/internal/scan"
 	"github.com/telark/telark/cmd/telark/internal/version"
 )
 
@@ -39,6 +40,7 @@ func newCommand(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	kubeFlags := kube.AddFlags(cmd)
 	cmd.AddCommand(version.NewCommand(kubeFlags), check.NewCommand(kubeFlags),
 		install.NewInstallCommand(kubeFlags), install.NewUpgradeCommand(kubeFlags),
-		install.NewUninstallCommand(kubeFlags), auth.NewCommand(kubeFlags), insights.NewCommand(kubeFlags))
+		install.NewUninstallCommand(kubeFlags), auth.NewCommand(kubeFlags), insights.NewCommand(kubeFlags),
+		scan.NewCommand(kubeFlags))
 	return cmd
 }

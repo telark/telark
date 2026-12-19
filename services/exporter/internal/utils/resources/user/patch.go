@@ -3,9 +3,8 @@ package user
 import (
 	"net/http"
 
-	userdata "github.com/telark/telark/internal/data/resources/user"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	userdata "github.com/telark/telark/internal/api/resources/user"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	resourcesshared "github.com/telark/telark/services/exporter/internal/utils/resources/shared"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
@@ -29,7 +28,7 @@ func ExtractUserFromUnstructured(resource *unstructured.Unstructured) (*userdata
 func ExtractAndMergeUserForPatch(existingUser *userdata.User, body map[string]any, w http.ResponseWriter) bool {
 	newUser, err := ExtractUserSpecFromRequestBody(body)
 	if err != nil {
-		responseutils.SendResponse(
+		response.SendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,

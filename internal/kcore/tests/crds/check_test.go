@@ -7,13 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/base"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/internal/kcore/shared"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -75,12 +74,11 @@ func TestExistsFromGetError(t *testing.T) {
 
 // An empty name is rejected before any client is built, so no cluster is needed.
 func TestEmptyNameIsBadRequest(t *testing.T) {
-	md := base.Metadata{BaseGroup: TestGroup, Version: TestVersion, Plural: TestPlural, Namespace: TestNamespace, Kind: TestKind}
+	md := v1alpha1.Metadata{BaseGroup: TestGroup, Version: TestVersion, Plural: TestPlural, Namespace: TestNamespace, Kind: TestKind}
 	results := map[string]shared.KubernetesAPIData{
 		"get":    api.GetCustomResourceByName(constants.EmptyString, md),
 		"delete": api.DeleteCustomResourceByName(constants.EmptyString, md),
 		"patch":  api.PatchCustomResource(md, constants.EmptyString, map[string]any{TestName: TestName}),
-		"update": api.UpdateCustomResource(constants.EmptyString, md, &unstructured.Unstructured{}),
 	}
 	for op, r := range results {
 		if r.Status != http.StatusBadRequest || !k8serrors.IsBadRequest(r.Error) {

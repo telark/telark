@@ -139,6 +139,10 @@ export const INSIGHTS_UI = {
     ANALYZER_OFF_TITLE: 'Insights are off',
     ANALYZER_OFF:
       'Turn them on in Settings to explain incidents and review each application’s setup. Existing findings stay listed.',
+    ANALYZER_NOT_INSTALLED_TITLE: 'Insights are not installed',
+    ANALYZER_NOT_INSTALLED:
+      'An admin can install the analyzer with the command below to explain incidents and review each application’s setup.',
+    ANALYZER_INSTALL_COMMAND: 'telark insights enable',
     OPEN_SETTINGS: 'Open Insights settings',
     GROUP_BY: 'Group by',
     SEVERITY_FILTER: 'Filter by severity',

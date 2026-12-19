@@ -9,9 +9,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	"github.com/telark/telark/internal/x-ware/async"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -81,7 +80,7 @@ func storedRole(t *testing.T, protection roledata.Protection) seed {
 	})
 }
 
-func storedSpec(t *testing.T, client *dynamicfake.FakeDynamicClient, md base.Metadata, name string) map[string]any {
+func storedSpec(t *testing.T, client *dynamicfake.FakeDynamicClient, md v1alpha1.Metadata, name string) map[string]any {
 	t.Helper()
 	spec, found, err := unstructured.NestedMap(stored(t, client, md, name).Object, keySpec)
 	if err != nil || !found {
@@ -149,7 +148,7 @@ func TestDeleteStripsTheOtherSide(t *testing.T) {
 	tests := []struct {
 		name, path    string
 		identity      xauthz.Identity
-		md            base.Metadata
+		md            v1alpha1.Metadata
 		holder, field string
 		want          []string
 	}{
@@ -299,7 +298,7 @@ func TestPatchStampsTheCallerAsLastEditor(t *testing.T) {
 	author := originalActor
 	tests := []struct {
 		name string
-		md   base.Metadata
+		md   v1alpha1.Metadata
 		id   string
 		path string
 		seed func(t *testing.T) seed

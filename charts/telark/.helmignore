@@ -11,3 +11,5 @@
 # dev / CI only, never shipped
 values.dev.yaml
 ci/
+# generated index, read on GitHub
+VALUES.md

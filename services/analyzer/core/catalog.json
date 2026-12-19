@@ -72,7 +72,7 @@
       "needs": {"memoryMiB": 962, "gpu": false},
       "capabilities": ["tools"],
       "status": "available",
-      "note": "CPU tiny; the default before 0.3.0"
+      "note": "CPU tiny"
     },
     {
       "tag": "qwen3:1.7b",

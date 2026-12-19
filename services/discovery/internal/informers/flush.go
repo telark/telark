@@ -10,9 +10,10 @@ import (
 	"strconv"
 
 	"github.com/google/go-cmp/cmp"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
-	"github.com/telark/telark/internal/rest/response"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	"github.com/telark/telark/internal/api/logger"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	applicationscore "github.com/telark/telark/services/discovery/internal/core/applications/core"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
@@ -64,7 +65,7 @@ func (m *Manager) flushApp(appName string, buf map[string]*unstructured.Unstruct
 	// entry (a burst lost two of three rounds this way). Deferring keeps the
 	// pre-image and retries once the store has caught up.
 	if floor := m.publishedGeneration(ctx, appName); stored.History.Generation < floor {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(fmt.Sprintf(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(fmt.Sprintf(
 			string(constants.WarnInformersFlushStaleStored), appName, stored.History.Generation, floor))
 		return errFlushStoredStale
 	}
@@ -266,7 +267,7 @@ func (m *Manager) applyFlushWithLock(
 	opts.ManifestPairs = m.manifestPairs(buf)
 	opts.Rollback = marker
 	if marker != nil {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Info(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Info(
 			fmt.Sprintf(string(constants.InfoInformersFlushRollback), appName, marker.ID, nextGen))
 	}
 	res := applicationscore.GetApplications(ctx, m.cfg.RDB, inputs, opts)
@@ -363,7 +364,7 @@ func (m *Manager) forgetPendingSnapshots(ctx context.Context, appName string) {
 }
 
 func logFlushResult(appName string, stored *applicationmodel.Application, res response.GenericResponse) *applicationmodel.Application {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	data, ok := res.Data.(applicationmodel.ResponseData)
 	if !ok {
 		lg.Warn(fmt.Sprintf(string(constants.WarnInformersFlushTargetMissing), appName, constants.DefaultInitValue))

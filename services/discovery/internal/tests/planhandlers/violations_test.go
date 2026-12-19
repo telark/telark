@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
-	"github.com/telark/telark/internal/data/plans"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
@@ -54,7 +54,16 @@ func TestViolationsRunWindowServesTheLedger(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body))}, marshalErr
 	})
 	gen := reports.NewGenerator(ledgerStore{ledger: ledger}, dyn, nil, nil, nil, constants.DefaultReportMaxViolations, time.Minute)
-	handlers.InitService(protection.NewService(nil, nil, clients.NewProtectionPlanClient(), dyn, nil, gen, nil, nil))
+	handlers.InitService(protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    nil,
+		Exporter:       clients.NewProtectionPlanClient(),
+		Dyn:            dyn,
+		ListNamespaces: nil,
+		Reports:        gen,
+		Logger:         nil,
+		Notifier:       nil,
+	}))
 	t.Cleanup(func() {
 		http.DefaultTransport = prev
 		handlers.InitService(nil)

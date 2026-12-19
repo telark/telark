@@ -1,7 +1,7 @@
 package category
 
 import (
-	categorydata "github.com/telark/telark/internal/data/classification/category"
+	categorydata "github.com/telark/telark/internal/api/classification/category"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )
 

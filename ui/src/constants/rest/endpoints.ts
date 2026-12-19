@@ -94,6 +94,18 @@ export const Endpoints = {
       path: `${API_PATHS.IMAGES}/repository/compare`,
       method: 'GET',
     },
+    SCAN: {
+      path: `${API_PATHS.IMAGES}/scan`,
+      method: 'POST',
+    },
+    SCAN_FINDINGS: {
+      path: `${API_PATHS.IMAGES}/scan/findings`,
+      method: 'GET',
+    },
+    SCAN_DIFF: {
+      path: `${API_PATHS.IMAGES}/scan/diff`,
+      method: 'GET',
+    },
     APPLICATION: {
       path: `${API_PATHS.IMAGES}/application`,
       method: 'GET',
@@ -139,12 +151,6 @@ export const Endpoints = {
     GET_MANIFEST: (id: string) => ({
       path: `${byId(API_PATHS.SNAPSHOTS, id)}/manifest`,
       method: 'GET',
-    }),
-  },
-  SYNC: {
-    APPLICATION: (name: string) => ({
-      path: APPLICATION_PATHS.SYNC(name),
-      method: 'POST',
     }),
   },
   NAMESPACES: {

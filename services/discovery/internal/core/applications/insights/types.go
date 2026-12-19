@@ -1,7 +1,7 @@
 package insights
 
 import (
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/resources/application"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 )
 

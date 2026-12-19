@@ -5,7 +5,8 @@ import (
 	"sync"
 	"time"
 
-	telarkconfigresource "github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/logger"
+	telarkconfigresource "github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 	"golang.org/x/sync/singleflight"
@@ -16,7 +17,7 @@ var (
 	telarkConfig       telarkconfigresource.TelarkConfig
 	telarkConfigReadAt time.Time
 	telarkConfigFlight singleflight.Group
-	telarkConfigLg     = constants.GetLogger(constants.LoggerPrefixAuthService)
+	telarkConfigLg     = logger.GetLogger(constants.LoggerPrefixAuthService)
 )
 
 // The public login config and every self-registration read this, so the exporter is asked at most

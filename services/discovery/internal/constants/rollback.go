@@ -39,23 +39,21 @@ const (
 	RollbackKindCronJob        = "CronJob"
 
 	// Controller timings.
-	RollbackStaleInProgressAfter       = 5 * time.Minute
-	RollbackApplyTimeout               = 60 * time.Second
-	DefaultRollbackInformerResyncSec   = 600
-	EnvDiscoveryRollbackInformerResync = "DISCOVERY_ROLLBACK_INFORMER_RESYNC_SEC"
-	DefaultRollbackWorkers             = 4
-	EnvDiscoveryRollbackWorkers        = "DISCOVERY_ROLLBACK_WORKERS"
+	RollbackStaleInProgressAfter = 5 * time.Minute
+	RollbackApplyTimeout         = 60 * time.Second
+	// A long interval keeps the resync from stampeding K8s with one call per cached CR; watch
+	// events still flow on actual changes regardless of it.
+	RollbackInformerResyncSec   = 600
+	DefaultRollbackWorkers      = 4
+	EnvDiscoveryRollbackWorkers = "DISCOVERY_ROLLBACK_WORKERS"
 	// The controller's own client budget, sized like the shared one: informer and prewarm
 	// traffic must not queue a rollback's apply calls, nor the bucket slow a batch of rollbacks.
-	DefaultRollbackK8sClientQPS        = 50
-	DefaultRollbackK8sClientBurst      = 100
-	EnvDiscoveryRollbackK8sClientQPS   = "DISCOVERY_ROLLBACK_K8S_CLIENT_QPS"
-	EnvDiscoveryRollbackK8sClientBurst = "DISCOVERY_ROLLBACK_K8S_CLIENT_BURST"
-	RollbackProcessTimeout             = 3 * time.Minute
-	RollbackSnapshotFetchTimeout       = 30 * time.Second
-	RollbackPatchTimeout               = 10 * time.Second
-	RollbackRetryInterval              = 5 * time.Second
-	RollbackRetryMaxAttempts           = 3
+	RollbackK8sClientQPS         = 100
+	RollbackK8sClientBurst       = 200
+	RollbackProcessTimeout       = 3 * time.Minute
+	RollbackSnapshotFetchTimeout = 30 * time.Second
+	RollbackRetryInterval        = 5 * time.Second
+	RollbackRetryMaxAttempts     = 3
 	// Bounds the detached context that records a failure: three patch attempts
 	// plus the gaps between them, and nothing beyond that.
 	RollbackFailureRecordTimeout = 45 * time.Second

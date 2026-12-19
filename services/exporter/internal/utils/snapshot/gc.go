@@ -11,8 +11,8 @@ import (
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
-// The age gate keeps a file whose ref is still in flight (write → NATS →
-// notifier → PATCH) out of the sweep. Directories get the same gate so a snap
+// The age gate keeps a file whose ref is still in flight (write → Valkey →
+// discovery → PATCH) out of the sweep. Directories get the same gate so a snap
 // dir made for a file not yet written survives. Only directories below a
 // scope dir are candidates: the root and apps/ are never removed.
 func CollectOrphans(snapshotsPath string, referenced map[string]struct{}, minAge time.Duration) (orphans, emptyDirs []string, scanned int) {

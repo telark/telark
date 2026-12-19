@@ -22,29 +22,11 @@ ENV_API_PORT = "API_PORT"
 ENV_AUTH_SERVICE_URL = "AUTH_SERVICE_URL"
 ENV_EXPORTER_SERVICE_URL = "EXPORTER_SERVICE_URL"
 ENV_SERVICE_TOKEN_FILE = "TELARK_SERVICE_TOKEN_FILE"
-ENV_ANALYZER_MAX_STEPS = "ANALYZER_MAX_STEPS"
-ENV_ANALYZER_MAX_TOOL_CALLS = "ANALYZER_MAX_TOOL_CALLS"
-ENV_ANALYZER_TOOL_RESULT_MAX_BYTES = "ANALYZER_TOOL_RESULT_MAX_BYTES"
-ENV_ANALYZER_WALL_SEC = "ANALYZER_WALL_SEC"
-ENV_ANALYZER_LOOP_TIMEOUT_SEC = "ANALYZER_LOOP_TIMEOUT_SEC"
-ENV_ANALYZER_EMIT_TIMEOUT_SEC = "ANALYZER_EMIT_TIMEOUT_SEC"
-ENV_ANALYZER_CHARS_PER_TOKEN = "ANALYZER_CHARS_PER_TOKEN"
 ENV_ANALYZER_CONTEXT_TOKENS = "ANALYZER_CONTEXT_TOKENS"
-ENV_ANALYZER_QUEUE_MAX = "ANALYZER_QUEUE_MAX"
-ENV_ANALYZER_AUTO_COOLDOWN_SEC = "ANALYZER_AUTO_COOLDOWN_SEC"
-ENV_ANALYZER_MANUAL_COOLDOWN_SEC = "ANALYZER_MANUAL_COOLDOWN_SEC"
-ENV_ANALYZER_CONFIG_POLL_SEC = "ANALYZER_CONFIG_POLL_SEC"
 ENV_ANALYZER_MODE = "ANALYZER_MODE"
 ENV_ANALYZER_NUM_THREAD = "ANALYZER_NUM_THREAD"
-ENV_ANALYZER_NARRATE_TIMEOUT_SEC = "ANALYZER_NARRATE_TIMEOUT_SEC"
 ENV_ANALYZER_REVIEW_INTERVAL_SEC = "ANALYZER_REVIEW_INTERVAL_SEC"
-ENV_ANALYZER_REVIEW_TICK_SEC = "ANALYZER_REVIEW_TICK_SEC"
 ENV_ANALYZER_REVIEW_APPS_PER_MIN = "ANALYZER_REVIEW_APPS_PER_MIN"
-ENV_ANALYZER_REVIEW_WORKLOADS_MAX = "ANALYZER_REVIEW_WORKLOADS_MAX"
-ENV_ANALYZER_USAGE_MIN_SAMPLES = "ANALYZER_USAGE_MIN_SAMPLES"
-ENV_ANALYZER_USAGE_MIN_SPAN_SEC = "ANALYZER_USAGE_MIN_SPAN_SEC"
-ENV_ANALYZER_CHANGE_VELOCITY_PER_DAY = "ANALYZER_CHANGE_VELOCITY_PER_DAY"
-ENV_ANALYZER_CHANGE_RISK_MIN_SPAN_SEC = "ANALYZER_CHANGE_RISK_MIN_SPAN_SEC"
 ENV_ANALYZER_PRODUCTION_PATTERN = "ANALYZER_PRODUCTION_PATTERN"
 ENV_CORS_ALLOWED_ORIGINS = "CORS_ALLOWED_ORIGINS"
 ENV_SESSION_COOKIE_HOST_PREFIX = "SESSION_COOKIE_HOST_PREFIX"
@@ -69,39 +51,39 @@ DEFAULT_API_PORT = 8080
 DEFAULT_AUTH_SERVICE_URL = "http://telark-auth-service:8080"
 DEFAULT_EXPORTER_SERVICE_URL = "http://telark-exporter-service:8080"
 DEFAULT_SERVICE_TOKEN_FILE = "/var/run/secrets/telark.io/serviceaccount/token"
-DEFAULT_ANALYZER_MAX_STEPS = 8
-DEFAULT_ANALYZER_MAX_TOOL_CALLS = 8
-DEFAULT_ANALYZER_TOOL_RESULT_MAX_BYTES = 2048
-DEFAULT_ANALYZER_WALL_SEC = 480
-DEFAULT_ANALYZER_LOOP_TIMEOUT_SEC = 120
-DEFAULT_ANALYZER_EMIT_TIMEOUT_SEC = 180
-DEFAULT_ANALYZER_CHARS_PER_TOKEN = 3.5
+ANALYZER_MAX_STEPS = 8
+ANALYZER_MAX_TOOL_CALLS = 8
+ANALYZER_TOOL_RESULT_MAX_BYTES = 2048
+ANALYZER_WALL_SEC = 480
+ANALYZER_LOOP_TIMEOUT_SEC = 120
+ANALYZER_EMIT_TIMEOUT_SEC = 180
+ANALYZER_CHARS_PER_TOKEN = 3.5
 DEFAULT_ANALYZER_CONTEXT_TOKENS = 4096
-DEFAULT_ANALYZER_QUEUE_MAX = 100
-DEFAULT_ANALYZER_AUTO_COOLDOWN_SEC = 600
-DEFAULT_ANALYZER_MANUAL_COOLDOWN_SEC = 60
-DEFAULT_ANALYZER_CONFIG_POLL_SEC = 30
+ANALYZER_QUEUE_MAX = 100
+ANALYZER_AUTO_COOLDOWN_SEC = 600
+ANALYZER_MANUAL_COOLDOWN_SEC = 60
+ANALYZER_CONFIG_POLL_SEC = 30
 # fast: rules + one short narration; deep: the multi-step tool loop (>= 4 vCPU or GPU).
 MODE_FAST = "fast"
 MODE_DEEP = "deep"
 ANALYZER_MODES = (MODE_FAST, MODE_DEEP)
 DEFAULT_ANALYZER_MODE = MODE_FAST
 DEFAULT_ANALYZER_NUM_THREAD = 2
-DEFAULT_ANALYZER_NARRATE_TIMEOUT_SEC = 45
+ANALYZER_NARRATE_TIMEOUT_SEC = 45
 # Recommendations: 0 disables the sweep (an analysis run still reviews its app).
 DEFAULT_ANALYZER_REVIEW_INTERVAL_SEC = 7200
-DEFAULT_ANALYZER_REVIEW_TICK_SEC = 120
+ANALYZER_REVIEW_TICK_SEC = 120
 DEFAULT_ANALYZER_REVIEW_APPS_PER_MIN = 20
-DEFAULT_ANALYZER_REVIEW_WORKLOADS_MAX = 10
-DEFAULT_ANALYZER_USAGE_MIN_SAMPLES = 12
-DEFAULT_ANALYZER_USAGE_MIN_SPAN_SEC = 43200
-DEFAULT_ANALYZER_CHANGE_VELOCITY_PER_DAY = 20.0
-DEFAULT_ANALYZER_CHANGE_RISK_MIN_SPAN_SEC = 259200
+ANALYZER_REVIEW_WORKLOADS_MAX = 10
+ANALYZER_USAGE_MIN_SAMPLES = 12
+ANALYZER_USAGE_MIN_SPAN_SEC = 43200
+ANALYZER_CHANGE_VELOCITY_PER_DAY = 20.0
+ANALYZER_CHANGE_RISK_MIN_SPAN_SEC = 259200
 DEFAULT_ANALYZER_PRODUCTION_PATTERN = r"(^|[-_.])(prod|production|prd)($|[-_.])"
 
 # -----------------------------------------------------------------------------
-# Frozen contract, copied verbatim from the Go sources
-# internal/data/insights/constants.go:5-33
+# Frozen contract: what Go shares is copied verbatim from internal/api/insights/constants.go;
+# the consumer group, the events and the model pattern are the analyzer's own.
 # -----------------------------------------------------------------------------
 STREAM_JOBS = "insights:jobs"
 CONSUMER_GROUP = "analyzer"
@@ -135,7 +117,7 @@ EVENT_RESYNC = "resync"
 # Must stay identical to spec.ai.model's pattern in the TelarkConfig CRD.
 MODEL_NAME_PATTERN = r"^[a-z0-9][a-z0-9._-]*(:[a-z0-9._-]+)?$"
 
-# internal/data/insights/types.go:3-14
+# Triggers: internal/api/insights/types.go; the runtime states are the analyzer's own.
 TRIGGER_MANUAL = "manual"
 TRIGGER_INCIDENT = "incident"
 TRIGGER_RECOVERY = "recovery"
@@ -147,7 +129,7 @@ RUNTIME_STATE_PULLING = "pulling"
 RUNTIME_STATE_UNSUPPORTED = "unsupported"
 RUNTIME_STATE_READY = "ready"
 
-# internal/data/resources/application/insights.go (constants block)
+# internal/api/resources/application/insights.go; evidence types, triage actions and caps are the analyzer's own.
 INSIGHT_KIND_CRASHLOOP = "crashloop"
 INSIGHT_KIND_OOM = "oom"
 INSIGHT_KIND_IMAGE_PULL = "image_pull"
@@ -202,10 +184,10 @@ MAX_RECOMMENDATIONS_PER_APP = 40
 MAX_INSIGHT_PARAMS = 16
 MAX_INSIGHT_PARAM_LENGTH = 120
 
-# internal/data/constants/builtin.go:5
+# internal/api/constants/builtin.go:5
 DEFAULT_ANALYZER_MODEL = "granite4:350m-h"
 
-# '/api/v1/' + internal/rest/endpoints/insights/def.go:7-11
+# '/api/v1/' + internal/api/endpoints/insights/def.go:7-11
 API_V1_PREFIX = "/api/v1/"
 ANALYZE_PATH = API_V1_PREFIX + "insights/applications/{namespace}/{name}/analyze"
 EVENTS_PATH = API_V1_PREFIX + "insights/events"
@@ -213,10 +195,10 @@ RUNTIME_PATH = API_V1_PREFIX + "insights/runtime"
 RUNTIME_VALIDATE_PATH = API_V1_PREFIX + "insights/runtime/validate"
 RUNTIME_PULL_PATH = API_V1_PREFIX + "insights/runtime/pull"
 RUNTIME_MODELS_PATH = API_V1_PREFIX + "insights/runtime/models"
-# internal/rest/endpoints/insights/def.go Triage
+# internal/api/endpoints/insights/def.go Triage
 TRIAGE_PATH = API_V1_PREFIX + "insights/applications/{namespace}/{name}/insights/{id}/triage"
 
-# The Go response envelope, internal/rest/response/base.go:16,26,29-34
+# The Go response envelope, internal/api/response/base.go (OperationSuccess, OperationError, GenericResponse)
 ENVELOPE_STATUS = "status"
 ENVELOPE_OPERATION = "operation"
 ENVELOPE_MESSAGE = "message"
@@ -427,7 +409,7 @@ ROLE_STATUS_ACTIVE = "Active"
 
 # x-ware authz.RuleKey (rule.go:5-7): lower('<scope>.<action>.deny').
 RULE_KEY_TEMPLATE = "{scope}.{action}.deny"
-# internal/data/resources/role/rules.go
+# internal/api/resources/role/rules.go
 ACTION_CONTROL_AI_INSIGHTS = "controlainsights"
 ACTION_ANALYZE_INSIGHTS = "analyzeinsights"
 ACTION_TRIAGE_INSIGHTS = "triageinsights"
@@ -958,6 +940,7 @@ FAMILY_DOCUMENT = "D"
 FAMILY_PLANS = "X"
 FAMILY_EVENTS = "E"
 FAMILY_IMAGES = "I"
+FAMILY_SCANS = "V"
 # family -> the per-namespace list path
 NAMESPACE_LISTS = {
     FAMILY_SERVICES: K8S_SERVICES_PATH,
@@ -977,7 +960,7 @@ USAGE_SAMPLE_TIME = "t"
 USAGE_SAMPLE_CONTAINERS = "containers"
 USAGE_CPU_MILLI = "cpu_m"
 USAGE_MEM_BYTES = "mem_b"
-# Discovery's image inventory (read-only here): mirrors internal/data/images' keys and record fields.
+# Discovery's image inventory (read-only here): mirrors internal/api/images' keys and record fields.
 IMAGES_WORKLOAD_TEMPLATE = "{namespace}/{kind}/{name}"
 IMAGES_WC_KEY = "images:wc:" + IMAGES_WORKLOAD_TEMPLATE
 IMAGES_META_KEY = "images:meta"
@@ -989,7 +972,7 @@ IMAGES_TAG_MOVED_WINDOW_S = 7 * 86400
 IMAGES_STALE_S = 1800
 IMAGES_MOVED_LOOKBACK_S = 86400
 IMAGES_SHORT_DIGEST = 12
-# Discovery's usage rollups and its before-and-after verdicts (read-only here): mirror internal/data/images' usage keys.
+# Discovery's usage rollups and its before-and-after verdicts (read-only here): mirror internal/api/images' usage keys.
 IMAGES_USAGE_HOURLY_KEY = "images:ru:h:{repository}|{digest}|{namespace}|{kind}|{name}|{container}"
 IMAGES_USAGE_META_KEY = "images:ru:meta"
 IMAGES_USAGE_LAST_SAMPLE = "lastSampleAt"
@@ -1010,6 +993,16 @@ VARINT_SHIFT = 7
 BASE64_QUANTUM = 4
 IMAGES_VERDICT_HIGHER = "higher"
 IMAGES_VERDICT_LOWER = "lower"
+# The vulnerability scans (read-only here): mirror internal/api/images' scan keys.
+IMAGES_REPOSITORY_KEY = "images:repo:{repository}"
+IMAGES_SCAN_SUMMARY_KEY = "images:vuln"
+IMAGES_SCAN_META_KEY = "images:scanmeta"
+IMAGES_SCAN_SETTINGS_KEY = "images:scanconf"
+IMAGES_SCAN_LAST_CHECK = "dbCheckedAt"
+IMAGES_SCAN_SCANNED = "scanned"
+# The scanner checks its database at least every 168 hours: a day past that, it is gone and its summaries are old.
+IMAGES_SCAN_STALE_S = 8 * 86400
+IMAGES_VERSION_CHANGE_WINDOW_S = 7 * 86400
 
 # -----------------------------------------------------------------------------
 # Recommendations (recommendations.py): the 62 v1 rules and their server texts
@@ -1220,6 +1213,16 @@ RECOMMENDATION_TEXT = {
     "images.memory_improvement": ("{workload} uses less memory since its image changed",
         "Container {containers} of {workload} uses {after} per replica on image {to}, against {before} on {from} "
         "({change}% less). This is observed with the new version, at {level} confidence."),
+    "images.critical_vulnerabilities": ("{workload} runs an image with critical vulnerabilities that have a fix",
+        "Container {containers} of {workload} runs an image with critical vulnerabilities that a newer package version "
+        "fixes: {critical} in {image}."),
+    "images.version_adds_vulnerabilities": ("{workload}'s new image version added vulnerabilities",
+        "Container {containers} of {workload} changed image version. {to} has {critical} critical and {high} high "
+        "vulnerabilities, against {criticalBefore} critical and {highBefore} high in {from}."),
+    "images.safer_version_in_cluster": ("A safer version of {workload}'s image already runs in the cluster",
+        "Container {containers} of {workload} runs version {version} with {critical} critical and {high} high "
+        "vulnerabilities, while version {saferVersion} of the same image, already running in the cluster, has "
+        "{saferCritical} critical and {saferHigh} high."),
     "images.pull_policy_mismatch": ("{workload}'s nodes may run different builds",
         "Container {containers} of {workload} pulls {image} only when missing ({pullPolicy}), so each node keeps "
         "whichever build it pulled first."),
@@ -1333,7 +1336,8 @@ INFLIGHT_RETRY_S = 0.5
 REVIEW_RECORD_TEMPLATE = "{generation}:{epoch}"
 REVIEW_RECORD_SEPARATOR = ":"
 REVIEW_FAMILIES = frozenset({FAMILY_WORKLOADS, FAMILY_SERVICES, FAMILY_PDBS, FAMILY_HPAS, FAMILY_NETPOLS, FAMILY_USAGE,
-                             FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_EVENTS, FAMILY_IMAGES})
+                             FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_EVENTS, FAMILY_IMAGES,
+                             FAMILY_SCANS})
 FAMILIES_SEPARATOR = ","
 INDEX_SCORE_MAX = "+inf"
 SWEEP_MISSING_LISTINGS = 2

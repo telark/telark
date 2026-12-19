@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	metadata "github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/kcore/crds/view"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -31,12 +31,12 @@ func ProjectDeletionTimestamp(resource *unstructured.Unstructured) {
 	}
 }
 
-func ConvertToCRDTemplate(md metadata.Metadata, name string, spec map[string]any) *unstructured.Unstructured {
+func ConvertToCRDTemplate(md v1alpha1.Metadata, name string, spec map[string]any) *unstructured.Unstructured {
 	return buildCRDTemplate(md, map[string]any{constants.FieldName: name}, spec)
 }
 
 func ConvertToCRDTemplateWithFinalizers(
-	md metadata.Metadata,
+	md v1alpha1.Metadata,
 	name string,
 	spec map[string]any,
 	finalizers []string,
@@ -50,8 +50,8 @@ func ConvertToCRDTemplateWithFinalizers(
 
 // The id is metadata.name and never a spec key; projected status keys go under
 // status, which CreateCustomResourceWithStatus writes through the subresource.
-func buildCRDTemplate(md metadata.Metadata, meta, body map[string]any) *unstructured.Unstructured {
-	spec, status := view.SplitPatch(md, body)
+func buildCRDTemplate(md v1alpha1.Metadata, meta, body map[string]any) *unstructured.Unstructured {
+	spec, status := api.SplitPatch(md, body)
 	object := map[string]any{
 		constants.FieldAPIVersion: md.GetAPIVersion(),
 		constants.FieldKind:       md.Kind,

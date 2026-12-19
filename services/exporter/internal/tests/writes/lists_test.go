@@ -5,14 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/finalizers"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	restconstants "github.com/telark/telark/internal/rest/constants"
-	cleanupendpoints "github.com/telark/telark/internal/rest/endpoints/cleanup"
-	"github.com/telark/telark/internal/rest/router"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	cleanupendpoints "github.com/telark/telark/internal/api/endpoints/cleanup"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/finalizers"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
@@ -36,18 +35,18 @@ func TestCategoriesListAnswersAListMessage(t *testing.T) {
 func TestListDropsARecordOnceItsFinalizerGoes(t *testing.T) {
 	tests := []struct {
 		name, kind, finalizer, listPath, id string
-		md                                  base.Metadata
+		md                                  v1alpha1.Metadata
 		reader                              xauthz.Identity
 		record                              func(t *testing.T) seed
 	}{
-		{"role", finalizers.ResourceTypeRoles, finalizers.RoleCleanup, rolesPath, storedRoleID, roleMD, adminCaller(), func(t *testing.T) seed {
+		{"role", v1alpha1.PluralAccessRoles, finalizers.RoleCleanup, rolesPath, storedRoleID, roleMD, adminCaller(), func(t *testing.T) seed {
 			return namedRole(t, storedRoleID, takenRoleName, roledata.RoleStatusActive)
 		}},
-		{"group", finalizers.ResourceTypeGroups, finalizers.GroupCleanup, groupsPath, storedGroupID, groupMD, adminCaller(), func(t *testing.T) seed {
+		{"group", v1alpha1.PluralGroups, finalizers.GroupCleanup, groupsPath, storedGroupID, groupMD, adminCaller(), func(t *testing.T) seed {
 			return namedGroup(t, storedGroupID, takenGroupName)
 		}},
 		// An administrator's users list is never cached; a service's is.
-		{"user", finalizers.ResourceTypeUsers, finalizers.UserCleanup, usersPath, plainUser, v1alpha1.UserMetadata, xauthz.Identity{Internal: true},
+		{"user", v1alpha1.PluralUsers, finalizers.UserCleanup, usersPath, plainUser, v1alpha1.UserMetadata, xauthz.Identity{Internal: true},
 			func(t *testing.T) seed {
 				return adminUser(t, plainUser, nil, nil, false)
 			}},
@@ -60,7 +59,7 @@ func TestListDropsARecordOnceItsFinalizerGoes(t *testing.T) {
 				t.Fatalf("list while terminating = %d %s, want the record", w.Code, w.Body.String())
 			}
 
-			path := strings.NewReplacer(restconstants.TypeParam, tt.kind, restconstants.IDParam, tt.id).
+			path := strings.NewReplacer(apiconstants.TypeParam, tt.kind, apiconstants.IDParam, tt.id).
 				Replace(router.Pattern(cleanupendpoints.RemoveFinalizer))
 			removed := serveOn(t, h, xauthz.Identity{Internal: true}, http.MethodDelete, path, fieldBody(keyName, tt.finalizer))
 			if removed.Code != http.StatusOK {

@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	authdata "github.com/telark/telark/internal/data/auth"
-	eps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	"github.com/telark/telark/internal/rest/response"
+	authdata "github.com/telark/telark/internal/api/auth"
+	eps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"

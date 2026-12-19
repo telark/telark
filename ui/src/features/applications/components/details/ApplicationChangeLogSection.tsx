@@ -32,7 +32,6 @@ const rollbackBlockedReason = (
 ): string | undefined => {
   if (!canRollback) return SNAPSHOT_UI.ROLLBACK_PERMISSION_DENIED_TOOLTIP;
   if (reason === 'activeRollback') return SNAPSHOT_UI.ROLLBACK_IN_PROGRESS_TOOLTIP;
-  if (reason === 'sync') return APPLICATIONS_UI.CARD.ACTIONS.SYNC_DISABLED_TOOLTIP;
   return undefined;
 };
 

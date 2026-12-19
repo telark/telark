@@ -27,8 +27,6 @@ const { renderDetails, openDetails } = detailsPage<Application>({
   mockRecord: mockApplicationDetails,
   loadedText: UI.SECTIONS.OVERVIEW.TITLE,
 });
-const forceSyncButton = () =>
-  screen.getByRole('button', { name: new RegExp(UI.CARD.ACTIONS.FORCE_SYNC) });
 
 describe('application details', () => {
   const application = buildApplication();
@@ -54,53 +52,6 @@ describe('application details', () => {
 
     expect(screen.getByText(UI.SECTIONS.OVERVIEW.REPLICAS_READY(1, 3))).toBeInTheDocument();
     expect(screen.getAllByText(degraded.managed.chart as string).length).toBeGreaterThan(0);
-  });
-
-  it('force syncs the application', async () => {
-    const { user } = await openDetails(application);
-    const sync = mockEndpoint('discovery', Endpoints.SYNC.APPLICATION(application.name), {
-      data: { jobId: 'job' },
-    });
-
-    await clickButton(user, UI.CARD.ACTIONS.FORCE_SYNC);
-
-    await waitFor(() => expect(sync.calls).toHaveLength(1));
-  });
-
-  it('keeps the page in place when a force sync starts', async () => {
-    const { user } = await openDetails(application);
-    mockEndpoint('discovery', Endpoints.SYNC.APPLICATION(application.name), {
-      data: { jobId: 'job' },
-    });
-    const overview = screen.getByText(UI.SECTIONS.OVERVIEW.TITLE);
-
-    await clickButton(user, UI.CARD.ACTIONS.FORCE_SYNC);
-
-    await waitFor(() => expect(forceSyncButton()).toBeDisabled());
-    expect(overview).toBeInTheDocument();
-  });
-
-  it.each(['queued', 'running'] as const)(
-    'shows a %s force sync as in progress after a reload',
-    async (phase) => {
-      await openDetails(buildApplication({ lastForceSync: { jobId: 'job', phase } }));
-
-      expect(forceSyncButton()).toBeDisabled();
-    },
-  );
-
-  it('reports a failed force sync', async () => {
-    const { user } = await openDetails(application);
-    mockEndpoint(
-      'discovery',
-      Endpoints.SYNC.APPLICATION(application.name),
-      { message: 'Sync queue is full' },
-      { status: 503 },
-    );
-
-    await clickButton(user, UI.CARD.ACTIONS.FORCE_SYNC);
-
-    expect(await screen.findByText('Sync queue is full')).toBeInTheDocument();
   });
 
   it('saves edited metadata', async () => {
@@ -143,7 +94,6 @@ describe('application details', () => {
   it('disables actions the viewer may not take', async () => {
     await openDetails(application, permissionsSeed('ReadOnly'));
 
-    expect(forceSyncButton()).toBeDisabled();
     expect(screen.getByRole('button', { name: new RegExp(UI.CARD.ACTIONS.EDIT) })).toBeDisabled();
   });
 });

@@ -22,6 +22,7 @@ const (
 	rootSpec       = "spec"
 	rootData       = "data"
 	rootMetadata   = "metadata"
+	rootKind       = "kind"
 	labelsKey      = "labels"
 	annotationsKey = "annotations"
 	itemNameKey    = "name"

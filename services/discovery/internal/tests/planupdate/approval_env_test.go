@@ -3,9 +3,9 @@ package planupdate
 import (
 	"testing"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/plans"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	"github.com/telark/telark/internal/api/constants"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/update"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )
@@ -15,7 +15,7 @@ const stagingEnv = "cat-00002-0001-0002"
 // Creating in staging (automatic) and then editing the environment to Production would label
 // the plan with a gate it never passed.
 func TestEnvironmentRaisesApproval(t *testing.T) {
-	prod := dataconstants.CategoryIDEnvProduction
+	prod := constants.CategoryIDEnvProduction
 	stagingProd := prod
 	cases := []struct {
 		name   string

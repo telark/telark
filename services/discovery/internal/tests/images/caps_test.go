@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	corev1 "k8s.io/api/core/v1"
 )
 

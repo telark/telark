@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	eps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	eps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	dataerrors "github.com/telark/telark/internal/api/errors"
 	"github.com/telark/telark/services/auth/internal/bootstrap"
 	"github.com/telark/telark/services/auth/internal/constants"
 	"github.com/telark/telark/services/auth/internal/helpers/shared"

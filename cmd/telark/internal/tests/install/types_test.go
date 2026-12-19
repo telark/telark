@@ -14,6 +14,13 @@ type signatureCase struct {
 	code   int
 }
 
+type loginCase struct {
+	login     int
+	anonymous int
+	stderr    string
+	code      int
+}
+
 type pinCase struct {
 	version string
 	cosign  bool
@@ -50,35 +57,11 @@ type storageCase struct {
 }
 
 type stopCase struct {
-	objects  []runtime.Object
 	refused  string
 	change   string
 	stderr   string
 	replicas string
 	claim    string
-}
-
-type valuesCase struct {
-	app  map[string]any
-	args []string
-	line string
-	wait string
-}
-
-type natsCase struct {
-	nats    map[string]any
-	args    []string
-	lines   []string
-	volume  string
-	image   string
-	pod     string
-	refused string
-}
-
-type natsMove struct {
-	from  string
-	value string
-	to    string
 }
 
 type uninstallCase struct {

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/update"

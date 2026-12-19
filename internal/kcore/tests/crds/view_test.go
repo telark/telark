@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/kcore/crds/view"
+	"github.com/telark/telark/internal/kcore/crds/api"
 	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -48,7 +48,7 @@ func TestToView(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := view.ToView(tc.obj, widgetMetadata(tc.statusFields))
+			got := api.ToView(tc.obj, widgetMetadata(tc.statusFields))
 			want := maps.Clone(tc.want)
 			want[TestIDKey] = TestName
 			want[TestMetadataKey] = map[string]any{TestNameKey: TestName, TestNamespaceKey: TestNamespace}
@@ -60,7 +60,7 @@ func TestToView(t *testing.T) {
 }
 
 func TestToViewTerminating(t *testing.T) {
-	got := view.ToView(terminatingWidget(t), widgetMetadata(map[string]string{TestPhaseKey: TestPhaseKey}))
+	got := api.ToView(terminatingWidget(t), widgetMetadata(map[string]string{TestPhaseKey: TestPhaseKey}))
 	if got[TestDeletionKey] != TestDeletionStamp {
 		t.Fatalf(ExpectedField, t.Name(), TestDeletionKey, got[TestDeletionKey], TestDeletionStamp)
 	}
@@ -75,7 +75,7 @@ func TestToViewTerminating(t *testing.T) {
 
 func TestToViewDoesNotMutateSpec(t *testing.T) {
 	obj := terminatingWidget(t)
-	view.ToView(obj, widgetMetadata(nil))
+	api.ToView(obj, widgetMetadata(nil))
 	spec, ok := obj.Object[TestSpecKey].(map[string]any)
 	if !ok {
 		t.Fatalf(ExpectedMissing, t.Name(), TestSpecKey)
@@ -97,7 +97,7 @@ func TestToViewWithoutSpec(t *testing.T) {
 		{"spec not a map", &unstructured.Unstructured{Object: map[string]any{TestSpecKey: TestSizeValue}}},
 	}
 	for _, tc := range cases {
-		if got := view.ToView(tc.obj, widgetMetadata(nil)); got != nil {
+		if got := api.ToView(tc.obj, widgetMetadata(nil)); got != nil {
 			t.Fatalf(ExpectedNilView, tc.name, got)
 		}
 	}
@@ -129,7 +129,7 @@ func TestSplitPatch(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			spec, status := view.SplitPatch(widgetMetadata(tc.statusFields), tc.body)
+			spec, status := api.SplitPatch(widgetMetadata(tc.statusFields), tc.body)
 			if !reflect.DeepEqual(spec, tc.wantSpec) || !reflect.DeepEqual(status, tc.wantStatus) {
 				t.Fatalf(ExpectedSplitLen, tc.name, spec, status, len(tc.wantSpec), len(tc.wantStatus))
 			}

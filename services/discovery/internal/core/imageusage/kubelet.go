@@ -111,6 +111,24 @@ func since(reading *nodeReading, last *counted, info *podInfo, now time.Time) {
 			}
 		}
 	}
+	podIO(reading, last, info.only, seconds)
+}
+
+// podIO reads a container's IO from its pod's row where the runtime has none per container (Docker). The row covers
+// every container, so a pod that runs more than one gets no IO.
+func podIO(reading *nodeReading, last *counted, only string, seconds float64) {
+	current, earlier := reading.counters.IO, last.counters.IO
+	if only == constants.EmptyString || current == nil || earlier == nil {
+		return
+	}
+	if c := reading.counters.Containers[only]; c != nil && c.IO {
+		return
+	}
+	if pod, ok := current.Since(earlier, seconds); ok {
+		rates := reading.containers[only]
+		rates.Reads, rates.Writes, rates.IO = pod.Reads, pod.Writes, pod.IO
+		reading.containers[only] = rates
+	}
 }
 
 // addReading adds one warm container's kubelet reading to its series' hour.

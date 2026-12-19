@@ -97,7 +97,8 @@ def require_any(*requirements: tuple[str, str, str | None]):
             user_id, roles = await _resolve(session_token.strip())
         except HTTPException:
             raise
-        except Exception as exc:  # noqa: BLE001 - any failure must deny, not allow
+        # Any failure must deny, not allow.
+        except Exception as exc:  # noqa: BLE001
             logger.warning(LOG_AUTHZ_RESOLVE_FAILED, type(exc).__name__)
             raise HTTPException(
                 status.HTTP_503_SERVICE_UNAVAILABLE, MSG_AUTHZ_UNAVAILABLE

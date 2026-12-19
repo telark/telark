@@ -1,6 +1,6 @@
 package constants
 
-import "github.com/telark/telark/internal/data/messages"
+import "github.com/telark/telark/internal/api/messages"
 
 const (
 	// Main Service.
@@ -63,7 +63,7 @@ const (
 	InfoRollbackNoLongerPending      messages.Message = "rollback %s no longer pending; skipping pickup"
 	LogRollbackLockBusy              messages.Message = "[rollback] lock for %s held elsewhere; deferring pickup"
 	InfoRollbackWorkersStarted       messages.Message = "[rollback] started %d workers"
-	InfoRollbackClientBudget         messages.Message = "[rollback] dedicated K8s client budget: %.0f qps, burst %d"
+	InfoRollbackClientBudget         messages.Message = "[rollback] dedicated K8s client budget: %d qps, burst %d"
 
 	// Protection Plan Reports.
 	WarnReportCheckpointClamped messages.Message = "[reports] checkpoint interval clamped to [%d, %d] seconds"
@@ -163,8 +163,7 @@ const (
 	InfoInformersReconcileBaselineLive messages.Message = "[informers] reconcile %s: %d resource(s) baselined from live, " +
 		"not published: generation %d has no post-image record"
 	InfoHistoryReplicaChangeCanceled   messages.Message = "[history] %s: replicas change dropped, pre-image replicas %d equal fresh %d"
-	WarnApplicationPublishFailed       messages.Message = "[publish] %s: NATS publish failed after %d attempts: %v"
-	WarnNatsDialFailed                 messages.Message = "[nats] connect failed, application events are not published until it succeeds: %v"
+	WarnApplicationPublishFailed       messages.Message = "[publish] %s: publish failed after %d attempts: %v"
 	WarnHistoryStoredLookupFailed      messages.Message = "[history] %s: stored application lookup failed, skipping publish: %v"
 	WarnSnapshotClassOrSeverityMissing messages.Message = "[snapshot] changeClass or severity missing for %s " +
 		"— entry incomplete."

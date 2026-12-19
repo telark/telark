@@ -2,18 +2,15 @@ package group
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"sync"
 
 	"github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	"github.com/telark/telark/internal/kcore/resilience/timeout"
+	"github.com/telark/telark/internal/kcore/resilience"
 	"github.com/telark/telark/internal/kcore/resources/core"
 	"github.com/telark/telark/internal/kcore/shared"
 	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 )
@@ -34,31 +31,6 @@ type OwnerRef struct {
 	Name string `json:"name"`
 }
 
-type SearchInput struct {
-	LabelSelector string
-	SearchText    string
-	UseSelector   bool
-}
-
-func ParseSearch(input string) (SearchInput, error) {
-	s := strings.TrimSpace(input)
-	if s == constants.EmptyString {
-		return SearchInput{}, fmt.Errorf(constants.ErrorFormatString, constants.ErrEmptySearchParam)
-	}
-	selectorStr := strings.ReplaceAll(s, ":", "=")
-	if strings.Contains(selectorStr, "=") {
-		if _, err := labels.Parse(selectorStr); err != nil {
-			return SearchInput{SearchText: s, UseSelector: false}, nil
-		}
-		return SearchInput{LabelSelector: selectorStr, UseSelector: true}, nil
-	}
-	return SearchInput{SearchText: s, UseSelector: false}, nil
-}
-
-func SearchResourcesByLabelOrText(search string) ([]ResourceRef, error) {
-	return SearchResourcesByLabelOrTextInNamespaces(search, nil)
-}
-
 func ListAllResourcesInNamespaces(namespaces []string) ([]ResourceRef, error) {
 	dyn, err := k8sclient.InitDynamicClient()
 	if err != nil {
@@ -68,7 +40,7 @@ func ListAllResourcesInNamespaces(namespaces []string) ([]ResourceRef, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := timeout.ContextWithTimeoutCause(constants.GroupSearchTimeout)
+	ctx, cancel := resilience.ContextWithTimeoutCause(constants.GroupSearchTimeout)
 	defer cancel()
 	return listAllInNamespaces(ctx, dyn, namespaces, shared.AppGVRs()), nil
 }
@@ -148,24 +120,6 @@ func listOneGVRInNamespace(
 	return refs
 }
 
-func SearchResourcesByLabelOrTextInNamespaces(search string, namespaces []string) ([]ResourceRef, error) {
-	in, err := ParseSearch(search)
-	if err != nil {
-		return nil, err
-	}
-	dyn, err := k8sclient.InitDynamicClient()
-	if err != nil {
-		return nil, err
-	}
-	namespaces, err = namespacesOrAll(namespaces)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := timeout.ContextWithTimeoutCause(constants.GroupSearchTimeout)
-	defer cancel()
-	return collectMatching(ctx, dyn, namespaces, shared.AppGVRs(), in), nil
-}
-
 func namespacesOrAll(namespaces []string) ([]string, error) {
 	if len(namespaces) > constants.EmptySliceLength {
 		return namespaces, nil
@@ -179,54 +133,6 @@ func namespacesOrAll(namespaces []string) ([]string, error) {
 		names = append(names, nsList[i].Name)
 	}
 	return names, nil
-}
-
-func collectMatching(
-	ctx context.Context,
-	dyn dynamic.Interface,
-	namespaces []string,
-	gvrs []schema.GroupVersionResource,
-	in SearchInput,
-) []ResourceRef {
-	var out []ResourceRef
-	listOpts := k8smetav1.ListOptions{}
-	if in.UseSelector {
-		listOpts.LabelSelector = in.LabelSelector
-	}
-	for _, ns := range namespaces {
-		for _, gvr := range gvrs {
-			refs, err := listGVRInNamespace(ctx, dyn, gvr, ns, listOpts, in.SearchText)
-			if err != nil {
-				continue
-			}
-			out = append(out, refs...)
-		}
-	}
-	return out
-}
-
-func listGVRInNamespace(
-	ctx context.Context,
-	dyn dynamic.Interface,
-	gvr schema.GroupVersionResource,
-	namespace string,
-	opts k8smetav1.ListOptions,
-	searchText string,
-) ([]ResourceRef, error) {
-	list, err := dyn.Resource(gvr).Namespace(namespace).List(ctx, opts)
-	if err != nil {
-		return nil, err
-	}
-	kind := shared.ResourceKind(gvr.Resource)
-	refs := make([]ResourceRef, constants.EmptySliceLength, len(list.Items))
-	usedSelector := opts.LabelSelector != constants.EmptyString
-	for i := range list.Items {
-		item := &list.Items[i]
-		if usedSelector || labelsMatchText(item, searchText) {
-			refs = append(refs, toRef(item, namespace, kind))
-		}
-	}
-	return refs, nil
 }
 
 func toRef(u *unstructured.Unstructured, namespace, kind string) ResourceRef {
@@ -248,14 +154,4 @@ func OwnersOf(u *unstructured.Unstructured) []OwnerRef {
 		out = append(out, OwnerRef{Kind: refs[i].Kind, Name: refs[i].Name})
 	}
 	return out
-}
-
-func labelsMatchText(u *unstructured.Unstructured, text string) bool {
-	lower := strings.ToLower(text)
-	for k, v := range u.GetLabels() {
-		if strings.Contains(strings.ToLower(k), lower) || strings.Contains(strings.ToLower(v), lower) {
-			return true
-		}
-	}
-	return false
 }

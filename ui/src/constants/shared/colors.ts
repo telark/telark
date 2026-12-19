@@ -1,4 +1,4 @@
-// Hand-mirrored copies that cannot import this file: index.html theme-color and its inline --color-page-bg (both themes), public/manifest.json (dark PAGE_BG), public/telark-*.svg (dark PAGE_BG, SUCCESS, dark TEXT_PRIMARY, TEXT_ON_SURFACE).
+// Hand-mirrored copies that cannot import this file: index.html theme-color and its inline --color-page-bg (both themes), public/telark-*.svg (dark PAGE_BG, SUCCESS, dark TEXT_PRIMARY, TEXT_ON_SURFACE).
 export type PageTheme = 'dark' | 'light';
 
 // The page's colors, the only ones that change with the theme. Panels, modals and other
@@ -61,7 +61,9 @@ export const DEFAULT_COLORS = {
   // Status accents; SUCCESS is also the brand primary.
   SUCCESS: '#20C997',
   DANGER: '#DA3633',
-  // Atlassian's bold warning yellow (`background.warning.bold`), user decision, 2026-12-08.
+  // One step past DANGER, for critical vulnerabilities only: white text on it is 7.9:1.
+  DANGER_STRONG: '#A40E26',
+  // Atlassian's bold warning yellow (`background.warning.bold`).
   WARNING: '#FBC828',
   INFO: '#bfdbfe',
   INFO_STRONG: '#2563eb', // info blue that reads on white (5.17:1)
@@ -190,17 +192,18 @@ interface PillSurface {
   color: string;
 }
 
-// A pill is the declared case color itself (user decision, 2026-10-01).
+// A pill is the declared case color itself.
 // INFO is too light for a solid fill, so its pill uses the declared INFO_STRONG.
 const PILL_NEUTRAL = '#374151';
 
-// White fails AA on these light fills, so their text is dark (user decision, 2026-10-16). The green is
-// the exception: every SUCCESS pill has white text, though it is 2.1:1 (user decision, 2026-11-11).
+// White fails AA on these light fills, so their text is dark. The green is
+// the exception: every SUCCESS pill has white text, though it is 2.1:1.
 const PILL_DARK_TEXT_FILLS: ReadonlySet<string> = new Set([MUTED_FILL, DEFAULT_COLORS.NEUTRAL]);
 
 const PILL_CASES: Record<string, string> = {
   [DEFAULT_COLORS.SUCCESS]: DEFAULT_COLORS.SUCCESS,
   [DEFAULT_COLORS.DANGER]: DEFAULT_COLORS.DANGER,
+  [DEFAULT_COLORS.DANGER_STRONG]: DEFAULT_COLORS.DANGER_STRONG,
   [DEFAULT_COLORS.WARNING]: DEFAULT_COLORS.WARNING,
   [DEFAULT_COLORS.INFO]: DEFAULT_COLORS.INFO_STRONG,
   [DEFAULT_COLORS.NEUTRAL]: DEFAULT_COLORS.NEUTRAL,

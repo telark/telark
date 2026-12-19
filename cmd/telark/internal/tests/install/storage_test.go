@@ -18,8 +18,8 @@ import (
 const (
 	exporterEnabled = "exporter.enabled=true"
 	exporterName    = "telark-exporter-service"
-	oldClaim        = "telark-exporter-snapshots-pvc"
-	newClaim        = "telark-exporter-snapshots-pvc-fast"
+	oldClaim        = "telark-exporter-pvc"
+	newClaim        = "telark-exporter-pvc-fast"
 	movedClaim      = "exporter.claim=" + newClaim
 	deployments     = "deployments"
 	claims          = "persistentvolumeclaims"
@@ -35,12 +35,19 @@ const (
 	exporterUser    = int64(10001)
 	keySpec         = "spec"
 	target          = 1
+	volumes         = 2
 	exporterPatch   = "PATCH deployments.apps/" + exporterName
 	storageMoves    = "‼ The exporter's data moves to new claims (" + oldClaim + " → " + newClaim + "): " +
 		"the exporter stops while a Job copies it, before the upgrade\n"
-	storageCopying   = "Copying the exporter's data (" + oldClaim + " → " + newClaim + ").\n"
-	storageCopied    = "Copied the exporter's data: the old claims are kept.\n"
-	storageRetry     = "Error: copy the exporter's data (the exporter runs again on its old claims, and telark upgrade retries the copy): "
+	storageCopying = "Copying the exporter's data (" + oldClaim + " → " + newClaim + ").\n"
+	storageCopied  = "Copied the exporter's data: the old claims are kept.\n"
+	storageRetry   = "Error: copy the exporter's data (the exporter runs again on its old claims, and telark upgrade retries the copy): "
+	podTemplate    = "template"
+	exporterVolume = "exporter-storage"
+	pods           = "pods"
+	space          = " "
+	storageDropped = "× The target mounts no claim at /data/snapshots, where the exporter keeps data on " + oldClaim +
+		": keep app.persistence.enabled=true\n"
 	storageUnmanaged = "× The release doesn't hold the Deployment " + exporterName + " on the claims it mounts, " +
 		"so the exporter can't be stopped to copy its data\n"
 )
@@ -60,28 +67,41 @@ func replicas(cluster *testutil.FakeCluster) string {
 }
 
 func mounted(cluster *testutil.FakeCluster) string {
-	volumes, _, _ := unstructured.NestedSlice(cluster.Find(deployments, exporterName), keySpec, "template", keySpec, "volumes")
+	volumes, _, _ := unstructured.NestedSlice(cluster.Find(deployments, exporterName), keySpec, podTemplate, keySpec, "volumes")
 	claim, _, _ := unstructured.NestedString(volumes[none].(map[string]any), "persistentVolumeClaim", "claimName")
 	return claim
 }
 
+func mountsOf(container corev1.Container) []string {
+	mounts := make([]string, none, len(container.VolumeMounts))
+	for _, mount := range container.VolumeMounts {
+		mounts = append(mounts, fmt.Sprintf("%s:%s:%s:%t", mount.Name, mount.MountPath, mount.SubPath, mount.ReadOnly))
+	}
+	return mounts
+}
+
 func TestUpgradeCopiesTheExportersDataBeforeItMoves(t *testing.T) {
-	cluster, kubeconfig := released(t, previous, setFlag, exporterEnabled)
+	cluster, kubeconfig := released(t, previous, setFlag, exporterEnabled, setFlag, "pullSecret=regcred")
 	var stdout testutil.Stream
 	done := testutil.Start(t, &stdout, upgradeCommand, kubeconfigFlag, kubeconfig, versionFlag, current, setFlag, movedClaim)
-	testutil.Equal(t, "job name", cluster.Created(t, jobs), copyJob)
+	testutil.Equal(t, jobLabel, cluster.Created(t, jobs), copyJob)
 	testutil.Equal(t, replicasLabel, replicas(cluster), stopped)
 	testutil.Equal(t, claimLabel, mounted(cluster), oldClaim)
 	testutil.Equal(t, "new claim's owner", stringMap(cluster.Find(claims, newClaim), "labels")["app.kubernetes.io/managed-by"], "Helm")
-	pod, _, _ := unstructured.NestedMap(cluster.Find(jobs, copyJob), keySpec, "template", keySpec)
+	pod, _, _ := unstructured.NestedMap(cluster.Find(jobs, copyJob), keySpec, podTemplate, keySpec)
 	var spec corev1.PodSpec
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(pod, &spec); err != nil {
 		t.Fatal(err)
 	}
 	container := spec.Containers[none]
 	testutil.Equal(t, "image", container.Image, "ghcr.io/telark/exporter:"+current)
-	testutil.Equal(t, "command", strings.Join(append(container.Command, container.Args...), " "),
-		"/app/copy-tree /previous/data/snapshots /data/snapshots")
+	testutil.Equal(t, "command", strings.Join(append(container.Command, container.Args...), space),
+		"/app/copy-tree /previous/data/snapshots /data/snapshots /previous/data/reports /data/reports")
+	testutil.Equal(t, "mounts", strings.Join(mountsOf(container), space), "previous-exporter-storage:/previous/data/snapshots:snapshots:true "+
+		"exporter-storage:/data/snapshots:snapshots:false previous-exporter-storage:/previous/data/reports:reports:true "+
+		"exporter-storage:/data/reports:reports:false")
+	testutil.Equal(t, "volumes", len(spec.Volumes), volumes)
+	testutil.Equal(t, "the exporter's pull secrets", fmt.Sprint(spec.ImagePullSecrets), "[{regcred}]")
 	testutil.Equal(t, "source", spec.Volumes[none].PersistentVolumeClaim.ClaimName, oldClaim)
 	testutil.Equal(t, "source is read-only", spec.Volumes[none].PersistentVolumeClaim.ReadOnly, true)
 	testutil.Equal(t, "target", spec.Volumes[target].PersistentVolumeClaim.ClaimName, newClaim)
@@ -114,10 +134,11 @@ func TestUpgradeWithoutAMove(t *testing.T) {
 			Name: exporterName, Namespace: namespace, Labels: map[string]string{"app.kubernetes.io/managed-by": "Helm"},
 			Annotations: map[string]string{"meta.helm.sh/release-name": "telark", "meta.helm.sh/release-namespace": namespace},
 		},
-		Spec: appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{Volumes: []corev1.Volume{{
-			Name: "snapshots-storage", VolumeSource: corev1.VolumeSource{
-				PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: newClaim}},
-		}}}}},
+		Spec: appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+			Containers: []corev1.Container{{VolumeMounts: []corev1.VolumeMount{{Name: exporterVolume, MountPath: "/data/snapshots"}}}},
+			Volumes: []corev1.Volume{{Name: exporterVolume, VolumeSource: corev1.VolumeSource{
+				PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: newClaim}}}},
+		}}},
 	}
 	cases := map[string]storageCase{
 		"the same claims":              {installed: []string{setFlag, exporterEnabled}, args: []string{setFlag, exporterEnabled}},
@@ -128,6 +149,9 @@ func TestUpgradeWithoutAMove(t *testing.T) {
 		},
 		"an exporter the release doesn't hold": {
 			objects: []runtime.Object{unmanaged}, args: []string{setFlag, exporterEnabled}, code: failed, line: storageUnmanaged,
+		},
+		"a target without a claim": {
+			installed: []string{setFlag, exporterEnabled}, args: []string{setFlag, "exporter.claim="}, code: failed, line: storageDropped,
 		},
 	}
 	for name, c := range cases {
@@ -224,67 +248,40 @@ func TestUpgradeRetryAfterAFailedUpgradeKeepsTheOldClaims(t *testing.T) {
 	testutil.Equal(t, claimLabel, mounted(cluster), oldClaim)
 }
 
-func jobPod(job string, init, containers []corev1.ContainerStatus) *corev1.Pod {
+func waitingPod(reason, message string) *corev1.Pod {
 	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{Name: job + "-x7k2p", Namespace: namespace, Labels: map[string]string{"batch.kubernetes.io/job-name": job}},
-		Status:     corev1.PodStatus{Phase: corev1.PodPending, InitContainerStatuses: init, ContainerStatuses: containers},
+		ObjectMeta: metav1.ObjectMeta{Name: copyJob + "-x7k2p", Namespace: namespace,
+			Labels: map[string]string{"batch.kubernetes.io/job-name": copyJob}},
+		Status: corev1.PodStatus{Phase: corev1.PodPending, ContainerStatuses: []corev1.ContainerStatus{{
+			Name: "telark-storage-copy", State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: reason, Message: message}}}}},
 	}
-}
-
-func waiting(container, reason, message string) []corev1.ContainerStatus {
-	return []corev1.ContainerStatus{{Name: container, State: corev1.ContainerState{
-		Waiting: &corev1.ContainerStateWaiting{Reason: reason, Message: message}}}}
 }
 
 // The kubelet retries a pull without end: the copy ends on the first pull error and leaves no Job pulling.
 func TestUpgradeEndsACopyThatCantPull(t *testing.T) {
-	storage := func(t *testing.T) (*testutil.FakeCluster, <-chan testutil.Result) {
-		t.Helper()
-		cluster, kubeconfig := released(t, previous, setFlag, exporterEnabled)
-		return cluster, move(t, cluster, kubeconfig)
-	}
-	keys := func(t *testing.T) (*testutil.FakeCluster, <-chan testutil.Result) {
-		t.Helper()
-		cluster, kubeconfig := onRedis(t, setFlag, exporterEnabled)
-		var stdout testutil.Stream
-		return cluster, toValkey(t, cluster, kubeconfig, &stdout)
-	}
-	sidecar := []corev1.ContainerStatus{{Name: "valkey", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}}
-	cases := map[string]struct {
-		start   func(t *testing.T) (*testutil.FakeCluster, <-chan testutil.Result)
-		job     string
-		pod     *corev1.Pod
-		refused string
-		stderr  string
-	}{
-		"the exporter's copy in back-off": {
-			start: storage, job: copyJob,
-			pod: jobPod(copyJob, nil, waiting("telark-storage-copy", "ImagePullBackOff", `Back-off pulling image "ghcr.io/telark/exporter:0.2.1"`)),
-			stderr: storageRetry + "the pod " + copyJob + "-x7k2p can't pull the image of its container telark-storage-copy " +
-				`(ImagePullBackOff: Back-off pulling image "ghcr.io/telark/exporter:0.2.1"): ` +
-				"fix the image or its registry access, then run telark upgrade again\n",
-		},
-		"the key copy beside its Valkey": {
-			start: keys, job: keysJob,
-			pod: jobPod(keysJob, sidecar, waiting("telark-redis-copy", "ErrImagePull", "failed to pull image: 401 Unauthorized")),
-			stderr: keysRetry + "the pod " + keysJob + "-x7k2p can't pull the image of its container telark-redis-copy " +
-				"(ErrImagePull: failed to pull image: 401 Unauthorized): fix the image or its registry access, then run telark upgrade again\n",
-		},
-		"pods the copy can't list": {start: storage, job: copyJob, refused: "GET pods/", stderr: storageRetry},
+	const cantPull = storageRetry + "the pod " + copyJob + "-x7k2p can't pull the image of its container telark-storage-copy (%s: %s): " +
+		"fix the image or its registry access, then run telark upgrade again\n"
+	cases := map[string]struct{ reason, message string }{
+		"in back-off":            {reason: "ImagePullBackOff", message: `Back-off pulling image "ghcr.io/telark/exporter:1.2.1"`},
+		"at the first error":     {reason: "ErrImagePull", message: "failed to pull image: 401 Unauthorized"},
+		"pods it can't list too": {},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			cluster, done := c.start(t)
-			if c.refused != "" {
-				cluster.Refuse(c.refused, http.StatusForbidden)
+			cluster, kubeconfig := released(t, previous, setFlag, exporterEnabled)
+			done := move(t, cluster, kubeconfig)
+			want := storageRetry
+			if c.reason == "" {
+				cluster.Refuse("GET pods/", http.StatusForbidden)
 			} else {
-				cluster.Add(t, c.pod)
+				cluster.Add(t, waitingPod(c.reason, c.message))
+				want = fmt.Sprintf(cantPull, c.reason, c.message)
 			}
 			result := testutil.Wait(t, done)
-			testutil.Contains(t, stderrLabel, result.Stderr, c.stderr)
+			testutil.Contains(t, stderrLabel, result.Stderr, want)
 			testutil.Equal(t, codeLabel, result.Code, failed)
 			testutil.Equal(t, replicasLabel, replicas(cluster), running)
-			testutil.Equal(t, "Job left pulling", cluster.Find(jobs, c.job) == nil, true)
+			testutil.Equal(t, "Job left pulling", cluster.Find(jobs, copyJob) == nil, true)
 		})
 	}
 }
@@ -293,7 +290,7 @@ func earlierCopyPod() *corev1.Pod {
 	ending := metav1.Now()
 	return &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{Name: earlierPod, Namespace: namespace, DeletionTimestamp: &ending},
-		Spec: corev1.PodSpec{Volumes: []corev1.Volume{{Name: "snapshots-storage", VolumeSource: corev1.VolumeSource{
+		Spec: corev1.PodSpec{Volumes: []corev1.Volume{{Name: exporterVolume, VolumeSource: corev1.VolumeSource{
 			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: newClaim}}}}},
 		Status: corev1.PodStatus{Phase: corev1.PodRunning},
 	}
@@ -309,7 +306,7 @@ func TestUpgradeWaitsForAnEarlierCopyOnTheClaims(t *testing.T) {
 	testutil.Eventually(t, "exporter stopped", func() bool { return replicas(cluster) == stopped })
 	testutil.Equal(t, "a copy while an earlier one ends", cluster.Find(jobs, copyJob) == nil, true)
 	cluster.Remove(t, pods, earlier.Name)
-	testutil.Equal(t, "job name", cluster.Created(t, jobs), copyJob)
+	testutil.Equal(t, jobLabel, cluster.Created(t, jobs), copyJob)
 	cluster.SetStatus(t, jobs, copyJob, map[string]any{"succeeded": succeeded})
 	testutil.Equal(t, codeLabel, testutil.Wait(t, done).Code, passed)
 	testutil.Equal(t, claimLabel, mounted(cluster), newClaim)

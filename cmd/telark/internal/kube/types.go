@@ -8,3 +8,7 @@ type Flags struct {
 	kubeContext string
 	warnings    rest.WarningHandler
 }
+
+type warningFilter struct {
+	rest.WarningHandler
+}

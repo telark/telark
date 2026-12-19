@@ -18,6 +18,7 @@ import { fetchGlobalConfigThunk, selectGlobalConfigState } from '../../../global
 import type { AppDispatch } from '../../../../store';
 import SnapshotStorageBar from '../../../applications/components/snapshots/SnapshotStorageBar';
 import { getSnapshotInfos } from '../../../applications/clients';
+import { volumePercentUsed } from '../../../applications/components/snapshots/snapshotStorageUtils';
 import type { SnapshotStorageInfos } from '../../../applications/models';
 import { SETTINGS_CONSTANTS } from '../../constants';
 import { INSIGHTS_GOVERNANCE_CONSTANTS as C } from './constants';
@@ -168,6 +169,7 @@ const SnapshotStorageSection: React.FC = memo(() => {
         <SettingsField label={C.LABELS.SNAPSHOT_STORAGE_USAGE_LABEL}>
           <SnapshotStorageBar
             percentUsed={snapshotInfos.consumedSpace.percent ?? 0}
+            volumePercentUsed={volumePercentUsed(snapshotInfos)}
             metricsLine={`${snapshotInfos.consumedSpace.mb.toFixed(2)} MB / ${snapshotInfos.totalPVCSpace.mb.toFixed(2)} MB`}
           />
         </SettingsField>

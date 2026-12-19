@@ -192,6 +192,25 @@ def _pull_cause(message: str | None, image: str | None) -> str:
 
 
 # ---- per kind --------------------------------------------------------------------------------------------------
+def _pull_image(texts: list[str], pod: dict | None, status: dict | None) -> str | None:
+    image = _first([m.group(1) for t in texts if (m := re.search(IMAGE_IN_MESSAGE_PATTERN, t))], bool)
+    if not image and pod and status:
+        image = (status.get(KEY_FULL_IMAGES) or {}).get(pod.get("container"))
+    return image
+
+
+def _pull_reason(texts: list[str], pod: dict | None, image: str | None) -> tuple[str, str | None]:
+    if pod and pod.get("waitingReason") == REASON_INVALID_IMAGE_NAME:
+        return "image_pull.invalid_name", _first(texts, bool)
+    # The image name itself may contain a marker ('app:not-found'): only the registry's words count.
+    lowered = [t.lower().replace(image.lower(), " ") if image else t.lower() for t in texts]
+    for reason, markers in IMAGE_PULL_MARKERS_BY_REASON:
+        hit = next((text for text, low in zip(texts, lowered) if _matches(markers, low)), None)
+        if hit is not None:
+            return reason, hit
+    return "image_pull.other", _first(texts, bool)
+
+
 def _image_pull(status, pods, events, limits, change) -> tuple[str, Params]:
     pod = _first(pods, lambda p: p.get("waitingReason") in IMAGE_PULL_WAITING_REASONS)
     evs = [e for e in events if e["reason"] in (REASON_FAILED, REASON_BACKOFF)
@@ -200,21 +219,10 @@ def _image_pull(status, pods, events, limits, change) -> tuple[str, Params]:
     texts += [pod.get(KEY_WAITING_MESSAGE) or ""] if pod else []
     texts += [_text(e) for e in evs if e["reason"] == REASON_BACKOFF]
     texts = [t for t in texts if t]
-    image = _first([m.group(1) for t in texts if (m := re.search(IMAGE_IN_MESSAGE_PATTERN, t))], bool)
-    if not image and pod and status:
-        image = (status.get(KEY_FULL_IMAGES) or {}).get(pod.get("container"))
-    # The image name itself may contain a marker ('app:not-found'): only the registry's words count.
-    lowered = [t.lower().replace(image.lower(), " ") if image else t.lower() for t in texts]
-    reason, message = "image_pull.other", _first(texts, bool)
-    if pod and pod.get("waitingReason") == REASON_INVALID_IMAGE_NAME:
-        reason = "image_pull.invalid_name"
-    else:
-        for candidate, markers in IMAGE_PULL_MARKERS_BY_REASON:
-            hit = _first(range(len(texts)), lambda i: _matches(markers, lowered[i]))
-            if hit is not None:
-                reason, message = candidate, texts[hit]
-                break
-    params: Params = {**_replicas(status), "pod": pod["name"] if pod else _pod_of(evs[0]) if evs else None,
+    image = _pull_image(texts, pod, status)
+    reason, message = _pull_reason(texts, pod, image)
+    event_pod = _pod_of(evs[0]) if evs else None
+    params: Params = {**_replicas(status), "pod": pod["name"] if pod else event_pod,
                       "container": pod and pod.get("container"), "message": _pull_cause(message, image)}
     if image:
         params.update(image=image, registry=registry_of(image))
@@ -281,8 +289,8 @@ def scheduling_reason(text: str) -> str:
     for piece in re.split(SCHEDULING_PIECE_SPLIT, _scheduler_segment(text)):
         lowered = piece.lower()
         count = int(m.group(1)) if (m := re.match(SCHEDULING_COUNT_PATTERN, lowered)) else 1
-        if hit := _first(SCHEDULING_SEGMENTS, lambda s: _matches(s[1], lowered)):
-            totals[hit[0]] += count
+        if hit := next((reason for reason, markers in SCHEDULING_SEGMENTS if _matches(markers, lowered)), None):
+            totals[hit] += count
     order = [reason for reason, _ in SCHEDULING_SEGMENTS]
     return max(totals, key=lambda r: (totals[r], -order.index(r))) if totals else SCHEDULING_OTHER
 
@@ -320,7 +328,7 @@ def _rollout(status, pods, events, limits, change) -> tuple[str, Params]:
     created = [e for e in events if e["reason"] == REASON_FAILED_CREATE]
     for reason, markers in (("rollout_stuck.quota_exceeded", QUOTA_MARKERS),
                             ("rollout_stuck.admission_denied", ADMISSION_MARKERS)):
-        if hit := _first(created, lambda e: _matches(markers, _text(e).lower())):
+        if hit := next((e for e in created if _matches(markers, _text(e).lower())), None):
             return reason, {**params, "message": _head(re.sub(FAILED_CREATE_HEAD, "", _text(hit)))}
     stalled = status and _first(status.get("conditions") or [], lambda c: c.get("type") == CONDITION_PROGRESSING
                                 and c.get("status") == CONDITION_FALSE

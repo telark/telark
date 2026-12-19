@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"slices"
 
-	authdata "github.com/telark/telark/internal/data/auth"
+	authdata "github.com/telark/telark/internal/api/auth"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	authutils "github.com/telark/telark/services/exporter/internal/utils/auth/shared"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"

@@ -4,9 +4,10 @@ import (
 	"context"
 	"time"
 
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
-	"github.com/telark/telark/internal/rest/clients/shared"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/api/base"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/clients/shared"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
@@ -19,7 +20,7 @@ type NotificationClient struct {
 func NewNotificationClient() *NotificationClient {
 	cfg := &shared.ClientConfig{Timeout: notifEmitTimeout}
 	return &NotificationClient{
-		client: notifclient.NewClientWithConfig(cfg),
+		client: shared.NewTyped[notifclient.Client](base.Exporter, cfg),
 	}
 }
 

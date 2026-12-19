@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/services/exporter/internal/informers"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

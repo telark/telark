@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	kimages "github.com/telark/telark/internal/kcore/images"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
@@ -58,14 +58,7 @@ func (r *Reader) read(ctx context.Context, image imagedata.RegistryImage, creds 
 	if !ok || ref.Repository != image.Repository || !imagedata.ValidDigest(image.Digest) {
 		return imagedata.RegistryMeta{}, fmt.Errorf(string(constants.ErrRegistryContent), errRefused)
 	}
-	host, path, _ := strings.Cut(image.Repository, constants.RegistryPathSeparator)
-	s := &session{client: r.client, host: host, path: path}
-	if host == constants.RegistryDockerHub {
-		s.host = constants.RegistryDockerHubAPI
-	}
-	if found, held := creds[host]; held {
-		s.credential = &found
-	}
+	s, _ := r.session(image.Repository, creds)
 	m, err := s.manifest(ctx, image.Digest)
 	if err == nil && len(m.Manifests) > constants.DefaultInitValue {
 		m, err = s.manifest(ctx, pick(m.Manifests))
@@ -94,6 +87,20 @@ func (r *Reader) read(ctx context.Context, image imagedata.RegistryImage, creds 
 		Revision: cfg.Config.Labels[constants.RegistryLabelRevision],
 		Authors:  cfg.Config.Labels[constants.RegistryLabelAuthors],
 	}, nil
+}
+
+// session is one repository's, and signedIn says whether the Secret holds a credential for its registry.
+func (r *Reader) session(repository string, creds map[string]credential) (s *session, signedIn bool) {
+	host, path, _ := strings.Cut(repository, constants.RegistryPathSeparator)
+	s = &session{client: r.client, host: host, path: path}
+	if host == constants.RegistryDockerHub {
+		s.host = constants.RegistryDockerHubAPI
+	}
+	found, held := creds[host]
+	if held {
+		s.credential = &found
+	}
+	return s, held
 }
 
 // pick prefers the reader's own platform, the nodes' in most clusters, then any Linux image, then any real platform

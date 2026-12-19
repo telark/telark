@@ -3,9 +3,10 @@ package changes
 import (
 	"testing"
 
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/changes"
+	historyshared "github.com/telark/telark/services/discovery/internal/core/applications/history/shared"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )
 
@@ -92,7 +93,7 @@ func TestClassifySeverityIncidentRecovery(t *testing.T) {
 	if class != appresource.ChangeClassIncident {
 		t.Fatalf("health->down classified as %q, want incident", class)
 	}
-	if sev := changes.DetermineSeverity(class, toDown); sev != appresource.SeverityCritical {
+	if sev := changes.DetermineSeverity(class, toDown); sev != historyshared.SeverityCritical {
 		t.Fatalf("incident severity = %q, want critical", sev)
 	}
 	if !changes.DetectIncident(toDown, class) {

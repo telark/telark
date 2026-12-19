@@ -5,7 +5,6 @@ import {
   EllipsisOutlined,
   HeartOutlined,
   SearchOutlined,
-  SyncOutlined,
 } from '@ant-design/icons';
 import { DEFAULT_COLORS } from '../../../../constants';
 import {
@@ -15,7 +14,6 @@ import {
 } from '../../../../components/display/toolbar';
 import type { FilterChip, ToolbarConfig } from '../../../../interfaces/layout/toolbar';
 import { APPLICATIONS_UI } from '../../constants';
-import { syncBlockedTooltip } from '../../utils/syncTooltip';
 import { ACTION_PERMISSIONS, usePermission } from '../../../auth/hooks';
 
 const MORE_MENU_KEYS = {
@@ -39,9 +37,7 @@ interface ApplicationsToolbarProps {
   pageCount: number;
   allPageSelected: boolean;
   onToggleSelectAllPage: (checked: boolean) => void;
-  onBulkForceSync: () => void;
   onBulkReset: () => void;
-  bulkForceSyncDisabled: boolean;
   healthQuickFilter: HealthQuickFilter;
   healthCounts: Record<HealthQuickFilter, number>;
   onHealthQuickFilterChange: (next: HealthQuickFilter) => void;
@@ -116,38 +112,18 @@ const ApplicationsToolbar: React.FC<ApplicationsToolbarProps> = ({
   pageCount,
   allPageSelected,
   onToggleSelectAllPage,
-  onBulkForceSync,
   onBulkReset,
-  bulkForceSyncDisabled,
   healthQuickFilter,
   healthCounts,
   onHealthQuickFilterChange,
   unreachable,
 }) => {
-  const { forceSync, delete: reset } = ACTION_PERMISSIONS.applications;
-  const canForceSync = usePermission(forceSync.scope, forceSync.level, forceSync.deny);
+  const { delete: reset } = ACTION_PERMISSIONS.applications;
   const canReset = usePermission(reset.scope, reset.level, reset.deny);
   const bulkActions: ToolbarConfig = useMemo(() => {
     const disabledNoSelection = selectedCount <= 0;
-    const syncBlocked = disabledNoSelection || bulkForceSyncDisabled || !canForceSync;
     return {
       buttons: [
-        {
-          key: 'bulkForceSync',
-          label: APPLICATIONS_UI.TOOLBAR_BULK_FORCE_SYNC,
-          icon: <SyncOutlined />,
-          variant: 'default',
-          iconOnly: true,
-          onClick: () => {
-            if (!syncBlocked) onBulkForceSync();
-          },
-          disabled: syncBlocked,
-          tooltip: syncBlockedTooltip(
-            canForceSync,
-            APPLICATIONS_UI.CARD.ACTIONS.FORCE_SYNC_PERMISSION_DENIED_TOOLTIP,
-            bulkForceSyncDisabled,
-          ),
-        },
         {
           key: 'bulkReset',
           label: APPLICATIONS_UI.TOOLBAR_BULK_RESET,
@@ -162,7 +138,7 @@ const ApplicationsToolbar: React.FC<ApplicationsToolbarProps> = ({
         },
       ],
     };
-  }, [bulkForceSyncDisabled, canForceSync, canReset, onBulkReset, onBulkForceSync, selectedCount]);
+  }, [canReset, onBulkReset, selectedCount]);
 
   const handleMoreMenuClick = useCallback(
     (key: string) => {

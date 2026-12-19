@@ -15,9 +15,9 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/gorilla/mux"
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	insightsdata "github.com/telark/telark/internal/data/insights"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	insightsdata "github.com/telark/telark/internal/api/insights"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/coordination"
@@ -127,7 +127,6 @@ func TestResetApplicationFailureClearsCooldown(t *testing.T) {
 		constants.KeyPrefixIncidentState + siblingApp,
 		constants.KeyPrefixGraceScale + siblingApp,
 		constants.KeyPrefixLockApp + siblingApp,
-		constants.ForceSyncStateKeyPrefix + siblingApp,
 		insightsdata.DocumentKey(analyzerNamespace, siblingApp),
 		insightsdata.DocumentKey(shopApp, siblingApp),
 	}
@@ -179,17 +178,12 @@ func expectAnalyzerRefs(t *testing.T, mr *miniredis.Miniredis, want []string) {
 	testutil.Equal(t, constants.KeyAnalyzerReview+" fields", strings.Join(fields, refSeparator), strings.Join(want, refSeparator))
 }
 
-// Resetting or syncing an application the store does not know answered 200 and 500.
-func TestResetAndSyncOfUnknownApplicationAre404(t *testing.T) {
+// Resetting an application the store does not know answered 200.
+func TestResetOfUnknownApplicationIs404(t *testing.T) {
 	stubExporter(t, func(*http.Request) *http.Response {
 		return jsonResponse(t, http.StatusNotFound, map[string]any{"status": http.StatusNotFound, "message": "not found"})
 	})
 	testutil.Equal(t, "reset", resetApplication("nope").Code, http.StatusNotFound)
-
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody)
-	applications.SyncApplication(rec, mux.SetURLVars(req, map[string]string{constants.NameParam: "nope"}))
-	testutil.Equal(t, "sync", rec.Code, http.StatusNotFound)
 }
 
 // A leader ID is a pod name, which no DNS resolves behind a ClusterIP Service;
@@ -266,10 +260,10 @@ func TestBuildLeaderResetRequestDropsInboundHeaders(t *testing.T) {
 	if err := os.WriteFile(tokenFile, []byte(serviceToken), tokenMode); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(dataconstants.EnvServiceTokenFile, tokenFile)
+	t.Setenv(apiconstants.EnvServiceTokenFile, tokenFile)
 	inbound := httptest.NewRequestWithContext(t.Context(), http.MethodPost, forwardPath, http.NoBody)
-	inbound.Header.Set(dataconstants.HeaderSessionToken, "user-session")
-	inbound.Header.Set(dataconstants.HeaderServiceToken, "caller-service-token")
+	inbound.Header.Set(apiconstants.HeaderSessionToken, "user-session")
+	inbound.Header.Set(apiconstants.HeaderServiceToken, "caller-service-token")
 	inbound.Header.Set(constants.HeaderUserID, "spoofed")
 	inbound.Header.Set("Authorization", "Bearer x")
 	inbound.Header.Set("Cookie", "a=b")
@@ -279,7 +273,7 @@ func TestBuildLeaderResetRequestDropsInboundHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	testutil.Equal(t, "service token", req.Header.Get(dataconstants.HeaderServiceToken), serviceToken)
+	testutil.Equal(t, "service token", req.Header.Get(apiconstants.HeaderServiceToken), serviceToken)
 	testutil.Equal(t, "user id", req.Header.Get(constants.HeaderUserID), callerID)
 	testutil.Equal(t, "header count", len(req.Header), constants.TwoValue)
 }

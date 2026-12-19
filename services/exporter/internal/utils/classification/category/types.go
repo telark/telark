@@ -1,8 +1,8 @@
 package category
 
-import "github.com/telark/telark/internal/data/metadata/base"
+import "github.com/telark/telark/internal/api/metadata/v1alpha1"
 
 type categoryReference struct {
-	resource base.Metadata
+	resource v1alpha1.Metadata
 	field    string
 }

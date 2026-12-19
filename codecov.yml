@@ -32,18 +32,10 @@ flags:
     paths: [services/discovery]
   exporter:
     paths: [services/exporter]
-  notifier:
-    paths: [services/notifier]
   analyzer:
     paths: [services/analyzer]
-  data:
-    paths: [internal/data]
-  rest:
-    paths: [internal/rest]
-  kcore:
-    paths: [internal/kcore]
-  x-ware:
-    paths: [internal/x-ware]
+  internal:
+    paths: [internal]
   cli:
     paths: [cmd/telark]
   ui:

@@ -33,7 +33,16 @@ func TestCancelReasonIsBounded(t *testing.T) {
 	t.Cleanup(func() { _ = rdb.Close() })
 	handlers.SetCoordinationBundle(&coordination.CoordinationBundle{Lock: xwareredis.NewLockClient(rdb)})
 	t.Cleanup(func() { handlers.SetCoordinationBundle(nil) })
-	handlers.InitService(protection.NewService(nil, nil, nil, nil, nil, nil, nil, nil))
+	handlers.InitService(protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    nil,
+		Exporter:       nil,
+		Dyn:            nil,
+		ListNamespaces: nil,
+		Reports:        nil,
+		Logger:         nil,
+		Notifier:       nil,
+	}))
 	t.Cleanup(func() { handlers.InitService(nil) })
 	if err := mr.Set(constants.KeyPrefixLockPlanDecision+lockedPlanID, heldBy); err != nil {
 		t.Fatal(err)

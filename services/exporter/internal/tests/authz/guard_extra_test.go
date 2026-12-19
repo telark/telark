@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	categorydata "github.com/telark/telark/internal/data/classification/category"
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	categorydata "github.com/telark/telark/internal/api/classification/category"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"

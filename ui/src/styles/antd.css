@@ -692,3 +692,22 @@ html[data-theme='light'] {
     opacity: 0;
   }
 }
+
+/* An icon view switch on the page: a Select's outline, a neutral fill on the chosen icon. */
+#root .tk-view-switch {
+  padding: 1px;
+  border: 1px solid var(--color-border-default);
+  background: transparent;
+}
+#root .tk-view-switch .ant-segmented-item {
+  color: var(--color-text-muted);
+}
+#root .tk-view-switch .ant-segmented-item:hover,
+#root .tk-view-switch .ant-segmented-item-selected {
+  color: var(--color-text-primary);
+}
+#root .tk-view-switch .ant-segmented-item-selected,
+#root .tk-view-switch .ant-segmented-thumb {
+  background: var(--color-border-elevated);
+  box-shadow: none;
+}

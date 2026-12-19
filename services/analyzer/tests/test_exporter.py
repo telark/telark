@@ -59,7 +59,8 @@ def test_empty_model_uses_default():
     assert cfg.model == DEFAULT_ANALYZER_MODEL
     cfg = _call(_config_handler({"ai": {"enabled": True}}), exporter.fetch_config)
     assert cfg.model == DEFAULT_ANALYZER_MODEL
-    assert cfg.autoAnalyze is False and cfg.excludedNamespaces == []
+    assert cfg.autoAnalyze is False
+    assert cfg.excludedNamespaces == []
 
 
 def test_failed_refresh_keeps_last_good():
@@ -206,7 +207,8 @@ def test_plans_snapshot_cached_for_tick(monkeypatch):
     handler = _list_handler(seen, items)
     first = _call(handler, lambda c: exporter.plans_snapshot(c, 1000.0))
     again = _call(handler, lambda c: exporter.plans_snapshot(c, 1000.0 + exporter.ANALYZER_REVIEW_TICK_SEC - 1))
-    assert first == again == ([{"id": "p1"}], {"e1": "prod"}) and len(seen) == 2
+    assert first == again == ([{"id": "p1"}], {"e1": "prod"})
+    assert len(seen) == 2
     later = 1000.0 + exporter.ANALYZER_REVIEW_TICK_SEC
     _call(handler, lambda c: exporter.plans_snapshot(c, later))
     assert len(seen) == 4

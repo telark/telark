@@ -12,20 +12,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/base"
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	"github.com/telark/telark/internal/rest/base"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	"github.com/telark/telark/internal/rest/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	"github.com/telark/telark/services/exporter/internal/routes"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -321,7 +321,7 @@ func TestContendedStatusIsAConflict(t *testing.T) {
 	var patches atomic.Int32
 	client.PrependReactor(verbPatch, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		patches.Add(1)
-		return true, nil, apierrors.NewConflict(configGVR.GroupResource(), constants.TelarkConfigResourceName, errStale)
+		return true, nil, apierrors.NewConflict(configGVR.GroupResource(), v1alpha1.TelarkConfigSingleton, errStale)
 	})
 	open(t, pinnedEmail, http.StatusConflict)
 	equal(t, "patches", patches.Load(), int32(constants.BootstrapWriteAttempts))

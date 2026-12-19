@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
 
@@ -16,7 +17,7 @@ type asyncWorkerPool struct {
 
 var asyncPool *asyncWorkerPool
 
-var asyncLg = constants.GetLogger(constants.LoggerPrefixAsync)
+var asyncLg = logger.GetLogger(constants.LoggerPrefixAsync)
 
 func InitAsyncWorker() {
 	asyncPool = &asyncWorkerPool{

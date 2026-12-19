@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/base"
-	authendpoints "github.com/telark/telark/internal/rest/endpoints/auth"
-	notificationsendpoints "github.com/telark/telark/internal/rest/endpoints/notifications"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	authendpoints "github.com/telark/telark/internal/api/endpoints/auth"
+	notificationsendpoints "github.com/telark/telark/internal/api/endpoints/notifications"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -64,7 +64,7 @@ func (stubResolver) GrantsForUser(userID string) (xauthz.Grants, error) {
 // verdict and who the handler would have acted for.
 func sentinel(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write([]byte(html.EscapeString(r.Header.Get(dataconstants.HeaderUserID)))); err != nil {
+	if _, err := w.Write([]byte(html.EscapeString(r.Header.Get(apiconstants.HeaderUserID)))); err != nil {
 		panic(err)
 	}
 }
@@ -128,10 +128,10 @@ func TestPerSubjectListRoutesRefuseForeignCallers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, pathFor(tc.endpoint), nil)
 			if tc.internal {
-				request.Header.Set(dataconstants.HeaderServiceToken, testServiceToken)
-				request.Header.Set(dataconstants.HeaderUserID, subjectUserID)
+				request.Header.Set(apiconstants.HeaderServiceToken, testServiceToken)
+				request.Header.Set(apiconstants.HeaderUserID, subjectUserID)
 			} else {
-				request.Header.Set(dataconstants.HeaderSessionToken, tc.session)
+				request.Header.Set(apiconstants.HeaderSessionToken, tc.session)
 			}
 
 			recorder := httptest.NewRecorder()
@@ -154,8 +154,8 @@ func TestCallerSuppliedUserIDHeaderIsReplaced(t *testing.T) {
 	}
 
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, router.Pattern(notificationsendpoints.List), nil)
-	request.Header.Set(dataconstants.HeaderSessionToken, sessionOfOutsider)
-	request.Header.Set(dataconstants.HeaderUserID, subjectUserID)
+	request.Header.Set(apiconstants.HeaderSessionToken, sessionOfOutsider)
+	request.Header.Set(apiconstants.HeaderUserID, subjectUserID)
 
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)

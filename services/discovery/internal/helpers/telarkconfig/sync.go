@@ -7,7 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	cfgclient "github.com/telark/telark/internal/rest/clients/config"
+	cfgclient "github.com/telark/telark/internal/api/clients/config"
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/startup"
@@ -41,7 +42,7 @@ func refreshExcluded(ctx context.Context) {
 		err = errors.New("nil config")
 	}
 	if err != nil {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 			fmt.Sprintf(string(constants.WarnExcludedNamespacesRefresh), err),
 		)
 		return

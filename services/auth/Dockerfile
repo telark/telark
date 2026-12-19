@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 RUN adduser -D -u 10001 auth-service
 
 FROM scratch
-LABEL org.opencontainers.image.licenses="Elastic-2.0"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
 WORKDIR /app
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /etc/passwd /etc/passwd

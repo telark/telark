@@ -107,22 +107,27 @@ func TestCacheFlushIsScopedToItsPrefix(t *testing.T) {
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
 			}
-			if got := hook.named(cmdFlushDB); len(got) != none {
-				t.Fatalf("FLUSHDB must never be sent, got %v", got)
-			}
-			scans := hook.named(cmdScan)
-			if tc.wantScan == "" {
-				if len(scans) != none || len(hook.named(cmdDel)) != none {
-					t.Fatalf("unscoped flush touched keys: %v", hook.commands)
-				}
-				return
-			}
-			if len(scans) != one || !strings.Contains(strings.Join(scans[none], " "), tc.wantScan) {
-				t.Fatalf("SCAN = %v, want match %q", scans, tc.wantScan)
-			}
-			if dels := hook.named(cmdDel); len(dels) != one || dels[none][keyArg] != tc.prefix+"a" {
-				t.Fatalf("DEL = %v", dels)
-			}
+			assertScopedFlush(t, hook, tc.prefix, tc.wantScan)
 		})
+	}
+}
+
+func assertScopedFlush(t *testing.T, hook *recordingHook, prefix, wantScan string) {
+	t.Helper()
+	if got := hook.named(cmdFlushDB); len(got) != none {
+		t.Fatalf("FLUSHDB must never be sent, got %v", got)
+	}
+	scans := hook.named(cmdScan)
+	if wantScan == "" {
+		if len(scans) != none || len(hook.named(cmdDel)) != none {
+			t.Fatalf("unscoped flush touched keys: %v", hook.commands)
+		}
+		return
+	}
+	if len(scans) != one || !strings.Contains(strings.Join(scans[none], " "), wantScan) {
+		t.Fatalf("SCAN = %v, want match %q", scans, wantScan)
+	}
+	if dels := hook.named(cmdDel); len(dels) != one || dels[none][keyArg] != prefix+"a" {
+		t.Fatalf("DEL = %v", dels)
 	}
 }

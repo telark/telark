@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/authrequest"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	"github.com/telark/telark/internal/rest/base"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	"github.com/telark/telark/internal/rest/router"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/base"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/authrequest"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -211,7 +211,7 @@ func unchanged(t *testing.T, client *dynamicfake.FakeDynamicClient, anchored int
 func TestResetRouteIsInternal(t *testing.T) {
 	key := router.Key(base.Post, bootstrapeps.ResetAccount)
 	equal(t, "requirement", authz.Requirements()[key].Access, xauthz.AccessInternal)
-	equal(t, "callers", slices.Equal(authz.Callers()[key], []string{dataconstants.ServiceAuth}), true)
+	equal(t, "callers", slices.Equal(authz.Callers()[key], []string{apiconstants.ServiceAuth}), true)
 	client := resettable(t, pinned())
 	equal(t, "not JSON", serveAs(t, internal, http.MethodPost, resetPath, notJSON).Code, http.StatusUnprocessableEntity)
 	unchanged(t, client, two)

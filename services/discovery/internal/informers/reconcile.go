@@ -7,7 +7,8 @@ import (
 	"strconv"
 
 	"github.com/redis/go-redis/v9"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/logger"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/manifestdiff"
@@ -33,7 +34,7 @@ func (m *Manager) reconcileRecorded(ctx context.Context, apps []applicationmodel
 	}
 	_, _ = pipe.Exec(ctx)
 	if backfilled > constants.DefaultInitValue {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Debug(fmt.Sprintf(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Debug(fmt.Sprintf(
 			string(constants.LogInformersReconcileBackfill), backfilled))
 	}
 }
@@ -148,7 +149,7 @@ func (m *Manager) storedForReconcile(ctx context.Context, appName string) (*appl
 // baseline for one never recorded, since the live object may already carry a
 // change no flush has published yet.
 func (m *Manager) scheduleDrifted(ctx context.Context, p *reconcilePass, stale []applicationmodel.Resource) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	post, postGen := m.postImages(ctx, p.appName)
 	p.postGen = postGen
 	fromSnapshot := make([]applicationmodel.Resource, constants.DefaultInitValue, len(stale))
@@ -201,7 +202,7 @@ func (m *Manager) recordedPreImage(raw string, r applicationmodel.Resource) (*un
 }
 
 func (m *Manager) scheduleFromSnapshots(ctx context.Context, p *reconcilePass, stale []applicationmodel.Resource) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	stored, err := m.storedForReconcile(ctx, p.appName)
 	if err != nil {
 		lg.Warn(fmt.Sprintf(string(constants.WarnInformersReconcileDeferred), p.appName, len(stale), err))
@@ -249,7 +250,7 @@ func (m *Manager) baselineFromSnapshot(
 	snap applicationmodel.ApplicationSnapshot,
 	objs []unstructured.Unstructured,
 ) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	key := resourceRefKey(*r)
 	unseen := p.recorded[key] == constants.EmptyString
 	idx := slices.IndexFunc(objs, func(u unstructured.Unstructured) bool {

@@ -5,10 +5,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/resources/application"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/resources/application"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 )
 

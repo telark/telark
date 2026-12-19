@@ -5,7 +5,6 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/coordination"
 )
 
@@ -16,7 +15,7 @@ func TestNewCoordinationBundle(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	defer func() { _ = rdb.Close() }()
 
-	bundle := coordination.NewCoordinationBundle(rdb, "replica-1", config.LoadCoordinationConfig())
+	bundle := coordination.NewCoordinationBundle(rdb, "replica-1")
 	if bundle == nil {
 		t.Fatal("nil bundle")
 	}

@@ -41,16 +41,3 @@ func Global() *Manager {
 	defer informerMu.Unlock()
 	return globalM
 }
-
-// Force sync flushes the buffered pre-image first so its snapshot is not lost; a failed flush
-// (not leader, exporter down) still clears the buffer so the sync proceeds on authoritative state.
-func CancelAppCoalesce(appName string) {
-	informerMu.Lock()
-	m := globalM
-	informerMu.Unlock()
-	if m == nil {
-		return
-	}
-	m.coalesce.fireFlush(appName)
-	m.coalesce.clearBufferRedis(appName)
-}

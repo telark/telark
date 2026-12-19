@@ -7,14 +7,13 @@ import (
 	"strconv"
 	"time"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	notifstorage "github.com/telark/telark/services/exporter/internal/redis/notifications"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )
 
@@ -54,20 +53,20 @@ func Events(hub *notifstorage.Hub, resolver xauthz.Resolver, ping, recheck time.
 	return func(w http.ResponseWriter, r *http.Request) {
 		identity, _ := xauthz.FromContext(r.Context())
 		if identity.Internal || identity.UserID == constants.EmptyString {
-			responseutils.SendResponse(w, http.StatusForbidden, response.OperationForbidden, msgStreamUserOnly, nil)
+			response.SendResponse(w, http.StatusForbidden, response.OperationForbidden, msgStreamUserOnly, nil)
 			return
 		}
 		changes, unsubscribe, err := hub.Subscribe(identity.UserID)
 		if errors.Is(err, notifstorage.ErrTooManyStreams) {
-			responseutils.SendResponse(w, http.StatusTooManyRequests, response.OperationUnavailable, msgTooManyStreams, nil)
+			response.SendResponse(w, http.StatusTooManyRequests, response.OperationUnavailable, msgTooManyStreams, nil)
 			return
 		}
 		if err != nil {
-			responseutils.LogAndSendResponse(w, http.StatusServiceUnavailable, response.OperationUnavailable, msgStreamUnavailable, nil, err)
+			response.LogAndSendResponse(w, http.StatusServiceUnavailable, response.OperationUnavailable, msgStreamUnavailable, nil, err)
 			return
 		}
 		defer unsubscribe()
-		token := r.Header.Get(dataconstants.HeaderSessionToken)
+		token := r.Header.Get(apiconstants.HeaderSessionToken)
 		stream(w, r, changes, func() bool { return xauthz.SessionEnded(resolver, token) }, ping, recheck)
 	}
 }
@@ -257,13 +256,13 @@ func userStorage(w http.ResponseWriter, r *http.Request) (string, *notifstorage.
 }
 
 func respondData(w http.ResponseWriter, msg string, data any) {
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, msg, data, nil)
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, msg, data, nil)
 }
 
 // An unknown id and someone else's answer alike, so ids can't be probed.
 func respondItemError(w http.ResponseWriter, err error) {
 	if errors.Is(err, notifstorage.ErrNotificationNotFound) {
-		responseutils.LogAndSendResponse(w, http.StatusNotFound, response.OperationNotFound,
+		response.LogAndSendResponse(w, http.StatusNotFound, response.OperationNotFound,
 			string(constants.ErrNotificationNotFound), nil, nil)
 		return
 	}
@@ -271,7 +270,7 @@ func respondItemError(w http.ResponseWriter, err error) {
 }
 
 func respondBadRequest(w http.ResponseWriter) {
-	responseutils.LogAndSendResponse(w, http.StatusBadRequest, response.OperationUnprocessed, msgUserIDMissing, nil, nil)
+	response.LogAndSendResponse(w, http.StatusBadRequest, response.OperationUnprocessed, msgUserIDMissing, nil, nil)
 }
 
 func respondParseError(w http.ResponseWriter, err error) {
@@ -282,7 +281,7 @@ func respondParseError(w http.ResponseWriter, err error) {
 }
 
 func respondInternal(w http.ResponseWriter, err error) {
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w, http.StatusInternalServerError, response.OperationError,
 		msgOperationFail, nil, err,
 	)

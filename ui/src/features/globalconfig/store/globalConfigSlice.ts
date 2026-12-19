@@ -16,6 +16,9 @@ export type GlobalConfigModel = {
   };
   selfRegistration?: { enabled?: boolean };
   excludedNamespaces?: string[];
+  images?: {
+    scanning?: { enabled?: boolean; rescanIntervalHours?: number; skipRegistries?: string[] };
+  };
   snapshots?: { maxPerApp?: number };
   cluster?: { version?: string };
 };

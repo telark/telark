@@ -7,10 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/insights"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
-	restconstants "github.com/telark/telark/internal/rest/constants"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/insights"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/internal/x-ware/redis/stream"
 	"sigs.k8s.io/yaml"
 )
@@ -21,14 +22,15 @@ const (
 	probeRules    = "resetchannels -@all +ping"
 	keyRule       = "~"
 	readKeyRule   = "%R~"
+	writeKeyRule  = "%W~"
 	selectorRule  = "%"
 	prefixSuffix  = "*"
 	globChars     = "?[\\"
 	userAuth      = "auth"
 	userDiscover  = "discovery"
 	userExporter  = "exporter"
-	userNotifier  = "notifier"
 	userAnalyzer  = "analyzer"
+	userScanner   = "scanner"
 	insightApp    = "billing:invoices"
 	streamClients = 3
 )
@@ -52,37 +54,39 @@ type (
 // A key with a constant or builder outside a service's internal tree comes from it, so a renamed prefix fails here.
 func keyOwners(t *testing.T) map[string][]string {
 	t.Helper()
-	goServices := []string{userAuth, userDiscover, userExporter, userNotifier}
+	goServices := []string{userAuth, userDiscover, userExporter, userScanner}
 	insightUsers := []string{userAnalyzer, userDiscover}
 	owners := map[string][]string{
 		"health_check": goServices,
-		restconstants.ConnectivityKeyPrefix + userExporter: goServices,
-		"auth:webauthn:challenge:u-1:abc":                  {userAuth},
-		"auth:bootstrap:passkey:cred":                      {userAuth},
-		"auth:cleanup:users":                               {userAuth},
-		"auth:ratelimit:POST /api/v1/auth/login/start":     {userAuth},
-		insights.DocumentKeyPrefix + insightApp:            insightUsers,
-		insights.IndexKey:                                  insightUsers,
-		insights.InflightKeyPrefix + insightApp:            insightUsers,
-		insights.CooldownManualKeyPrefix + insightApp:      insightUsers,
-		insights.CooldownAutoKeyPrefix + insightApp:        insightUsers,
-		insights.StreamJobs:                                insightUsers,
-		"insights:notified:billing/invoices":               {userDiscover},
-		"insights:notified-seeded":                         {userDiscover},
-		notifclient.EventsStream:                           {userExporter, userNotifier},
-		"notif:user:u-1:items":                             {userExporter},
-		"notif:changed":                                    {userExporter},
-		"exporter:snapshot:gc":                             {userExporter},
-		"authz:generation":                                 {userExporter},
-		"cache:list:generation:users":                      {userExporter},
-		"get:users:u-1":                                    {userExporter},
-		"list:users:3:user:u-1":                            {userExporter},
-		"webhook:retry-after:ops:1-0":                      {userNotifier},
-		"config":                                           nil,
-		"session:u-1":                                      nil,
+		constants.ConnectivityKeyPrefix + userExporter: goServices,
+		"auth:webauthn:challenge:u-1:abc":              {userAuth},
+		"auth:bootstrap:passkey:cred":                  {userAuth},
+		"auth:cleanup:users":                           {userAuth},
+		"auth:ratelimit:POST /api/v1/auth/login/start": {userAuth},
+		insights.DocumentKeyPrefix + insightApp:        insightUsers,
+		insights.IndexKey:                              insightUsers,
+		insights.InflightKeyPrefix + insightApp:        insightUsers,
+		insights.CooldownManualKeyPrefix + insightApp:  insightUsers,
+		insights.CooldownAutoKeyPrefix + insightApp:    insightUsers,
+		insights.StreamJobs:                            insightUsers,
+		"insights:notified:billing/invoices":           {userDiscover},
+		"insights:notified-seeded":                     {userDiscover},
+		notifclient.EventsStream:                       {userDiscover, userExporter},
+		"notif:user:u-1:items":                         {userExporter},
+		"notif:changed":                                {userExporter},
+		"exporter:snapshot:gc":                         {userExporter},
+		"authz:generation":                             {userExporter},
+		"cache:list:generation:users":                  {userExporter},
+		"get:users:u-1":                                {userExporter},
+		"list:users:3:user:u-1":                        {userExporter},
+		"webhook:retry-after:ops:1-0":                  {userDiscover},
+		application.UpdatesStream:                      {userDiscover},
+		"apps:applied:invoices":                        {userDiscover},
+		"config":                                       nil,
+		"session:u-1":                                  nil,
 	}
 	discovery := []string{"lock:app:invoices", "ops:invoices:1", "replica:pod-1:addr",
-		"election:prewarm", "prewarm:cycle", "reset:cooldown:invoices", "forcesync:queue", "force_sync:invoices",
+		"election:prewarm", "prewarm:cycle", "reset:cooldown:invoices",
 		"cleanup:empty_streak:invoices", "incident:state:invoices", "coalesce:buf:invoices", "history:floor:invoices",
 		"snap:pending:invoices", "rollback:applying:invoices", "streams:discovery:operations"}
 	for _, key := range append(discovery, streamKeys(t)...) {
@@ -90,6 +94,9 @@ func keyOwners(t *testing.T) map[string][]string {
 	}
 	for _, key := range imageKeys() {
 		owners[key] = insightUsers
+	}
+	for _, key := range append(scanWrites(), scanReads()...) {
+		owners[key] = append([]string{userScanner}, insightUsers...)
 	}
 	return owners
 }
@@ -106,6 +113,15 @@ func imageKeys() []string {
 		images.UsageExtraKey(usageSeries), images.UsageHealthKey,
 		images.RegistryKey, images.RegistryAccessKey, images.RegistryIssuedKey,
 	}
+}
+
+func scanWrites() []string {
+	return []string{images.ScanStream, images.ScanSummaryKey, images.ScanMetaKey}
+}
+
+// What the scanner reads of discovery's: the inventory decides what it may pull.
+func scanReads() []string {
+	return []string{images.ScanSettingsKey, images.MetaKey, images.RepositoryKey("docker.io/library/nginx")}
 }
 
 // The keys of x-ware's operation state, dedup and scale grace clients, which only discovery uses, as their commands name them.
@@ -144,10 +160,12 @@ func loadACL(t *testing.T) map[string][]string {
 	return rules
 }
 
-// A key rule is `~pattern` (read and write) or `%R~pattern` (read only).
+// A key rule is `~pattern` (read and write), `%R~pattern` (read only) or `%W~pattern` (write only).
 func keyPattern(rule string) (pattern string, isKey bool) {
-	if pattern, isKey = strings.CutPrefix(rule, readKeyRule); isKey {
-		return pattern, true
+	for _, prefix := range []string{readKeyRule, writeKeyRule} {
+		if pattern, isKey = strings.CutPrefix(rule, prefix); isKey {
+			return pattern, true
+		}
 	}
 	return strings.CutPrefix(rule, keyRule)
 }
@@ -161,13 +179,13 @@ func allows(rules []string, key string) bool {
 }
 
 func writeRules(rules []string) []string {
-	return slices.DeleteFunc(slices.Clone(rules), func(rule string) bool { return strings.HasPrefix(rule, selectorRule) })
+	return slices.DeleteFunc(slices.Clone(rules), func(rule string) bool { return strings.HasPrefix(rule, readKeyRule) })
 }
 
 func TestChartACLUsers_EachServiceReachesOnlyItsKeys(t *testing.T) {
 	rules := loadACL(t)
 	users := slices.Sorted(maps.Keys(rules))
-	want := []string{userAnalyzer, userAuth, probeUser, userDiscover, userExporter, userNotifier}
+	want := []string{userAnalyzer, userAuth, probeUser, userDiscover, userExporter, userScanner}
 	if !slices.Equal(users, want) {
 		t.Fatalf("users = %v, want %v", users, want)
 	}
@@ -219,14 +237,27 @@ func checkServiceUserRules(t *testing.T, user string, userRules []string) {
 	}
 	for _, rule := range userRules {
 		if slices.Contains([]string{"allkeys", "allchannels", "allcommands", "nopass", "+@admin", "+@dangerous"}, rule) ||
-			strings.HasPrefix(rule, "&") || strings.HasPrefix(rule, selectorRule) && !strings.HasPrefix(rule, readKeyRule) {
+			strings.HasPrefix(rule, "&") ||
+			strings.HasPrefix(rule, selectorRule) && !strings.HasPrefix(rule, readKeyRule) && !strings.HasPrefix(rule, writeKeyRule) {
 			t.Errorf("user %s holds %s", user, rule)
 		}
 	}
 }
 
-// Only discovery writes the image inventory: the analyzer's rule is the read-only form, and no other read-only rule exists.
+func TestChartACLUsers_ScannerOnlyReadsTheInventory(t *testing.T) {
+	rules := loadACL(t)[userScanner]
+	for _, key := range scanReads() {
+		if !allows(rules, key) || allows(writeRules(rules), key) {
+			t.Errorf("scanner on key %q: want a read-only rule and no write rule", key)
+		}
+	}
+}
+
+// Only discovery writes the image inventory: the analyzer's rule is the read-only form.
 func TestChartACLUsers_AnalyzerOnlyReadsImages(t *testing.T) {
+	readOnlyRules := map[string][]string{
+		userAnalyzer: {"%R~images:*"}, userScanner: {"%R~images:scanconf", "%R~images:repo:*", "%R~images:meta"},
+	}
 	rules := loadACL(t)
 	for _, key := range imageKeys() {
 		if !allows(rules[userAnalyzer], key) || allows(writeRules(rules[userAnalyzer]), key) {
@@ -238,8 +269,8 @@ func TestChartACLUsers_AnalyzerOnlyReadsImages(t *testing.T) {
 	}
 	for user, userRules := range rules {
 		for _, rule := range userRules {
-			if strings.HasPrefix(rule, selectorRule) && (user != userAnalyzer || !allows([]string{rule}, images.MetaKey)) {
-				t.Errorf("user %s holds the read-only rule %s, want only the analyzer's on the image inventory", user, rule)
+			if strings.HasPrefix(rule, readKeyRule) && !slices.Contains(readOnlyRules[user], rule) {
+				t.Errorf("user %s holds the read-only rule %s, want %v", user, rule, readOnlyRules[user])
 			}
 		}
 	}

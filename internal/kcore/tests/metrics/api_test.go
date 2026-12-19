@@ -12,10 +12,8 @@ import (
 	"time"
 
 	"github.com/telark/telark/internal/kcore/constants"
-	"github.com/telark/telark/internal/kcore/metrics/client"
-	"github.com/telark/telark/internal/kcore/metrics/metricstypes"
-	"github.com/telark/telark/internal/kcore/resilience/circuitbreaker"
-	"github.com/telark/telark/internal/kcore/resilience/ratelimiting"
+	"github.com/telark/telark/internal/kcore/metrics"
+	"github.com/telark/telark/internal/kcore/resilience"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -33,17 +31,17 @@ const (
 	contentTypeJSON    = "application/json"
 	onePod             = 1
 	first              = 0
-	metricsQueries     = 3
+	metricsQueries     = 2
 )
 
 var errMetricsAPIDown = errors.New("metrics API down")
 
-func metricsClient(t *testing.T, breakerOpen bool) *metricstypes.MetricsClient {
+func metricsClient(t *testing.T, breakerOpen bool) *metrics.MetricsClient {
 	t.Helper()
 	return metricsClientWith(t, http.NotFoundHandler(), breakerOpen)
 }
 
-func metricsClientWith(t *testing.T, handler http.Handler, breakerOpen bool) *metricstypes.MetricsClient {
+func metricsClientWith(t *testing.T, handler http.Handler, breakerOpen bool) *metrics.MetricsClient {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
@@ -51,28 +49,24 @@ func metricsClientWith(t *testing.T, handler http.Handler, breakerOpen bool) *me
 	if err != nil {
 		t.Fatalf("metrics clientset: %v", err)
 	}
-	breaker := circuitbreaker.NewCircuitBreaker(breakerMaxFailures, time.Minute, time.Hour)
+	breaker := resilience.NewCircuitBreaker(breakerMaxFailures, time.Minute, time.Hour)
 	if breakerOpen {
 		_ = breaker.Call(func() error { return errMetricsAPIDown })
 	}
-	return &metricstypes.MetricsClient{
+	return &metrics.MetricsClient{
 		Client:         clientset,
 		Available:      true,
 		LastCheck:      time.Now(),
 		CheckInterval:  time.Hour,
-		RateLimiter:    ratelimiting.NewRateLimiter(TestRateLimitInterval),
+		RateLimiter:    resilience.NewRateLimiter(TestRateLimitInterval),
 		CircuitBreaker: breaker,
 	}
 }
 
 func TestMetricsAPICallsReportOpenBreaker(t *testing.T) {
-	calls := map[string]func(*metricstypes.MetricsClient) error{
-		"get pod": func(mc *metricstypes.MetricsClient) error {
-			_, err := client.GetPodMetrics(mc, TestNamespace, TestPodName)
-			return err
-		},
-		"list pods": func(mc *metricstypes.MetricsClient) error {
-			_, err := client.ListPodMetrics(mc, TestNamespace, TestSelector)
+	calls := map[string]func(*metrics.MetricsClient) error{
+		"list pods": func(mc *metrics.MetricsClient) error {
+			_, err := metrics.ListPodMetrics(mc, TestNamespace, TestSelector)
 			return err
 		},
 	}
@@ -125,7 +119,7 @@ func (s *podMetricsServer) seen() []string {
 // The workload's selector reaches metrics.k8s.io as the list's labelSelector, so the list covers the workload, not the namespace.
 func TestListPodMetricsSendsLabelSelector(t *testing.T) {
 	server := &podMetricsServer{pods: []string{TestPodName}}
-	got, err := client.ListPodMetrics(metricsClientWith(t, server, false), TestNamespace, TestSelector)
+	got, err := metrics.ListPodMetrics(metricsClientWith(t, server, false), TestNamespace, TestSelector)
 	if err != nil || len(got) != onePod || got[first].PodName != TestPodName {
 		t.Fatalf("ListPodMetrics = %+v, %v, want pod %q", got, err, TestPodName)
 	}

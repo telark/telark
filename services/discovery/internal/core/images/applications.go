@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	imagedata "github.com/telark/telark/internal/api/images"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	corev1 "k8s.io/api/core/v1"
 )
@@ -108,7 +108,7 @@ func (c *Collector) Application(ctx context.Context, name string) (*ApplicationD
 	}
 	data := &ApplicationData{Application: app.Name, Containers: []WorkloadContainer{}}
 	if meta.Excluded != mark {
-		return data, nil
+		return data, c.applicationScans(ctx, data)
 	}
 	data.CollectedAt = meta.LastPassAt
 	workloads, keys := tracked(app.Resources, excluded)
@@ -122,7 +122,10 @@ func (c *Collector) Application(ctx context.Context, name string) (*ApplicationD
 			}
 		}
 	})
-	return data, err
+	if err != nil {
+		return nil, err
+	}
+	return data, c.applicationScans(ctx, data)
 }
 
 func tracked(resources []appresource.Resource, excluded map[string]bool) (workloads []workloadKey, keys []string) {

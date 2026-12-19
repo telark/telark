@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"
@@ -49,7 +49,7 @@ func TestRunTelarkConfigServesTheConfig(t *testing.T) {
 		stored string
 		served bool
 	}{
-		"the config":     {constants.TelarkConfigResourceName, true},
+		"the config":     {metadata.TelarkConfigSingleton, true},
 		"another object": {"other", false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -98,7 +98,7 @@ func TestStartTelarkConfigNeedsAClient(t *testing.T) {
 		t.Fatal("nothing must be served when the informer could not start")
 	}
 
-	k8sclient.SetDynamicClient(telarkConfigClient(t, constants.TelarkConfigResourceName))
+	k8sclient.SetDynamicClient(telarkConfigClient(t, metadata.TelarkConfigSingleton))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	informers.StartTelarkConfig(ctx)

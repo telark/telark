@@ -3,6 +3,7 @@ package kube
 import (
 	"errors"
 	"maps"
+	"regexp"
 	"slices"
 
 	"github.com/spf13/cobra"
@@ -14,17 +15,28 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 )
 
-var errNoCluster = errors.New(constants.ErrNoCluster)
+var (
+	errNoCluster             = errors.New(constants.ErrNoCluster)
+	kyvernoLegacyKindWarning = regexp.MustCompile(constants.KyvernoLegacyKindWarning)
+)
 
 func AddFlags(cmd *cobra.Command) *Flags {
 	// kubectl's form: one "Warning: <text>" line on stderr per distinct warning, never client-go's klog line.
-	f := &Flags{warnings: rest.NewWarningWriter(cmd.ErrOrStderr(), rest.WarningWriterOptions{Deduplicate: true})}
+	f := &Flags{warnings: warningFilter{rest.NewWarningWriter(cmd.ErrOrStderr(), rest.WarningWriterOptions{Deduplicate: true})}}
 	flags := cmd.PersistentFlags()
 	flags.StringVar(&f.kubeconfig, constants.FlagKubeconfig, constants.EmptyString, constants.FlagKubeconfigUsage)
 	flags.StringVar(&f.kubeContext, constants.FlagContext, constants.EmptyString, constants.FlagContextUsage)
 	flags.StringVarP(&f.Namespace, constants.FlagNamespace, constants.FlagNamespaceShort, constants.DefaultNamespace, constants.FlagNamespaceUsage)
 	_ = cmd.RegisterFlagCompletionFunc(constants.FlagContext, f.completeContexts)
 	return f
+}
+
+// The bundled Kyverno chart lists its own legacy kinds each time it renders, and nobody running telark can act on that.
+func (w warningFilter) HandleWarningHeader(code int, agent, text string) {
+	if kyvernoLegacyKindWarning.MatchString(text) {
+		return
+	}
+	w.WarningHandler.HandleWarningHeader(code, agent, text)
 }
 
 func (f *Flags) Clientset() (kubernetes.Interface, error) {

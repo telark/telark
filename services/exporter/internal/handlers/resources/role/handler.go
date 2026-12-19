@@ -6,14 +6,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/finalizers"
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/finalizers"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -40,7 +39,7 @@ func CreateRoleResourceWithCacheInvalidation(optimizer *performance.Optimizer) f
 		resourcesshared.StampCreateAudit(r, body)
 		role, err := roleutils.ExtractRoleSpecFromRequestBody(body)
 		if err != nil {
-			responseutils.SendResponse(
+			response.SendResponse(
 				w,
 				http.StatusBadRequest,
 				response.OperationError,
@@ -78,7 +77,7 @@ func CreateRoleResourceWithCacheInvalidation(optimizer *performance.Optimizer) f
 func createRoleResource(ctx context.Context, w http.ResponseWriter, role *roledata.AccessRole, optimizer *performance.Optimizer) {
 	spec, err := sharedutils.StructToSpecMap(role)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -235,7 +234,7 @@ func DeleteRoleByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(
 		authz.BumpGeneration(r.Context())
 		if deleteResult.Status != http.StatusOK {
 			errorMsg := sharedutils.GenerateResourceError(errors.ErrDeleteRes, roleID, deleteResult.Error)
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w,
 				deleteResult.Status,
 				response.OperationError,
@@ -247,7 +246,7 @@ func DeleteRoleByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(
 		}
 
 		msg := fmt.Sprintf(string(messages.SuccessDeleteRes), roleID, metadata.AccessRoleMetadata.Kind)
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusOK,
 			response.OperationSuccess,

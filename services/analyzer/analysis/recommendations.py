@@ -18,13 +18,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from analysis import messages
-from analysis.review import ReviewInputs, WorkloadInput, sufficient
-from core.config import (
+from analysis.review import ReviewInputs, Scan, WorkloadInput, sufficient
+from core.config import ANALYZER_PRODUCTION_PATTERN
+from core.constants import (
     ANALYZER_CHANGE_RISK_MIN_SPAN_SEC,
     ANALYZER_CHANGE_VELOCITY_PER_DAY,
-    ANALYZER_PRODUCTION_PATTERN,
-)
-from core.constants import (
     AND_SEPARATOR,
     CAPABILITY_ALL,
     CONDITION_FALSE_STATUS,
@@ -70,6 +68,7 @@ from core.constants import (
     FAMILY_EVENTS,
     FAMILY_HPAS,
     FAMILY_IMAGES,
+    FAMILY_SCANS,
     FAMILY_NETPOLS,
     FAMILY_PDBS,
     FAMILY_PLANS,
@@ -89,6 +88,7 @@ from core.constants import (
     IMAGES_TAG_MOVED_WINDOW_S,
     IMAGES_VERDICT_HIGHER,
     IMAGES_VERDICT_LOWER,
+    IMAGES_VERSION_CHANGE_WINDOW_S,
     INSIGHT_CATEGORY_RECOMMENDATION,
     INSIGHT_KIND_OOM,
     INSIGHT_SEVERITY_CRITICAL,
@@ -186,7 +186,7 @@ from core.helpers import (
     round_up,
     selector_matches,
 )
-from core.models import EvidenceRef
+from core.models import EvidenceRef, Insight
 from tools.k8s_tools import owned_event, workload_matchers
 
 
@@ -1040,25 +1040,32 @@ def _service_selector_mismatch(ctx: _Ctx, target: tuple[str, dict]) -> Result:
                                        INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH, selector=text))]
 
 
+def _port_mismatch(namespace: str, svc: dict, wl: WorkloadInput) -> Finding | None:
+    containers = _containers(wl)
+    declared = [p for c in containers for p in _declared_ports(c)]
+    for target_port in _targets(svc):
+        if any(_port_matches(target_port, c) for c in containers):
+            continue
+        named = isinstance(target_port, str)
+        if not named and not declared:
+            continue
+        ports = _join(p.get("name") or p.get("containerPort") for p in declared) if declared else "no ports"
+        severity, confidence = ((INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH) if named
+                                else (INSIGHT_SEVERITY_INFO, CONFIDENCE_MEDIUM))
+        return _service_finding("networking.service_port_mismatch", namespace, svc, severity, confidence,
+                                workload=wl.name, targetPort=target_port, ports=ports)
+    return None
+
+
 def _service_port_mismatch(ctx: _Ctx, target: tuple[str, dict]) -> Result:
     namespace, svc = target
     subject = SUBJECT_SERVICE_TEMPLATE.format(name=_name(svc))
     for wl in ctx.inputs.workloads.values():
         if wl.namespace != namespace or svc not in _selecting_services(ctx, wl):
             continue
-        containers = _containers(wl)
-        declared = [p for c in containers for p in _declared_ports(c)]
-        for target_port in _targets(svc):
-            if any(_port_matches(target_port, c) for c in containers):
-                continue
-            named = isinstance(target_port, str)
-            if not named and not declared:
-                continue
-            ports = _join(p.get("name") or p.get("containerPort") for p in declared) if declared else "no ports"
-            severity, confidence = ((INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH) if named
-                                    else (INSIGHT_SEVERITY_INFO, CONFIDENCE_MEDIUM))
-            return [(subject, _service_finding("networking.service_port_mismatch", namespace, svc, severity,
-                                               confidence, workload=wl.name, targetPort=target_port, ports=ports))]
+        finding = _port_mismatch(namespace, svc, wl)
+        if finding is not None:
+            return [(subject, finding)]
     return [(subject, None)]
 
 
@@ -1257,6 +1264,95 @@ _ANY_CONFIDENCE = (CONFIDENCE_LOW, CONFIDENCE_MEDIUM, CONFIDENCE_HIGH)
 _FIRM_CONFIDENCE = (CONFIDENCE_MEDIUM, CONFIDENCE_HIGH)
 
 
+def _unscanned(wl: WorkloadInput, unknown: bool) -> Result:
+    # Evaluated and not found resolves a card, which would call a version without a scan clean.
+    return [] if unknown else _none(wl)
+
+
+def _scan_records(ctx: _Ctx, wl: WorkloadInput) -> list[tuple[dict, Scan | None]]:
+    return [(r, ctx.inputs.scans.get(str(r.get("digest"))))
+            for r in ctx.inputs.images.get((wl.namespace, wl.subject), []) if _has_texts(r, "container", "image")]
+
+
+def _critical_vulnerabilities(ctx: _Ctx, wl: WorkloadInput) -> Result:
+    records = _scan_records(ctx, wl)
+    hits = [(r, scan) for r, scan in records if scan is not None and scan.fixable_critical > 0]
+    if not hits:
+        return _unscanned(wl, any(scan is None for _, scan in records))
+    names = _image_names([r for r, _ in hits])
+    worst, scan = max(hits, key=lambda hit: (hit[1].fixable_critical, hit[0]["container"]))
+    return _wl_finding("images.critical_vulnerabilities", wl, INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH,
+                       _container_refs(wl, names, "image"), containers=_join(names), image=worst["image"],
+                       critical=scan.fixable_critical)
+
+
+def _version_adds_vulnerabilities(ctx: _Ctx, wl: WorkloadInput) -> Result:
+    """Counts only: an image that swapped one finding for another of the same severity is not seen."""
+    now, hits, unknown = ctx.now.timestamp(), [], False
+    for r, scan in _scan_records(ctx, wl):
+        if (not _has_texts(r, "digest", "prevDigest") or not isinstance(r.get("changedAt"), int)
+                or abs(now - r["changedAt"]) > IMAGES_VERSION_CHANGE_WINDOW_S):
+            continue
+        before = ctx.inputs.scans.get(r["prevDigest"])
+        # Counts matched against two databases differ by what was disclosed in between, not by the version.
+        if scan is None or before is None or scan.database_at != before.database_at:
+            unknown = True
+        elif not before.end_of_life and (scan.critical > before.critical or scan.high > before.high):
+            hits.append((r, before, scan))
+    if not hits:
+        return _unscanned(wl, unknown)
+    names = _image_names([r for r, _, _ in hits])
+    worst, before, scan = max(hits, key=lambda hit: (hit[2].critical - hit[1].critical, hit[2].high - hit[1].high,
+                                                     hit[0]["container"]))
+    return _wl_finding("images.version_adds_vulnerabilities", wl, INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH,
+                       _container_refs(wl, names, "image"), containers=_join(names),
+                       criticalBefore=before.critical, highBefore=before.high, critical=scan.critical, high=scan.high,
+                       **{"from": _short_digest(worst["prevDigest"]), "to": _short_digest(worst["digest"])})
+
+
+def _safer_version(ctx: _Ctx, record: dict, scan: Scan) -> tuple[dict | None, bool]:
+    """The running version of the same repository with the fewest findings, neither count above this one's, and
+    whether one could not be compared yet (matched against another database)."""
+    safer, unknown = [], False
+    for version in ctx.inputs.versions.get(str(record.get("repository")), []):
+        other = ctx.inputs.scans.get(version["digest"])
+        if other is None or other.end_of_life:
+            continue
+        if other.database_at != scan.database_at:
+            unknown = True
+        elif (other.critical <= scan.critical and other.high <= scan.high
+              and (other.critical, other.high) != (scan.critical, scan.high)):
+            safer.append((other.critical, other.high, version["digest"], version))
+    return (min(safer, key=lambda s: s[:3])[3] if safer else None), unknown
+
+
+def _version_label(version: dict, current_tag: str) -> str:
+    tags = version.get("tags")
+    named = [t for t in tags if isinstance(t, str) and t and t != current_tag] if isinstance(tags, list) else []
+    return named[0] if named else _short_digest(version["digest"])
+
+
+def _safer_version_in_cluster(ctx: _Ctx, wl: WorkloadInput) -> Result:
+    hits, unknown = [], False
+    for r, scan in _scan_records(ctx, wl):
+        if scan is None:
+            unknown = True
+            continue
+        version, pending = _safer_version(ctx, r, scan)
+        unknown = unknown or pending
+        if version is not None:
+            hits.append((r, scan, version))
+    if not hits:
+        return _unscanned(wl, unknown)
+    names = _image_names([r for r, _, _ in hits])
+    worst, scan, version = max(hits, key=lambda hit: (hit[1].critical, hit[1].high, hit[0]["container"]))
+    other, tag = ctx.inputs.scans[version["digest"]], worst["tag"] if _has_texts(worst, "tag") else ""
+    return _wl_finding("images.safer_version_in_cluster", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_MEDIUM,
+                       _container_refs(wl, names, "image"), containers=_join(names),
+                       version=tag or _short_digest(worst["digest"]), critical=scan.critical, high=scan.high,
+                       saferVersion=_version_label(version, tag), saferCritical=other.critical, saferHigh=other.high)
+
+
 # ---- v1 rules, continued ------------------------------------------------------------------------------------
 def _revision_history_zero(ctx: _Ctx, wl: WorkloadInput) -> Result:
     if wl.kind != WORKLOAD_DEPLOYMENT or _spec(wl).get("revisionHistoryLimit") != 0:
@@ -1445,8 +1541,9 @@ def _rule(families: str, scope: str, fn: Callable) -> Rule:
     return Rule(frozenset(families), scope, fn)
 
 
-W, S, P, H, N, U, A, D, X, I = (FAMILY_WORKLOADS, FAMILY_SERVICES, FAMILY_PDBS, FAMILY_HPAS, FAMILY_NETPOLS,
-                                FAMILY_USAGE, FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_IMAGES)
+W, S, P, H, N, U, A, D, X, I, V = (FAMILY_WORKLOADS, FAMILY_SERVICES, FAMILY_PDBS, FAMILY_HPAS, FAMILY_NETPOLS,
+                                   FAMILY_USAGE, FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_IMAGES,
+                                   FAMILY_SCANS)
 RULES: dict[str, Rule] = {
     "reliability.single_replica": _rule(W + H, SCOPE_WORKLOAD, _single_replica),
     "reliability.no_pdb": _rule(W + P + H, SCOPE_WORKLOAD, _no_pdb),
@@ -1523,6 +1620,9 @@ RULES: dict[str, Rule] = {
     "images.memory_improvement": _rule(W + I, SCOPE_WORKLOAD, _version_change(
         "images.memory_improvement", "memory", IMAGES_VERDICT_LOWER, _FIRM_CONFIDENCE, INSIGHT_SEVERITY_INFO,
         _ceil_mem)),
+    "images.critical_vulnerabilities": _rule(W + I + V, SCOPE_WORKLOAD, _critical_vulnerabilities),
+    "images.version_adds_vulnerabilities": _rule(W + I + V, SCOPE_WORKLOAD, _version_adds_vulnerabilities),
+    "images.safer_version_in_cluster": _rule(W + I + V, SCOPE_WORKLOAD, _safer_version_in_cluster),
 }
 USAGE_RULES = (RECOMMENDATION_MEMORY_NEAR_LIMIT, RECOMMENDATION_CPU_NEAR_LIMIT, RECOMMENDATION_OVERPROVISIONED,
                RECOMMENDATION_UNDERPROVISIONED)
@@ -1557,6 +1657,22 @@ def card_key(reason: str, subject: str, params: dict[str, str]) -> str:
     return subject
 
 
+def _subject_gone(inputs: ReviewInputs, rule: Rule, card: Insight, present: set[tuple[str, str, str]]) -> bool:
+    namespace = card.params.get("namespace", "")
+    kind, _, name = card.subject.partition("/")
+    if rule.scope == SCOPE_SERVICE:
+        return namespace in inputs.excluded or (
+            FAMILY_SERVICES in inputs.complete and namespace in inputs.namespaces
+            and not any(_name(s) == name for s in inputs.items(FAMILY_SERVICES, namespace) or []))
+    if rule.scope == SCOPE_WORKLOAD:
+        if (namespace, kind, name) not in present:
+            return True
+        wl = inputs.workloads.get((namespace, card.subject))
+        return (wl is not None and card.reason in USAGE_RULES
+                and card.params.get("container") not in [c.get("name") for c in _containers(wl)])
+    return False
+
+
 def _gone(ctx: _Ctx) -> set[tuple[str, str, str]]:
     """Keys of active cards whose subject no longer exists in a complete read: evaluated, and not found."""
     inputs = ctx.inputs
@@ -1567,21 +1683,9 @@ def _gone(ctx: _Ctx) -> set[tuple[str, str, str]]:
         if (card.category != INSIGHT_CATEGORY_RECOMMENDATION or card.status not in (INSIGHT_STATUS_OPEN, INSIGHT_STATUS_UPDATED)
                 or rule is None or not rule.families <= inputs.complete):
             continue
-        namespace = card.params.get("namespace", "")
-        kind, _, name = card.subject.partition("/")
-        if rule.scope == SCOPE_SERVICE:
-            gone = namespace in inputs.excluded or (
-                FAMILY_SERVICES in inputs.complete and namespace in inputs.namespaces
-                and not any(_name(s) == name for s in inputs.items(FAMILY_SERVICES, namespace) or []))
-        elif rule.scope == SCOPE_WORKLOAD:
-            gone = (namespace, kind, name) not in present
-            wl = inputs.workloads.get((namespace, card.subject))
-            if not gone and wl is not None and card.reason in USAGE_RULES:
-                gone = card.params.get("container") not in [c.get("name") for c in _containers(wl)]
-        else:
-            gone = False
-        if gone:
-            out.add((card.reason, namespace, card_key(card.reason, card.subject, card.params)))
+        if _subject_gone(inputs, rule, card, present):
+            out.add((card.reason, card.params.get("namespace", ""),
+                     card_key(card.reason, card.subject, card.params)))
     return out
 
 
@@ -1592,8 +1696,12 @@ def _rule_results(ctx: _Ctx, rule: Rule, targets: list) -> Iterator[tuple[str, s
         # A workload in a namespace beyond the listed ones: 'no PDB there' would only mean 'not read'.
         if rule.scope == SCOPE_WORKLOAD and any(ctx.inputs.items(f, target.namespace) is None for f in lists):
             continue
-        namespace = (target.namespace if rule.scope == SCOPE_WORKLOAD
-                     else target[0] if rule.scope == SCOPE_SERVICE else ctx.primary)
+        if rule.scope == SCOPE_WORKLOAD:
+            namespace = target.namespace
+        elif rule.scope == SCOPE_SERVICE:
+            namespace = target[0]
+        else:
+            namespace = ctx.primary
         for key, finding in rule.fn(ctx, target):
             yield namespace, key, finding
 

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	exporterauthz "github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"

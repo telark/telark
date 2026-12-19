@@ -7,8 +7,9 @@ import (
 	"slices"
 	"time"
 
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/authrequest"
+	"github.com/telark/telark/internal/api/logger"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/authrequest"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"
@@ -17,7 +18,7 @@ import (
 )
 
 var (
-	lg          = constants.GetLogger(constants.PrefixAuthRequests)
+	lg          = logger.GetLogger(constants.PrefixAuthRequests)
 	ErrNotFound = errors.New(string(constants.ErrAuthRequestNotFound))
 	ErrPhase    = errors.New(string(constants.ErrAuthRequestPhase))
 	reported    = []string{

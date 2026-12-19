@@ -32,6 +32,7 @@ const (
 	candidate           = "1.3.0-rc.1"
 	next                = "1.3.0"
 	broken              = "1.3.1-broken"
+	replaced            = "1.3.2"
 	pinned              = "0.2.3"
 	unpinned            = "0.1.2"
 	firstCandidate      = "0.3.0-rc.1"
@@ -48,7 +49,7 @@ const (
 	writesLabel         = "writes"
 	releaseLabel        = "release status"
 	secondLabel         = "second release"
-	keyMode             = "mode"
+	keyTier             = "tier"
 	keyChart            = "chart"
 	deployed            = "deployed"
 	extraEnabled        = "extra.enabled=true"
@@ -83,6 +84,7 @@ func TestMain(m *testing.M) {
 	// A chart before 0.3.0 passes only at the digest the CLI pins, which no test chart has, so the releases tests install come after.
 	registry.Publish(chartDirectory, unpinned, pinned, firstCandidate, oldest, previous, current, candidate, next)
 	registry.PublishBroken(broken)
+	registry.Retag(replaced, previous)
 	m.Run()
 }
 
@@ -151,6 +153,16 @@ func unreadableRegistryConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HELM_CONFIG_HOME", home)
+}
+
+func savedLogin(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	login := `{"auths":{"ghcr.io":{"auth":"dGVzdDp0ZXN0"}}}`
+	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(login), readable); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DOCKER_CONFIG", home)
 }
 
 func category(name string, spec map[string]any) runtime.Object {

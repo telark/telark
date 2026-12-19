@@ -13,9 +13,9 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/plans"
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	globalshared "github.com/telark/telark/internal/data/shared"
+	"github.com/telark/telark/internal/api/plans"
+	appresource "github.com/telark/telark/internal/api/resources/application"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -90,7 +90,7 @@ func purgeStarted(t *testing.T, apps ...*appresource.Application) map[string]boo
 	return started
 }
 
-// Telark's own services, redis, nats and policy engine were discovered as applications; they
+// Telark's own services, valkey and policy engine were discovered as applications; they
 // stay hidden unless the operator opts into self-monitoring, and plans never target them.
 func TestReleaseNamespaceHiddenUnlessSelfMonitoring(t *testing.T) {
 	t.Setenv(globalshared.EnvPodNamespace, ownNS)

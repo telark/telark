@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -140,7 +140,7 @@ func TestPlanDeleteAndPatchAreInternal(t *testing.T) {
 	}
 }
 
-// Applications and their snapshots are authored by discovery and the notifier;
+// Applications and their snapshots are authored by discovery;
 // a session reaching these would forge state or leave discovery's Redis stale.
 func TestApplicationAuthoringRoutesAreInternal(t *testing.T) {
 	keys := []string{

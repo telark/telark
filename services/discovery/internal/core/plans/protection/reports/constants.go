@@ -1,6 +1,6 @@
 package reports
 
-import "github.com/telark/telark/internal/data/errors"
+import "github.com/telark/telark/internal/api/errors"
 
 const (
 	RunKeyLayout            = "20060102T150405Z"
@@ -53,7 +53,6 @@ const (
 	SentencePostEnd         = "Policies were removed when the plan ended;" +
 		" records come from the run ledger plus the records the cluster still holds."
 	SentenceNoRequester         = "Admission records made before Telark 0.2.0 name no requester."
-	SentenceRowsOmitted         = "%d oldest rows were omitted to fit the report size limit."
 	SentenceRowCap              = "The run ledger keeps at most %d records; older records beyond that cap are dropped."
 	SentenceAppActivityExcluded = "Application change history, snapshots and rollbacks are recorded on the application records" +
 		" and are not part of this document."

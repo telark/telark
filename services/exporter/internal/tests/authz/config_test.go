@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -75,7 +75,7 @@ func TestGuardConfigPatchLevelPerField(t *testing.T) {
 	}
 }
 
-// The three settings rules an admin can untick on a role must actually bite.
+// The settings rules an admin can untick on a role must actually bite.
 func TestGuardConfigPatchHonorsDenyRules(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -86,6 +86,8 @@ func TestGuardConfigPatchHonorsDenyRules(t *testing.T) {
 		{"discovery config denied", telarkconfig.FieldExcludedNamespaces, roledata.ActionEditDiscoveryConfig, roledata.PermissionLevelOwner},
 		{"snapshot storage denied", telarkconfig.FieldSnapshots, roledata.ActionEditSnapshotStorage, roledata.PermissionLevelOwner},
 		{"ai insights denied", telarkconfig.FieldAI, roledata.ActionControlAIInsights, roledata.PermissionLevelOwner},
+		{"image settings denied", telarkconfig.FieldImages, roledata.ActionEditImageSettings, roledata.PermissionLevelOwner},
+		{"image settings denied to an admin", telarkconfig.FieldImages, roledata.ActionEditImageSettings, roledata.PermissionLevelAdmin},
 	}
 
 	for _, tt := range tests {

@@ -276,7 +276,7 @@ describe('storage section', () => {
     renderStorage();
 
     expect(await screen.findByText('250.00 MB (25.00%)')).toBeInTheDocument();
-    expect(await screen.findByText('50.00 MB (10.00%)')).toBeInTheDocument();
+    expect(await screen.findByText('50.00 MB (5.00%)')).toBeInTheDocument();
   });
 
   it('confirms before lowering the snapshot limit', async () => {

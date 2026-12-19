@@ -4,13 +4,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/telark/telark/internal/data/logger"
-	usage "github.com/telark/telark/internal/data/resources/application"
-	globalshared "github.com/telark/telark/internal/data/shared"
+	"github.com/telark/telark/internal/api/logger"
+	usage "github.com/telark/telark/internal/api/resources/application"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/internal/kcore/constants"
-	"github.com/telark/telark/internal/kcore/metrics/client"
-	"github.com/telark/telark/internal/kcore/metrics/metricstypes"
-	"github.com/telark/telark/internal/kcore/metrics/metricsutils"
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -32,17 +29,17 @@ func BuildWorkloadUsage(namespace, selector string, pods []corev1.Pod) *usage.Us
 	ug.QoS = string(pods[constants.EmptySliceLength].Status.QOSClass)
 	owned := podNames(pods)
 
-	metricsAdapter, err := client.NewMetricsAdapter()
+	metricsAdapter, err := NewMetricsAdapter()
 	if err != nil {
 		usageLogger.Error(fmt.Sprintf(string(constants.ErrFailedToInitializeMetricsClient), err))
 		return ug
 	}
 
-	if !client.IsMetricsAvailable(metricsAdapter) {
+	if !IsMetricsAvailable(metricsAdapter) {
 		return ug
 	}
 
-	podMetricsList, err := client.GetAllPodMetrics(metricsAdapter, namespace, selector, owned)
+	podMetricsList, err := GetAllPodMetrics(metricsAdapter, namespace, selector, owned)
 	if err != nil {
 		return ug
 	}
@@ -66,7 +63,7 @@ func podNames(pods []corev1.Pod) map[string]struct{} {
 }
 
 func buildResourceFromPodMetricsList(
-	podMetricsList []*metricstypes.PodMetrics,
+	podMetricsList []*PodMetrics,
 ) usage.ResourceUsage {
 	instances := make(
 		[]usage.UsagePerInstance,
@@ -90,15 +87,15 @@ func buildResourceFromPodMetricsList(
 			}
 			instance.Containers = append(instance.Containers, containerUsage)
 
-			cpuValue := metricsutils.ParseCPU(containerMetrics.CPU)
-			memoryValue := metricsutils.ParseMemory(containerMetrics.Memory)
+			cpuValue := ParseCPU(containerMetrics.CPU)
+			memoryValue := ParseMemory(containerMetrics.Memory)
 
 			instanceCPU += cpuValue
 			instanceMemory += memoryValue
 		}
 
-		instance.TotalCPU = metricsutils.FormatCPU(instanceCPU)
-		instance.TotalMemory = metricsutils.FormatMemory(instanceMemory)
+		instance.TotalCPU = FormatCPU(instanceCPU)
+		instance.TotalMemory = FormatMemory(instanceMemory)
 
 		instances = append(instances, instance)
 
@@ -107,8 +104,8 @@ func buildResourceFromPodMetricsList(
 	}
 
 	return usage.ResourceUsage{
-		TotalCPU:         metricsutils.FormatCPU(totalCPU),
-		TotalMemory:      metricsutils.FormatMemory(totalMemory),
+		TotalCPU:         FormatCPU(totalCPU),
+		TotalMemory:      FormatMemory(totalMemory),
 		UsagePerInstance: instances,
 	}
 }

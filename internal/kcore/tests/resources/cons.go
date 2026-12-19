@@ -45,3 +45,10 @@ const (
 )
 
 const TestWorkloadNamespace = "apps"
+
+const (
+	EnvServiceHost  = "KUBERNETES_SERVICE_HOST"
+	TestEmptyString = ""
+
+	ExpectedListOutsideACluster = "%s: no items = %v, error %v; want no items and rest.ErrNotInCluster"
+)

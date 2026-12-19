@@ -7,9 +7,9 @@ description: Use to map how the codebase is structured (modules, where a symbol 
 
 Goal: an accurate map of the part of the codebase your task touches (modules, entry points, call relationships, flows) before you read files in detail.
 
-Check the graph with `list_graph_stats` first: it shows whether this repository is indexed and when it was last updated. If it isn't indexed, or is older than the code you're looking at, use ordinary search instead. The graph covers this repository, the shared Go packages under `internal/` (`data`, `rest`, `kcore`, `x-ware`) included.
+Check `list_graph_stats` first: it shows whether this repository is indexed and how current it is. If not indexed, or older than the code you're looking at, use ordinary search. The graph covers the shared Go packages under `internal/` (`api`, `kcore`, `x-ware`) too.
 
-`get_minimal_context(task="…")` is a cheap starting point: stats, top communities and flows, and suggested next tools. Where a tool accepts `detail_level`, start with `"minimal"` and switch to `"standard"` when the compact answer isn't enough. Some server versions add a `_tool` suffix to these names (`query_graph_tool`).
+`get_minimal_context(task="…")` is a cheap start: stats, top communities and flows, suggested next tools. Where a tool accepts `detail_level`, start with `"minimal"`, then `"standard"`. Some server versions add a `_tool` suffix to these names (`query_graph_tool`).
 
 | Question | Tools |
 |---|---|

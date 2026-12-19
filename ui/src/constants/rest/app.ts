@@ -33,9 +33,9 @@ export const APP_ROUTES = {
   APPLICATIONS: '/applications',
   APPLICATION_DETAILS: '/applications/:name',
   INSIGHTS: '/insights',
-  IMAGES: '/images',
-  // The repository goes in the query (`name`), since a repository holds slashes.
-  IMAGE_DETAILS: '/images/repository',
+  IMAGES: '/inventory',
+  // The query names the image as its breadcrumb does (`name`), never its full repository.
+  IMAGE_DETAILS: '/inventory/repository',
   PROTECTION_PLANS: '/protection-plans',
   PROTECTION_PLAN_DETAILS: '/protection-plans/:name',
   // access-and-permissions

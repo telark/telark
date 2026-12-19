@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
+	dataerrors "github.com/telark/telark/internal/api/errors"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 

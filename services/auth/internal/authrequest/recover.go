@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	"github.com/telark/telark/internal/data/resources/authrequest"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	authdata "github.com/telark/telark/internal/api/auth"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/resources/authrequest"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"

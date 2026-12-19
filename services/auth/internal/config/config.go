@@ -25,11 +25,10 @@ type ServiceConfig struct {
 }
 
 type WebAuthnConfig struct {
-	RPID             string
-	RPName           string
-	RPOrigin         string
-	ChallengeTimeout int64
-	SessionExpiry    int64
+	RPID          string
+	RPName        string
+	RPOrigin      string
+	SessionExpiry int64
 }
 
 var (
@@ -53,14 +52,6 @@ func loadConfigInternal() (*Config, error) {
 		return nil, err
 	}
 
-	challengeTimeout, err := getEnvAsInt64OrDefault(
-		constants.EnvChallengeTimeout,
-		constants.DefaultChallengeTimeout,
-	)
-	if err != nil {
-		return nil, err
-	}
-
 	sessionExpiry, err := getEnvAsInt64OrDefault(
 		constants.EnvSessionExpiry,
 		constants.DefaultSessionExpiry,
@@ -79,11 +70,10 @@ func loadConfigInternal() (*Config, error) {
 			IdleTimeout:       constants.DefaultIdleTimeout,
 		},
 		WebAuthn: WebAuthnConfig{
-			RPID:             os.Getenv(constants.EnvRPID),
-			RPName:           rpName,
-			RPOrigin:         os.Getenv(constants.EnvRPOrigin),
-			ChallengeTimeout: challengeTimeout,
-			SessionExpiry:    sessionExpiry,
+			RPID:          os.Getenv(constants.EnvRPID),
+			RPName:        rpName,
+			RPOrigin:      os.Getenv(constants.EnvRPOrigin),
+			SessionExpiry: sessionExpiry,
 		},
 	}
 

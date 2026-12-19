@@ -3,14 +3,14 @@ package authz
 import (
 	"context"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/base"
-	applicationeps "github.com/telark/telark/internal/rest/endpoints/applications"
-	clustereps "github.com/telark/telark/internal/rest/endpoints/cluster"
-	imageseps "github.com/telark/telark/internal/rest/endpoints/images"
-	insightseps "github.com/telark/telark/internal/rest/endpoints/insights"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	applicationeps "github.com/telark/telark/internal/api/endpoints/applications"
+	clustereps "github.com/telark/telark/internal/api/endpoints/cluster"
+	imageseps "github.com/telark/telark/internal/api/endpoints/images"
+	insightseps "github.com/telark/telark/internal/api/endpoints/insights"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
@@ -51,8 +51,6 @@ func addApplications(r map[string]authz.Requirement) {
 		authz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication)
 	r[router.Key(base.Post, applicationeps.AbortRollback)] = authz.Denyable(
 		authz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication)
-	r[router.Key(base.Post, applicationeps.SyncApplication)] = authz.Denyable(
-		authz.Write(roledata.ScopeApplications), roledata.ActionForceApplicationSync)
 	r[router.Key(base.Post, applicationeps.ResetApplication)] = authz.Denyable(
 		authz.Own(roledata.ScopeApplications), roledata.ActionDeleteApplication)
 }
@@ -66,11 +64,15 @@ func addImages(r map[string]authz.Requirement) {
 	r[router.Key(base.Get, imageseps.List)] = authz.Read(roledata.ScopeImages)
 	r[router.Key(base.Get, imageseps.Repository)] = authz.Read(roledata.ScopeImages)
 	r[router.Key(base.Get, imageseps.Compare)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Get, imageseps.ScanFindings)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Get, imageseps.ScanDiff)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Post, imageseps.Scan)] = authz.Write(roledata.ScopeImages)
 	r[router.Key(base.Get, imageseps.Application)] = authz.Read(roledata.ScopeImages)
 	// It names the Secret the reader signs in with, so it reads like the setting that holds the reference.
 	r[router.Key(base.Get, imageseps.RegistryAccess)] = authz.Read(roledata.ScopeSettings)
 	r[router.Key(base.Get, imageseps.RegistryWork)] = authz.Internal
 	r[router.Key(base.Post, imageseps.RegistryResults)] = authz.Internal
+	r[router.Key(base.Get, imageseps.RegistryPulls)] = authz.Internal
 }
 
 func addPlans(r map[string]authz.Requirement) {

@@ -1,4 +1,4 @@
-{{- $values := include "telark.modeValues" $ | fromYaml -}}
+{{- $values := include "telark.values" $ | fromYaml -}}
 {{- include "validateExporterStorage" (dict "values" $values "root" $) -}}
 {{- include "validateSubchartVolumes" $ -}}
 {{- include "validateSecuritySettings" $ -}}
@@ -14,8 +14,11 @@
 {{- end -}}
 {{- $_ := set $values.services.exporter "volumes" $volumes -}}
 {{- end -}}
+{{- if $values.services.scanner.persistence.enabled -}}
+{{- $_ := set $values.services.scanner "volumes" (list (dict "name" "data" "persistentVolumeClaim" (dict "claimName" (include "telark.scannerClaimName" $)))) -}}
+{{- end -}}
 {{- range $name, $svc := $values.services }}
-{{- if $svc.enabled }}
+{{- if and $svc.enabled (ne $name "scanner") }}
 ---
 {{ include "serviceDeployment" (dict "service" $name "values" $values "root" $) }}
 {{- end }}

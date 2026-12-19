@@ -3,18 +3,18 @@ package coreapps
 import (
 	"encoding/json"
 	"testing"
-	"time"
 
-	natssrvtest "github.com/nats-io/nats-server/v2/test"
-	"github.com/nats-io/nats.go"
-	"github.com/telark/telark/internal/data/resources/application"
-	datashared "github.com/telark/telark/internal/data/shared"
-	natscore "github.com/telark/telark/internal/x-ware/nats/core"
-	natstreams "github.com/telark/telark/internal/x-ware/nats/streams"
+	goredis "github.com/redis/go-redis/v9"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/resources/application"
+	datashared "github.com/telark/telark/internal/api/shared"
+	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/core"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )
+
+const signingKey = "test-events-signing-key"
 
 // One Published entry per application, flipped in place rather than appended.
 func TestPublishedCondition(t *testing.T) {
@@ -36,57 +36,32 @@ func TestPublishedCondition(t *testing.T) {
 	testutil.Equal(t, "created reason", app.Conditions[constants.DefaultInitValue].Reason, application.ConditionReasonCreated)
 }
 
-// Asks the embedded NATS server for an ephemeral port.
-const randomPort = -1
-
-const publishTimeout = 5 * time.Second
-
-// An embedded JetStream server carrying the streams discovery publishes to in a cluster.
-func natsClient(t *testing.T) *natscore.NATSClient {
-	t.Helper()
-	opts := natssrvtest.DefaultTestOptions
-	opts.Port = randomPort
-	opts.JetStream = true
-	opts.StoreDir = t.TempDir()
-	srv := natssrvtest.RunServer(&opts)
-	t.Cleanup(srv.Shutdown)
-	conn, err := nats.Connect(srv.ClientURL())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(conn.Close)
-	js, err := conn.JetStream()
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := &natscore.NATSClient{Conn: conn, JetStream: js}
-	if err := natstreams.CreateStreams(client); err != nil {
-		t.Fatal(err)
-	}
-	return client
-}
-
 // The payload was built before MarkPublished, so no CR ever carried the condition and the
 // UI Published row never rendered; the app itself reads published only once the publish landed.
 func TestPublishedPayloadCarriesCondition(t *testing.T) {
-	client := natsClient(t)
-	sub, err := client.Conn.SubscribeSync(natscore.GetTopicName(natscore.Applications, natscore.Update))
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv(apiconstants.EnvEventsSigningKey, signingKey)
+	rdb := goredis.NewClient(&goredis.Options{Addr: testutil.RedisEnv(t).Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
 	apps := []application.Application{{Name: "shop"}}
-	core.PublishApplications(client, apps, nil)
+	core.PublishApplications(t.Context(), nil, apps, nil)
+	testutil.Equal(t, "nothing published without a client", core.IsPublished(&apps[constants.DefaultInitValue]), false)
+	core.PublishApplications(t.Context(), rdb, apps, nil)
 
-	msg, err := sub.NextMsg(publishTimeout)
+	entries, err := rdb.XRange(t.Context(), application.UpdatesStream, "-", "+").Result()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var published natscore.Message
-	if err := json.Unmarshal(msg.Data, &published); err != nil {
+	testutil.Equal(t, "one entry", len(entries), constants.DefaultAddValue)
+	raw, ok := entries[constants.DefaultInitValue].Values[application.UpdateField].(string)
+	testutil.Equal(t, "entry is a string", ok, true)
+	signed, ok := xauthz.VerifyRedisEntry(signingKey, application.UpdatesStream, raw)
+	testutil.Equal(t, "entry verifies", ok, true)
+	var published application.UpdateEvent
+	if err := json.Unmarshal([]byte(signed), &published); err != nil {
 		t.Fatal(err)
 	}
-	payload, ok := published.Data.(map[string]any)
-	testutil.Equal(t, "payload is an object", ok, true)
+	testutil.Equal(t, "name", published.Name, "shop")
+	payload := published.Spec
 	conditions, ok := payload["conditions"].([]any)
 	testutil.Equal(t, "payload has conditions", ok, true)
 	testutil.Equal(t, "one condition", len(conditions), constants.DefaultAddValue)

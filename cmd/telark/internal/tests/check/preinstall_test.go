@@ -11,7 +11,6 @@ import (
 
 const (
 	preFlag     = "--pre"
-	modeFlag    = "--mode"
 	nodeName    = "node-1"
 	classes     = "standard"
 	system      = "kube-system"
@@ -19,13 +18,13 @@ const (
 	eightCPUs   = "8"
 	oneGiB      = "1Gi"
 	bigMemory   = "16Gi"
-	snapshots   = "telark-exporter-snapshots-pvc"
+	snapshots   = "telark-exporter-pvc"
 	freshOutput = `✔ Kubernetes v1.34.0 is 1.34 or newer
-✔ You can create the 20 kinds of objects the chart installs
+✔ You can create the 16 kinds of objects the chart installs
 ✔ standard is the default StorageClass, for the volume claims
-✔ No other Kyverno runs in the cluster
+‼ No Kyverno runs in the cluster, so protection plans record but do not enforce
 ✔ No data from an earlier install
-✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for the standard mode's 1.50 CPU and 1.9 GiB
+✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for Telark's 0.14 CPU and 0.3 GiB
 ✔ This CLI (0.0.0-dev) is the latest release
 `
 )
@@ -55,7 +54,7 @@ func TestCheckPreAccess(t *testing.T) {
 		},
 		"an existing namespace": {
 			cluster: objects(with(testutil.FreshCluster(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: namespace}})),
-			lines:   []string{"✔ You can create the 19 kinds of objects the chart installs\n"},
+			lines:   []string{"✔ You can create the 15 kinds of objects the chart installs\n"},
 		},
 		"missing permissions": {
 			cluster: testutil.Cluster{
@@ -85,11 +84,13 @@ func TestCheckPreStorageAndKyverno(t *testing.T) {
 		"unreadable StorageClasses": {
 			cluster: blocked("storageclasses.storage.k8s.io"), lines: []string{"× Couldn't read the StorageClasses: "}, code: failed,
 		},
-		"another Kyverno": {
+		"another Kyverno to use": {
 			cluster: objects(with(testutil.FreshCluster(), testutil.KyvernoWebhook(kyvernoWebhook))),
-			lines: []string{"× Kyverno already runs in this cluster (kyverno-resource-validating-webhook-cfg): " +
-				"to use it, install with kyverno.enabled=false\n"},
-			code: failed,
+			lines:   []string{"✔ Kyverno runs in the cluster, and Telark will use it (kyverno.enabled=false)\n"},
+		},
+		"no Kyverno": {
+			cluster: testutil.Cluster{Objects: testutil.FreshCluster()},
+			lines:   []string{"‼ No Kyverno runs in the cluster, so protection plans record but do not enforce\n"},
 		},
 		"unreadable webhooks": {
 			cluster: blocked("validatingwebhookconfigurations.admissionregistration.k8s.io"),
@@ -130,29 +131,21 @@ func TestCheckPreEarlierInstall(t *testing.T) {
 func TestCheckPreCapacity(t *testing.T) {
 	expect(t, map[string]checkCase{
 		"too little capacity": {
-			cluster: objects(with(testutil.FreshCluster(), testutil.Node(nodeName, "1", "2Gi", true))),
-			lines: []string{"‼ The nodes have 1.00 CPU and 2.0 GiB free, and the standard mode requests 1.50 CPU and 1.9 GiB: " +
+			cluster: objects(with(testutil.FreshCluster(), testutil.Node(nodeName, "100m", "128Mi", true))),
+			lines: []string{"‼ The nodes have 0.10 CPU and 0.1 GiB free, and Telark requests 0.14 CPU and 0.3 GiB: " +
 				"some pods stay Pending until the cluster adds nodes\n"},
 		},
 		"capacity the running pods use": {
 			cluster: objects(with(testutil.FreshCluster(),
-				testutil.RunningPod(system, "busy", nodeName, "3", oneGiB, corev1.PodRunning),
+				testutil.RunningPod(system, "busy", nodeName, "3900m", oneGiB, corev1.PodRunning),
 				testutil.RunningPod(system, "done", nodeName, twoCPUs, oneGiB, corev1.PodSucceeded),
 				testutil.RunningPod(system, "gone", nodeName, twoCPUs, oneGiB, corev1.PodFailed),
 				testutil.RunningPod(system, "unscheduled", "", twoCPUs, oneGiB, corev1.PodPending))),
-			lines: []string{"‼ The nodes have 1.00 CPU and 7.0 GiB free, and the standard mode requests 1.50 CPU and 1.9 GiB"},
+			lines: []string{"‼ The nodes have 0.10 CPU and 7.0 GiB free, and Telark requests 0.14 CPU and 0.3 GiB"},
 		},
 		"nodes a pod without tolerations can't use": {
 			cluster: objects(append(testutil.FreshCluster(), unusableNodes()...)),
-			lines:   []string{"✔ The nodes have 5.00 CPU and 10.0 GiB free, enough for the standard mode's 1.50 CPU and 1.9 GiB\n"},
-		},
-		"the minimal mode": {
-			cluster: objects(with(testutil.FreshCluster(), testutil.Node(nodeName, "1500m", "3Gi", true))), args: []string{modeFlag, "minimal"},
-			lines: []string{"✔ The nodes have 1.50 CPU and 3.0 GiB free, enough for the minimal mode's 1.15 CPU and 1.5 GiB\n"},
-		},
-		"the performance mode": {
-			cluster: objects(with(testutil.FreshCluster(), testutil.Node(nodeName, twoCPUs, "4Gi", true))), args: []string{modeFlag, "performance"},
-			lines: []string{"‼ The nodes have 2.00 CPU and 4.0 GiB free, and the performance mode requests 2.55 CPU and 4.6 GiB"},
+			lines:   []string{"✔ The nodes have 5.00 CPU and 10.0 GiB free, enough for Telark's 0.14 CPU and 0.3 GiB\n"},
 		},
 		"unreadable nodes": {
 			cluster: blocked("nodes"), lines: []string{"× Couldn't read the nodes: "}, code: failed,

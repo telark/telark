@@ -1,0 +1,70 @@
+{{- if $.Values.services.discovery.enabled }}
+{{ include "serviceRole" (dict "kind" "ClusterRole" "service" "discovery" "root" $ "rules" (list
+  (dict "apiGroups" (list "") "resources" (list "namespaces" "services" "pods" "events" "configmaps" "secrets" "persistentvolumeclaims" "serviceaccounts") "verbs" (list "get" "list" "watch"))
+  (dict "apiGroups" (list "") "resources" (list "services" "configmaps" "secrets" "persistentvolumeclaims" "serviceaccounts") "verbs" (list "get" "create" "update"))
+  (dict "apiGroups" (list "apps") "resources" (list "deployments" "statefulsets" "daemonsets") "verbs" (list "get" "list" "watch"))
+  (dict "apiGroups" (list "apps") "resources" (list "deployments" "statefulsets" "daemonsets") "verbs" (list "get" "create" "update"))
+  (dict "apiGroups" (list "batch") "resources" (list "jobs" "cronjobs") "verbs" (list "get" "list" "watch"))
+  (dict "apiGroups" (list "batch") "resources" (list "cronjobs") "verbs" (list "get" "create" "update"))
+  (dict "apiGroups" (list "networking.k8s.io") "resources" (list "ingresses" "networkpolicies") "verbs" (list "get" "list" "watch"))
+  (dict "apiGroups" (list "networking.k8s.io") "resources" (list "ingresses" "networkpolicies") "verbs" (list "get" "create" "update"))
+  (dict "apiGroups" (list "autoscaling") "resources" (list "horizontalpodautoscalers") "verbs" (list "get" "list" "watch"))
+  (dict "apiGroups" (list "autoscaling") "resources" (list "horizontalpodautoscalers") "verbs" (list "get" "create" "update"))
+  (dict "apiGroups" (list "autoscaling.k8s.io") "resources" (list "verticalpodautoscalers") "verbs" (list "get" "list" "watch"))
+  (dict "apiGroups" (list "autoscaling.k8s.io") "resources" (list "verticalpodautoscalers") "verbs" (list "get" "create" "update"))
+  (dict "apiGroups" (list (include "telark.apiGroup" $)) "resources" (list "applications") "verbs" (list "get" "list" "watch"))
+  (dict "apiGroups" (list (include "telark.apiGroup" $)) "resources" (list "applications/status") "verbs" (list "patch"))
+  (dict "apiGroups" (list "metrics.k8s.io") "resources" (list "pods") "verbs" (list "get" "list"))
+  (dict "apiGroups" (list "authentication.k8s.io") "resources" (list "tokenreviews") "verbs" (list "create"))
+  (dict "apiGroups" (list "policies.kyverno.io") "resources" (list "namespacedvalidatingpolicies") "verbs" (list "create" "list" "update" "delete" "patch"))
+)) }}
+---
+{{- /* Discovery mints the kubelet reader's tokens and no other account's: it never sends its own to a node. */}}
+{{ include "serviceRole" (dict "kind" "Role" "service" "discovery" "root" $ "rules" (list
+  (dict "apiGroups" (list "") "resources" (list "serviceaccounts/token") "resourceNames" (list (include "telark.kubeletReaderAccount" $)) "verbs" (list "create"))
+)) }}
+---
+{{- /*
+The kubelet checks each read's token for get on nodes/stats or nodes/metrics. Discovery sends short-lived tokens of
+this account, which holds only those two, so a node that replays one gets those reads and nothing else.
+*/}}
+{{- $account := include "telark.kubeletReaderAccount" $ }}
+{{- $role := printf "%s-kubelet-reader-cluster-role" (include "telark.fullname" $) }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $account }}
+  namespace: {{ $.Values.app.namespace }}
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: kubelet-reader
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $role }}
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: kubelet-reader
+rules:
+  - apiGroups: [""]
+    resources: ["nodes/stats", "nodes/metrics"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $role }}-binding
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: kubelet-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ $account }}
+    namespace: {{ $.Values.app.namespace }}
+roleRef:
+  kind: ClusterRole
+  name: {{ $role }}
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}

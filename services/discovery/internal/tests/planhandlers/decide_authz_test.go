@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/gorilla/mux"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
@@ -19,7 +19,16 @@ import (
 
 func decide(t *testing.T, decision string, identity *xauthz.Identity) *httptest.ResponseRecorder {
 	t.Helper()
-	handlers.InitService(protection.NewService(nil, nil, nil, nil, nil, nil, nil, nil))
+	handlers.InitService(protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    nil,
+		Exporter:       nil,
+		Dyn:            nil,
+		ListNamespaces: nil,
+		Reports:        nil,
+		Logger:         nil,
+		Notifier:       nil,
+	}))
 	t.Cleanup(func() { handlers.InitService(nil) })
 
 	body := fmt.Sprintf(`{"decision":%q,"comment":"c","requestedAt":"2026-09-23T00:00:00Z"}`, decision)

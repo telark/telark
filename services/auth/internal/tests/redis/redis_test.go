@@ -8,7 +8,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
+	"github.com/telark/telark/internal/api/constants"
 	authredis "github.com/telark/telark/services/auth/internal/helpers/redis"
 )
 
@@ -52,7 +52,7 @@ func TestNewRedisClientWithRetry(t *testing.T) {
 
 // An entry auth signed reads back for its key until it expires, and not after: a replayed old entry reads like none.
 func TestSignedEntryExpires(t *testing.T) {
-	t.Setenv(dataconstants.EnvAuthSigningKey, testSigningKey)
+	t.Setenv(constants.EnvAuthSigningKey, testSigningKey)
 	cases := []struct {
 		name string
 		ttl  time.Duration

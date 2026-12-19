@@ -6,10 +6,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/plans"
-	globalshared "github.com/telark/telark/internal/data/shared"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/validation"
 )
@@ -35,7 +35,7 @@ func ResolveApprovalMode(req *string, environmentRef string, callerOwner bool) s
 }
 
 func DerivedApprovalMode(environmentRef string) string {
-	if environmentRef == dataconstants.CategoryIDEnvProduction {
+	if environmentRef == apiconstants.CategoryIDEnvProduction {
 		return plans.ApprovalModeRequired
 	}
 	return plans.ApprovalModeAutomatic

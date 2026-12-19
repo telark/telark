@@ -56,12 +56,12 @@ export const SETTINGS_CONSTANTS = {
     STORAGE: {
       key: 'storage' as const,
       label: 'Storage',
-      description: 'Snapshot and report volume usage.',
+      description: 'Usage of the volume that snapshots and reports share.',
     },
     IMAGES: {
       key: 'images' as const,
       label: 'Inventory',
-      description: 'Private registry access for the image inventory.',
+      description: 'Vulnerability scanning and private registry access for the image inventory.',
     },
     IDENTITY_PROVIDER: {
       key: 'identityProvider' as const,

@@ -1,5 +1,5 @@
-GO_SERVICES := auth discovery exporter notifier
-GO_PACKAGES := data rest kcore x-ware
+GO_SERVICES := auth discovery exporter
+GO_PACKAGES := api kcore x-ware
 GO_CMDS     := telark
 GO_DIRS      := $(addprefix services/,$(GO_SERVICES)) $(addprefix internal/,$(GO_PACKAGES)) $(addprefix cmd/,$(GO_CMDS))
 CHART_DIR    := charts/telark
@@ -66,12 +66,11 @@ helm-lint: ## Lint both charts
 	helm lint $(CRDS_DIR) -f $(CHART_DIR)/values.yaml
 	helm lint $(CHART_DIR) $(RENDER_SET)
 
-helm-template: ## Render the app chart (override sizing with MODE=minimal|performance)
-	helm template t $(CHART_DIR) $(RENDER_SET) $(if $(MODE),--set app.mode=$(MODE),)
+helm-template: ## Render the app chart with its defaults
+	helm template t $(CHART_DIR) $(RENDER_SET)
 
 deps: ## Fetch subchart dependencies into charts/*/charts (git-ignored; rebuilt on demand)
 	helm repo add valkey         https://valkey.io/valkey-helm/
-	helm repo add nats           https://nats-io.github.io/k8s/helm/charts/
 	helm repo add kyverno        https://kyverno.github.io/kyverno/
 	helm repo add otwld          https://helm.otwld.com/
 	helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
@@ -82,10 +81,14 @@ deps: ## Fetch subchart dependencies into charts/*/charts (git-ignored; rebuilt 
 # helm-kubeconform-validate action, which fails if the floor goes untested.
 K8S_VERSIONS ?= 1.34.0 1.35.0 1.36.0 1.37.0
 
-helm-validate: deps ## Schema-validate the rendered manifests for every mode and supported k8s version (kubeconform)
+# The optional components the defaults leave off, so the full render validates their templates too.
+OPTIONAL_SET := --set kyverno.enabled=true --set metrics-server.enabled=true --set ollama.enabled=true \
+	--set services.analyzer.enabled=true --set services.registry.enabled=true --set services.scanner.enabled=true
+
+helm-validate: deps ## Schema-validate the default and full renders for every supported k8s version (kubeconform)
 	@mkdir -p /tmp/kubeconform-cache
-	@for m in minimal standard performance; do \
-	  helm template t $(CHART_DIR) $(RENDER_SET) --set app.mode=$$m --set app.persistence.storageClass=validate \
+	@for m in default full; do \
+	  helm template t $(CHART_DIR) $(RENDER_SET) $$(test $$m = full && echo '$(OPTIONAL_SET)') --set app.persistence.storageClass=validate \
 	    > /tmp/rendered-$$m.yaml || exit 1; \
 	  for v in $(K8S_VERSIONS); do \
 	    echo "== kubeconform $$m · k8s $$v =="; \

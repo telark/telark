@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/base"
+	"github.com/telark/telark/internal/api/base"
+	apiconstants "github.com/telark/telark/internal/api/constants"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	passkeyhandler "github.com/telark/telark/services/exporter/internal/handlers/auth/passkey"
 	sessionhandler "github.com/telark/telark/services/exporter/internal/handlers/auth/session"
@@ -32,7 +32,7 @@ func varsReq(method, body string) *http.Request {
 		r = httptest.NewRequestWithContext(context.Background(), method, url, strings.NewReader(body))
 	}
 	r.Header.Set(constants.HeaderUserID, testUserID)
-	r.Header.Set(dataconstants.HeaderSessionToken, "tok")
+	r.Header.Set(apiconstants.HeaderSessionToken, "tok")
 	return mux.SetURLVars(r, map[string]string{
 		constants.IDParam: "val", constants.NameParam: "val", constants.UserIDParam: testUserID,
 		constants.CredentialIDParam: testCategoryID, constants.ScopeParam: constants.ResourceRole,

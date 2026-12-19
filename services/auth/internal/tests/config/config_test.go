@@ -117,33 +117,39 @@ func TestRateLimitConfig(t *testing.T) {
 	}
 }
 
-// Cleanup config reads every knob from the environment with sane
-// positive defaults so the reconciler never runs with a zero interval.
+// Only the worker count comes from the environment, and a malformed, zero or negative one keeps the default.
 func TestLoadCleanupConfig(t *testing.T) {
-	clean := config.LoadCleanupConfig()
-	if clean.ReconcileTick <= constants.DefaultInitValue || clean.WorkersPerType <= constants.DefaultInitValue ||
-		clean.SweeperInterval <= constants.DefaultInitValue {
-		t.Fatalf("cleanup defaults not positive: %+v", clean)
+	const customWorkers = 7
+	cases := []struct {
+		name    string
+		value   string
+		workers int
+	}{
+		{"default", constants.EmptyString, constants.DefaultCleanupWorkersPerType},
+		{"chart value", strconv.Itoa(customWorkers), customWorkers},
+		{"zero keeps the default", "0", constants.DefaultCleanupWorkersPerType},
+		{"negative keeps the default", "-3", constants.DefaultCleanupWorkersPerType},
+		{"garbage keeps the default", "abc", constants.DefaultCleanupWorkersPerType},
 	}
-}
-
-// A malformed, zero or negative knob falls back to its default instead of stopping
-// the workers, panicking the sweeper's ticker or dead-lettering every job.
-func TestLoadCleanupConfigRejectsNonPositiveValues(t *testing.T) {
-	const customConcurrentPatches = 7
-	t.Setenv(constants.EnvCleanupWorkersPerType, "abc")
-	t.Setenv(constants.EnvCleanupSweeperIntervalSeconds, "0")
-	t.Setenv(constants.EnvCleanupJobMaxAttempts, "-3")
-	t.Setenv(constants.EnvCleanupMaxConcurrentPatches, strconv.Itoa(customConcurrentPatches))
-
-	clean := config.LoadCleanupConfig()
-	if clean.WorkersPerType != constants.DefaultCleanupWorkersPerType ||
-		clean.SweeperInterval != constants.DefaultCleanupSweeperIntervalSeconds*time.Second ||
-		clean.JobMaxAttempts != constants.DefaultCleanupJobMaxAttempts {
-		t.Fatalf("invalid values not replaced by defaults: %+v", clean)
-	}
-	if clean.MaxConcurrentPatches != customConcurrentPatches {
-		t.Fatalf("valid value = %d, want %d", clean.MaxConcurrentPatches, customConcurrentPatches)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv(constants.EnvCleanupWorkersPerType, c.value)
+			testutil.Equal(t, "cleanup config", config.LoadCleanupConfig(), config.CleanupConfig{
+				ReconcileTick:         5 * time.Second,
+				ReconcilePassDeadline: 30 * time.Second,
+				WorkersPerType:        c.workers,
+				StreamMaxLen:          10000,
+				SweeperInterval:       time.Minute,
+				JobMaxAttempts:        5,
+				DedupTTL:              10 * time.Minute,
+				XClaimMinIdle:         time.Minute,
+				ListTimeout:           10 * time.Second,
+				PatchTimeout:          5 * time.Second,
+				MaxConcurrentPatches:  4,
+				BackoffInitial:        5 * time.Second,
+				BackoffMax:            5 * time.Minute,
+			})
+		})
 	}
 }
 

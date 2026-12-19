@@ -3,6 +3,8 @@ import type { ImageHealth } from './images';
 // Mirrors discovery's compare answer (core/imageusage). CPU in millicores, memory and storage in bytes,
 // network and IO per replica and second, timings in seconds, timestamps in unix seconds.
 
+export type SectionsView = 'flat' | 'tabs';
+
 export type CompareConfidence = 'none' | 'low' | 'medium' | 'high';
 export type CompareOutcome = 'higher' | 'lower' | 'same' | 'insufficient' | 'none';
 export type CompareMetric = 'memory' | 'cpu' | 'restarts';

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/utils/artifact"
 )

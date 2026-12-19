@@ -1,6 +1,6 @@
 package authrequests
 
-import "github.com/telark/telark/internal/data/resources/authrequest"
+import "github.com/telark/telark/internal/api/resources/authrequest"
 
 type pendingData struct {
 	Items []authrequest.AuthRequest `json:"items"`

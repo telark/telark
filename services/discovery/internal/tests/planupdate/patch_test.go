@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	restmapper "github.com/telark/telark/internal/rest/mappers"
+	"github.com/telark/telark/internal/api/clients/shared"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/update"
@@ -106,7 +106,7 @@ func TestBuildPatchNeverEmitsApprovalKeys(t *testing.T) {
 	req.ApprovalMode = strptr(plans.ApprovalModeAutomatic)
 
 	patch, _ := update.BuildPatch(plan, req, plan.Policies, nil, userID, now)
-	body := restmapper.MapToJSONPayload(patch)
+	body := shared.MapToJSONPayload(patch)
 	for _, key := range []string{protection.FieldApproval, protection.FieldApprovalMode} {
 		if _, found := body[key]; found {
 			t.Fatalf("patch must never carry %q, got %v", key, body[key])

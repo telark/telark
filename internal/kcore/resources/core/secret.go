@@ -1,28 +1,20 @@
 package core
 
 import (
-	"fmt"
+	"context"
 
 	"github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	"github.com/telark/telark/internal/kcore/resilience/timeout"
 	k8scorev1 "k8s.io/api/core/v1"
 	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 )
 
 func GetSecretsByNamespace(namespace string) ([]k8scorev1.Secret, error) {
-	client, err := k8sclient.InitKubernetesClient()
-	if err != nil {
-		return nil, err
-	}
-
-	ctx, cancel := timeout.ContextWithTimeoutCause(constants.ResourceListTimeout)
-	defer cancel()
-
-	list, err := client.CoreV1().Secrets(namespace).List(ctx, k8smetav1.ListOptions{})
-	if err != nil {
-		k8sclient.GetLogger().Error(fmt.Sprintf(string(constants.ErrFailedToFetchSecrets), namespace, err))
-		return nil, err
-	}
-	return list.Items, nil
+	return k8sclient.List(constants.ResourceListTimeout,
+		func(ctx context.Context, c *kubernetes.Clientset) (*k8scorev1.SecretList, error) {
+			return c.CoreV1().Secrets(namespace).List(ctx, k8smetav1.ListOptions{})
+		},
+		func(l *k8scorev1.SecretList) []k8scorev1.Secret { return l.Items },
+		constants.ErrFailedToFetchSecrets, namespace)
 }

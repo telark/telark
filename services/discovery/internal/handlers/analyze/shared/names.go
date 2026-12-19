@@ -5,8 +5,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"
 )
@@ -58,11 +57,11 @@ func NamespaceListable(w http.ResponseWriter, r *http.Request, namespace string)
 	defer cancel()
 	excluded, err := tcfghelper.ExcludedNamespaces(ctx)
 	if err != nil {
-		responseutils.LogAndSendResponse(w, http.StatusServiceUnavailable, response.OperationError, err.Error(), nil, err)
+		response.LogAndSendResponse(w, http.StatusServiceUnavailable, response.OperationError, err.Error(), nil, err)
 		return false
 	}
 	if slices.Contains(excluded, namespace) || namespace == tcfghelper.OwnNamespace() {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w, http.StatusForbidden, response.OperationError, string(constants.ErrNamespaceNotListable), nil, nil,
 		)
 		return false

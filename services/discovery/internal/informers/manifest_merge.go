@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	historyshared "github.com/telark/telark/services/discovery/internal/core/applications/history/shared"

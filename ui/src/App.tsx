@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Layout, App as AntdApp, ConfigProvider, theme } from 'antd';
+import {
+  Layout,
+  App as AntdApp,
+  ConfigProvider,
+  theme,
+  type ConfigProviderProps,
+  type ThemeConfig,
+} from 'antd';
 import { BrowserRouter as Router, useLocation, Navigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import Sidebar from './components/layout/sidebar/Sidebar';
@@ -31,6 +38,7 @@ import {
   PAGE_COLORS,
   SELECT_LOADING_ICON_SIZE,
   SIDEBAR_LAYOUT,
+  type PageTheme,
 } from './constants';
 import { LIST_PAGE } from './constants/shared/pages';
 import AppRoutes from './routes/AppRoutes';
@@ -151,186 +159,202 @@ const DROPDOWNS = new Set(['Select', 'TreeSelect', 'Cascader', 'AutoComplete']);
 const renderEmpty = (componentName?: string) =>
   componentName && DROPDOWNS.has(componentName) ? DROPDOWN_EMPTY.DEFAULT : undefined;
 
+// Built once: a fresh object on each render would make every antd component render again.
+const buildTheme = (pageTheme: PageTheme): ThemeConfig => {
+  const page = PAGE_COLORS[pageTheme];
+  return {
+    cssVar: { key: 'telark' },
+    hashed: false,
+    algorithm: pageTheme === 'dark' ? darkAlgorithm : theme.defaultAlgorithm,
+    token: {
+      // The single control box style: height, radius and font for every antd
+      // Button/Input/Select/InputNumber/DatePicker. TOOLBAR_CONTROL feeds the
+      // app's own buttons from the same constants. Do not restyle these locally.
+      controlHeight: CONTROL_HEIGHT,
+      borderRadius: CONTROL_RADIUS,
+      fontSize: CONTROL_FONT_SIZE,
+      // Portals (tooltips, menus, popups, toasts) render outside #root's Geist rule.
+      fontFamily: FONT_FAMILY,
+      colorPrimary: DEFAULT_COLORS.SUCCESS,
+      colorSuccess: DEFAULT_COLORS.SUCCESS,
+      // No blue: antd's info Alerts and icons take the muted gray. Panels inherit this seed.
+      colorInfo: MUTED_FILL,
+      // antd draws every keyboard focus ring in this color; its derived dark mint is 1.76:1 on the page.
+      colorPrimaryBorder: page.TEXT_SECONDARY,
+      // Every link in the app, antd's or a plain <a>, takes its color from here.
+      colorLink: page.SUCCESS_TEXT,
+      colorLinkHover: page.SUCCESS_TEXT_HOVER,
+      colorLinkActive: page.SUCCESS_TEXT_ACTIVE,
+      colorError: DEFAULT_COLORS.DANGER,
+      colorWarning: DEFAULT_COLORS.WARNING,
+      colorBgBase: page.PAGE_BG,
+      colorTextBase: page.TEXT_PRIMARY,
+      colorBgContainer: page.PAGE_BG,
+      colorBgLayout: page.PAGE_BG,
+      colorBorder: page.BORDER_DEFAULT,
+      ...(pageTheme === 'light' && {
+        // antd's light defaults fade to 2.9:1 at best on the page, and to 1.8:1 under an avatar's letter.
+        colorTextDescription: page.TEXT_MUTED,
+        colorTextPlaceholder: page.TEXT_MUTED,
+        colorTextTertiary: page.TEXT_MUTED,
+      }),
+    },
+    components: {
+      // The dark algorithm derives a near-white disabled text color, which
+      // vanishes on these white surfaces, so it is pinned to a gray instead.
+      // A selected item takes the Select option's look, not colorPrimary's green.
+      Dropdown: {
+        colorBgElevated: DEFAULT_COLORS.SURFACE_WHITE,
+        colorText: DEFAULT_COLORS.TEXT_ON_SURFACE,
+        controlItemBgHover: DEFAULT_COLORS.SURFACE_HOVER,
+        colorTextDisabled: DEFAULT_COLORS.TEXT_ON_SURFACE_DISABLED,
+        controlItemBgActiveDisabled: DEFAULT_COLORS.SURFACE_WHITE,
+        colorPrimary: SELECT_THEME.optionSelectedColor,
+        controlItemBgActive: SELECT_THEME.optionSelectedBg,
+        controlItemBgActiveHover: SELECT_THEME.controlItemBgActiveHover,
+      },
+      Select: SELECT_THEME,
+      Tag: TAG_THEME,
+      // Page tabs (Images detail) select in the text ink, not colorPrimary's green. The panel
+      // tabs override the same keys in PANEL_TABS_THEME.
+      Tabs: {
+        itemColor: page.TEXT_MUTED,
+        itemHoverColor: page.TEXT_PRIMARY,
+        itemActiveColor: page.TEXT_PRIMARY,
+        itemSelectedColor: page.TEXT_PRIMARY,
+        inkBarColor: page.TEXT_PRIMARY,
+      },
+      Form: {
+        itemMarginBottom: FORM_ITEM_GAP,
+        labelFontSize: FONT_SIZE.MD,
+        labelColor: page.TEXT_PRIMARY,
+        verticalLabelPadding: `0 0 ${FORM_LABEL_GAP}px`,
+      },
+      // Focus ring matches Select: colorPrimary is the app green, which antd
+      // would otherwise use for the active border and shadow.
+      Input: {
+        activeBorderColor: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
+        hoverBorderColor: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
+        activeShadow: 'none',
+      },
+      InputNumber: {
+        activeBorderColor: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
+        hoverBorderColor: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
+        activeShadow: 'none',
+      },
+      DatePicker: {
+        colorBgElevated: DEFAULT_COLORS.SURFACE_WHITE,
+        colorText: DEFAULT_COLORS.TEXT_ON_SURFACE,
+        colorTextDisabled: DEFAULT_COLORS.TEXT_ON_SURFACE_DISABLED,
+      },
+      Tooltip: {
+        colorBgSpotlight: DEFAULT_COLORS.SURFACE_WHITE,
+        colorTextLightSolid: DEFAULT_COLORS.TEXT_ON_SURFACE,
+      },
+      // Modals join the light overlay family (panels, dropdowns, popovers)
+      // rather than blending into the dark page behind them.
+      Modal: {
+        contentBg: DEFAULT_COLORS.SURFACE_WHITE,
+        headerBg: DEFAULT_COLORS.SURFACE_WHITE,
+        footerBg: DEFAULT_COLORS.SURFACE_WHITE,
+        titleColor: DEFAULT_COLORS.TEXT_ON_SURFACE,
+        colorText: DEFAULT_COLORS.TEXT_ON_SURFACE,
+        colorIcon: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
+        colorIconHover: DEFAULT_COLORS.TEXT_ON_SURFACE,
+        colorTextDescription: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
+        colorSplit: DEFAULT_COLORS.SURFACE_BORDER_LIGHT,
+      },
+      // Date hovers (TimeAgo) render as Popovers, not Tooltips.
+      Popover: {
+        colorBgElevated: DEFAULT_COLORS.SURFACE_WHITE,
+        colorText: DEFAULT_COLORS.TEXT_ON_SURFACE,
+        colorTextHeading: DEFAULT_COLORS.TEXT_ON_SURFACE,
+      },
+      // The toast surface and its text join the light-surface family. The success icon
+      // takes the pressed green (3.2:1 on white), since the brand green is 2.1:1.
+      Message: {
+        colorSuccess: DEFAULT_COLORS.SUCCESS_ACTIVE,
+        contentBg: DEFAULT_COLORS.SURFACE_WHITE,
+        colorText: DEFAULT_COLORS.TEXT_ON_SURFACE,
+        // antd 6.6 renders the message text as the notice title.
+        colorTextHeading: DEFAULT_COLORS.TEXT_ON_SURFACE,
+      },
+      // The dark algorithm tints row and header borders blue; rows take the
+      // same muted hairline the rest of the dark surface uses.
+      // Selection is a neutral tint: teal means brand, primary action and success.
+      Table: {
+        borderColor: page.BORDER_SUBTLE,
+        rowSelectedBg: DEFAULT_COLORS.NEUTRAL_TINT,
+        rowSelectedHoverBg: DEFAULT_COLORS.NEUTRAL_TINT,
+        rowHoverBg: page.HOVER_BG,
+        // The horizontal scrollbar track is drawn from colorSplit, which the
+        // dark algorithm also derives as blue.
+        colorSplit: page.BORDER_SUBTLE,
+        stickyScrollBarBg: page.BORDER_HOVER,
+        selectionColumnWidth: LIST_PAGE.TABLE_SELECTION_COLUMN_WIDTH_PX,
+        headerSplitColor: 'transparent',
+      },
+      // The current page is a selection, not a status: the selected quick filter's neutral fill.
+      Pagination: {
+        itemActiveBg: MUTED_FILL,
+        itemActiveColor: DEFAULT_COLORS.TEXT_ON_SURFACE,
+        itemActiveColorHover: DEFAULT_COLORS.TEXT_ON_SURFACE,
+      },
+      Progress: { defaultColor: DEFAULT_COLORS.SUCCESS },
+      Button: {
+        primaryColor: BUTTON_CONFIGS.PRIMARY_BUTTON.TEXT_COLOR,
+        primaryShadow: 'none',
+        dangerShadow: 'none',
+        defaultShadow: 'none',
+      },
+      Checkbox: {
+        colorPrimary: DEFAULT_COLORS.SUCCESS,
+        colorPrimaryHover: DEFAULT_COLORS.SUCCESS,
+        colorPrimaryBorder: DEFAULT_COLORS.SUCCESS,
+      },
+      // Selected option reads as a white box with dark text; unselected labels
+      // stay white so they hold up on the dark surfaces behind them.
+      Segmented: {
+        itemSelectedBg: DEFAULT_COLORS.SURFACE_WHITE,
+        itemSelectedColor: DEFAULT_COLORS.TEXT_ON_SURFACE,
+        itemColor: page.TEXT_PRIMARY,
+        itemHoverColor: page.TEXT_PRIMARY,
+      },
+    },
+  };
+};
+
+const THEMES: Record<PageTheme, ThemeConfig> = {
+  dark: buildTheme('dark'),
+  light: buildTheme('light'),
+};
+
+const COMPONENT_CONFIG: Omit<ConfigProviderProps, 'theme' | 'children'> = {
+  // currentColor follows the button text: the default green vanishes on a primary button.
+  button: { loadingIcon: <FancySpinner size={CONTROL_FONT_SIZE} color="currentColor" /> },
+  select: { loadingIcon: <FancySpinner size={SELECT_LOADING_ICON_SIZE} /> },
+  tag: { variant: 'solid', className: TAG_CLASS.PILL, styles: TAG_STYLES },
+  renderEmpty,
+  form: {
+    classNames: { helpItem: FIELD_ERROR.CLASS },
+    styles: { helpItem: FIELD_ERROR.STYLE },
+  },
+};
+
+// One element, so a theme switch renders only what reads the theme, not every page.
+const APP_TREE = (
+  <Router>
+    <AppContent />
+  </Router>
+);
+
 const App: React.FC = () => {
   const pageTheme = useAppliedTheme();
-  const page = PAGE_COLORS[pageTheme];
 
   return (
     <ErrorBoundary>
-      <ConfigProvider
-        // currentColor follows the button text: the default green vanishes on a primary button.
-        button={{ loadingIcon: <FancySpinner size={CONTROL_FONT_SIZE} color="currentColor" /> }}
-        select={{ loadingIcon: <FancySpinner size={SELECT_LOADING_ICON_SIZE} /> }}
-        tag={{ variant: 'solid', className: TAG_CLASS.PILL, styles: TAG_STYLES }}
-        renderEmpty={renderEmpty}
-        form={{
-          classNames: { helpItem: FIELD_ERROR.CLASS },
-          styles: { helpItem: FIELD_ERROR.STYLE },
-        }}
-        theme={{
-          cssVar: { key: 'telark' },
-          hashed: false,
-          algorithm: pageTheme === 'dark' ? darkAlgorithm : theme.defaultAlgorithm,
-          token: {
-            // The single control box style: height, radius and font for every antd
-            // Button/Input/Select/InputNumber/DatePicker. TOOLBAR_CONTROL feeds the
-            // app's own buttons from the same constants. Do not restyle these locally.
-            controlHeight: CONTROL_HEIGHT,
-            borderRadius: CONTROL_RADIUS,
-            fontSize: CONTROL_FONT_SIZE,
-            // Portals (tooltips, menus, popups, toasts) render outside #root's Geist rule.
-            fontFamily: FONT_FAMILY,
-            colorPrimary: DEFAULT_COLORS.SUCCESS,
-            colorSuccess: DEFAULT_COLORS.SUCCESS,
-            // No blue: antd's info Alerts and icons take the muted gray. Panels inherit this seed.
-            colorInfo: MUTED_FILL,
-            // antd draws every keyboard focus ring in this color; its derived dark mint is 1.76:1 on the page.
-            colorPrimaryBorder: page.TEXT_SECONDARY,
-            // Every link in the app, antd's or a plain <a>, takes its color from here.
-            colorLink: page.SUCCESS_TEXT,
-            colorLinkHover: page.SUCCESS_TEXT_HOVER,
-            colorLinkActive: page.SUCCESS_TEXT_ACTIVE,
-            colorError: DEFAULT_COLORS.DANGER,
-            colorWarning: DEFAULT_COLORS.WARNING,
-            colorBgBase: page.PAGE_BG,
-            colorTextBase: page.TEXT_PRIMARY,
-            colorBgContainer: page.PAGE_BG,
-            colorBgLayout: page.PAGE_BG,
-            colorBorder: page.BORDER_DEFAULT,
-            ...(pageTheme === 'light' && {
-              // antd's light defaults fade to 2.9:1 at best on the page, and to 1.8:1 under an avatar's letter.
-              colorTextDescription: page.TEXT_MUTED,
-              colorTextPlaceholder: page.TEXT_MUTED,
-              colorTextTertiary: page.TEXT_MUTED,
-            }),
-          },
-          components: {
-            // The dark algorithm derives a near-white disabled text color, which
-            // vanishes on these white surfaces, so it is pinned to a gray instead.
-            // A selected item takes the Select option's look, not colorPrimary's green.
-            Dropdown: {
-              colorBgElevated: DEFAULT_COLORS.SURFACE_WHITE,
-              colorText: DEFAULT_COLORS.TEXT_ON_SURFACE,
-              controlItemBgHover: DEFAULT_COLORS.SURFACE_HOVER,
-              colorTextDisabled: DEFAULT_COLORS.TEXT_ON_SURFACE_DISABLED,
-              controlItemBgActiveDisabled: DEFAULT_COLORS.SURFACE_WHITE,
-              colorPrimary: SELECT_THEME.optionSelectedColor,
-              controlItemBgActive: SELECT_THEME.optionSelectedBg,
-              controlItemBgActiveHover: SELECT_THEME.controlItemBgActiveHover,
-            },
-            Select: SELECT_THEME,
-            Tag: TAG_THEME,
-            // Page tabs (Images detail) select in the text ink, not colorPrimary's green. The panel
-            // tabs override the same keys in PANEL_TABS_THEME.
-            Tabs: {
-              itemColor: page.TEXT_MUTED,
-              itemHoverColor: page.TEXT_PRIMARY,
-              itemActiveColor: page.TEXT_PRIMARY,
-              itemSelectedColor: page.TEXT_PRIMARY,
-              inkBarColor: page.TEXT_PRIMARY,
-            },
-            Form: {
-              itemMarginBottom: FORM_ITEM_GAP,
-              labelFontSize: FONT_SIZE.MD,
-              labelColor: page.TEXT_PRIMARY,
-              verticalLabelPadding: `0 0 ${FORM_LABEL_GAP}px`,
-            },
-            // Focus ring matches Select: colorPrimary is the app green, which antd
-            // would otherwise use for the active border and shadow.
-            Input: {
-              activeBorderColor: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
-              hoverBorderColor: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
-              activeShadow: 'none',
-            },
-            InputNumber: {
-              activeBorderColor: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
-              hoverBorderColor: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
-              activeShadow: 'none',
-            },
-            DatePicker: {
-              colorBgElevated: DEFAULT_COLORS.SURFACE_WHITE,
-              colorText: DEFAULT_COLORS.TEXT_ON_SURFACE,
-              colorTextDisabled: DEFAULT_COLORS.TEXT_ON_SURFACE_DISABLED,
-            },
-            Tooltip: {
-              colorBgSpotlight: DEFAULT_COLORS.SURFACE_WHITE,
-              colorTextLightSolid: DEFAULT_COLORS.TEXT_ON_SURFACE,
-            },
-            // Modals join the light overlay family (panels, dropdowns, popovers)
-            // rather than blending into the dark page behind them.
-            Modal: {
-              contentBg: DEFAULT_COLORS.SURFACE_WHITE,
-              headerBg: DEFAULT_COLORS.SURFACE_WHITE,
-              footerBg: DEFAULT_COLORS.SURFACE_WHITE,
-              titleColor: DEFAULT_COLORS.TEXT_ON_SURFACE,
-              colorText: DEFAULT_COLORS.TEXT_ON_SURFACE,
-              colorIcon: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
-              colorIconHover: DEFAULT_COLORS.TEXT_ON_SURFACE,
-              colorTextDescription: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
-              colorSplit: DEFAULT_COLORS.SURFACE_BORDER_LIGHT,
-            },
-            // Date hovers (TimeAgo) render as Popovers, not Tooltips.
-            Popover: {
-              colorBgElevated: DEFAULT_COLORS.SURFACE_WHITE,
-              colorText: DEFAULT_COLORS.TEXT_ON_SURFACE,
-              colorTextHeading: DEFAULT_COLORS.TEXT_ON_SURFACE,
-            },
-            // The toast surface and its text join the light-surface family. The success icon
-            // takes the pressed green (3.2:1 on white), since the brand green is 2.1:1.
-            Message: {
-              colorSuccess: DEFAULT_COLORS.SUCCESS_ACTIVE,
-              contentBg: DEFAULT_COLORS.SURFACE_WHITE,
-              colorText: DEFAULT_COLORS.TEXT_ON_SURFACE,
-              // antd 6.6 renders the message text as the notice title.
-              colorTextHeading: DEFAULT_COLORS.TEXT_ON_SURFACE,
-            },
-            // The dark algorithm tints row and header borders blue; rows take the
-            // same muted hairline the rest of the dark surface uses.
-            // Selection is a neutral tint: teal means brand, primary action and success.
-            Table: {
-              borderColor: page.BORDER_SUBTLE,
-              rowSelectedBg: DEFAULT_COLORS.NEUTRAL_TINT,
-              rowSelectedHoverBg: DEFAULT_COLORS.NEUTRAL_TINT,
-              rowHoverBg: page.HOVER_BG,
-              // The horizontal scrollbar track is drawn from colorSplit, which the
-              // dark algorithm also derives as blue.
-              colorSplit: page.BORDER_SUBTLE,
-              stickyScrollBarBg: page.BORDER_HOVER,
-              selectionColumnWidth: LIST_PAGE.TABLE_SELECTION_COLUMN_WIDTH_PX,
-              headerSplitColor: 'transparent',
-            },
-            // The current page is a selection, not a status: the selected quick filter's neutral fill.
-            Pagination: {
-              itemActiveBg: MUTED_FILL,
-              itemActiveColor: DEFAULT_COLORS.TEXT_ON_SURFACE,
-              itemActiveColorHover: DEFAULT_COLORS.TEXT_ON_SURFACE,
-            },
-            Progress: { defaultColor: DEFAULT_COLORS.SUCCESS },
-            Button: {
-              primaryColor: BUTTON_CONFIGS.PRIMARY_BUTTON.TEXT_COLOR,
-              primaryShadow: 'none',
-              dangerShadow: 'none',
-              defaultShadow: 'none',
-            },
-            Checkbox: {
-              colorPrimary: DEFAULT_COLORS.SUCCESS,
-              colorPrimaryHover: DEFAULT_COLORS.SUCCESS,
-              colorPrimaryBorder: DEFAULT_COLORS.SUCCESS,
-            },
-            // Selected option reads as a white box with dark text; unselected labels
-            // stay white so they hold up on the dark surfaces behind them.
-            Segmented: {
-              itemSelectedBg: DEFAULT_COLORS.SURFACE_WHITE,
-              itemSelectedColor: DEFAULT_COLORS.TEXT_ON_SURFACE,
-              itemColor: page.TEXT_PRIMARY,
-              itemHoverColor: page.TEXT_PRIMARY,
-            },
-          },
-        }}
-      >
-        <Router>
-          <AppContent />
-        </Router>
+      <ConfigProvider {...COMPONENT_CONFIG} theme={THEMES[pageTheme]}>
+        {APP_TREE}
       </ConfigProvider>
     </ErrorBoundary>
   );

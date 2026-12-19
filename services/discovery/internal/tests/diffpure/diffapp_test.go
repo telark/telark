@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
 	appshared "github.com/telark/telark/services/discovery/internal/core/applications/shared"
@@ -37,10 +37,12 @@ func TestDiffApplicationsPrewrittenSeal(t *testing.T) {
 			{Generation: sealedGeneration, ID: "s4", Namespace: diffNamespace, Path: "prod/s4.json"},
 		},
 	}
-	history, snaps, changed := diff.DiffApplications(
-		context.Background(), noopBaseline, recordingCreate(&created), emptyManifest,
-		newRedis(t), stored, fresh, opts,
-	)
+	history, snaps, changed := diff.DiffApplications(context.Background(), diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               newRedis(t),
+	}, stored, fresh, opts)
 	testutil.Equal(t, "changed", changed, diff.OutcomeAuthored)
 	testutil.Equal(t, "generation", history.Generation, sealedGeneration)
 	if len(history.ChangeLog) == constants.DefaultInitValue {
@@ -83,10 +85,12 @@ func TestDiffApplicationsHealthIncident(t *testing.T) {
 	fresh := base
 	fresh.Health = appresource.Health{Status: "down"}
 
-	history, _, changed := diff.DiffApplications(
-		context.Background(), noopBaseline, recordingCreate(&created), emptyManifest,
-		newRedis(t), &stored, fresh, healthSealOpts(sealedGeneration),
-	)
+	history, _, changed := diff.DiffApplications(context.Background(), diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               newRedis(t),
+	}, &stored, fresh, healthSealOpts(sealedGeneration))
 	testutil.Equal(t, "changed", changed, diff.OutcomeAuthored)
 	testutil.Equal(t, "generation", history.Generation, sealedGeneration)
 }
@@ -107,10 +111,12 @@ func TestDiffApplicationsHealthRecovery(t *testing.T) {
 	fresh := base
 	fresh.Health = appresource.Health{Status: "healthy"}
 
-	history, _, changed := diff.DiffApplications(
-		context.Background(), noopBaseline, recordingCreate(&created), emptyManifest,
-		newRedis(t), &stored, fresh, healthSealOpts(sealedGeneration),
-	)
+	history, _, changed := diff.DiffApplications(context.Background(), diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               newRedis(t),
+	}, &stored, fresh, healthSealOpts(sealedGeneration))
 	testutil.Equal(t, "suppressed", changed, diff.OutcomeNoChange)
 	testutil.Equal(t, "generation held", history.Generation, constants.ThreeValue)
 }
@@ -135,9 +141,12 @@ func TestDiffApplicationsBornDownRecordsIncidentAndRecovery(t *testing.T) {
 				Resources: []appresource.Resource{{Namespace: diffNamespace, Kind: kindDeployment, Name: workloadAPI}},
 				Health:    appresource.Health{Status: c.health},
 			}
-			history, _, outcome := diff.DiffApplications(
-				context.Background(), noopBaseline, recordingCreate(&created), emptyManifest, rdb, nil, fresh, nil,
-			)
+			history, _, outcome := diff.DiffApplications(context.Background(), diff.DiffDeps{
+				ReadBaseline:        noopBaseline,
+				CreateSnapshot:      recordingCreate(&created),
+				GetSnapshotManifest: emptyManifest,
+				Redis:               rdb,
+			}, nil, fresh, nil)
 			testutil.Equal(t, "authored", outcome, diff.OutcomeAuthored)
 			testutil.Equal(t, "generation", history.Generation, constants.DefaultAddValue)
 			testutil.Equal(t, "incident entry", len(history.ChangeLog) == constants.DefaultAddValue, c.wantIncident)
@@ -153,10 +162,12 @@ func TestDiffApplicationsBornDownRecordsIncidentAndRecovery(t *testing.T) {
 			stored.History = history
 			recovered := fresh
 			recovered.Health = appresource.Health{Status: appshared.HealthStatusHealthy}
-			next, _, outcome := diff.DiffApplications(
-				context.Background(), noopBaseline, recordingCreate(&created), emptyManifest,
-				rdb, &stored, recovered, healthSealOpts(constants.TwoValue),
-			)
+			next, _, outcome := diff.DiffApplications(context.Background(), diff.DiffDeps{
+				ReadBaseline:        noopBaseline,
+				CreateSnapshot:      recordingCreate(&created),
+				GetSnapshotManifest: emptyManifest,
+				Redis:               rdb,
+			}, &stored, recovered, healthSealOpts(constants.TwoValue))
 			testutil.Equal(t, "recovery authored", outcome, diff.OutcomeAuthored)
 			testutil.Equal(t, "recovery entry", diff.LastChangeLogEntry(next).IsRecovery, true)
 		})

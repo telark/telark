@@ -8,10 +8,10 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 
-	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/handlers/status"
 	redishelper "github.com/telark/telark/services/discovery/internal/helpers/redis"
@@ -54,7 +54,7 @@ func probeReadiness(t *testing.T) (int, status.Diagnostics) {
 // degraded on a 200, not as the 503 that dropped every replica from the Service
 // during the exporter storm. Only Redis going away fails the probe.
 func TestReadinessGatesOnRedisOnly(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), config.RedisPingTimeout())
+	ctx, cancel := context.WithTimeout(context.Background(), constants.RedisPingTimeoutSec*time.Second)
 	defer cancel()
 	if redishelper.NewRedisClientWithRetry(ctx) == nil {
 		t.Fatal("redis client not installed")

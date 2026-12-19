@@ -16,7 +16,7 @@ import {
   type DuplicatePlanPayload,
   type PlanPayload,
 } from '../../clients';
-import type { PlanApprovalDecision, ProtectionPlan, PlanTemplate } from '../../models';
+import type { PlanApprovalDecision, ProtectionPlan, PlanTemplatesResponse } from '../../models';
 
 export const fetchProtectionPlansThunk = createAsyncThunk<ProtectionPlan[]>(
   STORE_ACTIONS.PROTECTION_PLANS.FETCH,
@@ -52,7 +52,7 @@ export const fetchProtectionPlanDetailsThunk = createAsyncThunk<ProtectionPlan, 
   },
 );
 
-export const fetchProtectionPlanTemplatesThunk = createAsyncThunk<PlanTemplate[]>(
+export const fetchProtectionPlanTemplatesThunk = createAsyncThunk<PlanTemplatesResponse>(
   STORE_ACTIONS.PROTECTION_PLANS.FETCH_TEMPLATES,
   async (_, { rejectWithValue }) => {
     try {

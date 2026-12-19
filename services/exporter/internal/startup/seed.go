@@ -5,18 +5,18 @@ import (
 	"fmt"
 	"net/http"
 
-	categorydata "github.com/telark/telark/internal/data/classification/category"
-	basemeta "github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	categorydata "github.com/telark/telark/internal/api/classification/category"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-var lg = constants.GetLogger(constants.PrefixStartup)
+var lg = logger.GetLogger(constants.PrefixStartup)
 
 // The built-in definitions are the permission model, so they are reconciled on every
 // boot rather than created once: an edit made straight against the API is undone at
@@ -68,7 +68,7 @@ func seedCategories() {
 	lg.Info(fmt.Sprintf(string(constants.InfSeedCategoriesMerged), len(categorydata.BuiltinCategories)))
 }
 
-func currentCategories(md basemeta.Metadata) ([]categorydata.Category, error) {
+func currentCategories(md v1alpha1.Metadata) ([]categorydata.Category, error) {
 	exists, err := api.CheckCustomResourceExistsByName(constants.CategoriesCRDName, md)
 	if err != nil {
 		return nil, err
@@ -104,9 +104,9 @@ func currentCategories(md basemeta.Metadata) ([]categorydata.Category, error) {
 func SeedTelarkConfig() {
 	md := v1alpha1.TelarkConfigMetadata
 
-	exists, err := api.CheckCustomResourceExistsByName(constants.TelarkConfigResourceName, md)
+	exists, err := api.CheckCustomResourceExistsByName(v1alpha1.TelarkConfigSingleton, md)
 	if err != nil {
-		lg.Error(fmt.Sprintf(string(constants.ErrSeedExistsCheckFailed), constants.TelarkConfigResourceName, err))
+		lg.Error(fmt.Sprintf(string(constants.ErrSeedExistsCheckFailed), v1alpha1.TelarkConfigSingleton, err))
 		return
 	}
 	if exists {
@@ -120,14 +120,14 @@ func SeedTelarkConfig() {
 		return
 	}
 
-	if err := create(md, constants.TelarkConfigResourceName, spec); err != nil {
+	if err := create(md, v1alpha1.TelarkConfigSingleton, spec); err != nil {
 		lg.Error(fmt.Sprintf(string(constants.ErrSeedTelarkConfigFail), err))
 		return
 	}
 	lg.Info(string(constants.InfSeedTelarkConfigOK))
 }
 
-func upsert(md basemeta.Metadata, name string, spec map[string]any) error {
+func upsert(md v1alpha1.Metadata, name string, spec map[string]any) error {
 	exists, err := api.CheckCustomResourceExistsByName(name, md)
 	if err != nil {
 		return fmt.Errorf(string(constants.ErrSeedExistsCheckFailed), name, err)
@@ -140,7 +140,7 @@ func upsert(md basemeta.Metadata, name string, spec map[string]any) error {
 	return resultError(result.Status, result.Error)
 }
 
-func create(md basemeta.Metadata, name string, spec map[string]any) error {
+func create(md v1alpha1.Metadata, name string, spec map[string]any) error {
 	result := api.CreateCustomResourceWithStatus(sharedutils.ConvertToCRDTemplate(md, name, spec), md)
 	// A concurrent replica winning the create is the expected outcome, not a failure.
 	if result.Status == http.StatusConflict {

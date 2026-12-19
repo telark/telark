@@ -1,15 +1,15 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useSelector, useDispatch } from 'react-redux';
+import { useDispatch } from 'react-redux';
 import FullPageLoader from '../../../../components/display/views/FullPageLoader';
-import { APPLICATION_DETAILS_CONSTANTS, SYNC_STATUS_VALUE } from '../../constants';
+import { APPLICATION_DETAILS_CONSTANTS } from '../../constants';
 import { useApplicationDetails } from '../../hooks';
 import ApplicationDetailsContent from './Content';
 import { DataViewError, PageContainer } from '../../../../components/shared';
 import { APPLICATIONS_UI } from '../../constants/texts';
 import { APP_ROUTES, HEADER_LAYOUT } from '../../../../constants';
 import { LIST_PAGE } from '../../../../constants/shared/pages';
-import type { AppDispatch, RootState } from '../../../../store';
+import type { AppDispatch } from '../../../../store';
 import { fetchApplicationSnapshotsThunk, resetApplicationThunk } from '../../store';
 import {
   EditApplicationPanel,
@@ -17,10 +17,10 @@ import {
   ManageSnapshotsPanel,
 } from '../../components/panels';
 import { App as AntdApp, Form } from 'antd';
-import { forceSyncApplication } from '../../utils/management/sync';
 import { hasActiveRollback } from '../../utils/rollbacks';
 import ApplicationResetModal from '../../components/reset/ApplicationResetModal';
 import ApplicationDetailsToolbar from '../../components/layout/ApplicationDetailsToolbar';
+import type { RollbackDisabledReason } from '../../components/snapshots/ApplicationSnapshotRow';
 import { CLUSTER_INSIGHTS, insightsAppKey } from '../../../insights';
 import { ACTION_PERMISSIONS, usePermission } from '../../../auth/hooks';
 import ProtectPanelProvider from '../../components/protection/ProtectPanelProvider';
@@ -41,18 +41,8 @@ const ApplicationDetailsView: React.FC = memo(() => {
   // A new object per click, so asking twice for the same generation still opens the confirm.
   const [rollbackRequest, setRollbackRequest] = React.useState<{ generation: number } | null>(null);
   const { details, error, refresh } = useApplicationDetails(name);
-  const syncingFlag = useSelector((s: RootState) =>
-    details?.name ? !!s.applications.syncing?.[details.name] : false,
-  );
-  const syncStatus = useSelector((s: RootState) =>
-    details?.name ? s.applications.syncStatus?.[details.name] : undefined,
-  );
-  const isSyncing = syncingFlag || syncStatus === SYNC_STATUS_VALUE.SYNCING;
   const activeRollback = hasActiveRollback(details?.rollbacks);
-  const rollbackDisabled = isSyncing || activeRollback;
-  let rollbackDisabledReason: 'sync' | 'activeRollback' | null = null;
-  if (isSyncing) rollbackDisabledReason = 'sync';
-  else if (activeRollback) rollbackDisabledReason = 'activeRollback';
+  const rollbackDisabledReason: RollbackDisabledReason = activeRollback ? 'activeRollback' : null;
 
   const canReadSnapshotFiles = usePermission(
     viewSnapshotManifest.scope,
@@ -119,12 +109,6 @@ const ApplicationDetailsView: React.FC = memo(() => {
 
   const actions = (
     <ApplicationDetailsToolbar
-      syncDisabled={isSyncing}
-      onForceSync={() => {
-        void forceSyncApplication(details.name).then((err) => {
-          if (err) message.error(err);
-        });
-      }}
       onEdit={() => {
         editForm.setFieldsValue({
           name: details.name,
@@ -197,8 +181,7 @@ const ApplicationDetailsView: React.FC = memo(() => {
         onClose={() => setSnapshotsOpen(false)}
         applicationName={details.name}
         detailSnapshots={details.snapshots}
-        rollbackDisabled={rollbackDisabled}
-        rollbackDisabledReason={rollbackDisabledReason}
+        rollbackDisabled={activeRollback}
         rollbackRequest={rollbackRequest}
         onAfterRollback={refresh}
       />

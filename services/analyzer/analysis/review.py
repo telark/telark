@@ -3,8 +3,8 @@
 GET only, like the tools: the app's workloads and their pods (reused from this run's
 status reads when present), four lists per app namespace (Services, PodDisruptionBudgets,
 HorizontalPodAutoscalers, NetworkPolicies), one pod probe per selector Service, the
-protection plans from the exporter, the analyzer's own usage samples and discovery's image
-records of each reviewed workload (Valkey, read-only). A read that
+protection plans from the exporter, the analyzer's own usage samples, discovery's image
+records of each reviewed workload and the scanner's summaries (Valkey, read-only). A read that
 fails, times out, is truncated or comes after the review wall leaves its family
 incomplete: its rules then neither create nor resolve a card. A workload GET that
 answers 404 is no failure: the workload is gone, and its cards resolve.
@@ -16,21 +16,24 @@ import asyncio
 import base64
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 import httpx
 from redis import RedisError
 
 from core import exporter
-from core.config import ANALYZER_REVIEW_WORKLOADS_MAX, ANALYZER_USAGE_MIN_SAMPLES, ANALYZER_USAGE_MIN_SPAN_SEC
 from core.constants import (
+    ANALYZER_REVIEW_WORKLOADS_MAX,
+    ANALYZER_USAGE_MIN_SAMPLES,
+    ANALYZER_USAGE_MIN_SPAN_SEC,
     EVENT_NAMESPACES_MAX,
     FAMILY_APP,
     FAMILY_DOCUMENT,
     FAMILY_EVENTS,
     FAMILY_IMAGES,
     FAMILY_PLANS,
+    FAMILY_SCANS,
     FAMILY_SERVICES,
     FAMILY_USAGE,
     FAMILY_WORKLOADS,
@@ -44,6 +47,13 @@ from core.constants import (
     IMAGES_CMP_STALE_S,
     IMAGES_META_KEY,
     IMAGES_META_LAST_PASS,
+    IMAGES_REPOSITORY_KEY,
+    IMAGES_SCAN_LAST_CHECK,
+    IMAGES_SCAN_META_KEY,
+    IMAGES_SCAN_SCANNED,
+    IMAGES_SCAN_SETTINGS_KEY,
+    IMAGES_SCAN_STALE_S,
+    IMAGES_SCAN_SUMMARY_KEY,
     IMAGES_STALE_S,
     IMAGES_USAGE_HOURLY_KEY,
     IMAGES_USAGE_LAST_SAMPLE,
@@ -96,6 +106,16 @@ class WorkloadInput:
     pods: list[dict]
 
 
+@dataclass(frozen=True)
+class Scan:
+    critical: int
+    high: int
+    fixable_critical: int
+    database_at: int
+    # The distribution stopped its security updates, so the counts may be too low.
+    end_of_life: bool
+
+
 @dataclass
 class ReviewInputs:
     app: dict
@@ -118,6 +138,10 @@ class ReviewInputs:
     images: dict[tuple[str, str], list[dict]] = field(default_factory=dict)
     # (namespace, subject) -> discovery's fresh before-and-after verdicts, one per container whose version changed
     comparisons: dict[tuple[str, str], list[dict]] = field(default_factory=dict)
+    # digest -> its vulnerability counts; a pending, failed or unsupported version has no entry, never a zero one
+    scans: dict[str, Scan] = field(default_factory=dict)
+    # repository -> the inventory's versions running outside the excluded namespaces
+    versions: dict[str, list[dict]] = field(default_factory=dict)
     plans: list[dict] | None = None
     env_names: dict[str, str] | None = None
     events: list[dict] = field(default_factory=list)
@@ -179,6 +203,15 @@ def _workload_entries(app: dict, doc: AppInsights, excluded: list[str]) -> list[
         subject == SUBJECT_TEMPLATE.format(kind=e[1], name=e[2]) and ns in (None, e[0]) for ns, subject in incident))
 
 
+async def _workload_pods(reader: _Reader, run: Run, namespace: str, subject: str, obj: dict) -> list[dict] | None:
+    pods = run.pods_cache.get((namespace, subject))
+    if pods is not None:
+        return pods
+    selector = selector_string((obj.get("spec") or {}).get("selector"))
+    return await reader.list(K8S_PODS_PATH.format(namespace=namespace),
+                             {K8S_PARAM_LABEL_SELECTOR: selector}) if selector else []
+
+
 async def _workloads(inputs: ReviewInputs, reader: _Reader, run: Run, entries: list[tuple[str, str, str]]) -> bool:
     ok = True
     for namespace, kind, name in entries:
@@ -191,16 +224,17 @@ async def _workloads(inputs: ReviewInputs, reader: _Reader, run: Run, entries: l
         if obj is _GONE:
             inputs.gone.add((namespace, kind, name))
             continue
-        pods = run.pods_cache.get((namespace, subject))
-        if obj is not None and pods is None:
-            selector = selector_string((obj.get("spec") or {}).get("selector"))
-            pods = await reader.list(K8S_PODS_PATH.format(namespace=namespace),
-                                     {K8S_PARAM_LABEL_SELECTOR: selector}) if selector else []
-        if obj is None or pods is None:
+        if obj is None or (pods := await _workload_pods(reader, run, namespace, subject, obj)) is None:
             ok = False
             continue
         inputs.workloads[(namespace, subject)] = WorkloadInput(kind, name, namespace, subject, obj, pods)
     return ok
+
+
+def _service_selector(inputs: ReviewInputs, namespace: str, name: str) -> dict:
+    service = next((s for s in inputs.items(FAMILY_SERVICES, namespace) or []
+                    if (s.get("metadata") or {}).get("name") == name), None)
+    return ((service or {}).get("spec") or {}).get("selector") or {}
 
 
 async def _selector_pods(inputs: ReviewInputs, reader: _Reader, excluded: list[str]) -> None:
@@ -208,9 +242,7 @@ async def _selector_pods(inputs: ReviewInputs, reader: _Reader, excluded: list[s
         namespace, name = res.get("namespace"), res.get("name")
         if (res.get("kind") or "").lower() != KIND_SERVICE or namespace in excluded:
             continue
-        service = next((s for s in inputs.items(FAMILY_SERVICES, namespace) or []
-                        if (s.get("metadata") or {}).get("name") == name), None)
-        selector = ((service or {}).get("spec") or {}).get("selector") or {}
+        selector = _service_selector(inputs, namespace, name)
         if not selector:
             continue
         body = await reader.get(K8S_PODS_PATH.format(namespace=namespace),
@@ -255,6 +287,54 @@ async def _images(inputs: ReviewInputs, redis, now_s: float) -> bool:
     return True
 
 
+def _scan(raw: str | None) -> Scan | None:
+    """A summary's counts, without its repository: the scanner may have pulled the digest from an excluded one."""
+    summary = _image_record(raw or "")
+    if summary is None or summary.get("state") != IMAGES_SCAN_SCANNED:
+        return None
+    try:
+        counts, fixable = summary["findings"]["counts"], summary["findings"]["fixable"]
+        scan = Scan(counts["critical"], counts["high"], fixable["critical"], summary["dbUpdatedAt"],
+                    summary.get("osEndOfLife") is True)
+    except (KeyError, TypeError):
+        return None
+    numbers = (scan.critical, scan.high, scan.fixable_critical, scan.database_at)
+    return scan if all(isinstance(n, int) for n in numbers) else None
+
+
+async def _scanning(redis, now_s: float) -> bool:
+    # As the scanner reads its settings: a missing or unreadable copy means enabled.
+    conf = _image_record(await redis.get(IMAGES_SCAN_SETTINGS_KEY) or "") or {}
+    return (conf.get("enabled") is not False
+            and await _fresh(redis, IMAGES_SCAN_META_KEY, IMAGES_SCAN_LAST_CHECK, now_s, IMAGES_SCAN_STALE_S))
+
+
+def _runs_outside(version: dict, excluded: list[str]) -> bool:
+    refs = version.get("workloads")
+    return (isinstance(version.get("digest"), str) and isinstance(refs, list)
+            and any(isinstance(ref, dict) and ref.get("namespace") not in excluded for ref in refs))
+
+
+async def _scans(inputs: ReviewInputs, redis, now_s: float) -> bool:
+    """The vulnerability counts of the versions the image records name and of the other running versions of their
+    repositories; False when Valkey fails, scanning is off or the scanner stopped."""
+    records = [r for found in inputs.images.values() for r in found]
+    try:
+        if not await _scanning(redis, now_s):
+            return False
+        for repository in sorted({r["repository"] for r in records if isinstance(r.get("repository"), str)}):
+            stored = await redis.hgetall(IMAGES_REPOSITORY_KEY.format(repository=repository))
+            inputs.versions[repository] = [v for v in _image_records(stored) if _runs_outside(v, inputs.excluded)]
+        named = [r.get(key) for r in records for key in ("digest", "prevDigest")]
+        named += [v["digest"] for versions in inputs.versions.values() for v in versions]
+        digests = sorted({d for d in named if isinstance(d, str) and d})
+        summaries = await redis.hmget(IMAGES_SCAN_SUMMARY_KEY, digests) if digests else []
+    except RedisError:
+        return False
+    inputs.scans = {d: scan for d, raw in zip(digests, summaries, strict=True) if (scan := _scan(raw)) is not None}
+    return True
+
+
 def _bucket(raw: str) -> list[int] | None:
     """The fields of one of discovery's rollup buckets (base64 of unsigned varints); None when it is not one."""
     try:
@@ -271,6 +351,32 @@ def _bucket(raw: str) -> list[int] | None:
     return fields if shift == 0 and len(fields) > IMAGES_BUCKET_MEM_P95_KIB else None
 
 
+def _hourly_buckets(fields: dict[str, str]) -> Iterator[tuple[int, list[int]]]:
+    for hour, raw in fields.items():
+        bucket = _bucket(raw)
+        if bucket is None or not hour.isdigit() or not bucket[IMAGES_BUCKET_SAMPLES]:
+            continue
+        yield int(hour), bucket
+
+
+async def _usage_samples(redis, wl: WorkloadInput, records: list[dict]) -> list[dict]:
+    hours: dict[int, dict] = {}
+    for record in records:
+        # The earlier digest first, so the current one wins the hours both ran in.
+        for digest in (record.get("prevDigest"), record.get("digest")):
+            if not digest or not record.get("repository") or not record.get("container"):
+                continue
+            fields = await redis.hgetall(IMAGES_USAGE_HOURLY_KEY.format(
+                repository=record["repository"], digest=digest, namespace=wl.namespace, kind=wl.kind,
+                name=wl.name, container=record["container"]))
+            for hour, bucket in _hourly_buckets(fields):
+                hours.setdefault(hour, {})[record["container"]] = {
+                    USAGE_CPU_MILLI: bucket[IMAGES_BUCKET_CPU_P95],
+                    USAGE_MEM_BYTES: bucket[IMAGES_BUCKET_MEM_P95_KIB] * IMAGES_BUCKET_KIB}
+    return [{USAGE_SAMPLE_TIME: hour * IMAGES_BUCKET_HOUR_S, USAGE_SAMPLE_CONTAINERS: containers}
+            for hour, containers in sorted(hours.items())][-USAGE_SAMPLES_MAX:]
+
+
 async def _usage(inputs: ReviewInputs, redis, now_s: float) -> bool:
     """Per reviewed workload, discovery's hourly rollups of the digest each container runs and of the one it ran
     before, as samples (the hour's p95 per replica); False when Valkey fails or the sampler is off or stale."""
@@ -278,24 +384,7 @@ async def _usage(inputs: ReviewInputs, redis, now_s: float) -> bool:
         if not await _fresh(redis, IMAGES_USAGE_META_KEY, IMAGES_USAGE_LAST_SAMPLE, now_s, IMAGES_USAGE_STALE_S):
             return False
         for key, wl in inputs.workloads.items():
-            hours: dict[int, dict] = {}
-            for record in inputs.images.get(key, []):
-                # The earlier digest first, so the current one wins the hours both ran in.
-                for digest in (record.get("prevDigest"), record.get("digest")):
-                    if not digest or not record.get("repository") or not record.get("container"):
-                        continue
-                    fields = await redis.hgetall(IMAGES_USAGE_HOURLY_KEY.format(
-                        repository=record["repository"], digest=digest, namespace=wl.namespace, kind=wl.kind,
-                        name=wl.name, container=record["container"]))
-                    for hour, raw in fields.items():
-                        bucket = _bucket(raw)
-                        if bucket is None or not hour.isdigit() or not bucket[IMAGES_BUCKET_SAMPLES]:
-                            continue
-                        hours.setdefault(int(hour), {})[record["container"]] = {
-                            USAGE_CPU_MILLI: bucket[IMAGES_BUCKET_CPU_P95],
-                            USAGE_MEM_BYTES: bucket[IMAGES_BUCKET_MEM_P95_KIB] * IMAGES_BUCKET_KIB}
-            inputs.usage[key] = [{USAGE_SAMPLE_TIME: hour * IMAGES_BUCKET_HOUR_S, USAGE_SAMPLE_CONTAINERS: containers}
-                                 for hour, containers in sorted(hours.items())][-USAGE_SAMPLES_MAX:]
+            inputs.usage[key] = await _usage_samples(redis, wl, inputs.images.get(key, []))
     except RedisError:
         return False
     return True
@@ -305,6 +394,22 @@ def sufficient(samples: list[dict]) -> bool:
     """Enough usage history to judge: ANALYZER_USAGE_MIN_SAMPLES samples over ANALYZER_USAGE_MIN_SPAN_SEC."""
     return (len(samples) >= ANALYZER_USAGE_MIN_SAMPLES
             and samples[-1][USAGE_SAMPLE_TIME] - samples[0][USAGE_SAMPLE_TIME] >= ANALYZER_USAGE_MIN_SPAN_SEC)
+
+
+async def _namespace_lists(inputs: ReviewInputs, reader: _Reader, cache: dict) -> None:
+    for family, path in NAMESPACE_LISTS.items():
+        lists = inputs.lists.setdefault(family, {})
+        for namespace in inputs.namespaces:
+            if (family, namespace) not in cache:
+                items = await reader.list(path.format(namespace=namespace))
+                # Only a complete list is shared: a failure is this app's, the next one reads again.
+                if items is None:
+                    lists[namespace] = None
+                    continue
+                cache[(family, namespace)] = items
+            lists[namespace] = cache[(family, namespace)]
+        if all(items is not None for items in lists.values()):
+            inputs.complete.add(family)
 
 
 async def gather(app: dict, doc: AppInsights, run: Run, k8s: K8s | None, exporter_client: httpx.AsyncClient,
@@ -328,20 +433,7 @@ async def gather(app: dict, doc: AppInsights, run: Run, k8s: K8s | None, exporte
         return inputs
 
     reader = _Reader(k8s, inputs, deadline, clock)
-    cache = {} if ns_cache is None else ns_cache
-    for family, path in NAMESPACE_LISTS.items():
-        lists = inputs.lists.setdefault(family, {})
-        for namespace in inputs.namespaces:
-            if (family, namespace) not in cache:
-                items = await reader.list(path.format(namespace=namespace))
-                # Only a complete list is shared: a failure is this app's, the next one reads again.
-                if items is None:
-                    lists[namespace] = None
-                    continue
-                cache[(family, namespace)] = items
-            lists[namespace] = cache[(family, namespace)]
-        if all(items is not None for items in lists.values()):
-            inputs.complete.add(family)
+    await _namespace_lists(inputs, reader, {} if ns_cache is None else ns_cache)
 
     entries = _workload_entries(app, doc, run.excluded)
     inputs.capped = len(entries) > ANALYZER_REVIEW_WORKLOADS_MAX
@@ -352,5 +444,7 @@ async def gather(app: dict, doc: AppInsights, run: Run, k8s: K8s | None, exporte
         # The rollups are keyed by the digests the image records name.
         if await _usage(inputs, redis, time.time()):
             inputs.complete.add(FAMILY_USAGE)
+        if await _scans(inputs, redis, time.time()):
+            inputs.complete.add(FAMILY_SCANS)
     await _selector_pods(inputs, reader, run.excluded)
     return inputs

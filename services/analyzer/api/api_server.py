@@ -23,11 +23,12 @@ from analysis.insights import TriageError, apply_triage, mark_queued
 from api.authz import require_any
 from core import exporter
 from core.app_logger import logger
-from core.config import ANALYZER_QUEUE_MAX, CORS_ALLOWED_ORIGINS, OLLAMA_AUTO_PULL, SESSION_COOKIE
+from core.config import CORS_ALLOWED_ORIGINS, OLLAMA_AUTO_PULL, SESSION_COOKIE
 from core.constants import (
     ACTION_ANALYZE_INSIGHTS,
     ACTION_CONTROL_AI_INSIGHTS,
     ACTION_TRIAGE_INSIGHTS,
+    ANALYZER_QUEUE_MAX,
     ANALYZE_PATH,
     API_ERROR_ANALYZER_DISABLED,
     API_ERROR_AUTO_PULL_DISABLED,
@@ -164,7 +165,7 @@ _VALIDATE_STATUS = {
 
 
 def envelope(status_code: int, data: BaseModel | dict | None = None, message: str = "") -> JSONResponse:
-    """The Go response envelope (internal/rest/response/base.go:29-34); message and data are omitempty."""
+    """The Go response envelope (GenericResponse, internal/api/response/base.go); message and data are omitempty."""
     body: dict = {
         ENVELOPE_STATUS: status_code,
         ENVELOPE_OPERATION: OPERATION_SUCCESS if status_code < status.HTTP_400_BAD_REQUEST else OPERATION_ERROR,
@@ -370,6 +371,40 @@ async def _triage(state, namespace: str, name: str, iid: str, action: str, user_
     return envelope(status.HTTP_200_OK, card)
 
 
+def _add_runtime_routes(app: FastAPI, guard: Callable[[str, str], list]) -> None:
+    @app.get(RUNTIME_PATH, dependencies=guard(METHOD_GET, RUNTIME_PATH))
+    async def runtime_status() -> JSONResponse:
+        await app.state.runtime.sync(app.state.exporter_client)
+        return envelope(status.HTTP_200_OK, app.state.runtime.status)
+
+    @app.get(RUNTIME_MODELS_PATH, dependencies=guard(METHOD_GET, RUNTIME_MODELS_PATH))
+    async def runtime_models() -> JSONResponse:
+        return envelope(status.HTTP_200_OK, await app.state.runtime.models())
+
+    @app.post(RUNTIME_VALIDATE_PATH, dependencies=guard(METHOD_POST, RUNTIME_VALIDATE_PATH))
+    async def validate_model(body: ValidateModelRequest) -> JSONResponse:
+        resp = await app.state.runtime.validate(body.model)
+        if resp.ok:
+            return envelope(status.HTTP_200_OK, resp)
+        # The license and capabilities still go back with the error code.
+        return envelope(_VALIDATE_STATUS[resp.reason], {**resp.model_dump(), ENVELOPE_CODE: resp.reason})
+
+    @app.post(RUNTIME_PULL_PATH, dependencies=guard(METHOD_POST, RUNTIME_PULL_PATH))
+    async def pull_model(body: ValidateModelRequest) -> JSONResponse:
+        if not re.fullmatch(MODEL_NAME_PATTERN, body.model):
+            return _error(status.HTTP_400_BAD_REQUEST, VALIDATE_REASON_INVALID_MODEL_NAME)
+        if not pull_allowed(body.model):
+            return _error(status.HTTP_400_BAD_REQUEST, API_ERROR_MODEL_NOT_ALLOWED)
+        if not OLLAMA_AUTO_PULL:
+            return _error(status.HTTP_409_CONFLICT, API_ERROR_AUTO_PULL_DISABLED)
+        # Refused before any byte is fetched: a pull that fills the volume also breaks the installed models.
+        if app.state.runtime.disk_short(body.model):
+            return _error(status.HTTP_409_CONFLICT, API_ERROR_INSUFFICIENT_DISK)
+        # A no-op while a pull runs: the answer is then that pull's status.
+        app.state.runtime.start_pull(body.model)
+        return envelope(status.HTTP_202_ACCEPTED, app.state.runtime.status)
+
+
 def create_app(
     redis_client,
     lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] | None = None,
@@ -463,36 +498,6 @@ def create_app(
         return StreamingResponse(event_stream(broadcaster, sub, recheck=recheck), media_type=SSE_MEDIA_TYPE,
                                  headers=SSE_HEADERS)
 
-    @app.get(RUNTIME_PATH, dependencies=guard(METHOD_GET, RUNTIME_PATH))
-    async def runtime_status() -> JSONResponse:
-        await app.state.runtime.sync(app.state.exporter_client)
-        return envelope(status.HTTP_200_OK, app.state.runtime.status)
-
-    @app.get(RUNTIME_MODELS_PATH, dependencies=guard(METHOD_GET, RUNTIME_MODELS_PATH))
-    async def runtime_models() -> JSONResponse:
-        return envelope(status.HTTP_200_OK, await app.state.runtime.models())
-
-    @app.post(RUNTIME_VALIDATE_PATH, dependencies=guard(METHOD_POST, RUNTIME_VALIDATE_PATH))
-    async def validate_model(body: ValidateModelRequest) -> JSONResponse:
-        resp = await app.state.runtime.validate(body.model)
-        if resp.ok:
-            return envelope(status.HTTP_200_OK, resp)
-        # The license and capabilities still go back with the error code.
-        return envelope(_VALIDATE_STATUS[resp.reason], {**resp.model_dump(), ENVELOPE_CODE: resp.reason})
-
-    @app.post(RUNTIME_PULL_PATH, dependencies=guard(METHOD_POST, RUNTIME_PULL_PATH))
-    async def pull_model(body: ValidateModelRequest) -> JSONResponse:
-        if not re.fullmatch(MODEL_NAME_PATTERN, body.model):
-            return _error(status.HTTP_400_BAD_REQUEST, VALIDATE_REASON_INVALID_MODEL_NAME)
-        if not pull_allowed(body.model):
-            return _error(status.HTTP_400_BAD_REQUEST, API_ERROR_MODEL_NOT_ALLOWED)
-        if not OLLAMA_AUTO_PULL:
-            return _error(status.HTTP_409_CONFLICT, API_ERROR_AUTO_PULL_DISABLED)
-        # Refused before any byte is fetched: a pull that fills the volume also breaks the installed models.
-        if app.state.runtime.disk_short(body.model):
-            return _error(status.HTTP_409_CONFLICT, API_ERROR_INSUFFICIENT_DISK)
-        # A no-op while a pull runs: the answer is then that pull's status.
-        app.state.runtime.start_pull(body.model)
-        return envelope(status.HTTP_202_ACCEPTED, app.state.runtime.status)
+    _add_runtime_routes(app, guard)
 
     return app

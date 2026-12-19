@@ -3,13 +3,14 @@ package passkey
 import (
 	"net/http"
 
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
 	"github.com/telark/telark/services/auth/internal/helpers/shared"
 	webauthnhelper "github.com/telark/telark/services/auth/internal/helpers/webauthn"
 )
 
-var lg = constants.GetLogger(constants.LoggerPrefixHandler)
+var lg = logger.GetLogger(constants.LoggerPrefixHandler)
 
 func registrationStatus(err error) int {
 	switch {

@@ -1,8 +1,8 @@
 package constants
 
 import (
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
 )
 
 const (
@@ -60,7 +60,6 @@ const (
 	ErrOptimizerResponseSizeLimitExceeded errors.Error     = "❌ [RESPONSE SIZE_LIMIT_EXC] Response size limit exceeded (%d bytes), not caching"
 	ErrOptimizerRenderBusy                errors.Error     = "list render capacity exhausted, retry later"
 	WarnOptimizerRenderRefused            messages.Message = "⚠️ [RENDER REFUSED] RequestID: %s, Cache Key: %s"
-	InfListRenderConcurrencyConfigured    messages.Message = "EXPORTER_LIST_RENDER_CONCURRENCY configured: %d"
 	// Informers.
 	InfApplicationInformerSynced       messages.Message = "application informer synced: %d applications in %s"
 	WarnApplicationInformerNotSynced   messages.Message = "application informer not synced after %s: lists fall back to the apiserver"
@@ -294,14 +293,6 @@ const (
 	InfCopyTreeCopied messages.Message = "copied %d file(s) from %s to %s"
 	ErrCopyTreeFailed errors.Error     = "copy from %s to %s failed: %v"
 	ErrCopyTreeUsage  errors.Error     = "usage: copy-tree <from> <to> [<from> <to>...]"
-
-	// Key copy.
-	InfCopyKeysCopied   messages.Message = "copied %d key(s) from %s to %s"
-	ErrCopyKeysFailed   errors.Error     = "copy from %s to %s failed: %v"
-	ErrCopyKeysUsage    errors.Error     = "usage: copy-keys <source host:port> <target host:port>, with the source's password in REDIS_PASSWORD"
-	ErrCopyKeysDatabase errors.Error     = "database %d: %w"
-	ErrCopyKeysKey      errors.Error     = "key %q: %w"
-	ErrCopyKeysType     errors.Error     = "type %q is not one this copy knows"
 
 	// Notifications.
 	WarnNotifStreamReadFailed   messages.Message = "notification change stream read failed, open streams refetch once it recovers: %v"

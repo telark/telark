@@ -1,10 +1,9 @@
 package constants
 
 import (
-	"math"
 	"time"
 
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
 )
 
 const (
@@ -65,18 +64,16 @@ const (
 	ListCacheDirtyTTL = CacheTTL // a deferred bump must outlive every list it retires
 	// Rendered list blobs kept in process, newest last; the key carries the
 	// generation, so an entry stops being read the moment the list changes.
-	ListBlobLocalEntries     = 4
-	ListRenderConcurrencyEnv = "EXPORTER_LIST_RENDER_CONCURRENCY"
-	BootstrapAdminEnv        = "BOOTSTRAP_ADMIN"
-	DeviceBoundOnlyEnv       = "BOOTSTRAP_DEVICE_BOUND_ONLY"
-	AuthRequestWaitHoursEnv  = "AUTH_REQUEST_WAIT_HOURS"
-	SessionExpiryEnv         = "SESSION_EXPIRY"
+	ListBlobLocalEntries    = 4
+	BootstrapAdminEnv       = "BOOTSTRAP_ADMIN"
+	DeviceBoundOnlyEnv      = "BOOTSTRAP_DEVICE_BOUND_ONLY"
+	AuthRequestWaitHoursEnv = "AUTH_REQUEST_WAIT_HOURS"
+	SessionExpiryEnv        = "SESSION_EXPIRY"
 	// Under the 30 s a create's caller waits (auth's REST client, the create route's deadline), so it gets the 503.
 	CreateSlotWait = 20 * time.Second
 	// A full list is megabytes of marshal buffer; beyond this many renders at
 	// once a request queues for a slot until its own deadline.
-	DefaultListRenderConcurrency                = 2
-	MinListRenderConcurrency                    = 1
+	ListRenderConcurrency                       = 2
 	DefaultAuthRequestWaitHours                 = 24
 	DefaultSessionExpiryHours                   = 24
 	ListRenderRetryAfter                        = "2"
@@ -119,7 +116,6 @@ const (
 	PrefixOptimizer                             = "Optimizer: "
 	PrefixMain                                  = "Main: "
 	PrefixCopyTree                              = "CopyTree: "
-	PrefixCopyKeys                              = "CopyKeys: "
 	PrefixStartup                               = "Startup: "
 	PrefixShared                                = "Shared: "
 	LogMessageWithError                         = "%s: %v"
@@ -128,7 +124,6 @@ const (
 	SnapshotBytesPerKilobyte                    = 1024
 	SnapshotKilobytesPerMegabyte                = 1024
 	SnapshotPercentScale                        = 100
-	TelarkConfigResourceName                    = "default"
 	ManifestOrderServiceAccount                 = 1
 	ManifestOrderConfigMap                      = 2
 	ManifestOrderSecret                         = 3
@@ -234,7 +229,7 @@ const (
 	DefaultSnapshotsPath                        = "/snapshots"
 	DefaultSnapshotsMaxVersions                 = 5
 	MinSnapshotsMaxVersions                     = 1
-	DefaultSnapshotsPVCName                     = "telark-exporter-snapshots-pvc"
+	DefaultSnapshotsPVCName                     = "telark-exporter-pvc"
 	DefaultSnapshotsPVCNamespace                = "telark"
 	SnapshotFileExtension                       = ".json"
 	SnapshotFilePrefix                          = "V"
@@ -255,7 +250,7 @@ const (
 	DefaultReportsPath             = "/reports"
 	ReportsPVCNameEnv              = "REPORTS_PVC_NAME"
 	ReportsPVCNamespaceEnv         = "REPORTS_PVC_NAMESPACE"
-	DefaultReportsPVCName          = "telark-exporter-reports-pvc"
+	DefaultReportsPVCName          = "telark-exporter-pvc"
 	DefaultReportsPVCNamespace     = "telark"
 	FieldTotalReports              = "totalReports"
 	ReportsPlansSubdir             = "plans"
@@ -273,26 +268,7 @@ const (
 	ReportsSweepMinAge             = time.Hour
 	ReportsGCLockKey               = "exporter:reports:gc"
 	CopyTreePairSize               = 2
-	CopyKeysAddresses              = 2
-	CopyKeysDatabases              = 16
-	CopyKeysScanCount              = 1000
-	RedisTypeNone                  = "none"
-	RedisTypeString                = "string"
-	RedisTypeHash                  = "hash"
-	RedisTypeSet                   = "set"
-	RedisTypeSortedSet             = "zset"
-	RedisTypeList                  = "list"
-	RedisTypeStream                = "stream"
-	RedisLastIndex                 = -1
-	RedisNoExpiry                  = -1
-	RedisKeyGone                   = -2
-	StreamRangeStart               = "-"
-	StreamRangeEnd                 = "+"
-	StreamIDSeparator              = "-"
-	StreamIDFormat                 = "%d-%d"
-	StreamMaxSequence              = math.MaxUint64
 	DecimalBase                    = 10
-	BitSize64                      = 64
 	LostFoundDir                   = "lost+found"
 	HeaderContentTypeOptions       = "X-Content-Type-Options"
 	ContentTypeOptionsNoSniff      = "nosniff"

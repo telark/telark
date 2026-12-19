@@ -14,6 +14,7 @@ export interface SwitchProps {
   labelStyle?: React.CSSProperties;
   containerStyle?: React.CSSProperties;
   tooltip?: string;
+  'aria-label'?: string;
 }
 
 const Switch: React.FC<SwitchProps> = ({
@@ -26,6 +27,7 @@ const Switch: React.FC<SwitchProps> = ({
   labelStyle,
   containerStyle,
   tooltip,
+  'aria-label': ariaLabel,
 }) => {
   const switchElement = (
     <div style={{ display: 'flex', alignItems: 'center', ...containerStyle }}>
@@ -42,6 +44,7 @@ const Switch: React.FC<SwitchProps> = ({
         </span>
       )}
       <AntSwitch
+        aria-label={ariaLabel}
         checked={checked}
         onChange={onChange}
         disabled={disabled}

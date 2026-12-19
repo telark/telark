@@ -8,7 +8,7 @@ import (
 
 	"github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	"github.com/telark/telark/internal/kcore/resilience/retry"
+	"github.com/telark/telark/internal/kcore/resilience"
 	"github.com/telark/telark/internal/kcore/shared"
 	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -63,7 +63,7 @@ func GetRawManifest(
 	defer cancel()
 
 	var obj *unstructured.Unstructured
-	err = retry.OnTransient(reqCtx, retry.DefaultTransient(), func() error {
+	err = resilience.OnTransient(reqCtx, resilience.DefaultTransient(), func() error {
 		var getErr error
 		obj, getErr = dyn.Resource(gvr).Namespace(namespace).Get(reqCtx, name, k8smetav1.GetOptions{})
 		return getErr

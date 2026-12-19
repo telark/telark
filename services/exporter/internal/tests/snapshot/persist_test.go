@@ -14,7 +14,7 @@ import (
 
 const payloadFieldSize = 4096
 
-// Performance mode puts several exporter replicas on one ReadWriteMany volume, so
+// Several exporter replicas can share one ReadWriteMany volume, so
 // the same snapshot can be written from several places at once. Every reader must
 // still see a whole document.
 func TestConcurrentWritesNeverLeaveAPartialSnapshot(t *testing.T) {

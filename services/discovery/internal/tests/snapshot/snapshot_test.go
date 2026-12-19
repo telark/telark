@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
+	historyshared "github.com/telark/telark/services/discovery/internal/core/applications/history/shared"
 	"github.com/telark/telark/services/discovery/internal/core/applications/snapshot"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -128,7 +129,7 @@ func TestBuildSnapshotEntriesNoManifests(t *testing.T) {
 			created = true
 			return "path", nil
 		},
-		stored, constants.DefaultAddValue, "topology", appresource.SeverityCritical, time.Now(),
+		stored, constants.DefaultAddValue, "topology", historyshared.SeverityCritical, time.Now(),
 	)
 	if len(out) != constants.DefaultInitValue || created {
 		t.Fatalf("no cached manifests should yield no snapshots (got %d, created=%v)", len(out), created)

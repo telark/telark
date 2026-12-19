@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"slices"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/response"
 	kcorecore "github.com/telark/telark/internal/kcore/resources/core"
-	"github.com/telark/telark/internal/rest/response"
 	discoveryauthz "github.com/telark/telark/services/discovery/internal/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"

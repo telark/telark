@@ -94,14 +94,18 @@ def test_oom():
     assert (c.reason, c.title) == ("oom.limit", "api is degraded: out of memory")
     assert c.summary == (f"1 of 2 replicas are ready. Container api in pod {POD} used more than its 64Mi memory "
                          "limit and was killed (OOMKilled), 4 restarts.")
-    assert "restarts: 4" in c.facts and "limit: 64Mi" in c.facts and c.facts[0] == "what: out of memory"
-    assert c.params["workload"] == "api" and c.params["namespace"] == "shop"
+    assert "restarts: 4" in c.facts
+    assert "limit: 64Mi" in c.facts
+    assert c.facts[0] == "what: out of memory"
+    assert c.params["workload"] == "api"
+    assert c.params["namespace"] == "shop"
 
     # A kernel OOM event alone is enough; nothing unread is ever stated.
     oom = _event("OOMKilling", "Memory cgroup out of memory")
     c = _one(events=[oom])
     assert _shape(c) == ("deployment/api", "oom", "critical", "high", [WORKLOAD, _ref(oom)])
-    assert c.summary == f"Pod {POD} reports: Memory cgroup out of memory." and "unknown" not in c.summary
+    assert c.summary == f"Pod {POD} reports: Memory cgroup out of memory."
+    assert "unknown" not in c.summary
 
 
 def test_image_pull():
@@ -111,7 +115,8 @@ def test_image_pull():
     assert (c.reason, c.title) == ("image_pull.not_found", "api is down: image not found")
     assert c.summary == (f"0 of 2 replicas are ready, so api is not serving. Pod {POD} cannot pull api:9.9: the "
                          "registry has no such tag or repository.")
-    assert "message: not found" in c.facts and "registry: docker.io" in c.facts
+    assert "message: not found" in c.facts
+    assert "registry: docker.io" in c.facts
 
     # Event only (status not fetched): a BackOff about pulling, not about restarting.
     backoff = _event("BackOff", 'Back-off pulling image "api:9.9"')
@@ -369,17 +374,20 @@ def test_change_correlation_adds_gen_ref_and_fact():
     # A non-incident rollout, config or resources change correlates too (an image tag change is 'deployment').
     for change_class in ("deployment", "config", "resources"):
         c = _one([_status(ready=1, pods=[pod])], changes=[_change(incident=False, change_class=change_class)])
-        assert "gen:42" in [e.ref for e in c.evidence] and "It began 10 min after change gen 42" in c.summary
+        assert "gen:42" in [e.ref for e in c.evidence]
+        assert "It began 10 min after change gen 42" in c.summary
 
     # Older than the window, not an incident nor a correlated class, or an undatable entry: no correlation.
     for change in (_change(minutes_ago=31), _change(incident=False, change_class="scaling"),
                    {**_change(), "detectedAt": "not a time"}, {**_change(), "detectedAt": ""}):
         c = _one([_status(ready=1, pods=[pod])], changes=[change])
-        assert "gen:42" not in [e.ref for e in c.evidence] and "began" not in c.summary
+        assert "gen:42" not in [e.ref for e in c.evidence]
+        assert "began" not in c.summary
 
     # An entry without field changes changed nothing: no correlation. Missing values read as none.
     c = _one([_status(ready=1, pods=[pod])], changes=[_change(changes=[])])
-    assert "gen:42" not in [e.ref for e in c.evidence] and "began" not in c.summary
+    assert "gen:42" not in [e.ref for e in c.evidence]
+    assert "began" not in c.summary
     c = _one([_status(ready=1, pods=[pod])], changes=[_change(changes=[
         {"field": "env.X", "changeType": "added", "oldValue": None, "newValue": "1"}])])
     assert "10 min after change gen 42: env.X none→1" in c.facts
@@ -392,10 +400,13 @@ def test_correlation_cites_the_cause_not_the_health_field():
     command = {"field": "command[2]", "changeType": "updated", "oldValue": "sleep 36000", "newValue": "exit 1"}
     c = _one([_status(ready=1, pods=[pod])], changes=[_change(changes=[health, command])])
     assert "10 min after change gen 42: command[2] sleep 36000→exit 1" in c.facts
-    assert c.params["change"] == "command[2] sleep 36000→exit 1" and "health" not in c.summary
+    assert c.params["change"] == "command[2] sleep 36000→exit 1"
+    assert "health" not in c.summary
     # Only the health field (the app went down with no write): nothing to cite.
     c = _one([_status(ready=1, pods=[pod])], changes=[_change(changes=[health])])
-    assert "gen:42" not in [e.ref for e in c.evidence] and "began" not in c.summary and "generation" not in c.params
+    assert "gen:42" not in [e.ref for e in c.evidence]
+    assert "began" not in c.summary
+    assert "generation" not in c.params
 
 
 def test_correlation_cites_the_old_value_of_a_swapped_ref():
@@ -443,11 +454,16 @@ def test_correlation_skips_a_change_made_after_the_incident_began():
                     changes=[{"field": "spec.paused", "changeType": "updated", "newValue": "true"}])
     c = _one([_status(ready=0, pods=[pod])], [backoff], changes=[pause, _change(minutes_ago=10)])
     refs = [e.ref for e in c.evidence]
-    assert "gen:42" in refs and "gen:43" not in refs and c.params["generation"] == "42"
-    assert "It began 1 min after change gen 42" in c.summary and "paused" not in c.summary
+    assert "gen:42" in refs
+    assert "gen:43" not in refs
+    assert c.params["generation"] == "42"
+    assert "It began 1 min after change gen 42" in c.summary
+    assert "paused" not in c.summary
     # Nothing precedes the incident: no cause at all.
     c = _one([_status(ready=0, pods=[pod])], [backoff], changes=[pause])
-    assert "gen:43" not in [e.ref for e in c.evidence] and "began" not in c.summary and "generation" not in c.params
+    assert "gen:43" not in [e.ref for e in c.evidence]
+    assert "began" not in c.summary
+    assert "generation" not in c.params
 
 
 def test_correlation_cites_the_re_break_not_the_earlier_fix():
@@ -457,7 +473,8 @@ def test_correlation_cites_the_re_break_not_the_earlier_fix():
     rebreak = _change(minutes_ago=2.1, generation=5)
     backoff = _event("BackOff", f"Back-off restarting failed container api in pod {POD}")
     c = _one([_status(ready=1, pods=[pod])], [backoff], changes=[rebreak, fix])
-    assert c.params["generation"] == "5" and "It began 0 min after change gen 5" in c.summary
+    assert c.params["generation"] == "5"
+    assert "It began 0 min after change gen 5" in c.summary
 
 
 def test_correlation_ignores_the_backoff_of_a_replaced_pod():
@@ -491,7 +508,9 @@ def test_born_down_workload_cites_no_change():
     stuck = _pod(phase="Pending", waiting="CreateContainerConfigError")
     c = _one([_status(desired=1, ready=0, pods=[stuck])], changes=[born], run=run)
     assert (c.kind, c.reason, c.severity) == ("other", "other.container_config_error", "critical")
-    assert "gen:1" not in [e.ref for e in c.evidence] and "change" not in c.summary and "generation" not in c.params
+    assert "gen:1" not in [e.ref for e in c.evidence]
+    assert "change" not in c.summary
+    assert "generation" not in c.params
 
 
 def test_a_change_made_during_an_open_outage_is_not_its_cause():
@@ -502,7 +521,8 @@ def test_a_change_made_during_an_open_outage_is_not_its_cause():
     born = _change(minutes_ago=20, generation=1, change_class="incident", changes=[health])
     stuck = _pod(phase="Pending", waiting="CreateContainerConfigError")
     c = _one([_status(desired=1, ready=0, pods=[stuck])], changes=[edit, born])
-    assert (c.kind, c.reason) == ("other", "other.container_config_error") and "change" not in c.summary
+    assert (c.kind, c.reason) == ("other", "other.container_config_error")
+    assert "change" not in c.summary
     # Broken at gen 4, a failed fix at gen 5 replaced the pod: the new pod's BackOff postdates gen 5; gen 4 is cited.
     command = {"field": "command[2]", "changeType": "updated", "oldValue": "sleep 36000", "newValue": "exit 1"}
     broke = _change(minutes_ago=10, generation=4, change_class="incident", changes=[health, command])
@@ -510,7 +530,8 @@ def test_a_change_made_during_an_open_outage_is_not_its_cause():
     crashing = _pod(restarts=1, waiting="CrashLoopBackOff", last="Error", code=1)
     backoff = _event("BackOff", f"Back-off restarting failed container api in pod {POD}")
     c = _one([_status(desired=1, ready=0, pods=[crashing])], [backoff], changes=[attempt, broke])
-    assert c.params["generation"] == "4" and "gen:5" not in [e.ref for e in c.evidence]
+    assert c.params["generation"] == "4"
+    assert "gen:5" not in [e.ref for e in c.evidence]
     # A recovery closed the outage: a later change is a cause again.
     recovered = {**_change(minutes_ago=6, generation=3, incident=False, change_class="recovery"), "isRecovery": True}
     c = _one([_status(desired=2, ready=1)], overview=DEGRADED, changes=[edit, recovered, born])
@@ -523,7 +544,8 @@ def test_correlation_ignores_a_change_older_than_the_job():
     run = _run()
     run.min_generation = 43
     c = _one([_status(ready=1, pods=[pod])], changes=[_change()], run=run)
-    assert "gen:42" not in [e.ref for e in c.evidence] and "began" not in c.summary
+    assert "gen:42" not in [e.ref for e in c.evidence]
+    assert "began" not in c.summary
     run = _run()
     run.min_generation = 42
     assert "gen:42" in [e.ref for e in _one([_status(ready=1, pods=[pod])], changes=[_change()], run=run).evidence]
@@ -561,7 +583,8 @@ def test_templates_within_limits():
     change = _change(changes=[{"field": "f" * 200, "changeType": "updated", "oldValue": "o" * 80, "newValue": "n" * 80}])
     (c,) = _eval([_status(name=name, ready=1, pods=[pod])], [_event("BackOff", message, obj=f"Pod/{long_pod}")],
                  changes=[change], run=run)
-    assert len(c.title) <= MAX_INSIGHT_TITLE_LENGTH and len(c.summary) <= MAX_INSIGHT_SUMMARY_LENGTH
+    assert len(c.title) <= MAX_INSIGHT_TITLE_LENGTH
+    assert len(c.summary) <= MAX_INSIGHT_SUMMARY_LENGTH
     assert all(len(v) <= 120 for v in c.params.values())
 
 
@@ -583,7 +606,8 @@ def test_evidence_capped_and_backed_by_run_refs():
     run = _run()
     (c,) = _eval([_status(ready=1)], events, changes=[_change()], run=run)
     refs = [e.ref for e in c.evidence]
-    assert len(refs) == 4 and refs[:2] == [WORKLOAD, "gen:42"]
+    assert len(refs) == 4
+    assert refs[:2] == [WORKLOAD, "gen:42"]
 
     # A ref the tools never returned is never cited.
     run = _run()

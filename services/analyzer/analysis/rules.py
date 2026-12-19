@@ -262,6 +262,22 @@ def _candidate(run: Run, key: tuple[str, str], status: dict | None, evs: list[di
                      title=title, summary=summary, facts=facts, reason=reason, params=params)
 
 
+def _degraded(run: Run, status: dict | None, app_degraded: bool) -> bool:
+    # Without its status only a lone workload can be the one the app's health is about. A paused rollout
+    # waits on purpose: only a symptom of its pods makes it an incident.
+    if status:
+        return status["ready"] < status["desired"] and not status.get(KEY_PAUSED)
+    return app_degraded and len(run.workloads) == 1
+
+
+def _fallback_matches(degraded: bool, change: dict | None, evs: list[dict]) -> list:
+    if degraded and change:
+        return [(INSIGHT_KIND_CONFIG_CHANGE_REGRESSION, INSIGHT_SEVERITY_WARNING, CONFIDENCE_MEDIUM, [])]
+    if degraded or evs:
+        return [(INSIGHT_KIND_OTHER, INSIGHT_SEVERITY_WARNING, CONFIDENCE_LOW, evs)]
+    return []
+
+
 def evaluate(run: Run, overview: dict, history: dict, statuses: dict[str, dict], events: list[dict],
              now: datetime) -> list[Candidate]:
     """At most MAX_INSIGHTS_PER_RUN candidates, one per workload, most severe first."""
@@ -276,19 +292,11 @@ def evaluate(run: Run, overview: dict, history: dict, statuses: dict[str, dict],
         matchers = workload_matchers(kind, name)
         items = run.pods_cache.get(key)
         evs = [e for e in events if owned_event(e, namespace, matchers) and not stale_pod_event(status, items, e, now)]
-        # Without its status only a lone workload can be the one the app's health is about. A paused rollout
-        # waits on purpose: only a symptom of its pods makes it an incident.
-        if status:
-            degraded = status["ready"] < status["desired"] and not status.get(KEY_PAUSED)
-        else:
-            degraded = app_degraded and len(run.workloads) == 1
         matches = [m for rule in _SYMPTOM_RULES if (m := rule(status, status[KEY_PODS] if status else [], evs))]
         started = _started(matches, now)
         change = _cause(changes, started)
-        if not matches and degraded and change:
-            matches = [(INSIGHT_KIND_CONFIG_CHANGE_REGRESSION, INSIGHT_SEVERITY_WARNING, CONFIDENCE_MEDIUM, [])]
-        if not matches and (degraded or evs):
-            matches = [(INSIGHT_KIND_OTHER, INSIGHT_SEVERITY_WARNING, CONFIDENCE_LOW, evs)]
+        if not matches:
+            matches = _fallback_matches(_degraded(run, status, app_degraded), change, evs)
         if matches:
             out.append(_candidate(run, key, status, evs, matches, change, started))
     out.sort(key=lambda c: SEVERITY_RANK[c.severity], reverse=True)

@@ -3,7 +3,7 @@ package shared
 import (
 	"net/http"
 
-	"github.com/telark/telark/internal/data/text"
+	"github.com/telark/telark/internal/api/text"
 )
 
 type (

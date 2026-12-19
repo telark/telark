@@ -39,11 +39,6 @@ export const SCOPE_RULES: ScopeRulesConfig[] = [
       Contributor: [
         { key: 'editapplication', label: 'Edit Application', denied: "Can't edit applications" },
         {
-          key: 'forceapplicationsync',
-          label: 'Force Sync',
-          denied: "Can't force-sync applications",
-        },
-        {
           key: 'rollbackapplication',
           label: 'Rollback Application',
           denied: "Can't roll back applications",
@@ -187,6 +182,11 @@ export const SCOPE_RULES: ScopeRulesConfig[] = [
           key: 'controlainsights',
           label: 'Control AI Insights',
           denied: "Can't manage Insights settings",
+        },
+        {
+          key: 'editimagesettings',
+          label: 'Edit Image Settings',
+          denied: "Can't edit image settings",
         },
       ],
       Admin: [

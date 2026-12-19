@@ -3,14 +3,15 @@ package informers
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
-	kcoredynamic "github.com/telark/telark/internal/kcore/informers/dynamic"
-	kcorefactory "github.com/telark/telark/internal/kcore/informers/factory"
+	"github.com/telark/telark/internal/api/logger"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
+	kcoreinformers "github.com/telark/telark/internal/kcore/informers"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/config"
@@ -46,6 +47,9 @@ type Manager struct {
 	nsPrewarmMu         sync.Mutex
 	nsPrewarmTimers     map[string]*time.Timer
 	reconcileMu         sync.Mutex
+	groupsMu            sync.Mutex
+	groups              map[string]map[string]string // per namespace, resource key → app, dropped by any change there
+	groupsGen           uint64
 }
 
 func newManager(cfg Config) *Manager {
@@ -62,9 +66,9 @@ func newManager(cfg Config) *Manager {
 	kc, _ := k8sclient.InitKubernetesClient()
 	m.kubeClient = kc
 	m.coalesce = newCoalescer(
-		time.Duration(config.CoalesceWindowSec())*time.Second,
-		time.Duration(config.CoalesceMaxWaitSec())*time.Second,
-		config.CoalesceBufferMaxEntries(),
+		constants.CoalesceWindowSec*time.Second,
+		constants.CoalesceMaxWaitSec*time.Second,
+		constants.CoalesceBufferMaxEntries,
 		cfg.RDB,
 		func() context.Context { return m.ctxOrBackground() },
 		cfg.LeaderFn,
@@ -79,15 +83,14 @@ func (m *Manager) run(ctx context.Context) {
 	m.rootCtxMu.Lock()
 	m.rootCtx = ctx
 	m.rootCtxMu.Unlock()
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	lg.Info(string(constants.InfoInformersFactoryStart))
 	dyn, err := k8sclient.InitDynamicClient()
 	if err != nil {
 		lg.Warn(fmt.Sprintf(string(constants.WarnInformersInitFailed), err))
 		return
 	}
-	base := time.Duration(config.InformerResyncSec()) * time.Second
-	resync := kcorefactory.JitteredResync(base, config.InformerResyncJitterFraction())
+	resync := kcoreinformers.JitteredResync(constants.InformerResyncSec*time.Second, constants.InformerResyncJitterFraction)
 	if m.cfg.DiscoverApps == nil {
 		return
 	}
@@ -122,7 +125,7 @@ func (m *Manager) run(ctx context.Context) {
 func (m *Manager) refreshKnownApps(ctx context.Context) {
 	apps, err := m.cfg.DiscoverApps(ctx, m.cfg.RDB)
 	if err != nil {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 			fmt.Sprintf(string(constants.WarnInformersDiscoverAppsFailed), err),
 		)
 		return
@@ -153,7 +156,7 @@ func (m *Manager) attachInformer(
 	inf := factory.ForResource(gvr).Informer()
 	_ = inf.AddIndexers(appIndexers())
 	_ = inf.SetWatchErrorHandler(func(_ *cache.Reflector, err error) {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 			fmt.Sprintf(string(constants.WarnInformerWatchError), ns, gvr.Resource, err),
 		)
 	})
@@ -163,18 +166,23 @@ func (m *Manager) attachInformer(
 	m.informersMu.Unlock()
 	_, _ = inf.AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc: func(obj any) {
+			m.forgetGroupsOf(obj)
 			if !inf.HasSynced() {
 				return
 			}
 			timedHandler(ns, gvr.Resource, constants.InformerEventAdd, func() { m.onAdd(obj) })
 		},
 		UpdateFunc: func(oldObj, newObj any) {
+			if groupingMoved(oldObj, newObj) {
+				m.forgetGroupsOf(newObj)
+			}
 			if !inf.HasSynced() {
 				return
 			}
 			timedHandler(ns, gvr.Resource, constants.InformerEventUpdate, func() { m.onUpdate(oldObj, newObj) })
 		},
 		DeleteFunc: func(obj any) {
+			m.forgetGroupsOf(obj)
 			if !inf.HasSynced() {
 				return
 			}
@@ -210,52 +218,38 @@ func (m *Manager) watchLeaderResume(ctx context.Context) {
 }
 
 func (m *Manager) onAdd(obj any) {
-	ctx := m.ctxOrBackground()
-	if !m.isLeader(ctx) {
-		return
-	}
 	u, ok := obj.(*unstructured.Unstructured)
 	if !ok || u == nil {
 		return
 	}
-	if informerExcludedKind(u.GetKind()) {
+	ctx := m.ctxOrBackground()
+	// A fresh ADD has no pre-image; the flush diffs it against the stored resource list.
+	// A replayed one (startup, resync) is already there. Local filters run before the Valkey leader check.
+	if informerExcludedKind(u.GetKind()) || eventLag(u) > constants.InformerAddFreshWindow || namespaceExcluded(ctx, u.GetNamespace()) {
 		return
 	}
-	if namespaceExcluded(ctx, u.GetNamespace()) {
-		return
-	}
-	ns := u.GetNamespace()
-	if ns == constants.EmptyString {
+	if !m.isLeader(ctx) {
 		return
 	}
 	app := m.appGroupFromCache(ctx, u)
 	if !m.isKnownAppName(app) {
 		return
 	}
-	// A fresh ADD has no pre-image; the flush diffs it against the stored
-	// resource list. A replayed one (startup, resync) is already there.
-	if eventLag(u) <= constants.InformerAddFreshWindow {
-		m.coalesce.schedule(app, resourceKey(u), nil)
-	}
+	m.coalesce.schedule(app, resourceKey(u), nil)
 }
 
 func (m *Manager) onUpdate(oldObj, newObj any) {
-	ctx := m.ctxOrBackground()
-	if !m.isLeader(ctx) {
-		return
-	}
 	oldU, ok := oldObj.(*unstructured.Unstructured)
 	newU, ok2 := newObj.(*unstructured.Unstructured)
 	if !ok || !ok2 || oldU == nil || newU == nil {
 		return
 	}
-	if isResyncArtifact(oldU, newU) {
+	ctx := m.ctxOrBackground()
+	// Local filters first: most updates are status writes, and the leader check is a Valkey round trip.
+	if informerExcludedKind(newU.GetKind()) || isResyncArtifact(oldU, newU) || namespaceExcluded(ctx, newU.GetNamespace()) {
 		return
 	}
-	if informerExcludedKind(newU.GetKind()) {
-		return
-	}
-	if namespaceExcluded(ctx, newU.GetNamespace()) {
+	if !m.isLeader(ctx) {
 		return
 	}
 	app := m.appGroupFromCache(ctx, newU)
@@ -266,7 +260,7 @@ func (m *Manager) onUpdate(oldObj, newObj any) {
 		return
 	}
 	key := resourceKey(newU)
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	rep, repFound, _ := unstructured.NestedInt64(oldU.Object, constants.K8sObjectFieldSpec, constants.K8sObjectFieldReplicas)
 	var repv any = constants.DashSeparator
 	if repFound {
@@ -276,7 +270,7 @@ func (m *Manager) onUpdate(oldObj, newObj any) {
 		string(constants.InfoInformerOldObjectCaptured),
 		app, oldU.GetKind(), oldU.GetNamespace(), oldU.GetName(), repv, eventLag(newU),
 	))
-	m.coalesce.schedule(app, key, oldU.DeepCopy())
+	m.coalesce.schedule(app, key, oldU)
 }
 
 func knownAppNames(apps []applicationmodel.Application) map[string]struct{} {
@@ -312,7 +306,7 @@ func isResyncArtifact(oldU, newU *unstructured.Unstructured) bool {
 	if oldU == nil || newU == nil {
 		return false
 	}
-	if manifestdiff.Fingerprint(oldU) != manifestdiff.Fingerprint(newU) {
+	if !reflect.DeepEqual(manifestdiff.RootValues(oldU), manifestdiff.RootValues(newU)) {
 		return false
 	}
 	return cmp.Equal(observedState(oldU), observedState(newU))
@@ -328,10 +322,6 @@ func observedState(u *unstructured.Unstructured) []any {
 }
 
 func (m *Manager) onDelete(obj any) {
-	ctx := m.ctxOrBackground()
-	if !m.isLeader(ctx) {
-		return
-	}
 	if tomb, isTomb := obj.(cache.DeletedFinalStateUnknown); isTomb {
 		obj = tomb.Obj
 	}
@@ -339,14 +329,12 @@ func (m *Manager) onDelete(obj any) {
 	if !ok || u == nil {
 		return
 	}
-	if informerExcludedKind(u.GetKind()) {
-		return
-	}
-	if namespaceExcluded(ctx, u.GetNamespace()) {
-		return
-	}
+	ctx := m.ctxOrBackground()
 	ns := u.GetNamespace()
-	if ns == constants.EmptyString {
+	if informerExcludedKind(u.GetKind()) || namespaceExcluded(ctx, ns) {
+		return
+	}
+	if !m.isLeader(ctx) {
 		return
 	}
 	app := m.appGroupFromCache(ctx, u)
@@ -356,7 +344,7 @@ func (m *Manager) onDelete(obj any) {
 	}
 	// The deleted object is the pre-image: the flush records the removal and
 	// the snapshot keeps a copy a rollback can restore.
-	m.coalesce.schedule(app, resourceKey(u), u.DeepCopy())
+	m.coalesce.schedule(app, resourceKey(u), u)
 }
 
 func (m *Manager) runPrewarmNS(ns string) {
@@ -433,7 +421,7 @@ func timedHandler(ns, resource, event string, fn func()) {
 	start := time.Now()
 	fn()
 	if took := time.Since(start); took > constants.InformerSlowHandlerThreshold {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(fmt.Sprintf(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(fmt.Sprintf(
 			string(constants.WarnInformerSlowHandler), ns, resource, event, took.Round(time.Millisecond),
 		))
 	}
@@ -442,9 +430,9 @@ func timedHandler(ns, resource, event string, fn func()) {
 // resolveWatchGVRs keeps retrying API discovery until it succeeds or the
 // context ends: giving up would leave the informers off until a restart.
 func (m *Manager) resolveWatchGVRs(ctx context.Context, watchKinds map[string]struct{}) ([]schema.GroupVersionResource, bool) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	for {
-		gvrs, err := kcoredynamic.GVRsForKinds(watchKinds, m.kubeClient.Discovery())
+		gvrs, err := kcoreinformers.GVRsForKinds(watchKinds, m.kubeClient.Discovery())
 		if err == nil {
 			return gvrs, true
 		}

@@ -69,7 +69,7 @@ const CommandHint: React.FC<CommandHintProps> = ({ text, cli, helm, onCopy }) =>
   );
   return (
     <SettingsField label={text}>
-      <div role="group" aria-label={text} className={B}>
+      <fieldset aria-label={text} className={B}>
         <ConfigProvider theme={TABS_THEME}>
           <Tabs
             activeKey={tool}
@@ -93,7 +93,7 @@ const CommandHint: React.FC<CommandHintProps> = ({ text, cli, helm, onCopy }) =>
             ]}
           />
         </ConfigProvider>
-      </div>
+      </fieldset>
     </SettingsField>
   );
 };

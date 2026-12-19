@@ -3,11 +3,12 @@ package cache
 import (
 	"fmt"
 
+	"github.com/telark/telark/internal/api/logger"
 	rediscache "github.com/telark/telark/internal/x-ware/redis/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
-var lg = constants.GetLogger(constants.PrefixCache)
+var lg = logger.GetLogger(constants.PrefixCache)
 
 // A write rarely knows which subjects its lists were cached under — a role edit
 // reaches every user holding it — so the generation moves instead of the keys

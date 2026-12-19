@@ -8,14 +8,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/telark/telark/internal/data/logger"
-	"github.com/telark/telark/internal/data/messages"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	kshared "github.com/telark/telark/internal/kcore/shared"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -25,7 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-var lg = constants.GetLogger(constants.PrefixMain)
+var lg = logger.GetLogger(constants.PrefixMain)
 
 func GetConfig() func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, _ *http.Request) {
@@ -68,14 +67,14 @@ func patchGuardedBy(guard func(http.ResponseWriter, *http.Request, map[string]an
 		if metadataPatch, ok := extractMetadataPatch(body); ok {
 			patchBody[constants.MetadataField] = metadataPatch
 		}
-		result := sharedutils.PatchCustomResource(metadata.TelarkConfigMetadata, constants.TelarkConfigResourceName, patchBody)
+		result := sharedutils.PatchCustomResource(metadata.TelarkConfigMetadata, metadata.TelarkConfigSingleton, patchBody)
 		if result.Error != nil || result.Status != http.StatusOK {
 			respondPatchFailure(w, result)
 			return
 		}
 		res, ok := result.Data.(*unstructured.Unstructured)
 		if !ok || res == nil {
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w,
 				http.StatusInternalServerError,
 				response.OperationError,
@@ -95,7 +94,7 @@ func validSpecPatch(w http.ResponseWriter, specPatch map[string]any) bool {
 		return false
 	}
 	if err := sharedutils.CheckTextFields(specPatch, sharedutils.ConfigTextFields...); err != nil {
-		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
+		response.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
 		return false
 	}
 	maxPerApp := constants.FieldSnapshotsMaxPerApp
@@ -118,7 +117,7 @@ func logImagesChange(r *http.Request, specPatch map[string]any) {
 func writeJWK(w http.ResponseWriter, specPatch map[string]any) (string, bool) {
 	jwk, present, err := oidctrust.TakeJWK(specPatch)
 	if err != nil {
-		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
+		response.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
 		return constants.EmptyString, false
 	}
 	if !present {
@@ -150,7 +149,7 @@ func sendConfigView(w http.ResponseWriter, cr *unstructured.Unstructured, jwk st
 	}
 	oidctrust.MergeJWK(out, jwk)
 	msg := fmt.Sprintf(string(success), cr.GetName(), cr.GetKind())
-	responseutils.SendResponse(w, http.StatusOK, response.OperationSuccess, msg, out)
+	response.SendResponse(w, http.StatusOK, response.OperationSuccess, msg, out)
 }
 
 // A schema rejection is the caller's mistake: 400 naming the fields, without
@@ -158,7 +157,7 @@ func sendConfigView(w http.ResponseWriter, cr *unstructured.Unstructured, jwk st
 func respondPatchFailure(w http.ResponseWriter, result kshared.KubernetesAPIData) {
 	if k8serrors.IsInvalid(result.Error) {
 		message := fmt.Sprintf(string(constants.ErrConfigInvalidField), InvalidFields(result.Error))
-		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, message, nil)
+		response.SendResponse(w, http.StatusBadRequest, response.OperationError, message, nil)
 		return
 	}
 	status := http.StatusInternalServerError
@@ -198,7 +197,7 @@ func canonicalSpecKeys(w http.ResponseWriter, specPatch map[string]any) bool {
 	keys := maps.Clone(specPatch)
 	delete(keys, constants.MetadataField)
 	if err := sharedutils.CheckCanonicalKeys[telarkconfig.TelarkConfig](keys); err != nil {
-		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
+		response.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
 		return false
 	}
 	return true
@@ -223,7 +222,7 @@ func isConflictError(message string) bool {
 }
 
 func getOrRespond(w http.ResponseWriter) (*unstructured.Unstructured, bool) {
-	result := api.GetCustomResourceByName(constants.TelarkConfigResourceName, metadata.TelarkConfigMetadata)
+	result := api.GetCustomResourceByName(metadata.TelarkConfigSingleton, metadata.TelarkConfigMetadata)
 	if status := sharedutils.StatusForResult(result); status != http.StatusOK {
 		sharedutils.LogAndReturnError(w, status, string(constants.ErrResourceLookupFailed), result.Error)
 		return nil, false

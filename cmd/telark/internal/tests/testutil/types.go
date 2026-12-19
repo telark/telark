@@ -18,7 +18,7 @@ type Result struct {
 
 type FailingWriter struct{}
 
-// Denied, Forbidden and Missing name resources as resource.group ("pods"; "version" is the server version), Missing as on a cluster without its CRD.
+// Denied and Forbidden name resources as resource.group ("pods"; "version" is the server version).
 // Pruned names spec fields an older CRD lacks, as resource.field ("authrequests.reset"): a write loses them and passes. User answers "who am I".
 type Cluster struct {
 	Objects     []runtime.Object
@@ -26,7 +26,6 @@ type Cluster struct {
 	User        string
 	Denied      []string
 	Forbidden   []string
-	Missing     []string
 	Pruned      []string
 	NoWatchList bool
 }
@@ -99,12 +98,12 @@ type GitHub struct {
 	Requests []*http.Request
 }
 
-// Registry answers ghcr.io in-process, on the same http.DefaultTransport chain as GitHub.
+// Registry answers ghcr.io from a local server that http.DefaultTransport dials instead.
 type Registry struct {
-	Next       http.RoundTripper
-	tagsStatus int
-	blobs      map[string]registryBlob
-	tags       map[string]string
+	tagsStatus  int
+	tokenStatus map[bool]int
+	blobs       map[string]registryBlob
+	tags        map[string]string
 }
 
 type registryBlob struct {

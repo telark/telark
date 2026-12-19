@@ -1,5 +1,4 @@
 import React, { memo, useMemo } from 'react';
-import { Empty } from 'antd';
 import { EMPTY_VALUE } from '../../../constants';
 import { DateAndAge } from '../../../components/display/details';
 import DataTable from '../../../components/display/table/DataTable';
@@ -7,6 +6,7 @@ import { useElementWidth } from '../../../hooks/layout';
 import { IMAGE_DETAIL_TEXTS as T, IMAGES_CONFIG } from '../constants/images';
 import type { DigestEvent } from '../models/images';
 import { isoFromUnix, workloadLabel } from '../utils/images';
+import { SectionEmpty } from './compare/CompareParts';
 import DigestText from './DigestText';
 import { TagMovedPill } from './ImagesTable';
 import {
@@ -20,7 +20,6 @@ import {
 const C = T.HISTORY_COLUMNS;
 const W = IMAGES_CONFIG.HISTORY_COLUMN_WIDTHS;
 const rowKey = (e: DigestEvent) => `${e.at}/${workloadLabel(e)}/${e.container}/${e.to}`;
-const EMPTY = <Empty description={T.HISTORY_EMPTY} />;
 
 type ColumnKey = keyof typeof W;
 
@@ -38,8 +37,7 @@ const SPECS: ColumnSpec<DigestEvent, ColumnKey>[] = [
 const REQUIRED_COLUMNS: ColumnKey[] = ['WHEN', 'WORKLOAD', 'TO'];
 const OPTIONAL_COLUMNS: ColumnKey[] = ['TAG_MOVED', 'TAG', 'FROM', 'CONTAINER'];
 
-// Newest first, as discovery stores them.
-const ImageHistoryTable: React.FC<{ history: DigestEvent[] }> = memo(({ history }) => {
+const HistoryRows: React.FC<{ history: DigestEvent[] }> = ({ history }) => {
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const columns = useMemo(
     () =>
@@ -58,12 +56,20 @@ const ImageHistoryTable: React.FC<{ history: DigestEvent[] }> = memo(({ history 
         data={history}
         rowKey={rowKey}
         className="app-table"
-        empty={EMPTY}
         containerStyle={TABLE_CONTAINER_STYLE}
       />
     </div>
   );
-});
+};
+
+// Newest first, as discovery stores them.
+const ImageHistoryTable: React.FC<{ history: DigestEvent[] }> = memo(({ history }) =>
+  history.length === 0 ? (
+    <SectionEmpty title={T.HISTORY_EMPTY.TITLE} description={T.HISTORY_EMPTY.DESCRIPTION} />
+  ) : (
+    <HistoryRows history={history} />
+  ),
+);
 
 ImageHistoryTable.displayName = 'ImageHistoryTable';
 

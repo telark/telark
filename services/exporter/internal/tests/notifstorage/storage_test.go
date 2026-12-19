@@ -11,13 +11,12 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	apiconstants "github.com/telark/telark/internal/api/constants"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
 	notifstorage "github.com/telark/telark/services/exporter/internal/redis/notifications"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 )
 
 const (
@@ -52,13 +51,13 @@ func newStorage(t *testing.T) *notifstorage.Storage {
 	return s
 }
 
-func notif() notiftypes.Notification {
-	return notiftypes.Notification{
+func notif() notifclient.Notification {
+	return notifclient.Notification{
 		UserID:   testUserID,
-		Type:     notiftypes.TypeRoleChanged,
+		Type:     notifclient.TypeRoleChanged,
 		Title:    "title",
 		Message:  "message",
-		Severity: notiftypes.SeverityInfo,
+		Severity: notifclient.SeverityInfo,
 	}
 }
 
@@ -74,7 +73,7 @@ func TestEmitAndList(t *testing.T) {
 	s := newStorage(t)
 
 	n := notif()
-	n.Metadata = map[string]any{notiftypes.MetaKeyTargetID: "tgt", "extra": "v"}
+	n.Metadata = map[string]any{notifclient.MetaKeyTargetID: "tgt", "extra": "v"}
 	created, err := s.Emit(ctx, n)
 	if err != nil || created.ID == constants.EmptyString {
 		t.Fatalf("Emit = %+v, err %v", created, err)
@@ -99,7 +98,7 @@ func TestEmitDedupsOnlyRepublishedEvents(t *testing.T) {
 	s := newStorage(t)
 
 	n := notif()
-	n.Metadata = map[string]any{notiftypes.MetaKeyTargetID: "same-target"}
+	n.Metadata = map[string]any{notifclient.MetaKeyTargetID: "same-target"}
 	first, err := s.Emit(ctx, n)
 	if err != nil {
 		t.Fatal(err)
@@ -258,7 +257,7 @@ func TestConcurrentDedupEmitAndDeleteStayConsistent(t *testing.T) {
 	ctx := context.Background()
 	s := newStorage(t)
 	n := notif()
-	n.Metadata = map[string]any{notiftypes.MetaKeyTargetID: testTarget}
+	n.Metadata = map[string]any{notifclient.MetaKeyTargetID: testTarget}
 	for range concurrentCallers {
 		created, err := s.Emit(ctx, n)
 		if err != nil {
@@ -287,7 +286,7 @@ func TestConcurrentDedupEmitAndDeleteStayConsistent(t *testing.T) {
 // Every recipient gets their own notification, while webhooks get each event once, and
 // account activity (roles, groups, enroll links) never leaves the bell.
 func TestWebhookEventQueuedOncePerEvent(t *testing.T) {
-	t.Setenv(dataconstants.EnvEventsSigningKey, testSigningKey)
+	t.Setenv(apiconstants.EnvEventsSigningKey, testSigningKey)
 	ctx := context.Background()
 	s := newStorage(t)
 	approval := approvalEvent()
@@ -319,7 +318,7 @@ func TestWebhookEventQueuedOncePerEvent(t *testing.T) {
 // The same event again, once the 10-minute marker is gone, merges into the recipient's unread copy
 // (the dedup path) and still reaches webhooks: a re-submitted approval is news.
 func TestWebhookEventQueuedWhenMergedIntoUnreadCopy(t *testing.T) {
-	t.Setenv(dataconstants.EnvEventsSigningKey, testSigningKey)
+	t.Setenv(apiconstants.EnvEventsSigningKey, testSigningKey)
 	ctx := context.Background()
 	mr := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
@@ -347,7 +346,7 @@ func TestWebhookEventQueuedWhenMergedIntoUnreadCopy(t *testing.T) {
 
 // Without the events signing key nothing can be signed, so nothing is queued, and the notification is still stored.
 func TestWebhookEventNeedsTheSigningKey(t *testing.T) {
-	t.Setenv(dataconstants.EnvEventsSigningKey, constants.EmptyString)
+	t.Setenv(apiconstants.EnvEventsSigningKey, constants.EmptyString)
 	ctx := context.Background()
 	s := newStorage(t)
 	approval := approvalEvent()
@@ -360,17 +359,17 @@ func TestWebhookEventNeedsTheSigningKey(t *testing.T) {
 	}
 }
 
-func approvalEvent() notiftypes.Notification {
-	return notiftypes.Notification{
+func approvalEvent() notifclient.Notification {
+	return notifclient.Notification{
 		Type:     notifclient.TypePlanApprovalRequested,
 		Title:    "Approval requested",
 		Message:  "plan p1",
-		Severity: notiftypes.SeverityInfo,
-		Metadata: map[string]any{notiftypes.MetaKeyTargetID: testTarget},
+		Severity: notifclient.SeverityInfo,
+		Metadata: map[string]any{notifclient.MetaKeyTargetID: testTarget},
 	}
 }
 
-func checkQueuedEvent(t *testing.T, fields map[string]any, want notiftypes.Notification) {
+func checkQueuedEvent(t *testing.T, fields map[string]any, want notifclient.Notification) {
 	t.Helper()
 	raw, ok := fields[notifclient.EventField].(string)
 	payload, verified := xauthz.VerifyRedisEntry(testSigningKey, notifclient.EventsStream, raw)
@@ -382,7 +381,8 @@ func checkQueuedEvent(t *testing.T, fields map[string]any, want notiftypes.Notif
 		t.Fatal(err)
 	}
 	if event.Type != want.Type || event.Title != want.Title || event.Message != want.Message ||
-		event.Severity != want.Severity || event.Metadata[notiftypes.MetaKeyTargetID] != testTarget || event.Timestamp <= constants.DefaultInitValue {
+		event.Severity != want.Severity || event.Metadata[notifclient.MetaKeyTargetID] != testTarget ||
+		event.Timestamp <= constants.DefaultInitValue {
 		t.Errorf("queued event %+v", event)
 	}
 	altered := strings.Replace(raw, "plan p1", "plan px", constants.DefaultIncrementValue)
@@ -393,7 +393,7 @@ func checkQueuedEvent(t *testing.T, fields map[string]any, want notiftypes.Notif
 
 // A queue Redis refuses releases the event's marker, so the next copy queues it; the notification itself is stored.
 func TestWebhookEventQueueFailureReleasesTheMarker(t *testing.T) {
-	t.Setenv(dataconstants.EnvEventsSigningKey, testSigningKey)
+	t.Setenv(apiconstants.EnvEventsSigningKey, testSigningKey)
 	ctx := context.Background()
 	s := newStorage(t)
 	if err := exprdb.Get().Set(ctx, notifclient.EventsStream, testTarget, redis.KeepTTL).Err(); err != nil {

@@ -5,13 +5,12 @@ import (
 	"maps"
 	"net/http"
 
-	globalerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	globalerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/internal/kcore/shared"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
@@ -31,7 +30,7 @@ func ListApplications(w http.ResponseWriter, view string, fresh bool) {
 func SendApplicationList(w http.ResponseWriter, result shared.KubernetesAPIData, view string) {
 	filtered, err := sharedutils.FilterData(result.Data)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationUnprocessed,

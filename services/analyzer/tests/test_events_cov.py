@@ -63,7 +63,8 @@ def test_overflow_drains_and_resyncs():
 def test_subscriptions_are_capped_per_user():
     b = Broadcaster()
     subs = [b.subscribe(set(), "u1") for _ in range(SSE_MAX_STREAMS_PER_USER)]
-    assert all(subs) and b.subscribe(set(), "u1") is None
+    assert all(subs)
+    assert b.subscribe(set(), "u1") is None
     assert b.subscribe(set(), "u2") is not None
     b.unsubscribe(subs[0])
     assert b.subscribe(set(), "u1") is not None

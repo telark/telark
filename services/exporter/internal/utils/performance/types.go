@@ -7,7 +7,6 @@ import (
 
 	rediscache "github.com/telark/telark/internal/x-ware/redis/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
-	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 )
 
 type Optimizer struct {
@@ -81,7 +80,7 @@ func NewCachedListHandler(
 		inflight:     map[string]*listFlight{},
 	}
 	if operation == constants.OpList {
-		clh.renders = make(chan struct{}, envmanager.GetListRenderConcurrency())
+		clh.renders = make(chan struct{}, constants.ListRenderConcurrency)
 	}
 	return clh
 }

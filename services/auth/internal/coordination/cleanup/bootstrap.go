@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/resources/finalizers"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -25,9 +25,9 @@ func Bootstrap(
 	dedup := NewDedup(rdb, cfg.DedupTTL)
 
 	resourceTypes := []string{
-		finalizers.ResourceTypeUsers,
-		finalizers.ResourceTypeGroups,
-		finalizers.ResourceTypeRoles,
+		v1alpha1.PluralUsers,
+		v1alpha1.PluralGroups,
+		v1alpha1.PluralAccessRoles,
 	}
 
 	streams := make(map[string]*StreamOps, len(resourceTypes))

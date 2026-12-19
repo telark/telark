@@ -254,6 +254,7 @@ export const PROTECTION_PLANS_CONSTANTS = {
       healthy: 'Healthy',
       drifted: 'Drifted',
       degraded: 'Degraded',
+      recording_only: 'Recording only',
     } as Record<PlanHealth, string>,
     VIOLATION_RESULT_LABELS: {
       pass: 'Allowed',
@@ -308,6 +309,8 @@ export const PROTECTION_PLANS_CONSTANTS = {
       MODE_IN_CLUSTER: 'Mode in cluster',
       LOAD_ERROR: 'Failed to load health status.',
       EMPTY: 'No policy details available.',
+      RECORDING_ONLY:
+        'No policy engine is installed, so this plan records changes but does not block them.',
       ALL_IN_FORCE: (total: number) =>
         total === 1 ? 'The protection is in force.' : `All ${total} protections are in force.`,
       NOT_IN_FORCE: (count: number, total: number) =>
@@ -447,6 +450,8 @@ export const PROTECTION_PLANS_CONSTANTS = {
       POLICIES_LABEL: 'Policies to apply',
       AUDIT_WARNING: 'Audit only records matching changes. Nothing is blocked.',
       ENFORCE_WARNING: 'Enforce blocks matching changes while the plan is active.',
+      RECORDING_ONLY_WARNING:
+        'No policy engine is installed, so this plan will record changes but not block them.',
       SCOPE_TYPE_LABEL: 'Scope type',
       APPLICATIONS_LABEL: 'Applications',
       APPLICATIONS_PLACEHOLDER: 'Select applications',
@@ -566,7 +571,7 @@ export const PLAN_CARD_MAX_TAGS = 2;
 // Health states that earn a filled pill on a running plan; the rest are a dot and muted text.
 export const PLAN_LOUD_HEALTH: readonly PlanHealth[] = ['drifted', 'degraded'];
 
-// mirrors internal/data constants.CategoryIDEnvProduction
+// mirrors internal/api constants.CategoryIDEnvProduction
 export const PLAN_APPROVAL = {
   PRODUCTION_ENVIRONMENT_ID: 'cat-00002-0001-0001',
 } as const;

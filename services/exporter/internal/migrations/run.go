@@ -5,13 +5,14 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-var lg = constants.GetLogger(constants.PrefixStartup)
+var lg = logger.GetLogger(constants.PrefixStartup)
 
 // Append-only: TelarkConfig's status records a step by its Number, so a released step
 // keeps its number and is never removed or reordered.
@@ -69,7 +70,7 @@ func lastSteps(steps []Step) (latest, previousRelease int64) {
 }
 
 func lastApplied() (step, rollback int64, err error) {
-	result := api.GetCustomResourceByName(constants.TelarkConfigResourceName, v1alpha1.TelarkConfigMetadata)
+	result := api.GetCustomResourceByName(v1alpha1.TelarkConfigSingleton, v1alpha1.TelarkConfigMetadata)
 	if result.Error != nil {
 		return constants.DefaultInitValue, constants.DefaultInitValue, fmt.Errorf(string(constants.ErrMigrationRecordRead), result.Error)
 	}
@@ -80,7 +81,7 @@ func lastApplied() (step, rollback int64, err error) {
 }
 
 func record(step, rollback int64) error {
-	result := api.PatchCustomResourceStatus(v1alpha1.TelarkConfigMetadata, constants.TelarkConfigResourceName,
+	result := api.PatchCustomResourceStatus(v1alpha1.TelarkConfigMetadata, v1alpha1.TelarkConfigSingleton,
 		map[string]any{constants.FieldStatus: map[string]any{
 			constants.FieldLastMigration: step, constants.FieldRollbackMigration: rollback,
 		}})

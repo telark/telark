@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/redis/go-redis/v9"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 )
 
 type Config struct {

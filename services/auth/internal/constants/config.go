@@ -9,7 +9,7 @@ const (
 	DefaultWriteTimeout         = 60 * time.Second
 	DefaultIdleTimeout          = 120 * time.Second
 	DefaultShutdownTimeout      = 30 * time.Second
-	DefaultChallengeTimeout     = 60 // seconds
+	ChallengeTimeout            = 60 // seconds
 	DefaultSessionExpiry        = 24 // hours
 	SessionTokenBytes           = 32
 	HeaderSessionToken          = "X-Session-Token"
@@ -61,7 +61,6 @@ const (
 	EnvRPID                     = "RP_ID"
 	EnvRPName                   = "RP_NAME"
 	EnvRPOrigin                 = "RP_ORIGIN"
-	EnvChallengeTimeout         = "CHALLENGE_TIMEOUT"
 	EnvSessionExpiry            = "SESSION_EXPIRY"
 	EnvBootstrapAdmin           = "BOOTSTRAP_ADMIN"
 	EnvAuthRequestWaitHours     = "AUTH_REQUEST_WAIT_HOURS"
@@ -91,13 +90,10 @@ const (
 	BuiltInRoleAdmin    = "r-00000-0000-0001"
 	BuiltInRoleReadOnly = "r-00000-0000-0004"
 
-	// Redis config env vars.
-	EnvRedisRetryIntervalSec     = "REDIS_RETRY_INTERVAL_SEC"
-	EnvRedisMaxWaitSec           = "REDIS_MAX_WAIT_SEC"
-	EnvRedisPingTimeoutSec       = "REDIS_PING_TIMEOUT_SEC"
-	DefaultRedisRetryIntervalSec = 2
-	DefaultRedisMaxWaitSec       = 30
-	DefaultRedisPingTimeoutSec   = 3
+	// Redis connection retries.
+	RedisRetryIntervalSec = 2
+	RedisMaxWaitSec       = 180
+	RedisPingTimeoutSec   = 3
 
 	// Redis key prefixes.
 	RedisKeyPrefixChallenge         = "auth:webauthn:challenge:"
@@ -186,36 +182,22 @@ return 0`
 	GoogleClientIDRegex  = `^\S+\.apps\.googleusercontent\.com$`
 
 	// Cleanup controllers + queue.
-	EnvReconcileTickSeconds          = "RECONCILE_TICK_SECONDS"
-	EnvReconcilePassDeadlineSeconds  = "RECONCILE_PASS_DEADLINE_SECONDS"
-	EnvCleanupWorkersPerType         = "CLEANUP_WORKERS_PER_TYPE"
-	EnvCleanupStreamMaxLen           = "CLEANUP_STREAM_MAXLEN"
-	EnvCleanupLagAlertThreshold      = "CLEANUP_LAG_ALERT_THRESHOLD"
-	EnvCleanupSweeperIntervalSeconds = "CLEANUP_SWEEPER_INTERVAL_SECONDS"
-	EnvCleanupJobMaxAttempts         = "CLEANUP_JOB_MAX_ATTEMPTS"
-	EnvCleanupDedupTTLSeconds        = "CLEANUP_DEDUP_TTL_SECONDS"
-	EnvCleanupXClaimMinIdleSeconds   = "CLEANUP_XCLAIM_MIN_IDLE_SECONDS"
-	EnvCleanupListTimeoutSeconds     = "CLEANUP_LIST_TIMEOUT_SECONDS"
-	EnvCleanupPatchTimeoutSeconds    = "CLEANUP_PATCH_TIMEOUT_SECONDS"
-	EnvCleanupMaxConcurrentPatches   = "CLEANUP_MAX_CONCURRENT_PATCHES"
-	EnvCleanupBackoffInitialSeconds  = "RECONCILE_BACKOFF_INITIAL_SECONDS"
-	EnvCleanupBackoffMaxSeconds      = "RECONCILE_BACKOFF_MAX_SECONDS"
+	EnvCleanupWorkersPerType = "CLEANUP_WORKERS_PER_TYPE"
 
-	DefaultReconcileTickSeconds                = 5
-	DefaultReconcilePassDeadlineSeconds        = 30
-	DefaultCleanupWorkersPerType               = 2
-	DefaultCleanupStreamMaxLen                 = 10000
-	DefaultCleanupLagAlertThreshold            = 500
-	DefaultCleanupSweeperIntervalSeconds       = 60
-	DefaultCleanupJobMaxAttempts               = 5
-	DefaultCleanupDedupTTLSeconds              = 600
-	DefaultCleanupXClaimMinIdleSeconds         = 60
-	DefaultCleanupListTimeoutSeconds           = 10
-	DefaultCleanupPatchTimeoutSeconds          = 5
-	DefaultCleanupMaxConcurrentPatches         = 4
-	DefaultCleanupBackoffInitialSeconds        = 5
-	DefaultCleanupBackoffMaxSeconds            = 300
-	CleanupDLQMaxLen                     int64 = 1000
+	ReconcileTickSeconds                = 5
+	ReconcilePassDeadlineSeconds        = 30
+	DefaultCleanupWorkersPerType        = 2
+	CleanupStreamMaxLen                 = 10000
+	CleanupSweeperIntervalSeconds       = 60
+	CleanupJobMaxAttempts               = 5
+	CleanupDedupTTLSeconds              = 600
+	CleanupXClaimMinIdleSeconds         = 60
+	CleanupListTimeoutSeconds           = 10
+	CleanupPatchTimeoutSeconds          = 5
+	CleanupMaxConcurrentPatches         = 4
+	CleanupBackoffInitialSeconds        = 5
+	CleanupBackoffMaxSeconds            = 300
+	CleanupDLQMaxLen              int64 = 1000
 
 	CleanupStreamPrefix    = "auth:cleanup:"
 	CleanupDLQStreamPrefix = "auth:cleanup:dlq:"

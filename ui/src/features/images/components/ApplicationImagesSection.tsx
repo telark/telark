@@ -16,7 +16,8 @@ import {
 } from '../constants/images';
 import { useApplicationImages } from '../hooks/useApplicationImages';
 import type { ApplicationContainer } from '../models/images';
-import { imageDetailsRoute, workloadLabel } from '../utils/images';
+import { imageDetailsRoute, imageDetailsState, workloadLabel } from '../utils/images';
+import { ScanCell } from './scan/ScanCells';
 import DigestText from './DigestText';
 import {
   buildFittedColumns,
@@ -34,7 +35,8 @@ const NO_CONTAINERS: ApplicationContainer[] = [];
 type ColumnKey = keyof typeof W;
 const REQUIRED_COLUMNS: ColumnKey[] = ['WORKLOAD', 'CONTAINER', 'TAG'];
 // Most important first; the last ones drop out first when the table runs out of room.
-const OPTIONAL_COLUMNS: ColumnKey[] = ['DIGEST', 'PODS'];
+const OPTIONAL_COLUMNS: ColumnKey[] = ['VULNERABILITIES', 'DIGEST', 'PODS'];
+const WITHOUT_SCANS = OPTIONAL_COLUMNS.filter((key) => key !== 'VULNERABILITIES');
 const rowKey = (c: ApplicationContainer) => `${workloadLabel(c)}/${c.container}`;
 // generateColumn paints each header cell the page color inline, which beats the card theme.
 const onCardHeaderCell = () => ({ style: { background: 'transparent' } });
@@ -58,27 +60,34 @@ const SPECS: ColumnSpec<ApplicationContainer, ColumnKey>[] = [
     key: 'TAG',
     label: C.TAG,
     render: (c) => (
-      <Link to={imageDetailsRoute(c.repository)} style={TRUNCATED_CELL_STYLE} title={c.image}>
+      <Link
+        to={imageDetailsRoute(c.repository)}
+        state={imageDetailsState(c.repository)}
+        style={TRUNCATED_CELL_STYLE}
+        title={c.image}
+      >
         {c.tag || IMAGE_DETAIL_TEXTS.NO_TAG}
       </Link>
     ),
   },
   { key: 'DIGEST', label: C.DIGEST, render: (c) => <DigestText digest={c.digest} /> },
+  { key: 'VULNERABILITIES', label: C.VULNERABILITIES, render: (c) => <ScanCell scan={c.scan} /> },
   { key: 'PODS', label: C.PODS, render: (c) => c.pods },
 ];
 
 const ContainerImages: React.FC<{ application: string }> = ({ application }) => {
   const { data, notFound, error, refresh } = useApplicationImages(application);
   const { ref, width } = useElementWidth<HTMLDivElement>();
+  const withScans = data?.scanning?.available === true && data.scanning.enabled;
   const columns = useMemo(
     () =>
       buildFittedColumns(
         SPECS,
-        fittingColumns(width, W, REQUIRED_COLUMNS, OPTIONAL_COLUMNS),
+        fittingColumns(width, W, REQUIRED_COLUMNS, withScans ? OPTIONAL_COLUMNS : WITHOUT_SCANS),
         W,
         'WORKLOAD',
       ).map((column) => ({ ...column, onHeaderCell: onCardHeaderCell })),
-    [width],
+    [width, withScans],
   );
 
   if (error) {

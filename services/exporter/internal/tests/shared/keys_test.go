@@ -3,9 +3,9 @@ package shared
 import (
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )
 

@@ -4,10 +4,11 @@ import (
 	"strconv"
 
 	"github.com/redis/go-redis/v9"
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
-var lg = constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+var lg = logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 
 func GenerateMsgPayload(appName, ns, cycleID, operation, enqueuedAt string, attempts int) map[string]any {
 	return map[string]any{

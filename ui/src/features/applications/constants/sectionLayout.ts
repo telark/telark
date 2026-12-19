@@ -61,8 +61,6 @@ export const APPLICATION_DETAILS_TOOLBAR = {
   IDENTITY_GAP_PX: 8,
   NAME_FONT_SIZE_PX: 13,
   META_FONT_SIZE_PX: 12,
-  /** A last sync older than this reads as a warning. */
-  SYNC_STALE_MS: 24 * 60 * 60 * 1000,
 } as const;
 
 /** Resource usage: usage meters against the limit or request, one row per workload. */

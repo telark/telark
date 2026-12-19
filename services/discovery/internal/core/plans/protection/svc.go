@@ -8,11 +8,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/policies"
-	globalshared "github.com/telark/telark/internal/data/shared"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	policiesv1 "github.com/kyverno/api/api/policies.kyverno.io/v1"
+
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/policies"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -51,29 +53,34 @@ type Service struct {
 	notifier       *ApprovalNotifier
 	names          *NameLocks
 	environments   validation.EnvironmentLister
+	presence       *protpolicies.Presence
 }
 
-func NewService(
-	applier *protpolicies.Applier,
-	resolveApps applications.Resolver,
-	exporter *clients.ProtectionPlanClient,
-	dyn dynamic.Interface,
-	listNamespaces validation.NamespaceLister,
-	reportsGen *reports.Generator,
-	logger Logger,
-	notifier *ApprovalNotifier,
-) *Service {
+type ServiceDeps struct {
+	Applier        *protpolicies.Applier
+	ResolveApps    applications.Resolver
+	Exporter       *clients.ProtectionPlanClient
+	Dyn            dynamic.Interface
+	ListNamespaces validation.NamespaceLister
+	Reports        *reports.Generator
+	Logger         Logger
+	Notifier       *ApprovalNotifier
+	Presence       *protpolicies.Presence
+}
+
+func NewService(deps ServiceDeps) *Service {
 	return &Service{
-		applier:        applier,
-		resolveApps:    resolveApps,
-		exporter:       exporter,
-		dyn:            dyn,
-		listNamespaces: listNamespaces,
-		reports:        reportsGen,
+		applier:        deps.Applier,
+		resolveApps:    deps.ResolveApps,
+		exporter:       deps.Exporter,
+		dyn:            deps.Dyn,
+		listNamespaces: deps.ListNamespaces,
+		reports:        deps.Reports,
 		clock:          func() time.Time { return time.Now().UTC() },
-		logger:         logger,
-		notifier:       notifier,
+		logger:         deps.Logger,
+		notifier:       deps.Notifier,
 		names:          NewNameLocks(nil),
+		presence:       deps.Presence,
 	}
 }
 
@@ -86,6 +93,7 @@ func (s *Service) AppLogger() Logger                          { return s.logger 
 func (s *Service) Clock() time.Time                           { return s.clock() }
 func (s *Service) Notifier() *ApprovalNotifier                { return s.notifier }
 func (s *Service) Reports() *reports.Generator                { return s.reports }
+func (s *Service) EnforcementAvailable() bool                 { return s.presence.Available() }
 
 // Participants are checked against the same user list approvers are read from.
 func (s *Service) Users() validation.UserLister {
@@ -550,7 +558,7 @@ func (s *Service) Activate(ctx context.Context, snapshot *plans.ProtectionPlan) 
 		return s.markFailedRemote(plan, fmt.Sprintf(string(ErrInternal), err))
 	}
 
-	names, deployErr := s.applier.Deploy(ctx, rendered)
+	names, deployErr := s.deploy(ctx, rendered)
 	if deployErr != nil {
 		shared.LogDeployFailure(s.logger, plan, "activate-deploy", deployErr)
 		_ = s.applier.CleanupByPlanID(ctx, plan.ID)
@@ -736,7 +744,7 @@ func (s *Service) renderAndDeploy(
 		shared.LogDeployFailure(s.logger, plan, "render", err)
 		return fmt.Errorf(string(ErrInternal), err)
 	}
-	names, deployErr := s.applier.Deploy(ctx, rendered)
+	names, deployErr := s.deploy(ctx, rendered)
 	if deployErr != nil {
 		shared.LogDeployFailure(s.logger, plan, "deploy", deployErr)
 		_ = s.applier.CleanupByPlanID(ctx, plan.ID)
@@ -744,6 +752,19 @@ func (s *Service) renderAndDeploy(
 	}
 	plan.RenderedPolicies = names
 	return nil
+}
+
+// Without Kyverno a plan records only: it keeps its policy names, and the health loop deploys them
+// once Kyverno serves the kind.
+func (s *Service) deploy(ctx context.Context, rendered []policiesv1.NamespacedValidatingPolicy) ([]string, error) {
+	if s.presence.Available() {
+		return s.applier.Deploy(ctx, rendered)
+	}
+	names := make([]string, constants.DefaultInitValue, len(rendered))
+	for i := range rendered {
+		names = append(names, rendered[i].Name)
+	}
+	return names, nil
 }
 
 func (s *Service) rollbackOnPersistFailure(ctx context.Context, plan *plans.ProtectionPlan) {

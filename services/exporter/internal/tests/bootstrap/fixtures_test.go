@@ -16,22 +16,21 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/authrequest"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/authrequest"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	userdata "github.com/telark/telark/internal/api/resources/user"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	"github.com/telark/telark/internal/rest/router"
 	"github.com/telark/telark/internal/x-ware/async"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
 	notifstorage "github.com/telark/telark/services/exporter/internal/redis/notifications"
 	"github.com/telark/telark/services/exporter/internal/routes"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 	"github.com/telark/telark/services/exporter/internal/utils/performance"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -84,16 +83,16 @@ var (
 	asked     atomic.Int64
 )
 
-func gvrOf(md base.Metadata) schema.GroupVersionResource {
+func gvrOf(md v1alpha1.Metadata) schema.GroupVersionResource {
 	return schema.GroupVersionResource{Group: md.BaseGroup, Version: md.Version, Resource: md.Plural}
 }
 
 type seed struct {
-	md  base.Metadata
+	md  v1alpha1.Metadata
 	obj *unstructured.Unstructured
 }
 
-func cr(t *testing.T, md base.Metadata, name string, record any) seed {
+func cr(t *testing.T, md v1alpha1.Metadata, name string, record any) seed {
 	t.Helper()
 	spec, err := sharedutils.StructToSpecMap(record)
 	if err != nil {
@@ -225,7 +224,7 @@ func pinned(requests ...telarkconfig.BootstrapRequest) *telarkconfig.BootstrapSt
 
 func configWith(t *testing.T, status *telarkconfig.BootstrapStatus) seed {
 	t.Helper()
-	obj := sharedutils.ConvertToCRDTemplate(v1alpha1.TelarkConfigMetadata, constants.TelarkConfigResourceName, map[string]any{})
+	obj := sharedutils.ConvertToCRDTemplate(v1alpha1.TelarkConfigMetadata, v1alpha1.TelarkConfigSingleton, map[string]any{})
 	obj.SetNamespace(v1alpha1.TelarkConfigMetadata.Namespace)
 	obj.SetResourceVersion(firstVersion)
 	if status != nil {
@@ -270,7 +269,7 @@ func statusAs(t *testing.T, identity xauthz.Identity) bootstrapeps.StatusResult 
 func installFake(t *testing.T, seeds ...seed) *dynamicfake.FakeDynamicClient {
 	t.Helper()
 	listKinds := map[schema.GroupVersionResource]string{}
-	for _, md := range []base.Metadata{
+	for _, md := range []v1alpha1.Metadata{
 		v1alpha1.TelarkConfigMetadata, v1alpha1.UserMetadata, v1alpha1.GroupMetadata, v1alpha1.AccessRoleMetadata,
 		v1alpha1.SessionMetadata, v1alpha1.PasskeyMetadata,
 	} {
@@ -393,7 +392,7 @@ func pruneBootstrap(t *testing.T, client *dynamicfake.FakeDynamicClient) {
 // Replaces the stored status as a cluster admin would, outside the exporter.
 func setStatus(t *testing.T, client *dynamicfake.FakeDynamicClient, status *telarkconfig.BootstrapStatus) {
 	t.Helper()
-	current, err := client.Tracker().Get(configGVR, v1alpha1.TelarkConfigMetadata.Namespace, constants.TelarkConfigResourceName)
+	current, err := client.Tracker().Get(configGVR, v1alpha1.TelarkConfigMetadata.Namespace, v1alpha1.TelarkConfigSingleton)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +416,7 @@ func setStatus(t *testing.T, client *dynamicfake.FakeDynamicClient, status *tela
 // Read from the tracker, past the fake's lock, so a reactor can read it too.
 func storedStatus(t *testing.T, client *dynamicfake.FakeDynamicClient) *telarkconfig.BootstrapStatus {
 	t.Helper()
-	obj, err := client.Tracker().Get(configGVR, v1alpha1.TelarkConfigMetadata.Namespace, constants.TelarkConfigResourceName)
+	obj, err := client.Tracker().Get(configGVR, v1alpha1.TelarkConfigMetadata.Namespace, v1alpha1.TelarkConfigSingleton)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,7 +464,7 @@ func storedUser(t *testing.T, client *dynamicfake.FakeDynamicClient, id string) 
 }
 
 // The pinned account's records of a kind.
-func countOf(t *testing.T, client *dynamicfake.FakeDynamicClient, md base.Metadata) int {
+func countOf(t *testing.T, client *dynamicfake.FakeDynamicClient, md v1alpha1.Metadata) int {
 	t.Helper()
 	list, err := client.Resource(gvrOf(md)).Namespace(md.Namespace).List(context.Background(), metav1.ListOptions{})
 	if err != nil {

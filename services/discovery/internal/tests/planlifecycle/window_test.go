@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
-	dpolicies "github.com/telark/telark/internal/data/policies"
-	_ "github.com/telark/telark/internal/data/policies/templates" // registers the renderers approve and reactivate check
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	"github.com/telark/telark/internal/api/plans"
+	dpolicies "github.com/telark/telark/internal/api/policies"
+	_ "github.com/telark/telark/internal/api/policies/templates" // registers the renderers approve and reactivate check
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
@@ -26,6 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	discoveryfake "k8s.io/client-go/discovery/fake"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
@@ -176,12 +177,26 @@ func windowCluster() *dynamicfake.FakeDynamicClient {
 }
 
 func windowService(dyn *dynamicfake.FakeDynamicClient, store *ledgerStore) *protection.Service {
+	return windowServiceWith(dyn, store, nil)
+}
+
+func windowServiceWith(dyn *dynamicfake.FakeDynamicClient, store *ledgerStore, presence *protpolicies.Presence) *protection.Service {
 	gen := reports.NewGenerator(store, dyn, nil, nil, nopLogger{}, maxReportRows, time.Minute)
 	mapper := meta.NewDefaultRESTMapper(nil)
 	mapper.Add(protpolicies.KyvernoPolicyGVR.GroupVersion().WithKind(dpolicies.PolicyKind), meta.RESTScopeNamespace)
 	applier := protpolicies.NewApplier(dyn, mapper)
 	listNamespaces := func(context.Context) ([]string, error) { return []string{planNS}, nil }
-	return protection.NewService(applier, nil, clients.NewProtectionPlanClient(), dyn, listNamespaces, gen, nopLogger{}, nil)
+	return protection.NewService(protection.ServiceDeps{
+		Applier:        applier,
+		ResolveApps:    nil,
+		Exporter:       clients.NewProtectionPlanClient(),
+		Dyn:            dyn,
+		ListNamespaces: listNamespaces,
+		Reports:        gen,
+		Logger:         nopLogger{},
+		Notifier:       nil,
+		Presence:       presence,
+	})
 }
 
 func windowOf(t *testing.T, patch map[string]any) map[string]any {
@@ -395,4 +410,29 @@ func TestActivateStampsTheOpenWindow(t *testing.T) {
 	testutil.Equal(t, "phase", patch[protection.FieldPhase], any(plans.PhaseActive))
 	open, _ := plans.PlanWindow(&plan, time.Now())
 	testutil.Equal(t, "window start", windowOf(t, patch)["startAt"], any(open.StartAt))
+}
+
+// Without Kyverno the plan still goes active and keeps its policy names for a later deploy.
+func TestActivateRecordsOnlyWithoutKyverno(t *testing.T) {
+	testutil.ExcludedNamespaces(t)
+	plan := series(plans.PhaseScheduled, true)
+	stub := &planStub{plan: plan}
+	stub.install(t)
+	dyn := windowCluster()
+	dyn.PrependReactor("patch", protpolicies.KyvernoPolicyGVR.Resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+		t.Error("deployed a policy without Kyverno")
+		return true, nil, nil
+	})
+	presence := protpolicies.NewPresence(&discoveryfake.FakeDiscovery{Fake: &k8stesting.Fake{}})
+
+	svc := windowServiceWith(dyn, &ledgerStore{dyn: dyn}, presence)
+	if err := svc.Activate(context.Background(), &plan); err != nil {
+		t.Fatalf("activate without Kyverno: %v", err)
+	}
+
+	patch := stub.onlyPatch(t)
+	testutil.Equal(t, "recording-only phase", patch[protection.FieldPhase], any(plans.PhaseActive))
+	names, ok := patch["renderedPolicies"].([]any)
+	testutil.Equal(t, "policy names kept", ok && len(names) > 0, true)
+	testutil.Equal(t, "enforcement", svc.EnforcementAvailable(), false)
 }

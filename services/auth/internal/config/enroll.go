@@ -6,10 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
 
-var enrollLg = constants.GetLogger(constants.LoggerPrefixAuthService)
+var enrollLg = logger.GetLogger(constants.LoggerPrefixAuthService)
 
 // A zero TTL would store the link without expiry, so only a positive value is taken.
 func EnrollInviteTTL() time.Duration {

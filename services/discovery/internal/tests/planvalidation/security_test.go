@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/validation"

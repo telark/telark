@@ -5,8 +5,8 @@ import (
 	"os"
 	"strconv"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/router"
 )
 
 func NewFromEnv(
@@ -23,13 +23,13 @@ func NewFromEnv(
 
 // One name per install, never a fallback to the other: a fallback would read a plain cookie a sibling host planted.
 func SessionCookieName() string {
-	return CookieName(dataconstants.CookieSession)
+	return CookieName(constants.CookieSession)
 }
 
 // The name a cookie of this install goes by: prefixed like the session's, so no sibling host plants it either.
 func CookieName(name string) string {
-	if hostOnly, err := strconv.ParseBool(os.Getenv(dataconstants.EnvSessionCookieHostPrefix)); err == nil && hostOnly {
-		return dataconstants.CookieSessionHostPrefix + name
+	if hostOnly, err := strconv.ParseBool(os.Getenv(constants.EnvSessionCookieHostPrefix)); err == nil && hostOnly {
+		return constants.CookieSessionHostPrefix + name
 	}
 	return name
 }

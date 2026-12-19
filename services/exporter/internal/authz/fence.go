@@ -4,10 +4,9 @@ import (
 	"errors"
 	"net/http"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/response"
 	pin "github.com/telark/telark/services/exporter/internal/bootstrap"
 )
 
@@ -28,17 +27,17 @@ func fenced(
 	w http.ResponseWriter, r *http.Request, userID string, admit func(string, authdata.Stamp) (func(), error),
 ) (release func(), ok bool) {
 	release, err := admit(userID, authdata.Stamp{
-		Generation: r.Header.Get(dataconstants.HeaderAuthGeneration),
-		Link:       r.Header.Get(dataconstants.HeaderAuthLink),
+		Generation: r.Header.Get(constants.HeaderAuthGeneration),
+		Link:       r.Header.Get(constants.HeaderAuthLink),
 	})
 	switch {
 	case err == nil:
 		return release, true
 	case errors.Is(err, pin.ErrFrozen), errors.Is(err, pin.ErrStale), errors.Is(err, pin.ErrUnsigned),
 		errors.Is(err, pin.ErrDeviceBound):
-		responseutils.SendResponse(w, http.StatusConflict, response.OperationError, err.Error(), nil)
+		response.SendResponse(w, http.StatusConflict, response.OperationError, err.Error(), nil)
 	default:
-		responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
+		response.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
 	}
 	return nil, false
 }

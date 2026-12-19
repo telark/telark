@@ -5,14 +5,15 @@ import (
 	"net/http"
 	"time"
 
-	roleresource "github.com/telark/telark/internal/data/resources/role"
+	"github.com/telark/telark/internal/api/logger"
+	roleresource "github.com/telark/telark/internal/api/resources/role"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
 	"github.com/telark/telark/services/auth/internal/helpers/shared"
 )
 
-var lg = constants.GetLogger(constants.LoggerPrefixHandler)
+var lg = logger.GetLogger(constants.LoggerPrefixHandler)
 
 func GetPermissions(w http.ResponseWriter, r *http.Request) {
 	userID, err := authhelper.ValidateSessionFromRequest(r)

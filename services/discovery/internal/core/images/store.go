@@ -9,7 +9,7 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
@@ -179,6 +179,7 @@ func (c *Collector) syncRepositories(ctx context.Context, agg *aggregate, st *pa
 		if !w.sync(ctx, &h, st.retention) {
 			return
 		}
+		st.addRunning(repository, versions, desired)
 		row, field := st.summarize(repository, agg.repos[repository], st.kept(storedSum)[repository], versions)
 		rows, oldest = append(rows, row), append(oldest, field)
 		st.pushHistory(ctx, w, repository)
@@ -268,9 +269,9 @@ func (c *Collector) pruneWorkloads(ctx context.Context, live map[string]bool) er
 	var stale []string
 	pattern := imagedata.WorkloadKeyPrefix + constants.Wildcard
 	iter := c.settings.Redis.Scan(ctx, constants.DefaultInitValue, pattern, constants.ImagesScanCount).Iterator()
-	for iter.Next(ctx) {
-		if !live[iter.Val()] {
-			stale = append(stale, iter.Val())
+	for key := range iter.Vals(ctx) {
+		if !live[key] {
+			stale = append(stale, key)
 		}
 	}
 	if err := iter.Err(); err != nil {

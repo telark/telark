@@ -45,6 +45,8 @@ export const HOME_DASHBOARD_TEXTS = {
     RUNNING: 'Running',
     BEHIND: 'Behind the newest',
     TAG_MOVED: 'Tag moved',
+    // Short on purpose: at 250px the full word pushes "View all" onto a second line.
+    REPOSITORIES: (count: number) => (count === 1 ? 'repo' : 'repos'),
     OFF: 'Image inventory is off.',
     COLLECTING: 'Collecting the first inventory.',
     EMPTY: 'No running pod reported an image yet.',

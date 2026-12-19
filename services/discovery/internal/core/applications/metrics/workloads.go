@@ -1,11 +1,11 @@
 package metrics
 
 import (
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/resources/application"
 	kcoreconstants "github.com/telark/telark/internal/kcore/constants"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	kcoremetrics "github.com/telark/telark/internal/kcore/metrics"
-	"github.com/telark/telark/internal/kcore/resilience/timeout"
+	"github.com/telark/telark/internal/kcore/resilience"
 	"github.com/telark/telark/internal/kcore/resources/workload"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	corev1 "k8s.io/api/core/v1"
@@ -83,7 +83,7 @@ func workloadPods(r application.Resource) ([]corev1.Pod, string) {
 	if err != nil {
 		return nil, constants.EmptyString
 	}
-	ctx, cancel := timeout.ContextWithTimeoutCause(kcoreconstants.PodListTimeout)
+	ctx, cancel := resilience.ContextWithTimeoutCause(kcoreconstants.PodListTimeout)
 	defer cancel()
 	pods, selector, err := workload.ListWorkloadPods(ctx, client, r.Namespace, r.Kind, r.Name)
 	if err != nil {

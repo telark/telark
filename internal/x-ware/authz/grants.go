@@ -6,11 +6,11 @@ import (
 	"strings"
 	"time"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	"github.com/telark/telark/internal/api/constants"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 )
 
 // A host that owns these records reads them directly; one that does not fetches them.
@@ -66,7 +66,7 @@ func CollectGrants(source GrantSource, log Warner, userID string) (Grants, error
 }
 
 func roleIDsFor(source GrantSource, log Warner, user *userdata.User) ([]string, error) {
-	roleIDs := make([]string, dataconstants.DefaultInitValue, len(user.RoleRefs))
+	roleIDs := make([]string, constants.DefaultInitValue, len(user.RoleRefs))
 
 	for _, roleID := range user.RoleRefs {
 		if roleID != nil {
@@ -111,7 +111,7 @@ func applyRole(grants *Grants, source GrantSource, log Warner, roleID string) er
 
 	for _, scope := range role.ScopesAndPermissions {
 		MergeLevel(grants.Levels, scope.Scope, scope.Level)
-		if scope.Rules != nil && len(*scope.Rules) > dataconstants.DefaultInitValue {
+		if scope.Rules != nil && len(*scope.Rules) > constants.DefaultInitValue {
 			for _, rule := range *scope.Rules {
 				grants.Denied[scope.Scope] = append(grants.Denied[scope.Scope], strings.ToLower(rule))
 			}

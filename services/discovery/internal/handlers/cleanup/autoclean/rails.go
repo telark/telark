@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
@@ -147,12 +147,8 @@ func railRedisKeyAbsent(
 	return pass(railName)
 }
 
-func railNoForceSync(ctx context.Context, rdb redis.Cmdable, appName string) railResult {
-	if r := railRedisKeyAbsent(ctx, rdb, constants.RailNoForceSync, constants.KeyPrefixLockApp+appName); !r.pass {
-		return r
-	}
-	return railRedisKeyAbsent(ctx, rdb, constants.RailNoForceSync,
-		constants.ForceSyncDedupKeyPrefix+appName)
+func railNoAppLock(ctx context.Context, rdb redis.Cmdable, appName string) railResult {
+	return railRedisKeyAbsent(ctx, rdb, constants.RailNoAppLock, constants.KeyPrefixLockApp+appName)
 }
 
 func railNoCoalesceBuffer(ctx context.Context, rdb redis.Cmdable, appName string) railResult {

@@ -1,7 +1,7 @@
 import { DROPDOWN_EMPTY } from '../../../../constants';
 
 // One flag a line, as a shell reads it: the block stays narrow and the copy runs as is.
-const HELM_UPGRADE =
+export const HELM_UPGRADE =
   'helm upgrade telark oci://ghcr.io/telark/charts/telark -n telark \\\n  --reset-then-reuse-values \\\n  --set ';
 
 // The command block's root class; its parts are styled from it in commandHint.css.
@@ -97,6 +97,12 @@ export const INSIGHTS_GOVERNANCE_CONSTANTS = {
       ready: 'Ready',
     },
     CLI_HINT_TEXT: 'Enable the runtime',
+    NOT_INSTALLED_TITLE: 'The analyzer is not installed',
+    NOT_INSTALLED_COMMAND_TEXT: 'Install the analyzer',
+    NOT_INSTALLED_HELM_COMMAND: `${HELM_UPGRADE}services.analyzer.enabled=true \\
+  --set ollama.enabled=true`,
+    NOT_INSTALLED_HINT:
+      'Insights need the analyzer. Install it with the telark CLI, then turn Insights on here.',
     CLI_HINT_COMMAND: 'telark insights enable',
     COMMAND_TABS: { CLI: 'telark CLI', HELM: 'Helm' },
     HELM_HINT_COMMAND: `${HELM_UPGRADE}ollama.enabled=true`,
@@ -126,7 +132,8 @@ export const INSIGHTS_GOVERNANCE_CONSTANTS = {
       'You do not have permission to edit snapshot storage settings',
     CONTROL_AI_INSIGHTS_PERMISSION_DENIED: 'You do not have permission to manage Insights settings',
     SNAPSHOT_STORAGE_TITLE: 'Snapshot storage',
-    SNAPSHOT_STORAGE_DESCRIPTION: 'Storage usage and retention controls for snapshots.',
+    SNAPSHOT_STORAGE_DESCRIPTION:
+      'Storage usage and retention controls for snapshots, which share one volume with reports.',
     SNAPSHOT_STORAGE_LOADING: 'Loading snapshot storage...',
     SNAPSHOT_STORAGE_NO_ACCESS: 'You do not have permission to view snapshot storage usage',
     SNAPSHOT_STORAGE_CONSUMED: 'Consumed',
@@ -134,7 +141,8 @@ export const INSIGHTS_GOVERNANCE_CONSTANTS = {
     SNAPSHOT_STORAGE_USAGE_LABEL: 'Usage',
     SNAPSHOT_STORAGE_TOTAL_SNAPSHOTS: 'Total snapshots',
     REPORT_STORAGE_TITLE: 'Report storage',
-    REPORT_STORAGE_DESCRIPTION: 'Storage usage for protection plan reports.',
+    REPORT_STORAGE_DESCRIPTION:
+      'Storage usage for protection plan reports, which share one volume with snapshots.',
     REPORT_STORAGE_LOADING: 'Loading report storage...',
     REPORT_STORAGE_NO_ACCESS: 'You do not have permission to view report storage usage',
     REPORT_STORAGE_TOTAL_REPORTS: 'Total reports',

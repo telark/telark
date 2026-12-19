@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from analysis import insights, messages  # noqa: E402
 from analysis import recommendations as R  # noqa: E402
+from analysis.review import Scan  # noqa: E402
 from core.constants import RECOMMENDATION_TEXT, RFC3339_FORMAT  # noqa: E402
 from core.models import AppInsights, Insight  # noqa: E402
 from specs import (  # noqa: E402
@@ -336,6 +337,17 @@ CASES = {
     "images.memory_improvement": (lambda: _compared(memory=_verdict("lower", "medium", 120 * MI, 100 * MI, -16.67)),
                                   lambda: _compared(memory=_verdict("higher")),
                                   lambda: _compared(memory=_verdict("lower", "low"))),
+    "images.critical_vulnerabilities": (lambda: _scanned({NEW_DIGEST: _scan(3, 1, 2)}),
+                                        lambda: _scanned({NEW_DIGEST: _scan(0, 1)}),
+                                        lambda: _scanned({NEW_DIGEST: _scan(3, 1, 0)})),
+    "images.version_adds_vulnerabilities": (
+        lambda: _scanned({OLD_DIGEST: _scan(), NEW_DIGEST: _scan(0, 1)}, _changed()),
+        lambda: _scanned({OLD_DIGEST: _scan(2, 1), NEW_DIGEST: _scan(1, 1)}, _changed()),
+        lambda: _scanned({OLD_DIGEST: _scan(), NEW_DIGEST: _scan(0, 1)}, _changed(days=8))),
+    "images.safer_version_in_cluster": (
+        lambda: _scanned({NEW_DIGEST: _scan(2, 5), OTHER_DIGEST: _scan(0, 5)}, versions=[_running()]),
+        lambda: _scanned({NEW_DIGEST: _scan(2, 5), OTHER_DIGEST: _scan(2, 5)}, versions=[_running()]),
+        lambda: _scanned({NEW_DIGEST: _scan(2, 5), OTHER_DIGEST: _scan(0, 6)}, versions=[_running()])),
 }
 
 
@@ -404,6 +416,30 @@ def _imaged(*records):
     return inputs
 
 
+OTHER_DIGEST = "sha256:" + "d" * 64
+
+
+def _scan(critical=0, high=0, fixable=0, db=500, eol=False):
+    return Scan(critical, high, fixable, db, eol)
+
+
+def _changed(days=2, **over):
+    return _record(**{"prevDigest": OLD_DIGEST, "changedAt": int((NOW - timedelta(days=days)).timestamp()), **over})
+
+
+def _running(digest=OTHER_DIGEST, tags=("1.29",)):
+    return {"digest": digest, "tags": tags if tags is None else list(tags)}
+
+
+def _scanned(scans, *records, versions=()):
+    """The hardened base with its image records, the scans by digest and its repository's running versions."""
+    inputs = _imaged(*(records or (_record(),)))
+    inputs.complete.add("V")
+    inputs.scans = scans
+    inputs.versions = {_record()["repository"]: list(versions)}
+    return inputs
+
+
 def _verdict(outcome="same", confidence="high", a=100 * MI, b=120 * MI, change=20.0):
     return {"outcome": outcome, "confidence": confidence, "a": a, "b": b, "changePercent": change, "reasons": []}
 
@@ -448,6 +484,8 @@ V1_RULES = sorted([
     "images.tag_moved", "images.version_behind_in_cluster",
     # FEAT-14d
     "images.restart_regression", "images.memory_regression", "images.memory_improvement",
+    # FEAT-14c
+    "images.critical_vulnerabilities", "images.version_adds_vulnerabilities", "images.safer_version_in_cluster",
 ])
 
 
@@ -455,11 +493,11 @@ def _reasons(inputs):
     return {f.reason for f in R.evaluate(inputs, NOW)[0]}
 
 
-def test_registry_has_exactly_the_65_v1_rules():
-    assert len(V1_RULES) == 65
+def test_registry_has_exactly_the_68_v1_rules():
+    assert len(V1_RULES) == 68
     assert V1_RULES == sorted(R.RULES) == sorted(RECOMMENDATION_TEXT) == sorted(CASES)
     for reason, rule in R.RULES.items():
-        assert rule.families <= {"W", "S", "P", "H", "N", "U", "A", "D", "X", "I"}, reason
+        assert rule.families <= {"W", "S", "P", "H", "N", "U", "A", "D", "X", "I", "V"}, reason
         assert rule.families, reason
         assert reason.partition(".")[0] in {"reliability", "resources", "scaling", "security", "images", "config",
                                             "networking", "change_risk", "protection", "consistency"}
@@ -471,12 +509,17 @@ def test_positive_exact(reason):
     found = [f for f in findings if f.reason == reason]
     assert found, reason
     f = found[0]
-    assert (reason, f.namespace, f.key) in evaluated and f.kind == reason.partition(".")[0]
+    assert (reason, f.namespace, f.key) in evaluated
+    assert f.kind == reason.partition(".")[0]
     # The rendered text is complete: every placeholder is a param (or derived from one).
     title, summary = messages.render_recommendation(reason, f.params)
-    assert title and summary and "{" not in title + summary, (reason, summary)
-    assert all(len(v) <= 120 for v in f.params.values()) and len(f.params) <= 16
-    assert 1 <= len(f.evidence) <= 4 and all(e.type and e.ref for e in f.evidence)
+    assert title, (reason, summary)
+    assert summary, (reason, summary)
+    assert "{" not in title + summary, (reason, summary)
+    assert all(len(v) <= 120 for v in f.params.values())
+    assert len(f.params) <= 16
+    assert 1 <= len(f.evidence) <= 4
+    assert all(e.type and e.ref for e in f.evidence)
 
 
 @pytest.mark.parametrize("reason", sorted(CASES))
@@ -613,8 +656,11 @@ def test_paused_deployment_is_info():
 
 def test_suggestions_rounded_and_floored():
     f = _one(used(10, 60 * MI), "resources.memory_near_limit")
-    assert f.params["limit"] == "64Mi" and f.params["usage"] == "60Mi" and f.params["samples"] == "13"
-    assert f.params["suggested"] == "80Mi" and f.key == "deployment/web#app/memory"
+    assert f.params["limit"] == "64Mi"
+    assert f.params["usage"] == "60Mi"
+    assert f.params["samples"] == "13"
+    assert f.params["suggested"] == "80Mi"
+    assert f.key == "deployment/web#app/memory"
     f = _one(used(10, 20 * MI, resources=BIG), "resources.overprovisioned")
     assert f.params["suggested"] in ("16Mi", "32Mi", "10m", "20m")
     over = {g.key: g.params["suggested"] for g in R.evaluate(used(10, 20 * MI, resources=BIG), NOW)[0]
@@ -623,7 +669,8 @@ def test_suggestions_rounded_and_floored():
     for p95, step in ((7, 10), (101, 10), (17 * MI, 16 * MI)):
         resource = "cpu" if step == 10 else "memory"
         value = R._suggest(p95, 1.2, resource)
-        assert value % step == 0 and value >= p95 * 1.1
+        assert value % step == 0
+        assert value >= p95 * 1.1
     under = {g.key: g.severity for g in R.evaluate(used(95, 60 * MI), NOW)[0] if g.reason == "resources.underprovisioned"}
     assert under == {"deployment/web#app/cpu": "info", "deployment/web#app/memory": "warning"}
 
@@ -699,12 +746,14 @@ def test_daemonset_severity_downgrades():
     inputs = ds(hostPID=True, volumes=[{"name": "host", "hostPath": {"path": "/proc"}}])
     severities = {f.reason: f.severity for f in R.evaluate(inputs, NOW)[0]}
     assert severities["security.privileged"] == "warning"
-    assert severities["security.host_namespaces"] == "info" and severities["security.host_path"] == "info"
+    assert severities["security.host_namespaces"] == "info"
+    assert severities["security.host_path"] == "info"
     assert severities["security.host_port"] == "info"
     # DaemonSets are skipped by the replica rules.
     assert not {"reliability.single_replica", "reliability.no_pdb"} & set(severities)
     host = _one(build([workload(hostNetwork=True, hostIPC=True)]), "security.host_namespaces")
-    assert host.params["namespaces"] == "network and IPC namespaces" and host.severity == "warning"
+    assert host.params["namespaces"] == "network and IPC namespaces"
+    assert host.severity == "warning"
 
 
 def test_protection_skipped_when_plans_unavailable():
@@ -826,14 +875,16 @@ def test_render_recommendation_modes_and_caps():
         "workload": "web", "containers": "app", "mode": "unverified"})
     assert summary == "Container app of web does not enforce a non-root user; it runs as root if the image does."
     title, summary = messages.render_recommendation("reliability.single_replica", {"workload": "w" * 200})
-    assert len(title) <= 120 and len(summary) <= 400
+    assert len(title) <= 120
+    assert len(summary) <= 400
 
 
 def test_findings_most_severe_first():
     inputs = sc_without("allowPrivilegeEscalation", "readOnlyRootFilesystem", privileged=True)
     severities = [f.severity for f in R.evaluate(inputs, NOW)[0]]
     ranks = {"critical": 2, "warning": 1, "info": 0}
-    assert severities == sorted(severities, key=lambda s: -ranks[s]) and severities[0] == "critical"
+    assert severities == sorted(severities, key=lambda s: -ranks[s])
+    assert severities[0] == "critical"
 
 
 def test_complete_set_constant():
@@ -904,6 +955,81 @@ def test_image_rules_resolve_a_workload_without_records():
     del inputs.images[(NS, SUBJECT)]
     assert _image_finding(inputs, "images.tag_moved") is None
     assert _image_finding(inputs, "images.version_behind_in_cluster") is None
+
+
+SCAN_RULES = ("images.critical_vulnerabilities", "images.version_adds_vulnerabilities", "images.safer_version_in_cluster")
+
+
+def _evaluated_scan_rules(inputs):
+    findings, evaluated = R.evaluate(inputs, NOW)
+    assert not [f for f in findings if f.reason in SCAN_RULES]
+    return {reason for reason, _, _ in evaluated if reason in SCAN_RULES}
+
+
+def test_critical_vulnerabilities_states_the_worst_container():
+    inputs = _scanned({NEW_DIGEST: _scan(4, 0, 1), OTHER_DIGEST: _scan(3, 0, 3)}, _record(),
+                      _record("sidecar", digest=OTHER_DIGEST, image="quay.io/team/proxy:2"),
+                      _record("pending", digest=OLD_DIGEST))
+    f = _image_finding(inputs, "images.critical_vulnerabilities")
+    assert (f.severity, f.confidence) == ("warning", "high")
+    assert f.params == {"workload": "web", "namespace": NS, "containers": "app, sidecar",
+                        "image": "quay.io/team/proxy:2", "critical": "3"}
+
+
+def test_version_adds_vulnerabilities_states_both_counts():
+    inputs = _scanned({OLD_DIGEST: _scan(1, 9), NEW_DIGEST: _scan(2, 4), OTHER_DIGEST: _scan(1, 11)},
+                      _changed(), _changed(container="sidecar", digest=OTHER_DIGEST))
+    f = _image_finding(inputs, "images.version_adds_vulnerabilities")
+    assert (f.severity, f.confidence) == ("warning", "high")
+    assert f.params == {"workload": "web", "namespace": NS, "containers": "app, sidecar", "from": "a" * 12,
+                        "to": "b" * 12, "criticalBefore": "1", "highBefore": "9", "critical": "2", "high": "4"}
+
+
+def test_safer_version_names_the_version_with_the_fewest_findings():
+    third = "sha256:" + "c" * 64
+    inputs = _scanned({NEW_DIGEST: _scan(2, 5), OTHER_DIGEST: _scan(1, 0), third: _scan(0, 3), OLD_DIGEST: _scan(eol=True)},
+                      _record(), _record("pending", digest="sha256:none"),
+                      versions=[_running(NEW_DIGEST), _running(), _running(third, ["1.27", "1.30"]),
+                                _running(OLD_DIGEST), _running("sha256:none")])
+    f = _image_finding(inputs, "images.safer_version_in_cluster")
+    assert (f.severity, f.confidence) == ("info", "medium")
+    assert f.params == {"workload": "web", "namespace": NS, "containers": "app", "version": "1.27", "critical": "2",
+                        "high": "5", "saferVersion": "1.30", "saferCritical": "0", "saferHigh": "3"}
+
+
+@pytest.mark.parametrize(("tag", "tags", "version", "safer"), [
+    ("1.27", ["1.27"], "1.27", "d" * 12),  # the same tag on another build names nothing
+    ("", None, "b" * 12, "d" * 12),
+    ("", ["1.29"], "b" * 12, "1.29"),
+])
+def test_safer_version_falls_back_to_the_digest(tag, tags, version, safer):
+    inputs = _scanned({NEW_DIGEST: _scan(1), OTHER_DIGEST: _scan()}, _record(tag=tag), versions=[_running(tags=tags)])
+    f = _image_finding(inputs, "images.safer_version_in_cluster")
+    assert (f.params["version"], f.params["saferVersion"]) == (version, safer)
+
+
+def test_a_version_without_a_scan_neither_finds_nor_resolves():
+    assert _evaluated_scan_rules(_scanned({}, _changed())) == set()
+    # The current version is scanned, the one before is not: only the comparison stays open.
+    assert _evaluated_scan_rules(_scanned({NEW_DIGEST: _scan()}, _changed())) == set(SCAN_RULES) - {SCAN_RULES[1]}
+    # A local build has no digest.
+    assert _evaluated_scan_rules(_scanned({NEW_DIGEST: _scan()}, _record(digest=None))) == {SCAN_RULES[1]}
+
+
+def test_counts_of_two_databases_are_not_compared():
+    scans = {OLD_DIGEST: _scan(db=400), NEW_DIGEST: _scan(0, 9), OTHER_DIGEST: _scan(db=400)}
+    assert _evaluated_scan_rules(_scanned(scans, _changed(), versions=[_running()])) == {SCAN_RULES[0]}
+
+
+def test_an_end_of_life_distribution_is_no_baseline():
+    scans = {OLD_DIGEST: _scan(eol=True), NEW_DIGEST: _scan(0, 9)}
+    assert _evaluated_scan_rules(_scanned(scans, _changed())) == set(SCAN_RULES)
+
+
+def test_scan_rules_are_silent_without_the_scans_family():
+    inputs = _scanned({NEW_DIGEST: _scan(3, 1, 2)})
+    inputs.complete.discard("V")
+    assert _evaluated_scan_rules(inputs) == set()
 
 
 def test_version_change_states_the_container_that_changed_most():

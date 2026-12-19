@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -17,10 +20,29 @@ import (
 	chartv2 "helm.sh/helm/v4/pkg/chart/v2"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"helm.sh/helm/v4/pkg/registry"
+	"oras.land/oras-go/v2/registry/remote/auth"
+	"oras.land/oras-go/v2/registry/remote/errcode"
 )
 
 func newRegistry() (*registry.Client, error) {
 	return registry.NewClient(registry.ClientOptEnableCache(true), registry.ClientOptWriter(io.Discard))
+}
+
+// ghcr.io refuses a stale saved login even for a public chart, so a refused client drops its login for good.
+func fetch[T any](client *registry.Client, request func() (T, error)) (T, error) {
+	result, err := request()
+	var answer *errcode.ErrorResponse
+	if !errors.As(err, &answer) || (answer.StatusCode != http.StatusUnauthorized && answer.StatusCode != http.StatusForbidden) {
+		return result, err
+	}
+	registry.ClientOptAuthorizer(auth.Client{
+		Client: &http.Client{Transport: registry.NewTransport(false)}, Cache: auth.NewCache(),
+	})(client)
+	result, err = request()
+	if err != nil {
+		return result, fmt.Errorf(constants.ErrRegistryRefused, err, answer.StatusCode)
+	}
+	return result, nil
 }
 
 // A registry chart is verified by the digest it was pulled at, so what runs is what was signed.
@@ -33,7 +55,7 @@ func (s source) chart(ctx context.Context) (*chartv2.Chart, check.Result, error)
 		return chart, check.Warn(constants.CheckSignature, fmt.Sprintf(constants.MsgSignatureSkipped, s.directory)), dependencies(chart, s.directory)
 	}
 	ref := constants.ChartRepository + constants.ChartTagSeparator + s.version
-	pulled, err := s.registry.Pull(ref)
+	pulled, err := fetch(s.registry, func() (*registry.PullResult, error) { return s.registry.Pull(ref) })
 	if err != nil {
 		return nil, check.Result{}, fmt.Errorf(constants.ErrPullChart, ref, err)
 	}
@@ -41,7 +63,11 @@ func (s source) chart(ctx context.Context) (*chartv2.Chart, check.Result, error)
 	if err != nil {
 		return nil, check.Result{}, fmt.Errorf(constants.ErrLoadChart, ref, err)
 	}
-	return chart, verify(ctx, pulled.Manifest.Digest, chart.Metadata.Version), nil
+	// The signature only proves the version inside the chart, so an older signed chart could be served under this tag.
+	if chart.Metadata.Version != s.version {
+		return nil, check.Result{}, fmt.Errorf(constants.ErrChartVersion, ref, chart.Metadata.Version)
+	}
+	return chart, verify(ctx, pulled.Manifest.Digest, s.version), nil
 }
 
 // A checkout without make deps lacks its subcharts, and installing it would delete theirs from the release.
@@ -83,9 +109,16 @@ func verify(ctx context.Context, digest, version string) check.Result {
 	if _, err := exec.LookPath(constants.CosignCommand); err != nil {
 		return check.Warn(constants.CheckSignature, constants.MsgSignatureNoCosign)
 	}
+	// The chart is public, and a stale saved login would fail the check: cosign gets an empty Docker configuration.
+	noLogin, err := os.MkdirTemp(constants.EmptyString, constants.CosignConfigPattern)
+	if err != nil {
+		return check.Fail(constants.CheckSignature, fmt.Sprintf(constants.MsgSignatureInvalid, err))
+	}
+	defer func() { _ = os.RemoveAll(noLogin) }()
 	var stderr bytes.Buffer
 	command := exec.CommandContext(ctx, constants.CosignCommand, constants.CosignVerify, ref,
 		constants.CosignIdentityFlag, fmt.Sprintf(constants.CosignIdentity, version), constants.CosignIssuerFlag, constants.CosignIssuer)
+	command.Env = append(os.Environ(), constants.DockerConfigVariable+noLogin)
 	command.Stderr = &stderr
 	if err := command.Run(); err != nil {
 		return check.Fail(constants.CheckSignature, fmt.Sprintf(constants.MsgSignatureInvalid, cmp.Or(lastLine(stderr.String()), err.Error())))

@@ -31,6 +31,7 @@ import {
   IMAGES_CONFIG,
   IMAGES_TEXTS as T,
 } from '../constants/images';
+import { SCAN_TEXTS, SEVERITIES } from '../constants/scan';
 import { useImages } from '../hooks/useImages';
 import { useImagesView } from '../hooks/useImagesView';
 import type { ImageInventory, RepositorySummary } from '../models/images';
@@ -45,6 +46,7 @@ import {
   applicationsOf,
   filterRepositories,
   imageDetailsRoute,
+  imageDetailsState,
   namespacesOf,
 } from '../utils/images';
 
@@ -160,10 +162,12 @@ const ImagesPage: React.FC = memo(() => {
     setCurrentPage(1);
   }, []);
   const openDetails = useCallback(
-    (row: RepositorySummary) => navigate(imageDetailsRoute(row.repository)),
+    ({ repository }: RepositorySummary) =>
+      navigate(imageDetailsRoute(repository), { state: imageDetailsState(repository) }),
     [navigate],
   );
 
+  const withScans = inventory?.scanning?.available === true && inventory.scanning.enabled;
   const filterFields: FilterField[] = useMemo(
     () => [
       {
@@ -181,6 +185,20 @@ const ImagesPage: React.FC = memo(() => {
           label: appLabel(app),
         })),
       },
+      // Nothing to filter on while no version carries a scan.
+      ...(withScans
+        ? [
+            {
+              key: IMAGE_FILTER_KEYS.SEVERITY,
+              label: T.FILTER.BY_SEVERITY,
+              type: 'multiSelect' as const,
+              multiSelectOptions: SEVERITIES.map((s) => ({
+                value: SCAN_TEXTS.SEVERITY[s],
+                label: SCAN_TEXTS.SEVERITY[s],
+              })),
+            },
+          ]
+        : []),
       {
         key: IMAGE_FILTER_KEYS.TAG_MOVED,
         label: T.FILTER.BY_TAG_MOVED,
@@ -191,7 +209,7 @@ const ImagesPage: React.FC = memo(() => {
         })),
       },
     ],
-    [rows],
+    [rows, withScans],
   );
   const chips = useMemo(
     () => splitFilterChips(buildFilterChips(filters, IMAGE_FILTER_DEFAULTS)),
@@ -204,13 +222,16 @@ const ImagesPage: React.FC = memo(() => {
       buildImageColumns(
         // The sort always has a key: it starts on the repository and a header click only swaps it.
         { activeSortKey: String(sortKey), sortOrder, onSort: handleSort },
-        fittingImageColumns(width, withHealth),
+        fittingImageColumns(width, withHealth, withScans),
       ),
-    [sortKey, sortOrder, handleSort, width, withHealth],
+    [sortKey, sortOrder, handleSort, width, withHealth, withScans],
   );
   const cards = useMemo(
-    () => (view === 'packages' ? <ImageCards rows={pageRows} onOpen={openDetails} /> : undefined),
-    [view, pageRows, openDetails],
+    () =>
+      view === 'packages' ? (
+        <ImageCards rows={pageRows} withScans={withScans} onOpen={openDetails} />
+      ) : undefined,
+    [view, pageRows, openDetails, withScans],
   );
 
   const stateCopy = stateCopyOf(inventory);

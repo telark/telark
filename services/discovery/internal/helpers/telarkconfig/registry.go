@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	cfgclient "github.com/telark/telark/internal/rest/clients/config"
+	cfgclient "github.com/telark/telark/internal/api/clients/config"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 

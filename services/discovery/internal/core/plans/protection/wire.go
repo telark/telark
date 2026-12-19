@@ -31,8 +31,7 @@ func BuildService(kubeClient *kubernetes.Clientset, rdb *redis.Client, logger Lo
 	exporter := clients.NewProtectionPlanClient()
 
 	// Own client budget: the checkpoint burst on leadership must never starve the applier.
-	qps, burst := dconfig.RollbackK8sClientRateLimit()
-	reportsDyn, err := kcorek8s.NewDynamicClientWithRateLimit(qps, burst)
+	reportsDyn, err := kcorek8s.NewDynamicClientWithRateLimit(constants.RollbackK8sClientQPS, constants.RollbackK8sClientBurst)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +46,17 @@ func BuildService(kubeClient *kubernetes.Clientset, rdb *redis.Client, logger Lo
 		Requirement: discoveryauthz.ApprovePlanRequirement(),
 		Logger:      logger,
 	}
-	svc := NewService(applier, resolver, exporter, dyn, ListClusterNamespaces, gen, logger, notifier)
+	svc := NewService(ServiceDeps{
+		Applier:        applier,
+		ResolveApps:    resolver,
+		Exporter:       exporter,
+		Dyn:            dyn,
+		ListNamespaces: ListClusterNamespaces,
+		Reports:        gen,
+		Logger:         logger,
+		Notifier:       notifier,
+		Presence:       protpolicies.NewPresence(kubeClient.Discovery()),
+	})
 	svc.environments = clients.NewCategoryClient().PlanEnvironmentRefs
 	if rdb != nil {
 		svc.names = NewNameLocks(xwareredis.NewLockClient(rdb))

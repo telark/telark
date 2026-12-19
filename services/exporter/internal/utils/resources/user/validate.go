@@ -4,11 +4,10 @@ import (
 	"errors"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	userdata "github.com/telark/telark/internal/data/resources/user"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	userdata "github.com/telark/telark/internal/api/resources/user"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	resourcesshared "github.com/telark/telark/services/exporter/internal/utils/resources/shared"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
@@ -138,7 +137,7 @@ func ValidateAndPrepareUser(user *userdata.User, w http.ResponseWriter) error {
 		constants.UserIDConfig,
 	)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,

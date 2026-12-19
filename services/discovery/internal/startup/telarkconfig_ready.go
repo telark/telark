@@ -6,7 +6,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	cfgclient "github.com/telark/telark/internal/rest/clients/config"
+	cfgclient "github.com/telark/telark/internal/api/clients/config"
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
@@ -29,7 +30,7 @@ func WaitForTelarkConfigReady(ctx context.Context) bool {
 }
 
 func waitUntilTelarkConfigReady(ctx context.Context) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	loggedUnreachable := false
 	for {
 		if ctx.Err() != nil {

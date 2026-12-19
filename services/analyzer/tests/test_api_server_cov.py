@@ -116,19 +116,22 @@ def test_live_always_200():
     fake = FakeRedis()
     fake.ping_error = RedisConnectionError("down")
     r = TestClient(A.create_app(fake)).get(STATUS_LIVE_PATH)
-    assert r.status_code == 200 and r.json() == {"status": "alive", "service": "analyzer-service"}
+    assert r.status_code == 200
+    assert r.json() == {"status": "alive", "service": "analyzer-service"}
 
 
 def test_ready_200_when_redis_answers():
     r = TestClient(A.create_app(FakeRedis())).get(STATUS_READY_PATH)
-    assert r.status_code == 200 and r.json() == {"status": "ready", "service": "analyzer-service"}
+    assert r.status_code == 200
+    assert r.json() == {"status": "ready", "service": "analyzer-service"}
 
 
 def test_ready_503_when_ping_fails():
     fake = FakeRedis()
     fake.ping_error = RedisConnectionError("down")
     r = TestClient(A.create_app(fake)).get(STATUS_READY_PATH)
-    assert r.status_code == 503 and r.json()["status"] == "not_ready"
+    assert r.status_code == 503
+    assert r.json()["status"] == "not_ready"
 
 
 def test_ready_503_when_ping_hangs(monkeypatch):
@@ -233,7 +236,8 @@ def test_denyable_rule_blocks_owner(monkeypatch):
 def test_errors_use_the_envelope(monkeypatch):
     env = _env(monkeypatch)
     r = env.client.post(VALIDATE, json={})
-    assert r.status_code == 400 and r.json() == {"status": 400, "operation": "Error", "data": {"code": "invalid_request"}}
+    assert r.status_code == 400
+    assert r.json() == {"status": 400, "operation": "Error", "data": {"code": "invalid_request"}}
 
     env.api.dependency_overrides.clear()
     r = env.client.post(ANALYZE)
@@ -253,8 +257,10 @@ def test_analyze_disabled_409(monkeypatch):
 def test_analyze_excluded_namespace_404(monkeypatch):
     env = _env(monkeypatch, excluded=[NS])
     r = env.client.post(ANALYZE)
-    assert r.status_code == 404 and _code(r) == "app_not_found"
-    assert env.exporter_calls == [] and _xlen(env) == 0
+    assert r.status_code == 404
+    assert _code(r) == "app_not_found"
+    assert env.exporter_calls == []
+    assert _xlen(env) == 0
 
 
 @pytest.mark.parametrize("path, app, state, status, code", [
@@ -270,8 +276,10 @@ def test_analyze_excluded_namespace_404(monkeypatch):
 def test_analyze_rejects(monkeypatch, path, app, state, status, code):
     env = _env(monkeypatch, app=app, state=state)
     r = env.client.post(path)
-    assert r.status_code == status and _code(r) == code
-    assert _xlen(env) == 0 and _doc(env).version == 0
+    assert r.status_code == status
+    assert _code(r) == code
+    assert _xlen(env) == 0
+    assert _doc(env).version == 0
 
 
 @pytest.mark.parametrize("state", ["absent", "unreachable", "model_missing", "pulling", "unsupported"])
@@ -279,14 +287,16 @@ def test_analyze_fast_mode_accepts_unready_runtime(monkeypatch, state):
     # Rules need no model: the run writes rule cards and narrates only once the runtime is ready.
     env = _env(monkeypatch, state=state, mode="fast")
     r = env.client.post(ANALYZE)
-    assert r.status_code == 202 and r.json()["data"]["status"] == "queued"
+    assert r.status_code == 202
+    assert r.json()["data"]["status"] == "queued"
     assert _xlen(env) == 1
 
 
 def test_analyze_deep_mode_503_when_unready(monkeypatch):
     env = _env(monkeypatch, state="model_missing", mode="deep")
     r = env.client.post(ANALYZE)
-    assert r.status_code == 503 and _code(r) == "runtime_model_missing"
+    assert r.status_code == 503
+    assert _code(r) == "runtime_model_missing"
     assert _xlen(env) == 0
 
 
@@ -317,10 +327,12 @@ def test_analyze_writes_queued_last_run(monkeypatch):
     run_id = env.client.post(ANALYZE).json()["data"]["runId"]
 
     doc = _doc(env)
-    assert doc.version == 4 and doc.insights == [card]
+    assert doc.version == 4
+    assert doc.insights == [card]
     last = doc.lastRun
     assert (last.status, last.trigger, last.runId) == ("queued", "manual", run_id)
-    assert last.queuedAt and not last.startedAt
+    assert last.queuedAt
+    assert not last.startedAt
 
 
 def test_analyze_queued_even_when_the_stamp_fails(monkeypatch):
@@ -332,15 +344,18 @@ def test_analyze_queued_even_when_the_stamp_fails(monkeypatch):
 
     monkeypatch.setattr(env.state.store, "update", broken)
     r = env.client.post(ANALYZE)
-    assert r.status_code == 202 and r.json()["data"]["status"] == "queued"
-    assert _xlen(env) == 1 and _drain(sub) == []
+    assert r.status_code == 202
+    assert r.json()["data"]["status"] == "queued"
+    assert _xlen(env) == 1
+    assert _drain(sub) == []
 
 
 def test_analyze_cooldown_429(monkeypatch):
     env = _env(monkeypatch)
     assert env.client.post(ANALYZE).status_code == 202
     r = env.client.post(ANALYZE)
-    assert r.status_code == 429 and _code(r) == "cooldown_active"
+    assert r.status_code == 429
+    assert _code(r) == "cooldown_active"
     assert _xlen(env) == 1
 
 
@@ -349,8 +364,10 @@ def test_analyze_queue_full_429(monkeypatch):
     for _ in range(100):
         asyncio.run(env.fake.xadd(STREAM, {"namespace": "x", "name": "y", "trigger": "incident", "generation": "1"}))
     r = env.client.post(ANALYZE)
-    assert r.status_code == 429 and _code(r) == "queue_full"
-    assert _xlen(env) == 100 and _doc(env).version == 0
+    assert r.status_code == 429
+    assert _code(r) == "queue_full"
+    assert _xlen(env) == 100
+    assert _doc(env).version == 0
 
 
 def test_queue_full_counts_backlog_only(monkeypatch):
@@ -381,8 +398,10 @@ def test_analyze_running_202_while_inflight(monkeypatch):
     env = _env(monkeypatch)
     env.fake.store["analyzer:inflight:shop:api"] = "5-1"
     r = env.client.post(ANALYZE)
-    assert r.status_code == 202 and r.json()["data"] == {"runId": "5-1", "status": "running"}
-    assert _xlen(env) == 0 and "analyzer:cooldown:manual:shop:api" not in env.fake.store
+    assert r.status_code == 202
+    assert r.json()["data"] == {"runId": "5-1", "status": "running"}
+    assert _xlen(env) == 0
+    assert "analyzer:cooldown:manual:shop:api" not in env.fake.store
 
 
 def test_analyze_queues_while_a_sweep_review_holds_the_app(monkeypatch):
@@ -390,8 +409,10 @@ def test_analyze_queues_while_a_sweep_review_holds_the_app(monkeypatch):
     env.fake.store["analyzer:inflight:shop:api"] = "review-1790000000000"
     r = env.client.post(ANALYZE)
     # Not the review's id: a real run is queued, and the worker waits for the review to end.
-    assert r.status_code == 202 and r.json()["data"]["status"] == "queued"
-    assert r.json()["data"]["runId"] != "review-1790000000000" and _xlen(env) == 1
+    assert r.status_code == 202
+    assert r.json()["data"]["status"] == "queued"
+    assert r.json()["data"]["runId"] != "review-1790000000000"
+    assert _xlen(env) == 1
 
 
 def test_analyze_storage_unavailable_503(monkeypatch):
@@ -402,7 +423,8 @@ def test_analyze_storage_unavailable_503(monkeypatch):
 
     monkeypatch.setattr(env.fake, "xlen", down)
     r = env.client.post(ANALYZE)
-    assert r.status_code == 503 and _code(r) == "storage_unavailable"
+    assert r.status_code == 503
+    assert _code(r) == "storage_unavailable"
 
 
 # ---- runtime, validate, pull ---------------------------------------------------------
@@ -427,11 +449,14 @@ def test_validate_codes(monkeypatch):
     env = _env(monkeypatch)
 
     r = env.client.post(VALIDATE, json={"model": "Bad Name"})
-    assert r.status_code == 400 and _code(r) == "invalid_model_name"
+    assert r.status_code == 400
+    assert _code(r) == "invalid_model_name"
 
     r = env.client.post(VALIDATE, json={"model": "qwen2.5:3b"})
-    assert r.status_code == 404 and _code(r) == "model_not_installed"
-    assert r.json()["data"]["license"] == "Qwen Research (non-commercial)" and r.json()["data"]["warning"]
+    assert r.status_code == 404
+    assert _code(r) == "model_not_installed"
+    assert r.json()["data"]["license"] == "Qwen Research (non-commercial)"
+    assert r.json()["data"]["warning"]
 
     r = env.client.post(VALIDATE, json={"model": "qwen3:4b"})
     assert r.status_code == 200
@@ -441,16 +466,19 @@ def test_validate_codes(monkeypatch):
 
     env.ollama.capabilities = ["completion"]
     r = env.client.post(VALIDATE, json={"model": "qwen3:4b"})
-    assert r.status_code == 422 and _code(r) == "model_lacks_tools"
+    assert r.status_code == 422
+    assert _code(r) == "model_lacks_tools"
     assert r.json()["data"]["capabilities"] == ["completion"]
 
     env.ollama.overrides["/api/tags"] = httpx.Response(500, json={"error": "boom"})
     r = env.client.post(VALIDATE, json={"model": "qwen3:4b"})
-    assert r.status_code == 503 and _code(r) == "runtime_unreachable"
+    assert r.status_code == 503
+    assert _code(r) == "runtime_unreachable"
 
     env.ollama.overrides["/api/tags"] = dns_error()
     r = env.client.post(VALIDATE, json={"model": "qwen3:4b"})
-    assert r.status_code == 503 and _code(r) == "runtime_absent"
+    assert r.status_code == 503
+    assert _code(r) == "runtime_absent"
     # validate never changes the runtime state.
     assert env.state.runtime.status.state == "ready"
 
@@ -467,7 +495,8 @@ def test_pull(monkeypatch):
     monkeypatch.setattr(runtime, "start_pull", start_pull)
 
     r = env.client.post(PULL, json={"model": "Bad Name"})
-    assert r.status_code == 400 and _code(r) == "invalid_model_name"
+    assert r.status_code == 400
+    assert _code(r) == "invalid_model_name"
     for model in ("llama3.1:405b", "codestral:22b", "qwen3:4b"):
         r = env.client.post(PULL, json={"model": model})
         assert r.status_code == 400
@@ -475,7 +504,8 @@ def test_pull(monkeypatch):
 
     monkeypatch.setattr(A, "OLLAMA_AUTO_PULL", False)
     r = env.client.post(PULL, json={"model": "qwen2.5:7b"})
-    assert r.status_code == 409 and _code(r) == "auto_pull_disabled"
+    assert r.status_code == 409
+    assert _code(r) == "auto_pull_disabled"
     assert started == []
 
     monkeypatch.setattr(A, "OLLAMA_AUTO_PULL", True)
@@ -534,7 +564,8 @@ def test_pull_while_pulling_returns_the_running_pull(monkeypatch):
 
     env.state.runtime.pull_task = Running()
     r = env.client.post(PULL, json={"model": "qwen2.5:7b"})
-    assert r.status_code == 202 and r.json()["data"]["model"] == "qwen3:4b"
+    assert r.status_code == 202
+    assert r.json()["data"]["model"] == "qwen3:4b"
 
 
 # ---- events ----------------------------------------------------------------------------
@@ -543,7 +574,8 @@ def test_events_route_is_an_sse_stream(monkeypatch):
     resp = asyncio.run(_endpoint(env.api, EVENTS)(apps="a/x, b/y", session_token="t", user_id="u1"))
     assert isinstance(resp, StreamingResponse)
     assert resp.media_type == "text/event-stream"
-    assert resp.headers["x-accel-buffering"] == "no" and resp.headers["cache-control"] == "no-cache"
+    assert resp.headers["x-accel-buffering"] == "no"
+    assert resp.headers["cache-control"] == "no-cache"
     (sub,) = env.state.broadcaster._subs
     assert (sub.apps, sub.user) == ({"a/x"}, "u1")
 
@@ -556,14 +588,16 @@ def test_events_route_caps_streams_per_user_and_rechecks_the_session(monkeypatch
     for _ in range(8):
         assert isinstance(asyncio.run(endpoint(apps="", session_token="t", user_id="u1")), StreamingResponse)
     r = asyncio.run(endpoint(apps="", session_token="t", user_id="u1"))
-    assert r.status_code == 429 and b"too_many_streams" in r.body
+    assert r.status_code == 429
+    assert b"too_many_streams" in r.body
 
     async def revoked(_token):
         raise HTTPException(401, "gone")
 
     monkeypatch.setattr(authz, "_resolve", revoked)
+    recheck = rechecks[0]()
     with pytest.raises(HTTPException) as e:
-        asyncio.run(rechecks[0]())
+        asyncio.run(recheck)
     assert e.value.status_code == 401
 
 
@@ -591,7 +625,8 @@ def test_event_stream_ends_once_the_session_is_refused():
     # Allowed, then an auth outage (the stream stays open), then 403: the stream ends and unsubscribes.
     out, calls, subs = asyncio.run(scenario([None, 503, 403]))
     assert out == [": connected\n\n", 'event: runtime.changed\ndata: {}\n\n', ": ping\n\n"]
-    assert len(calls) == 3 and not subs
+    assert len(calls) == 3
+    assert not subs
 
 
 def test_docs_and_schema_are_not_served():
@@ -631,11 +666,13 @@ def test_session_cookie_and_csrf(monkeypatch):
     env.api.dependency_overrides.clear()
     bare = TestClient(env.api)
     bare.cookies.set("telark_session", "from-cookie")
-    assert bare.get(RUNTIME).status_code == 200 and seen[-1] == "from-cookie"
+    assert bare.get(RUNTIME).status_code == 200
+    assert seen[-1] == "from-cookie"
     assert bare.get(RUNTIME, headers={"X-Session-Token": "from-header"}).status_code == 200
     assert seen[-1] == "from-header"
     refused = bare.post(VALIDATE, json={"model": "qwen3:4b"})
-    assert refused.status_code == 403 and refused.json()["data"]["code"] == "csrf_header_missing"
+    assert refused.status_code == 403
+    assert refused.json()["data"]["code"] == "csrf_header_missing"
     assert bare.post(VALIDATE, json={"model": "qwen3:4b"}, headers={"X-Requested-With": "XMLHttpRequest"}).status_code != 403
     assert bare.post(VALIDATE, json={"model": "qwen3:4b"}, headers={"X-Session-Token": "t"}).status_code != 403
     assert TestClient(env.api).post(VALIDATE, json={"model": "x"}).status_code == 403
@@ -647,7 +684,8 @@ def test_two_session_cookies_count_as_none(monkeypatch):
     env.api.dependency_overrides.clear()
     two = {"Cookie": "telark_session=real; telark_session=planted"}
     refused = TestClient(env.api).get(RUNTIME, headers=two)
-    assert refused.status_code == 401 and refused.json()["data"]["code"] == "session_cookie_duplicate"
+    assert refused.status_code == 401
+    assert refused.json()["data"]["code"] == "session_cookie_duplicate"
     assert TestClient(env.api).get(STATUS_LIVE_PATH, headers=two).status_code == 200
 
 
@@ -664,10 +702,13 @@ def test_host_prefixed_session_cookie(monkeypatch):
     env = _env(monkeypatch, session_cookie="__Host-telark_session")
     env.api.dependency_overrides.clear()
     client = TestClient(env.api)
-    assert client.get(RUNTIME, headers={"Cookie": "__Host-telark_session=host"}).status_code == 200 and seen == ["host"]
-    assert client.get(RUNTIME, headers={"Cookie": "telark_session=plain"}).status_code == 401 and seen == ["host"]
+    assert client.get(RUNTIME, headers={"Cookie": "__Host-telark_session=host"}).status_code == 200
+    assert seen == ["host"]
+    assert client.get(RUNTIME, headers={"Cookie": "telark_session=plain"}).status_code == 401
+    assert seen == ["host"]
     both = {"Cookie": "__Host-telark_session=host; telark_session=planted"}
-    assert client.get(RUNTIME, headers=both).status_code == 200 and seen == ["host", "host"]
+    assert client.get(RUNTIME, headers=both).status_code == 200
+    assert seen == ["host", "host"]
 
 
 def test_session_cookie_name_follows_the_chart(monkeypatch):
@@ -766,13 +807,18 @@ def test_triage_ok_publishes_updated(monkeypatch):
     r = env.client.post(TRIAGE.format("r1"), json={"action": "dismiss"})
     assert r.status_code == 200
     card = r.json()["data"]
-    assert card["id"] == "r1" and card["triage"]["state"] == "dismissed" and card["triage"]["by"] == "u1"
+    assert card["id"] == "r1"
+    assert card["triage"]["state"] == "dismissed"
+    assert card["triage"]["by"] == "u1"
     doc = _doc(env)
-    assert doc.version == 6 and doc.insights[0].triage.state == "dismissed"
+    assert doc.version == 6
+    assert doc.insights[0].triage.state == "dismissed"
     assert _drain(env.sub) == [("insight.updated", {"id": "r1", "version": 6, "status": "open", "app": "shop/api"})]
     # The same action again changes nothing: 200, no write, no event.
     r = env.client.post(TRIAGE.format("r1"), json={"action": "dismiss"})
-    assert r.status_code == 200 and _doc(env).version == 6 and _drain(env.sub) == []
+    assert r.status_code == 200
+    assert _doc(env).version == 6
+    assert _drain(env.sub) == []
     # Acknowledge an incident, then reopen it.
     assert env.client.post(TRIAGE.format("i1"), json={"action": "acknowledge"}).json()["data"]["triage"]["state"] == (
         "acknowledged")
@@ -792,7 +838,8 @@ def test_triage_readonly_403(monkeypatch):
 
     monkeypatch.setattr(authz, "_resolve", readonly)
     r = env.client.post(TRIAGE.format("r1"), json={"action": "dismiss"}, headers={"X-Session-Token": "t"})
-    assert r.status_code == 403 and _doc(env).insights[0].triage is None
+    assert r.status_code == 403
+    assert _doc(env).insights[0].triage is None
 
     async def contributor(_token):
         return "u3", [{"status": "Active", "isExpired": False,
@@ -800,7 +847,8 @@ def test_triage_readonly_403(monkeypatch):
 
     monkeypatch.setattr(authz, "_resolve", contributor)
     r = env.client.post(TRIAGE.format("r1"), json={"action": "dismiss"}, headers={"X-Session-Token": "t"})
-    assert r.status_code == 200 and r.json()["data"]["triage"]["by"] == "u3", "the userID comes from auth-service"
+    assert r.status_code == 200, "the userID comes from auth-service"
+    assert r.json()["data"]["triage"]["by"] == "u3", "the userID comes from auth-service"
 
 
 def test_triage_unknown_id_404(monkeypatch):
@@ -834,7 +882,8 @@ def test_triage_bad_body_400(monkeypatch):
 def test_triage_excluded_namespace_404(monkeypatch):
     env = _triage_env(monkeypatch, excluded=["shop"])
     r = env.client.post(TRIAGE.format("r1"), json={"action": "dismiss"})
-    assert (r.status_code, _code(r)) == (404, "app_not_found") and env.exporter_calls == []
+    assert (r.status_code, _code(r)) == (404, "app_not_found")
+    assert env.exporter_calls == []
     for app in (AppNotFound("api"), {**APP, "namespaces": {"items": [{"name": "other"}]}}):
         env = _triage_env(monkeypatch, app=app)
         r = env.client.post(TRIAGE.format("r1"), json={"action": "dismiss"})
@@ -853,7 +902,8 @@ def test_body_over_the_limit_is_refused_before_the_session_check(monkeypatch):
     env.api.dependency_overrides.clear()
     big = b'{"model": "' + b"a" * (64 * 1024) + b'"}'
     r = env.client.post(VALIDATE, content=big, headers={"Content-Type": "application/json"})
-    assert r.status_code == 413 and r.json()["message"] == "request body too large"
+    assert r.status_code == 413
+    assert r.json()["message"] == "request body too large"
     r = env.client.post(VALIDATE, content=b"{}", headers={"Content-Length": "nope"})
     assert r.status_code == 413
 
@@ -869,13 +919,15 @@ def test_chunked_body_over_the_limit_is_cut_while_streaming(monkeypatch):
 
     r = env.client.post(VALIDATE, content=chunks(), headers={"Content-Type": "application/json"})
     assert "content-length" not in r.request.headers
-    assert r.status_code == 413 and r.json()["message"] == "request body too large"
+    assert r.status_code == 413
+    assert r.json()["message"] == "request body too large"
 
 
 def test_model_name_length_is_bounded(monkeypatch):
     env = _env(monkeypatch)
     r = env.client.post(VALIDATE, json={"model": "a" * 129})
-    assert r.status_code == 400 and _code(r) == "invalid_request"
+    assert r.status_code == 400
+    assert _code(r) == "invalid_request"
 
 
 def test_lifespan_passes_through_the_body_limit():

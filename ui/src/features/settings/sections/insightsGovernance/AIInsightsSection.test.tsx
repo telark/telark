@@ -11,7 +11,7 @@ import {
   type StoreSeed,
 } from '../../../../test';
 import { buildModel, buildModels, buildRuntime } from '../../../../test/factories/insights';
-import { seedGlobalConfig } from '../../../../test/helpers/featureApi';
+import { mockAnalyzerNotInstalled, seedGlobalConfig } from '../../../../test/helpers/featureApi';
 import { mockInsightsApi, pushInsightEvent } from '../../../../test/helpers/insightsApi';
 import {
   INSIGHT_ERROR_MESSAGES,
@@ -53,6 +53,21 @@ describe('AI insights runtime', () => {
 
     expect(await screen.findByText(LABELS.RUNTIME_STATE_LABELS.unreachable)).toBeInTheDocument();
     expect(screen.queryByText(LABELS.ACTIVE_MODEL_LABEL)).not.toBeInTheDocument();
+  });
+
+  it('says the analyzer must be installed instead of offering to turn Insights on', async () => {
+    mockInsightsApi();
+    mockAnalyzerNotInstalled();
+    const { user } = renderApp(<AIInsightsSection />, { seed: configSeed(MODEL) });
+
+    expect(await screen.findByText(LABELS.NOT_INSTALLED_TITLE)).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    const block = screen.getByRole('group', { name: LABELS.NOT_INSTALLED_COMMAND_TEXT });
+    expect(shown(block)).toHaveTextContent(flat(LABELS.CLI_HINT_COMMAND));
+
+    await user.click(within(block).getByRole('tab', { name: LABELS.COMMAND_TABS.HELM }));
+
+    expect(shown(block)).toHaveTextContent(flat(LABELS.NOT_INSTALLED_HELM_COMMAND));
   });
 
   it('explains how to install a missing runtime, with the telark CLI first', async () => {

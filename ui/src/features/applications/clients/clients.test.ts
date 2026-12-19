@@ -13,7 +13,6 @@ import {
   getSnapshotManifest,
   resetApplication,
   triggerApplicationRollback,
-  triggerApplicationSync,
   updateApplication,
 } from '.';
 
@@ -62,13 +61,6 @@ describeClients('applications', [
     service: 'discovery',
     endpoint: Endpoints.APPLICATIONS.ABORT_ROLLBACK(NAME, ROLLBACK_ID),
     call: () => abortApplicationRollback(NAME, ROLLBACK_ID),
-  },
-  {
-    name: 'triggerApplicationSync',
-    service: 'discovery',
-    endpoint: Endpoints.SYNC.APPLICATION(NAME),
-    call: () => triggerApplicationSync(NAME),
-    response: { data: { jobId: 'job-1' } },
   },
   {
     name: 'fetchDiscoveryStatus',

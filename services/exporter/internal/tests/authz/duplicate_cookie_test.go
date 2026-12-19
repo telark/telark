@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/base"
-	authendpoints "github.com/telark/telark/internal/rest/endpoints/auth"
-	statusendpoints "github.com/telark/telark/internal/rest/endpoints/status"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	"github.com/telark/telark/internal/api/constants"
+	authendpoints "github.com/telark/telark/internal/api/endpoints/auth"
+	statusendpoints "github.com/telark/telark/internal/api/endpoints/status"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 )
@@ -33,7 +33,7 @@ func TestDuplicateSessionCookies(t *testing.T) {
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, router.Pattern(endpoint), nil)
 		for _, value := range []string{"real", "planted"} {
-			r.AddCookie(&http.Cookie{Name: dataconstants.CookieSession, Value: value, Secure: true, HttpOnly: true,
+			r.AddCookie(&http.Cookie{Name: constants.CookieSession, Value: value, Secure: true, HttpOnly: true,
 				SameSite: http.SameSiteStrictMode})
 		}
 		rec := httptest.NewRecorder()

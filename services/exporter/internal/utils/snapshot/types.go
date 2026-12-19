@@ -5,11 +5,12 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
 var (
-	lg                = constants.GetLogger(constants.PrefixMain)
+	lg                = logger.GetLogger(constants.PrefixMain)
 	ErrLatestNotFound = errors.New(string(constants.ErrSnapshotNotFound))
 	storageStats      storageStatsCache
 )
@@ -17,12 +18,18 @@ var (
 // walk is held for the whole volume walk so at most one runs per process; mu
 // only guards the published fields, so readers never wait on a walk.
 type storageStatsCache struct {
-	walk      sync.Mutex
-	mu        sync.Mutex
-	walks     atomic.Uint64
-	usedBytes uint64
-	count     int
-	updatedAt int64
+	walk    sync.Mutex
+	mu      sync.Mutex
+	walks   atomic.Uint64
+	current StorageUsage
+}
+
+// Snapshots and reports share one claim, so what is left of it depends on both.
+type StorageUsage struct {
+	SnapshotBytes uint64
+	ReportBytes   uint64
+	Snapshots     int
+	UpdatedAt     int64
 }
 
 type SnapshotTarget struct {

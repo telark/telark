@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	apiconstants "github.com/telark/telark/internal/api/constants"
 	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/internal/kcore/k8sclient"
@@ -33,6 +34,7 @@ const (
 	verbUpdate     = "update"
 	verbDelete     = "delete"
 	writeFailed    = "failed to write "
+	otherRole      = "r-other"
 )
 
 var (
@@ -331,5 +333,51 @@ func TestRemoveSingleAdmin(t *testing.T) {
 		if err := startup.RemoveSingleAdmin(); err == nil || !strings.Contains(err.Error(), "removing the admin user and its sessions failed") {
 			t.Fatalf("%s: err = %v", resource, err)
 		}
+	}
+}
+
+// A conflicting create keeps the stored admin only when it holds the admin role alone and no linked login.
+func TestPrepareSingleAdminVerifiesStoredAdmin(t *testing.T) {
+	notPlain := "the stored admin user must hold only the " + apiconstants.RoleIDAdmin + " role and no linked identity"
+	identity := []any{map[string]any{"provider": "google", "issuer": "https://accounts.google.com", "subject": "111"}}
+	tests := []struct {
+		name    string
+		spec    map[string]any
+		failGet bool
+		want    string
+	}{
+		{"plain admin", map[string]any{constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin}}, false, constants.EmptyString},
+		{"extra role", map[string]any{constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin, otherRole}}, false, notPlain},
+		{"other role", map[string]any{constants.FieldRoleRefs: []any{otherRole}}, false, notPlain},
+		{"no role", map[string]any{}, false, notPlain},
+		{"linked identity", map[string]any{
+			constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin}, constants.FieldIdentities: identity,
+		}, false, notPlain},
+		{"no spec", nil, false, notPlain},
+		{"mistyped spec", map[string]any{constants.FieldRoleRefs: true}, false, "cannot unmarshal"},
+		{"unreadable", map[string]any{constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin}}, true, errBoom.Error()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := installAdminWorld(t, plantedHash, nil)
+			stored := crd(userMD, constants.AdminUserName, tt.spec)
+			if tt.spec == nil {
+				delete(stored.Object, constants.SpecField)
+			}
+			mustCreate(t, client, gvrOf(userMD), userMD.Namespace, stored)
+			if tt.failGet {
+				failOn(client, verbGet, userMD.Plural, errBoom)
+			}
+			err := startup.PrepareSingleAdmin()
+			if tt.want == constants.EmptyString {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "failed to seed the admin user: ") || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want the seed failure naming %q", err, tt.want)
+			}
+		})
 	}
 }

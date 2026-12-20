@@ -15,7 +15,7 @@ const (
 
 	ExitFailure = 1
 	// Pinned in the Dockerfile: change both together.
-	TrivyName = "trivy 0.76.2"
+	TrivyName = "trivy 0.77.0"
 	TrivyPath = "/app/trivy"
 
 	EnvDBRepository    = "SCANNER_DB_REPOSITORY"

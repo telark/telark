@@ -232,7 +232,13 @@ func (m *Manager) onAdd(obj any) {
 		return
 	}
 	app := m.appGroupFromCache(ctx, u)
+	if app == constants.EmptyString {
+		return
+	}
+	// A new app's first snapshot is taken from live state when its namespace is
+	// prewarmed: do it now, not at the next prewarm tick, so changes after it are recorded.
 	if !m.isKnownAppName(app) {
+		m.runPrewarmNS(u.GetNamespace())
 		return
 	}
 	m.coalesce.schedule(app, resourceKey(u), nil)

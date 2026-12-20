@@ -96,6 +96,28 @@ describe('vulnerabilities tab', () => {
     expect(read.calls.map((call) => call.url.searchParams.get('offset'))).toEqual(['0', '500']);
   });
 
+  it('names the source of a severity on its pill, only for a finding that has one', async () => {
+    mockEndpoint('discovery', Endpoints.IMAGES.SCAN_FINDINGS, {
+      data: {
+        digest: 'x',
+        summary: buildScanSummary(),
+        total: 2,
+        offset: 0,
+        items: [
+          buildScanFinding({ severity: 'LOW', severitySource: 'nvd' }),
+          buildScanFinding({ severity: 'MEDIUM' }),
+        ],
+      } as never,
+    });
+    const { user } = renderTab(buildScanSummary());
+
+    const pill = (await screen.findAllByRole('button', { name: T.SEVERITY.LOW }))[0];
+    expect(screen.getAllByText(T.SEVERITY.MEDIUM)[0]).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: T.SEVERITY.MEDIUM })).not.toBeInTheDocument();
+    await user.hover(pill);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(T.SEVERITY_SOURCE('nvd'));
+  });
+
   it('asks for a scan, and shows it running', async () => {
     const scan = mockEndpoint('discovery', Endpoints.IMAGES.SCAN, { ok: true }, { status: 202 });
     const { user } = renderTab();

@@ -1512,6 +1512,33 @@ func TestOnAddOnDeleteFilterBeforeLeaderCheck(t *testing.T) {
 	}
 }
 
+// A workload of an app not yet discovered prewarms its namespace at once, so the
+// app exists before its next change instead of folding that change into its baseline.
+func TestOnAddPrewarmsNamespaceOfUnknownApp(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	obj := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	m := newManager(Config{})
+	m.appNames = map[string]struct{}{idxApp: {}}
+	m.groups = map[string]map[string]string{idxNeighborNS: {resourceKey(obj): idxNeighborApp}}
+	prewarmed := make(chan string, constants.DefaultAddValue)
+	m.cfg.RunPrewarmNS = func(_ context.Context, _ *redis.Client, ns string) error {
+		prewarmed <- ns
+		return nil
+	}
+	m.onAdd(obj)
+	select {
+	case ns := <-prewarmed:
+		if ns != idxNeighborNS {
+			t.Fatalf("prewarmed %q, want %q", ns, idxNeighborNS)
+		}
+	case <-time.After(constants.InformerPrewarmDebounce + 3*time.Second):
+		t.Fatal("a fresh workload of an unknown app never prewarmed its namespace")
+	}
+	if m.coalesce.pending(idxNeighborApp) {
+		t.Fatal("an unknown app's add was buffered for a flush that has no stored app")
+	}
+}
+
 // One informer per namespace, indexed like the factory's, as in production.
 func perNamespaceManager(tb testing.TB, namespaces, perNS int, indexers cache.Indexers) *Manager {
 	tb.Helper()

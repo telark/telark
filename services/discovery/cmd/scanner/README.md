@@ -65,4 +65,4 @@ docker build -f services/discovery/Dockerfile .   # from the repository root
 go test -race ./services/discovery/internal/tests/scanner/...   # a fake Trivy, no network
 ```
 
-Before a Trivy bump, check the release's cosign signature and advisories (`0.69.4` was compromised). Then change the digest in the `Dockerfile`, `TrivyName` in `internal/constants`, `THIRD-PARTY-NOTICES.md`, and the error texts in `internal/engine/constants.go` that tell failures apart.
+Before a Trivy bump, check the release's cosign signature and advisories (`0.69.4` was compromised). Then change the digest in the `Dockerfile`, `TrivyName` in `internal/scanner/constants`, `THIRD-PARTY-NOTICES.md`, and check the error texts in `internal/scanner/engine/failure.go` that tell failures apart.

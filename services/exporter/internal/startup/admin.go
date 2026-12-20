@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/telark/telark/services/exporter/internal/constants"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	sessionutils "github.com/telark/telark/services/exporter/internal/utils/auth/session"
+	userutils "github.com/telark/telark/services/exporter/internal/utils/resources/user"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	"golang.org/x/crypto/bcrypt"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
@@ -251,5 +253,33 @@ func seedAdminUser() error {
 	if err != nil {
 		return err
 	}
-	return create(v1alpha1.UserMetadata, constants.AdminUserName, spec)
+	md := v1alpha1.UserMetadata
+	result := api.CreateCustomResourceWithStatus(sharedutils.ConvertToCRDTemplate(md, constants.AdminUserName, spec), md)
+	if result.Status != http.StatusConflict {
+		return resultError(result.Status, result.Error)
+	}
+	// A stored admin with more roles or a linked login would sign in with more than the password grants.
+	return verifyStoredAdmin()
+}
+
+func verifyStoredAdmin() error {
+	result := api.GetCustomResourceByName(constants.AdminUserName, v1alpha1.UserMetadata)
+	if result.Error != nil {
+		return result.Error
+	}
+	item, ok := result.Data.(*unstructured.Unstructured)
+	if !ok {
+		return errors.New(string(constants.ErrInvalidResourceTypeReturned))
+	}
+	stored, err := userutils.ExtractUserFromUnstructured(item)
+	if err != nil {
+		return err
+	}
+	adminOnly := stored != nil && slices.EqualFunc(stored.RoleRefs, []string{apiconstants.RoleIDAdmin}, func(ref *string, id string) bool {
+		return ref != nil && *ref == id
+	})
+	if !adminOnly || len(stored.Identities) > constants.DefaultInitValue {
+		return fmt.Errorf(string(constants.ErrAdminUserNotPlain), constants.AdminUserName, apiconstants.RoleIDAdmin)
+	}
+	return nil
 }

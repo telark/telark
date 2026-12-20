@@ -1,11 +1,13 @@
 import React, { memo, useMemo } from 'react';
-import { Empty, Tag } from 'antd';
+import { Empty, Tag, Tooltip } from 'antd';
 import {
   DEFAULT_COLORS,
   FONT_SIZE,
+  KEYBOARD_TOOLTIP_TRIGGER,
   MONOSPACE_CLASS,
   SPACING,
   TAG_CLASS,
+  TOOLTIP_TEXT_BUTTON,
   TRUNCATE_STYLE,
 } from '../../../../constants';
 import DataTable from '../../../../components/display/table/DataTable';
@@ -65,6 +67,18 @@ const IdCell: React.FC<{ finding: ScanFinding; isNew: boolean }> = ({ finding, i
   </span>
 );
 
+const SeverityCell: React.FC<{ finding: ScanFinding }> = ({ finding }) => {
+  const pill = <SeverityPill severity={finding.severity} />;
+  if (!finding.severitySource) return pill;
+  return (
+    <Tooltip title={T.SEVERITY_SOURCE(finding.severitySource)} trigger={KEYBOARD_TOOLTIP_TRIGGER}>
+      <button type="button" style={TOOLTIP_TEXT_BUTTON}>
+        {pill}
+      </button>
+    </Tooltip>
+  );
+};
+
 const FindingsTable: React.FC<{
   items: ScanFinding[];
   pageSize: number;
@@ -85,7 +99,7 @@ const FindingsTable: React.FC<{
           />
         ),
       },
-      { key: 'SEVERITY', label: C.SEVERITY, render: (f) => <SeverityPill severity={f.severity} /> },
+      { key: 'SEVERITY', label: C.SEVERITY, render: (f) => <SeverityCell finding={f} /> },
       {
         key: 'SCORE',
         label: C.SCORE,

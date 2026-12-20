@@ -104,6 +104,7 @@ export const SCAN_TEXTS = {
   },
   NO_FIX: 'No fix yet',
   NO_SCORE: 'No score',
+  SEVERITY_SOURCE: (source: string) => `Severity from ${source}`,
   NEW_TAG: 'New',
   NO_MATCH: 'No vulnerability matches the filters.',
   STATES: {

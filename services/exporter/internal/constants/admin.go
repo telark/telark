@@ -39,6 +39,7 @@ const (
 	ErrInitialAdminSecretWrite  errors.Error = "[startup] failed to write %s, so the admin hash was cleared: %w"
 	ErrAdminSessionSweepFailed  errors.Error = "[startup] failed to delete the sessions of accounts other than admin: %w"
 	ErrAdminSeedFailed          errors.Error = "[startup] failed to seed the admin user: %w"
+	ErrAdminUserNotPlain        errors.Error = "the stored %s user must hold only the %s role and no linked identity"
 	ErrAdminRemovalFailed       errors.Error = "[startup] RBAC is on, and removing the admin user and its sessions failed: %w"
 	InfAdminCredentialGenerated errors.Error = "admin sign-in generated and published in %s"
 )

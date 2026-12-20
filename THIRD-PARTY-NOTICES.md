@@ -18,7 +18,7 @@ Telark's own code is licensed under the [Apache License 2.0](LICENSE.md). Telark
 
 ## Trivy in the scanner image
 
-`/app/trivy` is the unmodified binary of [Trivy](https://github.com/aquasecurity/trivy) 0.76.2 by Aqua Security, from its release image `ghcr.io/aquasecurity/trivy:0.76.2` (Apache-2.0). Its source, with the modules it links, is the [release tag](https://github.com/aquasecurity/trivy/tree/v0.76.2). The Apache License 2.0 is in `/licenses/trivy-LICENSE.txt`. Its notice:
+`/app/trivy` is the unmodified binary of [Trivy](https://github.com/aquasecurity/trivy) 0.77.0 by Aqua Security, from its release image `ghcr.io/aquasecurity/trivy:0.77.0` (Apache-2.0). Its source, with the modules it links, is the [release tag](https://github.com/aquasecurity/trivy/tree/v0.77.0). The Apache License 2.0 is in `/licenses/trivy-LICENSE.txt`. Its notice:
 
 ```text
 Trivy

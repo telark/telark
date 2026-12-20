@@ -76,7 +76,7 @@ func TestReadSnapshotRedactsSecretsForSessions(t *testing.T) {
 	expsnap.ReadSnapshot(session, testAppID, constants.SnapshotsAppsSubdir, testNamespace, testGeneration, true)
 	assertBody(t, session, true, "get")
 
-	// The stored file keeps the real value, so a rollback still restores it.
+	// The stored file keeps the real value.
 	internal := httptest.NewRecorder()
 	expsnap.ReadSnapshot(internal, testAppID, constants.SnapshotsAppsSubdir, testNamespace, testGeneration, false)
 	assertBody(t, internal, false, "get")

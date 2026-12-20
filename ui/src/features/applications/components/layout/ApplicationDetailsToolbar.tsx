@@ -1,11 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
-import {
-  DatabaseOutlined,
-  ClearOutlined,
-  EditOutlined,
-  EllipsisOutlined,
-  HistoryOutlined,
-} from '@ant-design/icons';
+import { DatabaseOutlined, ClearOutlined, EditOutlined, EllipsisOutlined } from '@ant-design/icons';
 import { Tooltip } from 'antd';
 import Toolbar from '../../../../components/display/toolbar/Toolbar';
 import type { ToolbarConfig } from '../../../../interfaces/layout/toolbar';
@@ -19,7 +13,6 @@ import {
 const TOOLBAR_LABELS = APPLICATIONS_UI.SECTIONS.DETAILS_TOOLBAR;
 const RESET_MENU_KEY = 'reset';
 const SNAPSHOTS_MENU_KEY = 'snapshots';
-const ROLLBACKS_MENU_KEY = 'rollbacks';
 
 // A disabled menu item says why on hover, like the card's menu.
 const labelWithTooltip = (text: string, tooltip: string | undefined) =>
@@ -34,7 +27,6 @@ const labelWithTooltip = (text: string, tooltip: string | undefined) =>
 interface ApplicationDetailsToolbarProps {
   onEdit: () => void;
   onManageSnapshots: () => void;
-  onManageRollbacks: () => void;
   // Undefined when the application has no namespace, so no insights document can exist.
   onOpenInsights?: () => void;
   onReset: () => void;
@@ -43,7 +35,6 @@ interface ApplicationDetailsToolbarProps {
 const ApplicationDetailsToolbar: React.FC<ApplicationDetailsToolbarProps> = ({
   onEdit,
   onManageSnapshots,
-  onManageRollbacks,
   onOpenInsights,
   onReset,
 }) => {
@@ -56,11 +47,6 @@ const ApplicationDetailsToolbar: React.FC<ApplicationDetailsToolbarProps> = ({
     ACTION_PERMISSIONS.applications.viewSnapshots.scope,
     ACTION_PERMISSIONS.applications.viewSnapshots.level,
     ACTION_PERMISSIONS.applications.viewSnapshots.deny,
-  );
-  const canViewRollbacks = usePermission(
-    ACTION_PERMISSIONS.applications.viewRollbacks.scope,
-    ACTION_PERMISSIONS.applications.viewRollbacks.level,
-    ACTION_PERMISSIONS.applications.viewRollbacks.deny,
   );
   const canReset = usePermission(
     ACTION_PERMISSIONS.applications.delete.scope,
@@ -76,9 +62,8 @@ const ApplicationDetailsToolbar: React.FC<ApplicationDetailsToolbarProps> = ({
     (key: string) => {
       if (key === RESET_MENU_KEY) onReset();
       if (key === SNAPSHOTS_MENU_KEY) onManageSnapshots();
-      if (key === ROLLBACKS_MENU_KEY) onManageRollbacks();
     },
-    [onReset, onManageSnapshots, onManageRollbacks],
+    [onReset, onManageSnapshots],
   );
 
   const toolbarConfig: ToolbarConfig = useMemo(() => {
@@ -103,7 +88,7 @@ const ApplicationDetailsToolbar: React.FC<ApplicationDetailsToolbarProps> = ({
             },
           ]
         : []),
-      // The panels open from the overflow. Reset sits there too, apart from them: it is irreversible.
+      // Snapshots open from the overflow. Reset sits there too, apart from them: it is irreversible.
       {
         key: 'more',
         label: TOOLBAR_LABELS.MORE_LABEL,
@@ -121,17 +106,6 @@ const ApplicationDetailsToolbar: React.FC<ApplicationDetailsToolbarProps> = ({
                   : APPLICATIONS_UI.CARD.ACTIONS.VIEW_SNAPSHOTS_PERMISSION_DENIED_TOOLTIP,
               ),
               disabled: !canViewSnapshots,
-            },
-            {
-              key: ROLLBACKS_MENU_KEY,
-              icon: <HistoryOutlined />,
-              label: labelWithTooltip(
-                APPLICATIONS_UI.CARD.ACTIONS.MANAGE_ROLLBACKS,
-                canViewRollbacks
-                  ? undefined
-                  : APPLICATIONS_UI.CARD.ACTIONS.VIEW_ROLLBACKS_PERMISSION_DENIED_TOOLTIP,
-              ),
-              disabled: !canViewRollbacks,
             },
             { type: 'divider' as const },
             {
@@ -153,7 +127,6 @@ const ApplicationDetailsToolbar: React.FC<ApplicationDetailsToolbarProps> = ({
     onOpenInsights,
     canEdit,
     canViewSnapshots,
-    canViewRollbacks,
     canReset,
     canViewInsights,
   ]);

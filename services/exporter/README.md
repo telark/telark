@@ -66,7 +66,6 @@ Under `/api/v1/`. Read, Write and Owner are levels on the route's scope, and Ses
 | `PATCH` | `applications/{name}` | Write | Display name and description only, for a session |
 | `POST` | `applications` | Internal | Create |
 | `DELETE` | `applications/{name}` | Internal | Delete. Users go through discovery's reset |
-| `GET` | `applications/{name}/rollbacks`, `applications/{name}/rollbacks/{rollbackId}` | Read | Rollbacks |
 | `GET` | `snapshots`, `snapshots/{id}`, `snapshots/{id}/manifest` | Read | Snapshots, Secret values masked for sessions |
 | `DELETE` | `snapshots/{id}` | Internal | Delete |
 | `POST` | `internal/snapshots` | Internal | Store |

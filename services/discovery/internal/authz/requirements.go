@@ -56,14 +56,8 @@ func addCluster(r map[string]authz.Requirement) {
 	r[router.Key(base.Get, clustereps.GetAllNamespaces)] = authz.Authenticated
 }
 
-// Rollback, sync and reset mutate live workloads through this service's
-// cluster-wide write access, so they are the most consequential routes here.
 func addApplications(r map[string]authz.Requirement) {
 	r[router.Key(base.Get, applicationeps.DiscoveryStatus)] = authz.Read(roledata.ScopeApplications)
-	r[router.Key(base.Post, applicationeps.TriggerRollback)] = authz.Denyable(
-		authz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication)
-	r[router.Key(base.Post, applicationeps.AbortRollback)] = authz.Denyable(
-		authz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication)
 	r[router.Key(base.Post, applicationeps.ResetApplication)] = authz.Denyable(
 		authz.Own(roledata.ScopeApplications), roledata.ActionDeleteApplication)
 }

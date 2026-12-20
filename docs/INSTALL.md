@@ -204,7 +204,7 @@ Other keys: [VALUES.md](../charts/telark/VALUES.md).
 
 ## Uninstall
 
-Let running rollbacks finish. With Helm, clear the cleanup finalizers on users, groups and roles once auth stops (drop `groups.telark.io` from the list when RBAC was never on: that kind is not installed):
+With Helm, clear the cleanup finalizers on users, groups and roles once auth stops (drop `groups.telark.io` from the list when RBAC was never on: that kind is not installed):
 
 ```sh
 helm uninstall telark -n telark

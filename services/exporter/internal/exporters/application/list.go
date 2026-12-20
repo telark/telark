@@ -61,7 +61,6 @@ func summaryOf(spec map[string]any) map[string]any {
 	out := maps.Clone(spec)
 	delete(out, constants.FieldResources)
 	delete(out, constants.FieldSnapshots)
-	delete(out, constants.FieldRollbacks)
 	if metrics, ok := out[constants.FieldMetrics].(map[string]any); ok {
 		pruned := maps.Clone(metrics)
 		delete(pruned, constants.FieldWorkloads)

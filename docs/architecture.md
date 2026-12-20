@@ -1,6 +1,6 @@
 # Architecture
 
-Telark groups workloads into applications, binds protection plans to them, decides at admission what may change, and records every change with rollback. [Concepts](concepts.md) explains the ideas, [Components and flows](architecture/README.md) the cross-service detail.
+Telark groups workloads into applications, binds protection plans to them, decides at admission what may change, and records every change with a snapshot. [Concepts](concepts.md) explains the ideas, [Components and flows](architecture/README.md) the cross-service detail.
 
 ## System
 
@@ -26,7 +26,7 @@ flowchart LR
   AUTH & DISC & ANL --> EXP
   ANL -->|permissions| AUTH
   AUTH & DISC & EXP & ANL & SCAN <--> VK
-  DISC -->|watch, roll back| K8S
+  DISC -->|watch| K8S
   DISC -->|plan policies| KYV
   KYV -->|admit or refuse| K8S
   ANL -->|read| K8S
@@ -40,7 +40,7 @@ flowchart LR
 | Service | Language | Responsibility |
 |---|---|---|
 | [`exporter`](../services/exporter/README.md) | Go | Writes every Telark custom resource, and stores snapshots, reports and notifications |
-| [`discovery`](../services/discovery/README.md) | Go | Groups workloads into applications, records changes, runs rollbacks and protection plans, delivers webhooks. Its registry reader reads image metadata |
+| [`discovery`](../services/discovery/README.md) | Go | Groups workloads into applications, records changes, runs protection plans, delivers webhooks. Its registry reader reads image metadata |
 | [`auth`](../services/auth/README.md) | Go | Passkey and Google sign-in, and cleanup of deleted users, groups and roles |
 | [`analyzer`](../services/analyzer/README.md) | Python | Insights: rules decide each finding, and a local model rewords incident cards |
 | [`scanner`](../services/discovery/cmd/scanner/README.md) | Go | Scans running images for vulnerabilities with Trivy, off by default |

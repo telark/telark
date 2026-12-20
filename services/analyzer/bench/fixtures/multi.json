@@ -203,7 +203,6 @@
     "namespace": "bench-lab"
    }
   ],
-  "rollbacks": [],
   "secretRefs": [],
   "serviceMappings": [],
   "snapshots": [

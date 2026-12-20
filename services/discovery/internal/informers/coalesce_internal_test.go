@@ -2,7 +2,6 @@ package informers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -20,7 +19,6 @@ import (
 	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	applicationscore "github.com/telark/telark/services/discovery/internal/core/applications/core"
-	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/manifestdiff"
 	"github.com/telark/telark/services/discovery/internal/discovery/derivation"
 	"github.com/telark/telark/services/discovery/internal/discovery/listing"
@@ -65,7 +63,6 @@ const (
 	testDeployKey           = "deploy/app"
 	testKeyName             = "name"
 	testKeyNamespace        = "namespace"
-	testRollbackID          = "rbk-1"
 	testDeletedVersion      = "10"
 	testRecreatedVersion    = "20"
 )
@@ -813,39 +810,6 @@ func TestReconcileBoundsBackfillPerTick(t *testing.T) {
 	}
 }
 
-// The rollback's own writes are dropped; the restored objects are what the
-// history describes, so they are recorded as they stand and the next tick
-// sees no drift.
-// The rollback's own writes are no longer dropped: the flush carries the marker to
-// the diff, which records them as the rollback entry with the pre-rollback objects
-// as its snapshot; a marker the controller did not write (old "1") is ignored.
-func TestRollbackMarkerFlushRecordsRestoredState(t *testing.T) {
-	s0, s1 := testDeployment(testSeq0, constants.DefaultAddValue), testDeployment(testSeq1, constants.DefaultAddValue)
-	m, mr := testReconcileManager(t, s1)
-	m.coalesce = rejectFlush(t)
-	ctx := context.Background()
-	key := resourceKey(s1)
-	published := publishedApp()
-	m.rememberFlushedManifests(ctx, testAppName, published, []manifestdiff.ManifestPair{{Old: s1, New: s0}})
-	if err := mr.Set(constants.KeyPrefixRollbackApplying+testAppName, "1"); err != nil {
-		t.Fatal(err)
-	}
-	if m.rollbackMarker(ctx, testAppName) != nil {
-		t.Fatal("legacy marker decoded as a rollback")
-	}
-	raw, err := json.Marshal(diff.RollbackMarker{ID: testRollbackID, TriggeredBy: testAppName})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := mr.Set(constants.KeyPrefixRollbackApplying+testAppName, string(raw)); err != nil {
-		t.Fatal(err)
-	}
-	if got := m.rollbackMarker(ctx, testAppName); got == nil || got.ID != testRollbackID {
-		t.Fatalf("marker not decoded: %+v", got)
-	}
-	assertFlushReachesExporter(t, m, map[string]*unstructured.Unstructured{key: s0})
-}
-
 // A readiness move on a manifest the last flush already recorded is the health
 // change the update handler let through: it is flushed against the recorded
 // manifest (live) rather than dropped with the pre-patch object or diffed twice.
@@ -890,8 +854,8 @@ func TestStatusOnlyUpdateIsResyncArtifact(t *testing.T) {
 	}
 }
 
-// Generation 2 was flushed before post-images carried a generation stamp (or a
-// rollback cleared them): snapshot 2 holds r1, live is r2, and nothing says
+// Generation 2 was flushed before post-images carried a generation stamp:
+// snapshot 2 holds r1, live is r2, and nothing says
 // whether r2 is the change already published or one that went unobserved. The
 // tick must record live and publish nothing rather than re-publish r1 -> r2.
 func TestReconcileBaselinesLiveWhenNewestGenerationHasNoPostStamp(t *testing.T) {

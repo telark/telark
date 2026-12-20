@@ -42,8 +42,6 @@ var Routes = []router.Route{
 	router.CreateRoute(base.Get, imageseps.RegistryPulls, imageshandler.GetRegistryPulls),
 
 	// Application routes
-	router.CreateRoute(base.Post, applicationeps.TriggerRollback, applicationhandler.TriggerRollback),
-	router.CreateRoute(base.Post, applicationeps.AbortRollback, applicationhandler.AbortRollback),
 	router.CreateRoute(base.Post, applicationeps.ResetApplication, applicationhandler.ResetApplication),
 	router.CreateRoute(base.Get, applicationeps.DiscoveryStatus, applicationhandler.DiscoveryStatus),
 

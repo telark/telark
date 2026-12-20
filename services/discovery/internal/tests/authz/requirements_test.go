@@ -152,8 +152,6 @@ func TestScopedRequirementsAreComplete(t *testing.T) {
 // The routes that mutate live cluster state must never be readable-level.
 func TestDestructiveRoutesRequireWriteAccess(t *testing.T) {
 	destructive := []string{
-		"POST /api/v1/applications/{name}/rollbacks",
-		"POST /api/v1/applications/{name}/rollbacks/{rollbackId}/abort",
 		"POST /api/v1/applications/{name}/reset",
 	}
 
@@ -325,10 +323,6 @@ var wantRouteTable = map[string]xauthz.Requirement{
 	"GET /api/v1/cluster/namespaces/{namespace}/resources": xauthz.Read(roledata.ScopeApplications),
 
 	"GET /api/v1/discovery/status": xauthz.Read(roledata.ScopeApplications),
-	"POST /api/v1/applications/{name}/rollbacks": xauthz.Denyable(
-		xauthz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication),
-	"POST /api/v1/applications/{name}/rollbacks/{rollbackId}/abort": xauthz.Denyable(
-		xauthz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication),
 	"POST /api/v1/applications/{name}/reset": xauthz.Denyable(
 		xauthz.Own(roledata.ScopeApplications), roledata.ActionDeleteApplication),
 

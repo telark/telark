@@ -93,7 +93,6 @@ func (d *Detector) evaluateApp(ctx context.Context, app *appresource.Application
 	}
 
 	rails := []railResult{
-		railNoActiveRollback(app),
 		railNamespaceIncluded(ctx, app),
 		railNamespaceExists(ctx, d.kube, app),
 		railNoAppLock(ctx, d.rdb, name),

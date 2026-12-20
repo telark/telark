@@ -12,11 +12,6 @@ const EDIT_GROUP_DENY = 'groups.editgroup.deny';
 export const ACTION_PERMISSIONS = {
   applications: {
     view: { scope: 'applications' as const, level: 'ReadOnly' as PermissionLevel },
-    viewRollbacks: {
-      scope: 'applications' as const,
-      level: 'ReadOnly' as PermissionLevel,
-      deny: 'applications.viewapplicationsrollbacks.deny',
-    },
     viewSnapshots: {
       scope: 'applications' as const,
       level: 'ReadOnly' as PermissionLevel,
@@ -36,11 +31,6 @@ export const ACTION_PERMISSIONS = {
       scope: 'applications' as const,
       level: 'Owner' as PermissionLevel,
       deny: 'applications.deleteapplication.deny',
-    },
-    rollback: {
-      scope: 'applications' as const,
-      level: 'Contributor' as PermissionLevel,
-      deny: 'applications.rollbackapplication.deny',
     },
   },
   insights: {

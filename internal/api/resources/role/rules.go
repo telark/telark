@@ -1,11 +1,9 @@
 package role
 
 const (
-	ActionViewApplicationsRollbacks       = "viewapplicationsrollbacks"
 	ActionViewApplicationsSnapshots       = "viewapplicationssnapshots"
 	ActionViewApplicationSnapshotManifest = "viewapplicationsnapshotmanifest"
 	ActionEditApplication                 = "editapplication"
-	ActionRollbackApplication             = "rollbackapplication"
 	ActionDeleteApplication               = "deleteapplication"
 )
 
@@ -78,8 +76,8 @@ const (
 // The actions a role can deny in each scope: a stored rule is the authz RuleKey of the scope and one of them.
 var DenyableActions = map[string][]string{
 	ScopeApplications: {
-		ActionViewApplicationsRollbacks, ActionViewApplicationsSnapshots, ActionViewApplicationSnapshotManifest,
-		ActionEditApplication, ActionRollbackApplication, ActionDeleteApplication,
+		ActionViewApplicationsSnapshots, ActionViewApplicationSnapshotManifest,
+		ActionEditApplication, ActionDeleteApplication,
 	},
 	ScopeGroups: {
 		ActionViewGroupsCategories, ActionViewGroupAttachedRoles, ActionCreateGroup, ActionEditGroup,

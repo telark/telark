@@ -11,16 +11,10 @@ import { APP_ROUTES, HEADER_LAYOUT } from '../../../../constants';
 import { LIST_PAGE } from '../../../../constants/shared/pages';
 import type { AppDispatch } from '../../../../store';
 import { fetchApplicationSnapshotsThunk, resetApplicationThunk } from '../../store';
-import {
-  EditApplicationPanel,
-  ManageRollbacksPanel,
-  ManageSnapshotsPanel,
-} from '../../components/panels';
+import { EditApplicationPanel, ManageSnapshotsPanel } from '../../components/panels';
 import { App as AntdApp, Form } from 'antd';
-import { hasActiveRollback } from '../../utils/rollbacks';
 import ApplicationResetModal from '../../components/reset/ApplicationResetModal';
 import ApplicationDetailsToolbar from '../../components/layout/ApplicationDetailsToolbar';
-import type { RollbackDisabledReason } from '../../components/snapshots/ApplicationSnapshotRow';
 import { CLUSTER_INSIGHTS, insightsAppKey } from '../../../insights';
 import { ACTION_PERMISSIONS, usePermission } from '../../../auth/hooks';
 import ProtectPanelProvider from '../../components/protection/ProtectPanelProvider';
@@ -34,15 +28,10 @@ const ApplicationDetailsView: React.FC = memo(() => {
   const { message } = AntdApp.useApp();
   const [editForm] = Form.useForm();
   const [editOpen, setEditOpen] = React.useState(false);
-  const [rollbacksOpen, setRollbacksOpen] = React.useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = React.useState(false);
   const [resetModalOpen, setResetModalOpen] = React.useState(false);
   const [resetLoading, setResetLoading] = React.useState(false);
-  // A new object per click, so asking twice for the same generation still opens the confirm.
-  const [rollbackRequest, setRollbackRequest] = React.useState<{ generation: number } | null>(null);
   const { details, error, refresh } = useApplicationDetails(name);
-  const activeRollback = hasActiveRollback(details?.rollbacks);
-  const rollbackDisabledReason: RollbackDisabledReason = activeRollback ? 'activeRollback' : null;
 
   const canReadSnapshotFiles = usePermission(
     viewSnapshotManifest.scope,
@@ -117,12 +106,7 @@ const ApplicationDetailsView: React.FC = memo(() => {
         });
         setEditOpen(true);
       }}
-      onManageRollbacks={() => {
-        setSnapshotsOpen(false);
-        setRollbacksOpen(true);
-      }}
       onManageSnapshots={() => {
-        setRollbacksOpen(false);
         setSnapshotsOpen(true);
       }}
       onOpenInsights={
@@ -148,16 +132,7 @@ const ApplicationDetailsView: React.FC = memo(() => {
       >
         {/* The list pages' subheader slot, empty here, so the toolbar lands where theirs does. */}
         <div aria-hidden style={{ height: LIST_PAGE.SUBHEADER_ROW_HEIGHT_PX }} />
-        <ApplicationDetailsContent
-          application={details}
-          actions={actions}
-          rollbackDisabledReason={rollbackDisabledReason}
-          onRollbackTo={(generation) => {
-            setRollbacksOpen(false);
-            setRollbackRequest({ generation });
-            setSnapshotsOpen(true);
-          }}
-        />
+        <ApplicationDetailsContent application={details} actions={actions} />
       </PageContainer>
 
       <EditApplicationPanel
@@ -169,21 +144,10 @@ const ApplicationDetailsView: React.FC = memo(() => {
         application={details}
         form={editForm}
       />
-      <ManageRollbacksPanel
-        open={rollbacksOpen}
-        onClose={() => setRollbacksOpen(false)}
-        applicationName={details.name}
-        detailRollbacks={details.rollbacks}
-        onAfterAbort={refresh}
-      />
       <ManageSnapshotsPanel
         open={snapshotsOpen}
         onClose={() => setSnapshotsOpen(false)}
-        applicationName={details.name}
         detailSnapshots={details.snapshots}
-        rollbackDisabled={activeRollback}
-        rollbackRequest={rollbackRequest}
-        onAfterRollback={refresh}
       />
       <ApplicationResetModal
         open={resetModalOpen}

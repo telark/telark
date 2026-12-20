@@ -6,7 +6,6 @@ import (
 
 	"github.com/redis/go-redis/v9"
 	"github.com/telark/telark/internal/api/resources/application"
-	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/manifestdiff"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -41,8 +40,6 @@ type GetApplicationsOptions struct {
 	// Suppresses snapshot fallback writes and best-effort backfill: the only valid pre-change
 	// manifest source on this path is the prewritten snapshot from oldObj.
 	FromCoalescingFlush bool
-	// Set while a rollback applies: the flush records its writes as that rollback's entry.
-	Rollback *diff.RollbackMarker
 	// Grouped applications with health and nothing else (no diff, snapshots, metrics or publish):
 	// the leader tick only enumerates apps, per-app consumer jobs do the expensive work.
 	DeriveOnly bool

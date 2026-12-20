@@ -19,32 +19,13 @@ import { useUsernamesByIds } from '../../../../hooks/useUsernamesByIds';
 import type { Application, ApplicationChangeLogEntry } from '../../models';
 import ChangeRow from './changelog/ChangeRow';
 import ChangeEntryPanel from './changelog/ChangeEntryPanel';
-import type { RollbackDisabledReason } from '../snapshots/ApplicationSnapshotRow';
-import { ACTION_PERMISSIONS, usePermission } from '../../../auth/hooks';
-
-const { rollback } = ACTION_PERMISSIONS.applications;
-const SNAPSHOT_UI = APPLICATIONS_UI.SECTIONS.SNAPSHOTS;
-
-// The snapshot row's reasons, so "Roll back to this" is blocked exactly when the panel's button is.
-const rollbackBlockedReason = (
-  canRollback: boolean,
-  reason: RollbackDisabledReason,
-): string | undefined => {
-  if (!canRollback) return SNAPSHOT_UI.ROLLBACK_PERMISSION_DENIED_TOOLTIP;
-  if (reason === 'activeRollback') return SNAPSHOT_UI.ROLLBACK_IN_PROGRESS_TOOLTIP;
-  return undefined;
-};
 
 interface ApplicationChangeLogSectionProps {
   application: Application;
-  rollbackDisabledReason: RollbackDisabledReason;
-  onRollbackTo: (generation: number) => void;
 }
 
 const ApplicationChangeLogSection: React.FC<ApplicationChangeLogSectionProps> = memo(
-  ({ application, rollbackDisabledReason, onRollbackTo }) => {
-    const canRollback = usePermission(rollback.scope, rollback.level, rollback.deny);
-    const blockedReason = rollbackBlockedReason(canRollback, rollbackDisabledReason);
+  ({ application }) => {
     // Newest first: the CR appends, so the interesting entries sit at the end.
     const changeLog = useMemo(
       () => [...(application.history?.changeLog || [])].reverse(),
@@ -123,8 +104,6 @@ const ApplicationChangeLogSection: React.FC<ApplicationChangeLogSectionProps> = 
                     actorName={actorNameOf(entry)}
                     hasSnapshot={snapshotGenerations.has(entry.generation)}
                     onOpen={setOpenEntry}
-                    rollbackBlockedReason={blockedReason}
-                    onRollbackTo={onRollbackTo}
                   />
                 ))}
               </div>

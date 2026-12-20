@@ -9,19 +9,16 @@ import ApplicationResourcesSection from '../../components/details/ApplicationRes
 import ApplicationWorkloadMetricsSection from '../../components/details/ApplicationWorkloadMetricsSection';
 import ApplicationChangeLogSection from '../../components/details/ApplicationChangeLogSection';
 import { ApplicationImagesSection } from '../../../images';
-import type { RollbackDisabledReason } from '../../components/snapshots/ApplicationSnapshotRow';
 
 interface ApplicationDetailsContentProps {
   application: Application;
   actions: React.ReactNode;
-  rollbackDisabledReason: RollbackDisabledReason;
-  onRollbackTo: (generation: number) => void;
 }
 
 // Thin orchestrator: each section owns its own data and rendering. This keeps the
 // details page a readable list of sections rather than a single monolith.
 const ApplicationDetailsContent: React.FC<ApplicationDetailsContentProps> = memo(
-  ({ application, actions, rollbackDisabledReason, onRollbackTo }) => {
+  ({ application, actions }) => {
     // The identity only earns its space once the page header is gone. A sentinel +
     // observer works whichever ancestor owns the scroll.
     const revealSentinelRef = useRef<HTMLDivElement>(null);
@@ -82,11 +79,7 @@ const ApplicationDetailsContent: React.FC<ApplicationDetailsContentProps> = memo
           <ApplicationResourcesSection application={application} />
           <ApplicationWorkloadMetricsSection application={application} />
           <ApplicationImagesSection application={application.name} />
-          <ApplicationChangeLogSection
-            application={application}
-            rollbackDisabledReason={rollbackDisabledReason}
-            onRollbackTo={onRollbackTo}
-          />
+          <ApplicationChangeLogSection application={application} />
         </div>
       </div>
     );

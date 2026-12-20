@@ -26,9 +26,6 @@ export const byId = (base: string, id: string) => `${base}/${seg(id)}`;
 export const APPLICATION_PATHS = {
   BY_NAME: (name: string) => byId(API_PATHS.APPLICATIONS, name),
   RESET: (name: string) => `${byId(API_PATHS.APPLICATIONS, name)}/reset`,
-  ROLLBACKS: (name: string) => `${byId(API_PATHS.APPLICATIONS, name)}/rollbacks`,
-  ROLLBACK: (name: string, rollbackId: string) =>
-    `${byId(API_PATHS.APPLICATIONS, name)}/rollbacks/${seg(rollbackId)}`,
 } as const;
 
 export const USER_PATHS = {

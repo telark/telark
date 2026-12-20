@@ -37,7 +37,6 @@ type ListResponse struct {
 }
 
 const (
-	TypeRollbackCompleted      = "rollback.completed"
 	TypeRoleChanged            = "role.changed"
 	TypeGroupMembershipChanged = "group.membership.changed"
 	TypePlanApprovalRequested  = "plan.approval.requested"
@@ -50,7 +49,7 @@ const (
 
 // The only types a webhook target may subscribe to: role, group and enroll-link
 // notifications speak to one person and expose account activity, so they stay in the bell.
-var WebhookEventTypes = []string{TypeRollbackCompleted, TypePlanApprovalRequested, TypePlanApprovalDecided, TypeIncidentCritical}
+var WebhookEventTypes = []string{TypePlanApprovalRequested, TypePlanApprovalDecided, TypeIncidentCritical}
 
 // The exporter queues each webhook event here once, not once per recipient; discovery delivers it.
 const (
@@ -87,12 +86,6 @@ const (
 const (
 	GroupActionAdded   = "added"
 	GroupActionRemoved = "removed"
-)
-
-const (
-	RollbackStatusSuccess = "success"
-	RollbackStatusFailure = "failure"
-	RollbackStatusAborted = "aborted"
 )
 
 const (

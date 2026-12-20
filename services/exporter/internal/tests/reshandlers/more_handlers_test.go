@@ -46,8 +46,6 @@ func TestApplicationHandlers(t *testing.T) {
 		varsReq(http.MethodGet, constants.EmptyString), "ListApplications")
 	assertErrorResponse(t, apphandler.DeleteApplicationResourceWithCacheInvalidation(o),
 		varsReq(http.MethodDelete, constants.EmptyString), "DeleteApplication")
-	assertErrorResponse(t, apphandler.GetRollbacks(), varsReq(http.MethodGet, constants.EmptyString), "GetRollbacks")
-	assertErrorResponse(t, apphandler.GetRollback(), varsReq(http.MethodGet, constants.EmptyString), "GetRollback")
 }
 
 // Long enough for a fire-and-forget goroutine to reach the transport.

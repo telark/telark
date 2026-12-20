@@ -4,7 +4,7 @@ The web dashboard of [Telark](https://github.com/telark/telark), a protection ga
 
 ## What is in the dashboard
 
-- **Applications**: discovered apps and workloads, their plans, change history, rollback, Insights.
+- **Applications**: discovered apps and workloads, their plans, change history, snapshots, Insights.
 - **Protection plans** (only with `features.protectionPlans.enabled`): create, schedule, approve, cancel, reactivate; health, admission decisions, reports (download, delete, keep on plan deletion); weekly windows; kinds, environments, tags.
 - **Insights**: live incident cards and setup recommendations.
 - **Administration**: members, groups, access roles, categories.
@@ -22,7 +22,7 @@ It calls four services over HTTP, never Kubernetes or Valkey:
 |---|--:|---|
 | `auth` | `8006` | Passkey and Google sign-in, sessions, permissions |
 | `discovery` | `8004` | Applications, workloads, plan actions, Insights reads |
-| `exporter` | `8002` | Resources, snapshots, rollback history, notifications, categories, reports |
+| `exporter` | `8002` | Resources, snapshots, notifications, categories, reports |
 | `analyzer` | `8007` | Analysis, live Insights events, AI runtime, models |
 
 Discovery events reach the exporter's notifications through Valkey. A cluster build calls `/api/<service>/api/v1/...` on its own origin through the bundled nginx; development calls `http://localhost:<port>` (`src/constants/rest/urls.ts`).

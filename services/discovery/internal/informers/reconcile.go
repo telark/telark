@@ -210,7 +210,7 @@ func (m *Manager) scheduleFromSnapshots(ctx context.Context, p *reconcilePass, s
 	}
 	// Snapshot N is the state before change N: exact for every resource change N
 	// left alone, one change behind for the ones it touched, and only the post
-	// hash stamped with N names those. Without that stamp (a rollback, a leader
+	// hash stamped with N names those. Without that stamp (a leader
 	// gone past the recorded TTL) nothing can tell a stale pre-image from an
 	// unobserved change, and re-publishing the last change is the worse error.
 	gen := stored.History.Generation

@@ -138,7 +138,7 @@ function detailToPlaceholderSummary(
 }
 
 // Only a not-found answer proves the file is gone: a transient failure must not
-// mark a healthy snapshot unavailable and disable its rollback.
+// mark a healthy snapshot unavailable.
 function isSnapshotFileMissing(error: unknown): boolean {
   return (error as ExtendedAxiosError)?.normalized?.isNotFound === true;
 }

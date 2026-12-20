@@ -1,5 +1,5 @@
 import React, { memo, useState } from 'react';
-import { EyeOutlined, HistoryOutlined } from '@ant-design/icons';
+import { EyeOutlined } from '@ant-design/icons';
 import { Button, Checkbox, Tag, Tooltip } from 'antd';
 import {
   DEFAULT_COLORS,
@@ -31,8 +31,6 @@ const ICON_BTN: React.CSSProperties = {
   color: DEFAULT_COLORS.TEXT_ON_SURFACE_MUTED,
 };
 
-export type RollbackDisabledReason = 'activeRollback' | null;
-
 function manifestTooltip(canViewManifest: boolean, fileMissing: boolean): string {
   const ui = APPLICATIONS_UI.SECTIONS.SNAPSHOTS;
   if (!canViewManifest) return ui.VIEW_MANIFEST_PERMISSION_DENIED_TOOLTIP;
@@ -40,25 +38,10 @@ function manifestTooltip(canViewManifest: boolean, fileMissing: boolean): string
   return ui.VIEW_MANIFEST;
 }
 
-function rollbackTooltip(
-  canRollback: boolean,
-  fileMissing: boolean,
-  rollbackDisabled: boolean,
-): string {
-  const ui = APPLICATIONS_UI.SECTIONS.SNAPSHOTS;
-  if (!canRollback) return ui.ROLLBACK_PERMISSION_DENIED_TOOLTIP;
-  if (fileMissing) return ui.ROLLBACK_FILE_MISSING_TOOLTIP;
-  if (!rollbackDisabled) return ui.ROLLBACK;
-  return ui.ROLLBACK_IN_PROGRESS_TOOLTIP;
-}
-
 export interface ApplicationSnapshotRowProps {
   snapshot: ApplicationSnapshotSummary;
   showMarginBottom: boolean;
   onViewManifest: (summary: ApplicationSnapshotSummary) => void;
-  onRollback?: (summary: ApplicationSnapshotSummary) => void;
-  rollbackLoading?: boolean;
-  rollbackDisabled?: boolean;
   compareMode?: boolean;
   compareChecked?: boolean;
   compareDisabled?: boolean;
@@ -70,9 +53,6 @@ const ApplicationSnapshotRow: React.FC<ApplicationSnapshotRowProps> = memo(
     snapshot: s,
     showMarginBottom,
     onViewManifest,
-    onRollback,
-    rollbackLoading = false,
-    rollbackDisabled = false,
     compareMode = false,
     compareChecked = false,
     compareDisabled = false,
@@ -83,11 +63,6 @@ const ApplicationSnapshotRow: React.FC<ApplicationSnapshotRowProps> = memo(
       ACTION_PERMISSIONS.applications.viewSnapshotManifest.scope,
       ACTION_PERMISSIONS.applications.viewSnapshotManifest.level,
       ACTION_PERMISSIONS.applications.viewSnapshotManifest.deny,
-    );
-    const canRollback = usePermission(
-      ACTION_PERMISSIONS.applications.rollback.scope,
-      ACTION_PERMISSIONS.applications.rollback.level,
-      ACTION_PERMISSIONS.applications.rollback.deny,
     );
 
     const severityLabel = s.severity && s.severity.trim().length > 0 ? s.severity : EMPTY_VALUE;
@@ -208,17 +183,6 @@ const ApplicationSnapshotRow: React.FC<ApplicationSnapshotRowProps> = memo(
                 style={ICON_BTN}
                 aria-label={ui.VIEW_MANIFEST}
                 disabled={!canViewManifest || fileMissing}
-              />
-            </Tooltip>
-            <Tooltip title={rollbackTooltip(canRollback, fileMissing, rollbackDisabled)}>
-              <Button
-                type="text"
-                icon={<HistoryOutlined />}
-                onClick={() => onRollback?.(s)}
-                style={ICON_BTN}
-                aria-label={ui.ROLLBACK}
-                loading={rollbackLoading}
-                disabled={!canRollback || !onRollback || rollbackDisabled || fileMissing}
               />
             </Tooltip>
           </div>

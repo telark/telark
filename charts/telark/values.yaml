@@ -450,7 +450,7 @@ valkey:
       auth:
         permissions: "resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"
       discovery:
-        permissions: "resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~rollback:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~webhook:* ~health_check ~connectivity:service:*"
+        permissions: "resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~webhook:* ~health_check ~connectivity:service:*"
       exporter:
         permissions: "resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"
       analyzer:

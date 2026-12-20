@@ -9,8 +9,6 @@ export {
   fetchSnapshotManifestThunk,
   updateApplicationThunk,
   resetApplicationThunk,
-  triggerApplicationRollbackThunk,
-  abortApplicationRollbackThunk,
 } from './thunks/fetchThunks';
 
 export { selectApplications, selectApplicationsLoading } from './selectors/applicationsSelectors';

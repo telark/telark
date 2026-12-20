@@ -88,7 +88,7 @@ func keyOwners(t *testing.T) map[string][]string {
 	discovery := []string{"lock:app:invoices", "ops:invoices:1", "replica:pod-1:addr",
 		"election:prewarm", "prewarm:cycle", "reset:cooldown:invoices",
 		"cleanup:empty_streak:invoices", "incident:state:invoices", "coalesce:buf:invoices", "history:floor:invoices",
-		"snap:pending:invoices", "rollback:applying:invoices", "streams:discovery:operations"}
+		"snap:pending:invoices", "streams:discovery:operations"}
 	for _, key := range append(discovery, streamKeys(t)...) {
 		owners[key] = []string{userDiscover}
 	}

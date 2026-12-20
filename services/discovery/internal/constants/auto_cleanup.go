@@ -25,7 +25,6 @@ const (
 	RailResourcesEmpty     = "resources_empty"
 	RailNamespaceExists    = "namespace_exists"
 	RailNamespaceIncluded  = "namespace_included"
-	RailNoActiveRollback   = "no_active_rollback"
 	RailNoAppLock          = "no_app_lock"
 	RailNoCoalesceBuffer   = "no_coalesce_buffer"
 	RailNoGenerationLock   = "no_generation_lock"

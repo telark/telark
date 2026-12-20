@@ -11,5 +11,4 @@ export {
   getSnapshotManifest,
 } from './snapshots';
 
-export { triggerApplicationRollback, abortApplicationRollback } from './rollback';
 export { fetchDiscoveryStatus } from './discoveryStatus';

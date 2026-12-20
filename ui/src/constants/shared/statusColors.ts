@@ -85,14 +85,6 @@ export const STATUS_COLORS = {
     // Neutral, like auditing: the warning icon alone marks it (user, 2026-10-22).
     none: TEXT_SECONDARY,
   },
-  ROLLBACK: {
-    success: SUCCESS,
-    failed: DANGER,
-    inProgress: NEUTRAL,
-    pending: WARNING,
-    aborted: undefined,
-    unknown: undefined,
-  },
   SNAPSHOT_DIFF: {
     add: SUCCESS,
     remove: DANGER,

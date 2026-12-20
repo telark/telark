@@ -22,7 +22,6 @@ type Application struct {
 	ServiceMappings []string              `json:"serviceMappings"`
 	IngressRules    []string              `json:"ingressRules"`
 	Snapshots       []ApplicationSnapshot `json:"snapshots"`
-	Rollbacks       []RollbackEntry       `json:"rollbacks,omitempty"`
 	Metrics         ApplicationMetrics    `json:"metrics"`
 	Conditions      []Condition           `json:"conditions,omitempty"`
 	History         ApplicationHistory    `json:"history"`

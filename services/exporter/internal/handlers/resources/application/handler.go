@@ -213,54 +213,6 @@ func snapshotPaths(snaps []application.ApplicationSnapshot) []string {
 	return out
 }
 
-func GetRollbacks() func(http.ResponseWriter, *http.Request) {
-	return func(w http.ResponseWriter, r *http.Request) {
-		name, err := sharedutils.GetPathParam(w, r, constants.NameParam)
-		if err != nil {
-			return
-		}
-		spec, err := getApplicationSpec(name)
-		if err != nil {
-			sharedutils.LogAndReturnError(w, sharedutils.StatusForError(err, http.StatusNotFound), string(constants.ErrResourceLookupFailed), err)
-			return
-		}
-
-		out := slices.Clone(spec.Rollbacks)
-		slices.SortFunc(out, func(a, b application.RollbackEntry) int {
-			return b.TriggeredAt.Compare(a.TriggeredAt)
-		})
-		if out == nil {
-			out = []application.RollbackEntry{}
-		}
-		response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, "rollbacks fetched", out, nil)
-	}
-}
-
-func GetRollback() func(http.ResponseWriter, *http.Request) {
-	return func(w http.ResponseWriter, r *http.Request) {
-		name, err := sharedutils.GetPathParam(w, r, constants.NameParam)
-		if err != nil {
-			return
-		}
-		rollbackID, err := sharedutils.GetPathParam(w, r, "rollbackId")
-		if err != nil {
-			return
-		}
-		spec, err := getApplicationSpec(name)
-		if err != nil {
-			sharedutils.LogAndReturnError(w, sharedutils.StatusForError(err, http.StatusNotFound), string(constants.ErrResourceLookupFailed), err)
-			return
-		}
-		for _, rb := range spec.Rollbacks {
-			if rb.ID == rollbackID {
-				response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, "rollback fetched", rb, nil)
-				return
-			}
-		}
-		response.LogAndSendResponse(w, http.StatusNotFound, response.OperationNotFound, "rollback not found", nil, nil)
-	}
-}
-
 func getApplicationSpec(name string) (*application.Application, error) {
 	result := api.GetCustomResourceByName(name, metadata.ApplicationMetadata)
 	if status := sharedutils.StatusForResult(result); status != http.StatusOK {

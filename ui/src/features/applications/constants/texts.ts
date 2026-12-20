@@ -3,7 +3,7 @@ import type { CountLabel } from '../../../interfaces/layout/toolbar';
 export const APPLICATIONS_UI = {
   HEADER_TITLE: 'Applications',
   HEADER_SUBTITLE:
-    'Workloads grouped into applications automatically. Check health, see what changed, and roll back.',
+    'Workloads grouped into applications automatically. Check health and see what changed.',
   DISCOVERY_IN_PROGRESS: (remaining: number) =>
     remaining > 0
       ? `Discovering applications: ${remaining} left to refresh. New applications appear as the scan completes.`
@@ -34,7 +34,7 @@ export const APPLICATIONS_UI = {
   TOOLBAR_BULK_RESET: 'Reset',
   TOOLBAR_BULK_RESET_CONFIRM_TITLE: 'Reset selected applications?',
   TOOLBAR_BULK_RESET_CONFIRM_MESSAGE:
-    'Resetting clears the history, snapshots and rollbacks of the selected applications. Kubernetes resources in your cluster are not touched. The applications are rediscovered on the next scan.',
+    'Resetting clears the history and snapshots of the selected applications. Kubernetes resources in your cluster are not touched. The applications are rediscovered on the next scan.',
   TOOLBAR_COUNT_SUFFIX: { one: 'app', other: 'apps' },
   TOOLBAR_MORE_LABEL: 'More',
   NO_MATCH_TITLE: 'No matching applications',
@@ -56,7 +56,7 @@ export const APPLICATIONS_UI = {
     ROOT: 'Applications',
   },
   DETAIL_PAGE: {
-    SUBTITLE: 'Health, resources, change history, and snapshots you can roll back to.',
+    SUBTITLE: 'Health, resources, change history, and snapshots.',
   },
   EDIT_PAGE: {
     PANEL_TITLE: 'Edit application',
@@ -128,20 +128,9 @@ export const APPLICATIONS_UI = {
       EMPTY_TITLE: 'No snapshots yet',
       EMPTY_DESCRIPTION: 'No snapshots have been taken for this application.',
       GENERATION_MEANING: "Each snapshot is the app's state just before that generation's change.",
-      ROLLBACKS_EMPTY_TITLE: 'No rollbacks yet',
-      ROLLBACKS_EMPTY_DESCRIPTION: 'No rollbacks have been triggered for this application.',
       GENERATION: 'Generation',
       SEVERITY: 'Severity',
       SIZE: 'Size',
-      RESTORED_PREFIX: 'Restored',
-      // "Generation N" alone reads as the rollback's own generation. This says
-      // which snapshot it went back to.
-      ROLLBACK_TARGET_PREFIX: 'Rolled back to generation',
-      BY_PREFIX: 'by',
-      TRIGGERED_PREFIX: 'Triggered',
-      COMPLETED_PREFIX: 'Completed',
-      META_SEPARATOR: '·',
-      ROLLBACK_ADMISSION_BLOCKED: 'A cluster admission policy blocked this rollback.',
       STORAGE_AVAILABLE: 'Available',
       STORAGE_TOTAL: 'Total',
       STORAGE_METRICS_JOINER: ' · ',
@@ -170,17 +159,6 @@ export const APPLICATIONS_UI = {
       COMPARE_REDACTED: '••••••',
       COMPARE: 'Compare',
       VIEW_MANIFEST: 'View Manifest',
-      ROLLBACK: 'Rollback',
-      ROLLBACK_CONFIRM_TITLE: 'Roll back to this snapshot?',
-      ROLLBACK_CONFIRM_CONTENT:
-        'Once a rollback starts, it cannot be aborted, so you get a short undo window before it is sent.',
-      ROLLBACK_CONFIRM_OK: 'Start rollback',
-      ROLLBACK_COUNTDOWN_CONTENT:
-        'Undo now if you need more time. Once the rollback starts it cannot be aborted.',
-      ROLLBACK_UNDO: 'Undo',
-      ROLLBACK_SUCCESS: 'Rollback request submitted.',
-      ROLLBACK_FAILED: 'Rollback could not be started. Please try again.',
-      ROLLBACK_USER_REQUIRED: 'Sign in with a user account to start a rollback.',
       TAKEN_AT: 'Taken at',
       MANIFEST_MODAL_TITLE: 'Manifest',
       MANIFEST_BACK: 'Snapshots',
@@ -202,21 +180,8 @@ export const APPLICATIONS_UI = {
       HIDE_DETAILS: 'Hide details',
       VIEW_MANIFEST_PERMISSION_DENIED_TOOLTIP:
         'You do not have permission to view snapshot manifests',
-      ROLLBACK_FILE_MISSING_TOOLTIP:
-        'This snapshot is no longer stored, so you cannot roll back to it.',
       VIEW_MANIFEST_FILE_MISSING_TOOLTIP:
         'This snapshot is no longer stored, so its manifest cannot be shown.',
-      ROLLBACK_PERMISSION_DENIED_TOOLTIP: 'You do not have permission to roll back applications',
-      ROLLBACK_IN_PROGRESS_TOOLTIP:
-        'Unavailable while a rollback is pending or running for this application.',
-      ABORT_ROLLBACK: 'Abort rollback',
-      ABORT_ROLLBACK_TOOLTIP: 'Abort this pending rollback',
-      ABORT_PERMISSION_DENIED_TOOLTIP: 'You do not have permission to abort rollbacks',
-      ABORT_CONFIRM_TITLE: 'Abort rollback?',
-      ABORT_CONFIRM_CONTENT: 'This rollback has not started yet. Aborting cancels it permanently.',
-      ABORT_CONFIRM_OK: 'Abort rollback',
-      ABORT_SUCCESS: 'Rollback aborted.',
-      ABORT_FAILED: 'Could not abort rollback. Please try again.',
     },
     METRICS: {
       TITLE: 'Change activity',
@@ -273,13 +238,12 @@ export const APPLICATIONS_UI = {
       SNAPSHOT_AVAILABLE: 'Snapshot',
       SNAPSHOT_MISSING: 'No snapshot',
       SNAPSHOT_AVAILABLE_TOOLTIP:
-        'A pre-change snapshot is stored for this generation. You can compare it or roll back to it.',
+        'A pre-change snapshot is stored for this generation. You can compare it or view its manifest.',
       SNAPSHOT_MISSING_TOOLTIP:
-        'Removed by the per-application snapshot limit. The entry stays in the history, but you can no longer compare it or roll back to it.',
+        'Removed by the per-application snapshot limit. The entry stays in the history, but you can no longer compare it.',
       MORE_CHANGES: 'more',
       SHOW_LESS: 'Show less',
       SHOW_FULL_VALUES: 'Show full values',
-      ROLL_BACK_TO_THIS: 'Roll back to this',
       // Discovery's change field names, as people say them. Any other field shows as sent.
       FIELD_LABELS: {
         health: 'Health',
@@ -299,8 +263,6 @@ export const APPLICATIONS_UI = {
         limitsCPU: 'CPU limit',
         limitsMemory: 'Memory limit',
       } as Readonly<Record<string, string>>,
-      // The API appends the target snapshot id, already the change's newValue.
-      ROLLBACK_SNAPSHOT_JOINER: ' snapshot ',
       DIFF_ARROW: '→',
       EMPTY_DESCRIPTION: 'No history recorded for this application yet.',
       OPEN_CHANGE: 'Open the full change',
@@ -322,17 +284,15 @@ export const APPLICATIONS_UI = {
       VIEW: 'View',
       EDIT: 'Edit',
       MANAGE_SNAPSHOTS: 'Manage Snapshots',
-      MANAGE_ROLLBACKS: 'Manage Rollbacks',
       EDIT_PERMISSION_DENIED_TOOLTIP: 'You do not have permission to edit applications',
       RESET_FAILED: 'Could not reset the application.',
       VIEW_SNAPSHOTS_PERMISSION_DENIED_TOOLTIP: 'You do not have permission to view snapshots',
-      VIEW_ROLLBACKS_PERMISSION_DENIED_TOOLTIP: 'You do not have permission to view rollbacks',
       RESET_PERMISSION_DENIED_TOOLTIP: 'You do not have permission to reset applications',
       CANCEL: 'Cancel',
       RESET: 'Reset',
       RESET_CONFIRM_TITLE: 'Reset application?',
       RESET_CONFIRM_MESSAGE:
-        'Resetting clears the history, snapshots and rollbacks of this application. Kubernetes resources in your cluster are not touched. The application is rediscovered on the next scan.',
+        'Resetting clears the history and snapshots of this application. Kubernetes resources in your cluster are not touched. The application is rediscovered on the next scan.',
     },
   },
 } as const;

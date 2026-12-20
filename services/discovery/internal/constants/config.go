@@ -94,8 +94,7 @@ const (
 	ResetProxyPathFormat          = "/api/v1/applications/%s/reset"
 
 	// Common.
-	IDPathParam         = "id"
-	RollbackIDPathParam = "rollbackId"
+	IDPathParam = "id"
 
 	// Plan deploy and lifecycle handlers run detached from the request context: a destructive
 	// K8s + exporter sequence must finish even if the HTTP caller disconnects mid-flight.
@@ -107,8 +106,11 @@ const (
 	PlanLockTTL               = 2 * ProtectionPlanDeployTimeout
 	PlanLockHeartbeatInterval = ProtectionPlanDeployTimeout / 3
 	CategoryReadTimeout       = 10 * time.Second
-	// Plan and rollback bodies are small JSON documents; anything larger is refused.
+	// Plan bodies are small JSON documents; anything larger is refused.
 	MaxRequestBodyBytes = 1 << 20
+	// The reports client's own budget, sized like the shared one, so informer and prewarm traffic never queue its calls.
+	ReportsK8sClientQPS   = 100
+	ReportsK8sClientBurst = 200
 	// The forward runs inside AppResetHandlerTimeout; this bounds the leader's own answer.
 	AppResetForwardTimeout = 20 * time.Second
 	// A handful of Redis GETs for one page of apps.
@@ -154,12 +156,11 @@ const (
 
 // Logger prefixes.
 const (
-	LoggerPrefixDiscoveryManager   = "DiscoveryManager: "
-	LoggerPrefixRegistryReader     = "RegistryReader: "
-	LoggerPrefixEventPublisher     = "EventPublisher: "
-	LoggerPrefixRollbackController = "RollbackController: "
-	LoggerCircuitBreaker           = "CircuitBreaker: "
-	LoggerPrefixRedis              = "Redis: "
+	LoggerPrefixDiscoveryManager = "DiscoveryManager: "
+	LoggerPrefixRegistryReader   = "RegistryReader: "
+	LoggerPrefixEventPublisher   = "EventPublisher: "
+	LoggerCircuitBreaker         = "CircuitBreaker: "
+	LoggerPrefixRedis            = "Redis: "
 )
 
 // Redis constants.

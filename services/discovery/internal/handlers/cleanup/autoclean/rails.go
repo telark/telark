@@ -46,20 +46,6 @@ func railResourcesEmpty(app *appresource.Application) railResult {
 	return pass(constants.RailResourcesEmpty)
 }
 
-func railNoActiveRollback(app *appresource.Application) railResult {
-	if app == nil {
-		return pass(constants.RailNoActiveRollback)
-	}
-	for i := range app.Rollbacks {
-		s := app.Rollbacks[i].Status
-		if s == constants.RollbackStatusPending || s == constants.RollbackStatusInProgress {
-			return block(constants.RailNoActiveRollback,
-				fmt.Sprintf("rollback %s status=%s", app.Rollbacks[i].ID, s))
-		}
-	}
-	return pass(constants.RailNoActiveRollback)
-}
-
 func railNamespaceExists(ctx context.Context, kube *kubernetes.Clientset, app *appresource.Application) railResult {
 	if app == nil || kube == nil {
 		return pass(constants.RailNamespaceExists)

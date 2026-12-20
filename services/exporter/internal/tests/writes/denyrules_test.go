@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	bareRule  = "rollbackapplication"
-	validRule = "applications.rollbackapplication.deny"
+	bareRule  = "editapplication"
+	validRule = "applications.editapplication.deny"
 )
 
 func scopeWithRule(scope, rule string) []any {
@@ -37,7 +37,7 @@ func TestRoleWritesRefuseUnknownDenyRules(t *testing.T) {
 		known             bool
 	}{
 		{"bare rule", roledata.ScopeApplications, bareRule, false},
-		{"unknown scope", "custom", "custom.rollbackapplication.deny", false},
+		{"unknown scope", "custom", "custom.editapplication.deny", false},
 		{"unknown rule", roledata.ScopeApplications, "applications.launchrockets.deny", false},
 		{"rule of another scope", roledata.ScopeGroups, validRule, false},
 		{"known rule", roledata.ScopeApplications, validRule, true},

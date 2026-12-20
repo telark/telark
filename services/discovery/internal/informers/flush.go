@@ -232,8 +232,7 @@ func (m *Manager) applyFlushWithLock(
 	stored *applicationmodel.Application,
 	buf map[string]*unstructured.Unstructured,
 ) error {
-	marker := m.rollbackMarker(ctx, appName)
-	nextGen := diff.NextGeneration(stored, marker)
+	nextGen := diff.NextGeneration(stored)
 	lockKey, acquired := diff.AcquireGenProcessingLock(ctx, m.cfg.RDB, appName, nextGen)
 	if !acquired {
 		return errFlushGenLockBusy
@@ -251,7 +250,7 @@ func (m *Manager) applyFlushWithLock(
 	if len(inputs) == constants.DefaultInitValue {
 		return errFlushNoInputs
 	}
-	// A later flush of the same rollback keeps the pre-rollback set already stored for its generation.
+	// A later flush for the same generation keeps the pre-change set already stored for it.
 	if !appsnapshot.HasSnapshotGeneration(stored.Snapshots, nextGen) {
 		newSnaps, err := m.writePreSnapshots(ctx, appName, stored, nextGen, m.preImageByNamespace(stored, buf), &opts)
 		if err != nil {
@@ -265,11 +264,6 @@ func (m *Manager) applyFlushWithLock(
 	}
 	opts.FromCoalescingFlush = true
 	opts.ManifestPairs = m.manifestPairs(buf)
-	opts.Rollback = marker
-	if marker != nil {
-		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Info(
-			fmt.Sprintf(string(constants.InfoInformersFlushRollback), appName, marker.ID, nextGen))
-	}
 	res := applicationscore.GetApplications(ctx, m.cfg.RDB, inputs, opts)
 	app := logFlushResult(appName, stored, res)
 	m.settlePendingSnapshots(ctx, appName, stored, app)
@@ -423,23 +417,6 @@ func (m *Manager) preImageByNamespace(
 		}
 	}
 	return out
-}
-
-// ponytail: a user change landing inside the 60s rollback window is folded into the
-// rollback entry too; diff against the rollback target if that ever matters.
-func (m *Manager) rollbackMarker(ctx context.Context, appName string) *diff.RollbackMarker {
-	if m.cfg.RDB == nil {
-		return nil
-	}
-	raw, err := m.cfg.RDB.Get(ctx, constants.KeyPrefixRollbackApplying+appName).Bytes()
-	if err != nil {
-		return nil
-	}
-	var marker diff.RollbackMarker
-	if json.Unmarshal(raw, &marker) != nil || marker.ID == constants.EmptyString {
-		return nil
-	}
-	return &marker
 }
 
 func (m *Manager) manifestPairs(buf map[string]*unstructured.Unstructured) []manifestdiff.ManifestPair {

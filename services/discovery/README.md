@@ -1,8 +1,8 @@
 # discovery service
 
-Discovery watches the cluster, groups workloads into applications, records each change with a snapshot of the manifests, and runs rollbacks. It also drives protection plans, collects the image inventory, serves the Insights lists and delivers webhooks. Replicas share the work over Valkey.
+Discovery watches the cluster, groups workloads into applications and records each change with a snapshot of the manifests. It also drives protection plans, collects the image inventory, serves the Insights lists and delivers webhooks. Replicas share the work over Valkey.
 
-It stores everything through the [exporter](../exporter), application updates included: it queues them on Valkey and its own apply workers persist them. The one direct write is `applications/status`, patched by the rollback controller.
+It stores everything through the [exporter](../exporter), application updates included: it queues them on Valkey and its own apply workers persist them.
 
 ## Architecture
 
@@ -22,12 +22,11 @@ flowchart LR
 ## Responsibilities
 
 - **Discover.** Groups workloads by their identity labels, across namespaces. The label value names the `Application`, lowercased with `_` as `-`, and one that still isn't a DNS name is skipped. The release namespace is hidden unless [self-monitoring](../../docs/CONFIGURATION.md#self-monitoring) is on, and plans can never target it.
-- **Record changes.** Compares the live application with the stored one ([How change detection works](#how-change-detection-works)) and snapshots the manifests from before the change, as audit trail and rollback target.
+- **Record changes.** Compares the live application with the stored one ([How change detection works](#how-change-detection-works)) and snapshots the manifests from before the change, as audit trail. Retention (`snapshots.maxPerApp`) keeps whole generations.
 - **Apply.** Updates are signed on the stream, and an entry that doesn't verify is dropped, because Valkey is untrusted. Each application has one worker at a time, and an older update never follows a newer one. Failures retry for up to 24 h.
 - **Deliver webhooks.** One consumer group per target, so a slow target holds back no other and a new one gets no backlog. Deliveries survive a restart ([Webhooks](../../docs/CONFIGURATION.md#webhooks)).
 - **Trigger analysis.** Queues a job on `insights:jobs` for each authored incident or recovery. Best effort, so the analyzer can be absent.
 - **Protect.** Owns the plan lifecycle, approval, Kyverno policies, health repair, violations and reports. Phases, validation and rules: [protection plans](../../docs/architecture/protection-plans.md).
-- **Roll back.** Puts a snapshot back ([Rollback](#rollback)).
 - **Clean up.** Resets an application whose objects are gone (`DISCOVERY_AUTO_CLEANUP_*`).
 
 ## How change detection works
@@ -43,7 +42,6 @@ Overlapping signals collapse into one `changeClass`:
 | `config` | Env-var keys or ports changed |
 | `incident` | Health degraded or down |
 | `recovery` | Health restored |
-| `rollback` | A snapshot was applied |
 | `drift` | Several of these in one window |
 
 - The author comes from the `telark.io/last-modified-*` annotations, and only when they changed with the write. A `/scale` write or a health change has no author.
@@ -52,17 +50,9 @@ Overlapping signals collapse into one `changeClass`:
 
 ## Distributed coordination
 
-- **The leader** (a Valkey lease) runs the informer flush, the tick, the plan and rollback controllers, the report checkpoint and the image loops.
+- **The leader** (a Valkey lease) runs the informer flush, the tick, the plan controller, the report checkpoint and the image loops.
 - **Every replica** runs informers, apply workers and webhook delivery, and serves the API. One that receives an application reset forwards it to the leader, only after the Kubernetes API confirms that pod's address, because the address in Valkey can be forged.
 - **A rebuild** lists every namespace that holds an object of the application, so a multi-namespace application is never rebuilt from part of it.
-
-## Rollback
-
-A client adds a pending rollback to the `Application`, and the controller replaces each object with the snapshot's. It is a full replace, so fields that other managers added later go away too.
-
-- A rollback is one history entry, with its own snapshot, so it can itself be rolled back.
-- Retention (`snapshots.maxPerApp`) keeps whole generations. One that misses a namespace of the application is refused as a target.
-- The caller is notified of the outcome: success, failure or abort.
 
 ## Dependencies
 
@@ -99,7 +89,6 @@ Under `/api/v1/`. Read, Write and Owner are levels on the scope, and the name af
 | `GET` | `cluster/namespaces/{namespace}/workloads`, `cluster/namespaces/{namespace}/resources` | Read | A namespace's objects |
 | `GET` | `discovery/status` | Read | Discovery state |
 | `POST` | `applications/{name}/reset` | Owner, `deleteapplication` | Delete and rediscover |
-| `POST` | `applications/{name}/rollbacks`, `applications/{name}/rollbacks/{rollbackId}/abort` | Write, `rollbackapplication` | Start, abort a rollback |
 | `GET` | `insights` | Read | All insight cards |
 | `GET` | `insights/applications` | Read | Cards of up to 100 applications |
 | `GET` | `policytemplates` | Read, `viewprotectionplans` | Template catalog |

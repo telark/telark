@@ -31,11 +31,16 @@ import (
 )
 
 const (
+	shopApp           = "shop"
 	siblingApp        = shopApp + "-2"
 	analyzerNamespace = "lab"
 	indexScore        = 1.0
 	refSeparator      = ","
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // The Redis client is cached for the process, so the server it binds to outlives every run (-count).
 var redisServer *miniredis.Miniredis

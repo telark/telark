@@ -12,9 +12,4 @@ const (
 	DeleteApplicationByName base.Endpoint = applicationByName
 	ResetApplication        base.Endpoint = "applications/{name}/reset"
 	DiscoveryStatus         base.Endpoint = "discovery/status"
-
-	GetRollbacks    base.Endpoint = "applications/{name}/rollbacks"
-	GetRollback     base.Endpoint = "applications/{name}/rollbacks/{rollbackId}"
-	TriggerRollback base.Endpoint = "applications/{name}/rollbacks"
-	AbortRollback   base.Endpoint = "applications/{name}/rollbacks/{rollbackId}/abort"
 )

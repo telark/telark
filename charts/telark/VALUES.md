@@ -397,7 +397,7 @@ Kubernetes: `>=1.34.0-0`
 | valkey.auth.aclUsers.analyzer.permissions | string | `"resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs %R~images:*"` |  |
 | valkey.auth.aclUsers.auth.permissions | string | `"resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.default.permissions | string | `"resetchannels -@all +ping"` |  |
-| valkey.auth.aclUsers.discovery.permissions | string | `"resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~rollback:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~webhook:* ~health_check ~connectivity:service:*"` |  |
+| valkey.auth.aclUsers.discovery.permissions | string | `"resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~webhook:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.exporter.permissions | string | `"resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.scanner.permissions | string | `"resetchannels +@all -@admin -@dangerous ~images:scan ~images:vuln ~images:scanmeta %R~images:scanconf %R~images:repo:* %R~images:meta ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.enabled | bool | `true` |  |

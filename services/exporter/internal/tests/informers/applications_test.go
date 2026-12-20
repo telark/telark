@@ -92,7 +92,7 @@ func TestRunApplicationsReportsEachWriteAfterTheSync(t *testing.T) {
 			return err
 		},
 		"status patch": func() error {
-			written.Object["status"] = map[string]any{"rollbacks": []any{}}
+			written.Object["status"] = map[string]any{"snapshots": []any{}}
 			_, err := apps.UpdateStatus(ctx, written, metav1.UpdateOptions{})
 			return err
 		},

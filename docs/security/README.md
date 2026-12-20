@@ -343,7 +343,7 @@ Each service runs under its own ServiceAccount, such as `telark-discovery-servic
 
 | Service | Cluster-wide | In the release namespace |
 |---|---|---|
-| discovery | **read** core workloads, ConfigMaps, Secrets, PVCs, ServiceAccounts, events, namespaces, apps, batch, networking, HPAs, VPAs, pod metrics and `applications`; **create and update**, for rollback, Services, ConfigMaps, Secrets, PVCs, ServiceAccounts, Deployments, StatefulSets, DaemonSets, CronJobs, Ingresses, NetworkPolicies, HPAs and VPAs; patch `applications/status`; with plans on, create, list, update, patch and delete Kyverno `namespacedvalidatingpolicies`; create `tokenreviews` | create `serviceaccounts/token` for `telark-kubelet-reader-sa` only |
+| discovery | **read** core workloads, ConfigMaps, Secrets, PVCs, ServiceAccounts, events, namespaces, apps, batch, networking, HPAs, VPAs, pod metrics and `applications`; with plans on, create, list, update, patch and delete Kyverno `namespacedvalidatingpolicies`; create `tokenreviews` | create `serviceaccounts/token` for `telark-kubelet-reader-sa` only |
 | exporter | `system:auth-delegator`, to check tokens | full access to each `telark.io` resource, named without a wildcard; get, update and patch on the status of `applications`, `authrequests`, `protectionplans` and `telarkconfigs`, and, by name, on the OIDC trust Secret (RBAC on) or the admin credential Secrets (RBAC off); read PVCs |
 | analyzer | get and list pods, events, services, apps workloads, PDBs, HPAs, NetworkPolicies | none |
 | auth, scanner, ui | none, and no Kubernetes API token mounted | none |
@@ -425,7 +425,7 @@ The env vars keep their `REDIS_*` names.
   | User | Keys |
   |---|---|
   | `auth` | `auth:*` |
-  | `discovery` | its coordination, history, rollback and cleanup prefixes, `insights:*`, `analyzer:*`, `images:*`, `webhook:*`, the streams `apps:updates` and `notif:events` |
+  | `discovery` | its coordination, history and cleanup prefixes, `insights:*`, `analyzer:*`, `images:*`, `webhook:*`, the streams `apps:updates` and `notif:events` |
   | `exporter` | `exporter:*`, `notif:*`, `authz:*` and its response cache |
   | `analyzer` | `analyzer:*`, `insights:jobs`, `images:*` read-only |
   | `scanner` | `images:scan`, `images:vuln`, `images:scanmeta`, and read-only its settings and the image inventory |

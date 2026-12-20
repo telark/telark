@@ -32,7 +32,7 @@ describe('guidance', () => {
     expect(resolveInsightGuidance(buildInsight({ reason: undefined }))).toBeNull();
   });
 
-  it('adds the rollback step to an incident that followed a change', () => {
+  it('adds the restore step to an incident that followed a change', () => {
     const guidance = resolveInsightGuidance(
       buildInsight({ reason: 'crashloop.exit_1', params: { generation: '7' } }),
     );

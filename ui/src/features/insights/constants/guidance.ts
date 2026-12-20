@@ -132,7 +132,7 @@ export const INSIGHT_GUIDANCE: Record<InsightReason, InsightGuidance> = {
     cause:
       'Exit code 139 means the process accessed invalid memory (SIGSEGV): a bug, a corrupted binary or a native library built for another platform.',
     steps: [
-      'Check whether the image changed recently and roll back if so.',
+      'Check whether the image changed recently and revert it if so.',
       'Check that the image matches the node architecture.',
     ],
   },
@@ -299,7 +299,7 @@ export const INSIGHT_GUIDANCE: Record<InsightReason, InsightGuidance> = {
       "The new version's pods did not become ready within progressDeadlineSeconds, so the rollout is marked failed and stays half-way.",
     steps: [
       'Look at the new pods of {workload}: why are they not ready (pending, starting, failing checks)?',
-      'Fix the new version, or roll back to the previous snapshot from the Snapshots section (Manage Snapshots).',
+      'Fix the new version, or restore the previous snapshot (Manage Snapshots, download).',
     ],
   },
   'rollout_stuck.quota_exceeded': {
@@ -333,7 +333,7 @@ export const INSIGHT_GUIDANCE: Record<InsightReason, InsightGuidance> = {
   'config_change_regression.resources': {
     cause: 'The workload degraded shortly after its requests or limits changed.',
     steps: [
-      'Check that the new requests still fit on the nodes and the new limits cover peak usage. Roll back if not.',
+      'Check that the new requests still fit on the nodes and the new limits cover peak usage. Revert the change if not.',
     ],
   },
   'config_change_regression.other': {
@@ -792,12 +792,6 @@ export const INSIGHT_GUIDANCE: Record<InsightReason, InsightGuidance> = {
       'Group changes into fewer releases, and protect the application with a protection plan so risky changes are caught before they apply.',
     ],
   },
-  'change_risk.frequent_rollbacks': {
-    cause: 'Repeated rollbacks mean faulty versions are reaching the cluster.',
-    steps: [
-      'Test versions before they reach this environment, and create a protection plan in enforce mode for the checks the rollbacks were about.',
-    ],
-  },
   'protection.production_uncovered': {
     cause:
       'Protection plans check changes before they apply. A production application without one is changed unchecked.',
@@ -831,8 +825,8 @@ export const PROBE_FAILURE_CAUSE: Record<string, string> = {
   other: 'The probe failed. The message states why.',
 };
 
-export const CHANGE_ROLLBACK_STEP =
-  'This began after change gen {generation}. If the change caused it, roll back to the snapshot taken before it from the Snapshots section (Manage Snapshots).';
+export const CHANGE_RESTORE_STEP =
+  'This began after change gen {generation}. If the change caused it, restore the snapshot taken before it (Manage Snapshots, download).';
 
 export const RESOLVES_ON_ITS_OWN =
   'This incident resolves on its own once the workload is healthy again.';
@@ -874,7 +868,7 @@ export const KIND_FALLBACK_GUIDANCE: Record<InsightKind, InsightGuidance> = {
   config_change_regression: {
     cause: '{workload} degraded shortly after a change.',
     steps: [
-      'Review the change in History Changes and roll back if it caused the problem.',
+      'Review the change in History Changes and revert it if it caused the problem.',
       DETAILS_STEP,
     ],
   },

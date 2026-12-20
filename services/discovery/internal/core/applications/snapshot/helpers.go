@@ -47,8 +47,7 @@ func MergeSnapshots(
 		}
 		return cmp.Compare(a.Namespace, b.Namespace)
 	})
-	// Whole generations: pruning by file left a multi-namespace generation half
-	// present, which a rollback then restored for one namespace only.
+	// Whole generations: pruning by file left a multi-namespace generation half present.
 	generations := make([]int, constants.DefaultInitValue, len(merged))
 	for i := range merged {
 		generations = append(generations, merged[i].Generation)

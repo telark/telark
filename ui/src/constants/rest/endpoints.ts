@@ -30,14 +30,6 @@ export const Endpoints = {
       path: APPLICATION_PATHS.RESET(name),
       method: 'POST',
     }),
-    TRIGGER_ROLLBACK: (name: string) => ({
-      path: APPLICATION_PATHS.ROLLBACKS(name),
-      method: 'POST',
-    }),
-    ABORT_ROLLBACK: (name: string, rollbackId: string) => ({
-      path: `${APPLICATION_PATHS.ROLLBACK(name, rollbackId)}/abort`,
-      method: 'POST',
-    }),
     DISCOVERY_STATUS: {
       path: API_PATHS.DISCOVERY_STATUS,
       method: 'GET',

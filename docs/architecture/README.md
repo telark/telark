@@ -38,11 +38,10 @@ analyzer        -> exporter         config, applications, plans, categories (rea
 |---|---|---|
 | discovery | `apps:updates`, `apps:applied:<app>` | signed application updates, applied in order and never after a newer one |
 | discovery | `election:prewarm`, `replica:*` | leader lease (15 s, renewed every 5 s) and replica addresses |
-| discovery | `lock:plan-name:*`, `lock:plan-decision:*`, `lock:reports:ledger:*`, `lock:rollback:*`, `lock:gen:*` | one writer per object |
+| discovery | `lock:plan-name:*`, `lock:plan-decision:*`, `lock:reports:ledger:*`, `lock:gen:*` | one writer per object |
 | discovery | `lock:app:<app>` | auto-cleanup leaves the app alone while it exists |
 | discovery | `coalesce:buf:<app>`, `coalesce:held:<app>`, `snap:pending:<app>`, `history:*` | changes being gathered into one history entry, so a new leader finishes the flush and nothing is recorded twice |
 | discovery | `incident:state:<app>`, `grace:scale:<app>` | drop repeated health changes, and those a scale in progress causes |
-| discovery | `rollback:applying:<app>` | ties the changes a rollback causes to its history entry |
 | discovery | `reset:cooldown:<app>`, `cleanup:*` | reset loops and auto-cleanup's count of empty cycles |
 | discovery | `images:*` | image inventory, usage and registry metadata. The analyzer only reads it |
 | discovery → analyzer | `insights:jobs` | analysis jobs |
@@ -58,7 +57,7 @@ analyzer        -> exporter         config, applications, plans, categories (rea
 
 ## Kubernetes access
 
-- discovery runs its informers on every replica. Only the leader flushes history and runs the plan, report and rollback controllers.
+- discovery runs its informers on every replica. Only the leader flushes history and runs the plan and report controllers.
 - The exporter writes every Telark CR, except that discovery patches `applications/status`.
 - The analyzer only reads, and auth never calls the Kubernetes API. Rights per service: [security](../security/README.md#kubernetes-privileges).
 
@@ -66,7 +65,7 @@ analyzer        -> exporter         config, applications, plans, categories (rea
 
 **Application discovery.** discovery derives applications from workload labels, merges them across namespaces, compares them with the stored ones and queues each change on `apps:updates`. Its workers patch the `Application` through the exporter, or create it. Incidents and recoveries also queue a job on `insights:jobs`.
 
-**Change history and rollback.** On a material change discovery stores the sanitized manifests from before it through the exporter, on its volume. A rollback request records an intent, and the leader's controller writes the snapshot's objects back and patches the status ([discovery](../../services/discovery/README.md#rollback)).
+**Change history and snapshots.** On a material change discovery stores the sanitized manifests from before it through the exporter, on its volume. Restoring one happens outside Telark ([restore from a snapshot](../restore-from-snapshot.md)).
 
 **Application delete.** discovery's reset, from auto-cleanup or the API, clears the app's Valkey state and deletes the CR through the exporter, which deletes its snapshots.
 

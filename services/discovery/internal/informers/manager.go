@@ -343,7 +343,7 @@ func (m *Manager) onDelete(obj any) {
 		return
 	}
 	// The deleted object is the pre-image: the flush records the removal and
-	// the snapshot keeps a copy a rollback can restore.
+	// the snapshot keeps a copy of it.
 	m.coalesce.schedule(app, resourceKey(u), u)
 }
 

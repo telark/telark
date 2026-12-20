@@ -1,7 +1,5 @@
 export type {
   Application,
-  ApplicationRollbackEntry,
-  ApplicationRollbackTriggerPayload,
   ApplicationUpdatePayload,
   ApplicationsState,
   ApplicationHealthQuickFilter,

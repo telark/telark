@@ -2,8 +2,6 @@ package diff
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"slices"
 	"strconv"
@@ -31,48 +29,9 @@ type DiffOptions struct {
 	ManifestPairs        []manifestdiff.ManifestPair
 	DeleteSnapshot       snapshot.DeleteSnapshotFn
 	FromCoalescingFlush  bool
-	Rollback             *RollbackMarker
 }
 
-// RollbackMarker is what the rollback controller stores under rollback:applying:<app>
-// while it applies a snapshot; the flush that sees its writes records them as that rollback.
-type RollbackMarker struct {
-	ID               string `json:"id"`
-	TargetGeneration int    `json:"targetGeneration"`
-	TargetSnapshotID string `json:"targetSnapshotId"`
-	TriggeredBy      string `json:"triggeredBy"`
-}
-
-func RollbackFingerprint(rollbackID string) string {
-	sum := sha256.Sum256([]byte(rollbackID))
-	return hex.EncodeToString(sum[:])[:constants.RollbackFingerprintLen]
-}
-
-func rollbackOf(diffOpts *DiffOptions) *RollbackMarker {
-	if diffOpts == nil {
-		return nil
-	}
-	return diffOpts.Rollback
-}
-
-// The controller records its entry before the flush sees the restored objects; the
-// flush completes that entry with the changes and their pre-image instead of opening
-// another generation, so a rollback stays one entry that can itself be undone.
-func rollbackEntryToAmend(stored *application.Application, marker *RollbackMarker) *application.ChangeLogEntry {
-	if stored == nil || marker == nil {
-		return nil
-	}
-	last := LastChangeLogEntry(stored.History)
-	if last == nil || last.Generation != stored.History.Generation || last.Fingerprint != RollbackFingerprint(marker.ID) {
-		return nil
-	}
-	return last
-}
-
-func NextGeneration(stored *application.Application, marker *RollbackMarker) int {
-	if rollbackEntryToAmend(stored, marker) != nil {
-		return stored.History.Generation
-	}
+func NextGeneration(stored *application.Application) int {
 	return CurrentGenerationOrDefault(stored) + constants.DefaultAddValue
 }
 
@@ -351,9 +310,7 @@ func handleChange(
 		lg.Warn(fmt.Sprintf(string(constants.WarnSnapshotClassOrSeverityMissing), fresh.Name))
 	}
 
-	marker := rollbackOf(diffOpts)
-	nextGen := NextGeneration(stored, marker)
-	entryClass, entrySeverity := entryClassAndSeverity(filtered, marker)
+	nextGen := NextGeneration(stored)
 	prev := snapshotsNoChange(stored)
 	prev, ok := ensureSnapshotForGeneration(ctx, snapshotEnsureArgs{
 		createSnapshot: deps.CreateSnapshot,
@@ -361,8 +318,8 @@ func handleChange(
 		fresh:          fresh,
 		prev:           prev,
 		nextGen:        nextGen,
-		class:          entryClass,
-		severity:       entrySeverity,
+		class:          class,
+		severity:       severity,
 		fingerprint:    changes.ComputeFingerprint(filtered),
 		healthOnly:     healthOnlyChanges(filtered),
 		diffOpts:       diffOpts,
@@ -374,22 +331,13 @@ func handleChange(
 	}
 
 	h := changeHistory(stored, *fresh, filtered, changeEntryArgs{
-		nextGen: nextGen, class: entryClass, severity: entrySeverity, detectedAtOverride: detectedAtOverride, diffOpts: diffOpts,
+		nextGen: nextGen, class: class, severity: severity, detectedAtOverride: detectedAtOverride, diffOpts: diffOpts,
 	})
-	// From this flush's changes alone: an amended rollback entry carries flags of its own.
 	gate.PersistRedisState(ctx, deps.Redis, fresh.Name, &application.ChangeLogEntry{
 		IsIncident: changes.DetectIncident(filtered, class),
 		IsRecovery: changes.DetectRecovery(filtered),
 	})
 	return h, prev, OutcomeAuthored
-}
-
-func entryClassAndSeverity(appChanges []application.ApplicationChange, marker *RollbackMarker) (class, severity string) {
-	if marker != nil {
-		return constants.RollbackChangeClass, constants.RollbackSeverityLow
-	}
-	class = changes.ClassifyChanges(appChanges)
-	return class, changes.DetermineSeverity(class, appChanges)
 }
 
 func CurrentGenerationOrDefault(stored *application.Application) int {
@@ -467,11 +415,6 @@ func shouldBackfillNoChangeSnapshot(
 	if stored == nil || snapshot.HasSnapshotGeneration(snaps, generation) {
 		return false
 	}
-	// A rollback's pre-image is the flush's to write: live already holds the restored state.
-	if last := LastChangeLogEntry(stored.History); last != nil &&
-		last.Generation == generation && last.ChangeClass == constants.RollbackChangeClass {
-		return false
-	}
 	return hasChangeLogForGeneration(stored.History.ChangeLog, generation)
 }
 
@@ -507,7 +450,6 @@ func changeHistory(
 	appChanges []application.ApplicationChange,
 	a changeEntryArgs,
 ) application.ApplicationHistory {
-	marker := rollbackOf(a.diffOpts)
 	lastModifiedAt, changedBy := fresh.History.LastModifiedAt, fresh.History.LastModifiedBy
 	if !annotationCoversChange(appChanges, a.diffOpts) {
 		lastModifiedAt, changedBy = constants.EmptyString, constants.EmptyString
@@ -523,14 +465,7 @@ func changeHistory(
 		IsRecovery:  changes.DetectRecovery(appChanges),
 		Changes:     appChanges,
 	}
-	if marker != nil {
-		entry.ChangedBy = marker.TriggeredBy
-	}
 	newLog := slices.Clone(stored.History.ChangeLog)
-	if amend := rollbackEntryToAmend(stored, marker); amend != nil {
-		entry = amendRollbackEntry(*amend, entry)
-		newLog = newLog[:len(newLog)-constants.DefaultAddValue]
-	}
 	newLog = append(newLog, entry)
 	return application.ApplicationHistory{
 		Generation:     a.nextGen,
@@ -539,15 +474,6 @@ func changeHistory(
 		LastModifiedAt: fresh.History.LastModifiedAt,
 		ChangeLog:      newLog,
 	}
-}
-
-// The controller's entry keeps its time, author and fingerprint (a later flush in the
-// same rollback finds it again); the flush adds what the restore changed.
-func amendRollbackEntry(existing, flushed application.ChangeLogEntry) application.ChangeLogEntry {
-	existing.Changes = append(slices.Clone(existing.Changes), flushed.Changes...)
-	existing.IsIncident = existing.IsIncident || flushed.IsIncident
-	existing.IsRecovery = existing.IsRecovery || flushed.IsRecovery
-	return existing
 }
 
 // The last-modified annotation names a change only when the flush saw it land with the

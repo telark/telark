@@ -16,7 +16,6 @@ import (
 // coincidence.
 func TestRuleKeysMatchDashboardVocabulary(t *testing.T) {
 	expected := map[string]string{
-		"GET /api/v1/applications/{name}/rollbacks":         "applications.viewapplicationsrollbacks.deny",
 		"GET /api/v1/snapshots/{id}":                        "applications.viewapplicationssnapshots.deny",
 		"GET /api/v1/snapshots/{id}/manifest":               "applications.viewapplicationsnapshotmanifest.deny",
 		"PATCH /api/v1/applications/{name}":                 "applications.editapplication.deny",

@@ -31,7 +31,7 @@ func BuildService(kubeClient *kubernetes.Clientset, rdb *redis.Client, logger Lo
 	exporter := clients.NewProtectionPlanClient()
 
 	// Own client budget: the checkpoint burst on leadership must never starve the applier.
-	reportsDyn, err := kcorek8s.NewDynamicClientWithRateLimit(constants.RollbackK8sClientQPS, constants.RollbackK8sClientBurst)
+	reportsDyn, err := kcorek8s.NewDynamicClientWithRateLimit(constants.ReportsK8sClientQPS, constants.ReportsK8sClientBurst)
 	if err != nil {
 		return nil, err
 	}

@@ -55,8 +55,8 @@ const (
 	CacheKeyPrefix          = "cache"
 	CacheGenerationSegment  = "generation"
 	CacheTTL                = 5 * time.Minute
-	// Single-resource copies: CRs are also patched directly by the discovery
-	// rollback controller, so a cached copy must not outlive a short window.
+	// Single-resource copies: CRs can be written outside the exporter (the CLI,
+	// kubectl), so a cached copy must not outlive a short window.
 	GetCacheTTL = 15 * time.Second
 	// Lists may lag writes by this much; in exchange a write storm costs one
 	// list rebuild per window instead of one per write.
@@ -182,7 +182,6 @@ const (
 	FieldPercent                                = "percent"
 	FieldResources                              = "resources"
 	FieldSnapshots                              = "snapshots"
-	FieldRollbacks                              = "rollbacks"
 	FieldMetrics                                = "metrics"
 	FieldWorkloads                              = "workloads"
 	FieldHistory                                = "history"
@@ -233,8 +232,8 @@ const (
 	SnapshotFileExtension                       = ".json"
 	SnapshotFilePrefix                          = "V"
 	SnapshotFileNameTemplate                    = SnapshotFilePrefix + "%d" + SnapshotFileExtension
-	SnapshotRollbackFilenameSuffix              = "-rollback.json"
-	SnapshotRollbackYAMLFilenameSuffix          = "-rollback.yaml"
+	SnapshotFilenameSuffix                      = "-snapshot.json"
+	SnapshotYAMLFilenameSuffix                  = "-snapshot.yaml"
 	HeaderContentDisposition                    = "Content-Disposition"
 	HeaderContentType                           = "Content-Type"
 	ContentTypeJSON                             = "application/json"

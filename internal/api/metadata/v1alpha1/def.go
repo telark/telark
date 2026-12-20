@@ -82,7 +82,6 @@ const (
 	StatusIngressRules       = "ingressRules"
 	StatusMetrics            = "metrics"
 	StatusSnapshots          = "snapshots"
-	StatusRollbacks          = "rollbacks"
 	StatusHistory            = "history"
 	StatusCreatedAt          = "createdAt"
 	StatusLastUpdated        = "lastUpdated"
@@ -97,7 +96,7 @@ const (
 var ApplicationMetadata = define(KindApplication, PluralApplications, flat(
 	StatusHealth, StatusResourceCount, StatusNamespaces, StatusResourceSummary, StatusResources,
 	StatusImages, StatusPorts, StatusEnvVarKeys, StatusConfigMapRefs, StatusSecretRefs,
-	StatusServiceMappings, StatusIngressRules, StatusMetrics, StatusSnapshots, StatusRollbacks,
+	StatusServiceMappings, StatusIngressRules, StatusMetrics, StatusSnapshots,
 	StatusHistory, StatusCreatedAt, StatusLastUpdated, StatusConditions,
 ))
 

@@ -4,7 +4,6 @@ import { Endpoints, EMPTY_VALUE, HEADER_VALUES, HTTP_HEADERS } from '../../../co
 import { describeClients, EMPTY_LIST_BODY, mockEndpoint, mockList } from '../../../test';
 import { buildApplicationSnapshot } from '../../../test/factories/applications';
 import {
-  abortApplicationRollback,
   fetchApplicationDetails,
   fetchApplications,
   fetchDiscoveryStatus,
@@ -12,12 +11,10 @@ import {
   getSnapshotInfos,
   getSnapshotManifest,
   resetApplication,
-  triggerApplicationRollback,
   updateApplication,
 } from '.';
 
 const NAME = 'orders';
-const ROLLBACK_ID = 'rollback-1';
 const SNAPSHOT_ID = 'snapshot-1';
 const SNAPSHOT_PARAMS = { namespace: 'payments', generation: 4 };
 
@@ -48,19 +45,6 @@ describeClients('applications', [
     service: 'discovery',
     endpoint: Endpoints.APPLICATIONS.RESET(NAME),
     call: () => resetApplication(NAME),
-  },
-  {
-    name: 'triggerApplicationRollback',
-    service: 'discovery',
-    endpoint: Endpoints.APPLICATIONS.TRIGGER_ROLLBACK(NAME),
-    call: () => triggerApplicationRollback(NAME, { snapshotGeneration: 2, triggeredBy: 'user-1' }),
-    body: { snapshotGeneration: 2, triggeredBy: 'user-1' },
-  },
-  {
-    name: 'abortApplicationRollback',
-    service: 'discovery',
-    endpoint: Endpoints.APPLICATIONS.ABORT_ROLLBACK(NAME, ROLLBACK_ID),
-    call: () => abortApplicationRollback(NAME, ROLLBACK_ID),
   },
   {
     name: 'fetchDiscoveryStatus',

@@ -35,7 +35,6 @@ func (s tokenServices) ServiceForToken(_ context.Context, token string) (string,
 // and a service this one never listed, are refused before the handler.
 func TestServicesReachOnlyTheReset(t *testing.T) {
 	reset := router.Key(base.Post, applicationeps.ResetApplication)
-	rollback := router.Key(base.Post, applicationeps.TriggerRollback)
 	work, results := router.Key(base.Get, imageseps.RegistryWork), router.Key(base.Post, imageseps.RegistryResults)
 	pulls := router.Key(base.Get, imageseps.RegistryPulls)
 	middleware, err := xauthz.New(xauthz.Config{
@@ -56,7 +55,6 @@ func TestServicesReachOnlyTheReset(t *testing.T) {
 		want               int
 	}{
 		{"a replica forwards a reset", tokenOfDiscovery, reset, http.StatusOK},
-		{"auth rolls back", tokenOfAuth, rollback, http.StatusForbidden},
 		{"auth resets", tokenOfAuth, reset, http.StatusForbidden},
 		{"the registry reader asks for work", tokenOfRegistry, work, http.StatusOK},
 		{"the registry reader reports", tokenOfRegistry, results, http.StatusOK},

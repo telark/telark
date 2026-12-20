@@ -6,17 +6,11 @@ export const APPLICATIONS_DISCOVERY_STATUS_POLL_MS = 5000;
 // A multiple of CARD_LAYOUT.CARDS_PER_ROW, so the grid's last row is full.
 export const APPLICATIONS_PAGE_SIZE = 12;
 export const APPLICATION_CHANGE_LOG_PAGE_SIZE = 10;
-// A rollback cannot be aborted once the engine picks it up (~200ms after the
-// request), so the only real second chance is this delay before the request.
-export const ROLLBACK_UNDO_WINDOW_SECONDS = 5;
 export const APPLICATION_TRACKING_ANNOTATION_PREFIX =
   'metadata.annotations.telark.io/last-modified';
 
 // Manifests can be large: past this, the least recently opened one is evicted.
 export const SNAPSHOT_MANIFEST_CACHE_LIMIT = 20;
-
-// The API server's wording for a webhook refusal, the same marker discovery classifies by.
-export const ADMISSION_DENIED_MARKER = 'admission webhook';
 
 // Discovery's identity labels, in its order (telark discovery derivation/helpers.go).
 export const DISCOVERY_LABELS =
@@ -66,10 +60,6 @@ export const APPLICATION_DETAILS_CONSTANTS = {
     ...SHARED_DETAILS_CONSTANTS.MESSAGES,
     ERROR: "Couldn't load this application",
   },
-} as const;
-
-export const APPLICATION_CHANGE_CLASS = {
-  ROLLBACK: 'rollback',
 } as const;
 
 // Fills the row the other list pages give their tabs; reserved before the first status poll so the list below does not jump.

@@ -191,20 +191,6 @@ func applicationRoutes(optimizer *performance.Optimizer) []router.Route {
 				constants.ResourceApplication,
 				constants.OpList,
 			)),
-		router.CreateRoute(base.Get, applicationendpoints.GetRollbacks,
-			performance.NewDynamicOptimizedHandlerFunc(
-				applicationhandler.GetRollbacks(),
-				constants.ResourceApplication,
-				constants.OpGet,
-			),
-		),
-		router.CreateRoute(base.Get, applicationendpoints.GetRollback,
-			performance.NewDynamicOptimizedHandlerFunc(
-				applicationhandler.GetRollback(),
-				constants.ResourceApplication,
-				constants.OpGet,
-			),
-		),
 		router.CreateRoute(base.Get, applicationendpoints.GetApplicationByName,
 			performance.NewCachedListHandlerFunc(
 				optimizer,

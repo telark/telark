@@ -38,7 +38,7 @@
 | Today | With Telark |
 |---|---|
 | A freeze is a chat message | A **protection plan** covers the changes you name (deletion, scaling, image, config, Secrets, storage) for your window, arming and disarming itself |
-| "What changed?" costs an hour | Every change recorded field by field, deletions included, with a one-click snapshot rollback |
+| "What changed?" costs an hour | Every change recorded field by field, deletions included, with a downloadable snapshot of what it replaced |
 | Safeguards may be removed | Tampered policies flagged, a report per window |
 | Incidents pieced together by hand | **Insights** names the affected workload and likely cause |
 | All-or-nothing namespace access | Opt-in RBAC: roles per area with per-action rules ("may edit plans, not approve them") |
@@ -63,7 +63,7 @@ All from a dashboard, not policy YAML.
 
 ## AI agents
 
-Give agents cluster access, not the final say: plans hold at the Kubernetes API even when an agent ignores its instructions. Record and roll back what an agent changes, by service account; with Kyverno, block it. [Guide](https://docs.telark.io/guides/ai-agents).
+Give agents cluster access, not the final say: plans hold at the Kubernetes API even when an agent ignores its instructions. Record what an agent changes, by service account; with Kyverno, block it. [Guide](https://docs.telark.io/guides/ai-agents).
 
 ## Insights: decision support, not autopilot
 

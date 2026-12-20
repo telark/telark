@@ -121,12 +121,6 @@ def churn(count, first_days=10):
     return build(app=app)
 
 
-def rolled(*days):
-    app = hardened().app
-    app["rollbacks"] = [{"id": f"r{d}", "targetSnapshotId": f"s{d}", "triggeredAt": ts(days=d)} for d in days]
-    return build(app=app)
-
-
 def prod(plans=(), ns="shop-prod", image=IMAGE, envs=None):
     obj = workload(containers=[container(image=image)])
     obj["metadata"]["namespace"] = ns
@@ -259,7 +253,6 @@ CASES = {
     "networking.no_network_policy": (lambda: build(netpols=[]), hardened,
                                      lambda: build(netpols=[netpol("all", selector={})])),
     "change_risk.high_velocity": (lambda: churn(150), lambda: churn(10), lambda: churn(150, first_days=1)),
-    "change_risk.frequent_rollbacks": (lambda: rolled(1, 2), lambda: rolled(1), lambda: rolled(10, 12)),
     "protection.production_uncovered": (lambda: prod(), lambda: prod([plan()]), lambda: prod(ns="products")),
     "protection.production_audit_only": (lambda: prod([plan(mode="audit")]), lambda: prod([plan()]),
                                          lambda: prod([plan(phase="scheduled", mode="audit")])),
@@ -460,8 +453,8 @@ V1_RULES = sorted([
     "security.default_service_account", "security.token_automount", "security.secrets_in_env",
     "security.plaintext_secret_env", "images.mutable_tag", "images.pull_policy_mismatch", "config.duplicate_env",
     "networking.service_selector_mismatch", "networking.service_port_mismatch", "networking.no_network_policy",
-    "change_risk.high_velocity", "change_risk.frequent_rollbacks", "protection.production_uncovered",
-    "protection.production_audit_only", "consistency.image_skew",
+    "change_risk.high_velocity", "protection.production_uncovered", "protection.production_audit_only",
+    "consistency.image_skew",
     # S9b
     "reliability.revision_history_zero", "reliability.deployment_paused", "reliability.liveness_single_failure",
     "reliability.probe_port_undeclared", "reliability.pdb_blocks_at_min_scale", "scaling.hpa_inactive",
@@ -482,8 +475,8 @@ def _reasons(inputs):
     return {f.reason for f in R.evaluate(inputs, NOW)[0]}
 
 
-def test_registry_has_exactly_the_68_v1_rules():
-    assert len(V1_RULES) == 68
+def test_registry_has_exactly_the_67_v1_rules():
+    assert len(V1_RULES) == 67
     assert V1_RULES == sorted(R.RULES) == sorted(RECOMMENDATION_TEXT) == sorted(CASES)
     for reason, rule in R.RULES.items():
         assert rule.families <= {"W", "S", "P", "H", "N", "U", "A", "D", "X", "I", "V"}, reason

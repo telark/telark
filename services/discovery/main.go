@@ -52,7 +52,6 @@ import (
 	insightshandler "github.com/telark/telark/services/discovery/internal/handlers/insights"
 	protectionhandler "github.com/telark/telark/services/discovery/internal/handlers/plans/protection"
 	applicationhandler "github.com/telark/telark/services/discovery/internal/handlers/resources/applications"
-	"github.com/telark/telark/services/discovery/internal/handlers/rollback"
 	redishelper "github.com/telark/telark/services/discovery/internal/helpers/redis"
 	sharedhelper "github.com/telark/telark/services/discovery/internal/helpers/shared"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"
@@ -220,10 +219,6 @@ func startBootstrapWithRecovery() {
 	startCoordinationBootstrap(ctx, rdb, conn, replicaID)
 }
 
-func startRollbackLeaderGatedIfEnabled(ctx context.Context) {
-	_ = rollback.StartLeaderGated(ctx, leaderElectionForInformers)
-}
-
 func startAutoCleanupIfEnabled(ctx context.Context, rdb *goredis.Client) {
 	cfg := config.LoadAutoCleanupConfig()
 	if !cfg.Enabled {
@@ -231,7 +226,7 @@ func startAutoCleanupIfEnabled(ctx context.Context, rdb *goredis.Client) {
 	}
 	kubeClient, err := k8sclient.InitKubernetesClient()
 	if err != nil || kubeClient == nil {
-		lg.Error(fmt.Sprintf(string(constants.ErrRollbackKubeClientInitFailed), err))
+		lg.Error(fmt.Sprintf(string(constants.ErrKubeClientInitFailed), err))
 		return
 	}
 	detector := autoclean.NewDetector(cfg, rdb, clients.NewExporterClient(), kubeClient, leaderElectionForInformers)
@@ -244,12 +239,12 @@ func startProtectionPlanLeaderGated(ctx context.Context, rdb *goredis.Client) {
 	}
 	kubeClient, err := k8sclient.InitKubernetesClient()
 	if err != nil || kubeClient == nil {
-		lg.Error(fmt.Sprintf(string(constants.ErrRollbackKubeClientInitFailed), err))
+		lg.Error(fmt.Sprintf(string(constants.ErrKubeClientInitFailed), err))
 		return
 	}
 	svc, err := protection.BuildService(kubeClient, rdb, lg, rbacEnabled)
 	if err != nil {
-		lg.Error(fmt.Sprintf(string(constants.ErrRollbackKubeClientInitFailed), err))
+		lg.Error(fmt.Sprintf(string(constants.ErrKubeClientInitFailed), err))
 		return
 	}
 	protectionhandler.InitService(svc)
@@ -427,7 +422,6 @@ func warnUsageClamped(clamped bool, setting string, low, high int) {
 func runStandaloneBootstrap(ctx context.Context, rdb *goredis.Client, conn *connectivity.ConnectivityManager) {
 	lg.Error(string(constants.ErrHostnameNotSet))
 	startDiscoveryWatchers(ctx, rdb, constants.EmptyString)
-	startRollbackLeaderGatedIfEnabled(ctx)
 	startProtectionPlanLeaderGated(ctx, rdb)
 	startAutoCleanupIfEnabled(ctx, rdb)
 	conn.SetReady(constants.ServiceIDDiscovery, true)
@@ -446,7 +440,6 @@ func startCoordinationBootstrap(
 	if err != nil {
 		lg.Error(fmt.Sprintf(string(constants.ErrFailedEnsureConsumerGroup), err))
 		startDiscoveryWatchers(ctx, rdb, replicaID)
-		startRollbackLeaderGatedIfEnabled(ctx)
 		startProtectionPlanLeaderGated(ctx, rdb)
 		redishelper.SetBootstrapReady()
 		return
@@ -464,7 +457,6 @@ func startCoordinationBootstrap(
 
 	applicationhandler.SetCoordinationBundle(coord, replicaID)
 	protectionhandler.SetCoordinationBundle(coord)
-	startRollbackLeaderGatedIfEnabled(ctx)
 	startProtectionPlanLeaderGated(ctx, rdb)
 	startAutoCleanupIfEnabled(ctx, rdb)
 	conn.SetReady(constants.ServiceIDDiscovery, true)

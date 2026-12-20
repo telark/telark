@@ -190,7 +190,7 @@
                     "type": "array",
                     "minItems": 1,
                     "uniqueItems": true,
-                    "items": { "enum": ["rollback.completed", "plan.approval.requested", "plan.approval.decided", "incident.critical"] }
+                    "items": { "enum": ["plan.approval.requested", "plan.approval.decided", "incident.critical"] }
                   },
                   "allowPrivate": { "type": "boolean" }
                 },

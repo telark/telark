@@ -206,7 +206,7 @@ func stripPodTemplateMetadata(tmpl map[string]any) {
 	if ann == nil {
 		return
 	}
-	// Triggers immediate rollout restart on apply — not desired for rollback
+	// Triggers an immediate rollout restart on apply.
 	delete(ann, "kubectl.kubernetes.io/restartedAt")
 	delete(ann, "kubectl.kubernetes.io/last-applied-configuration")
 }

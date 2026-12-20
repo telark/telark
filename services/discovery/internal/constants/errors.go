@@ -95,41 +95,7 @@ const (
 	ErrFailedCreateExporterSnapshot errors.Error = "failed to create exporter snapshot: id=%q scope=%q err=%v"
 	ErrFailedDecodeManifest         errors.Error = "failed to decode manifest: kind=%q name=%q namespace=%q err=%v"
 
-	// Rollback Errors.
-	ErrFailedInitRollbackController      errors.Error = "failed to initialize rollback controller: %v"
-	ErrRollbackControllerCacheSyncFailed errors.Error = "rollback controller cache sync failed"
-	ErrRollbackReconcileFailed           errors.Error = "rollback reconcile failed: key=%s err=%v"
-	ErrRollbackHistoryAppendFailed       errors.Error = "rollback history append failed: %v"
-	ErrRollbackKubeClientInitFailed      errors.Error = "rollback controller kube client init failed: %v"
-	ErrRollbackKubeClientNil             errors.Error = "rollback controller kube client is nil"
-	ErrRollbackInvalidIndex              errors.Error = "invalid rollback index"
-	ErrRollbackMissingSpec               errors.Error = "missing spec"
-	ErrRollbackStatusPatchFailed         errors.Error = "failed to patch rollback status: %v"
-	ErrRollbackSnapshotFetchFailed       errors.Error = "failed to fetch rollback snapshot manifest: %v"
-	ErrRollbackApplyFailed               errors.Error = "failed to apply rollback manifests: %v"
-	ErrRollbackNamespaceMissing          errors.Error = "rollback validation failed: namespace %s does not exist"
-	ErrRollbackAPIVersionNotServed       errors.Error = "rollback validation failed: apiVersion %s " +
-		"for kind %s is not served"
-	ErrRollbackDryRunFailed       errors.Error = "rollback validation failed during dry-run apply: %v"
-	ErrRollbackStatusWriteFailed  errors.Error = "application status write returned %d: %v"
-	ErrRollbackInterruptedRestart errors.Error = "rollback interrupted by service restart"
-	ErrRollbackLockBusy           errors.Error = "rollback lock busy"
-	// Losing this patch is what leaves the entry in_progress until the stale
-	// sweep replaces the real reason, so the reason is logged before it is lost.
-	ErrRollbackFailureRecordFailed errors.Error = "failed to record rollback failure for %s/%s (reason: %s): %v"
-
-	// Rollback Trigger / Abort handler errors.
-	ErrRollbackInFlight                errors.Error = "rollback already in progress for this application"
-	ErrRollbackNotFound                errors.Error = "rollback not found"
-	ErrRollbackNotPending              errors.Error = "rollback already in progress; cannot abort"
-	ErrRollbackTerminal                errors.Error = "rollback is in terminal state"
-	ErrAbortUserRequired               errors.Error = "abort requires a user (X-User-ID header)"
-	ErrRollbackUserRequired            errors.Error = "rollback requires a user (X-User-ID header)"
-	ErrRollbackReplaceFailed           errors.Error = "replace %s/%s: %w"
-	ErrRollbackCoordinationUnavailable errors.Error = "rollback coordination unavailable"
-	ErrRollbackTargetNotOlder          errors.Error = "snapshotGeneration cannot exceed the current generation %d"
-	ErrRollbackSnapshotMissing         errors.Error = "no snapshot stored for generation %d"
-	ErrRollbackSnapshotIncomplete      errors.Error = "snapshot for generation %d does not cover namespace %s; pick a newer generation"
+	ErrKubeClientInitFailed errors.Error = "kube client init failed: %v"
 
 	// Auto-cleanup detector errors.
 	ErrAutoCleanupListAppsFailed   errors.Error = "[auto-cleanup] list applications failed: %v"

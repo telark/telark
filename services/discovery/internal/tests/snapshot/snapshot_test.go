@@ -38,7 +38,7 @@ func TestNormalizeApplicationSnapshotTakenAt(t *testing.T) {
 
 // Merge concatenates, orders by (generation, namespace) and keeps only the most
 // recent maxVersions generations, every namespace of each: pruning by file left
-// a multi-namespace generation half present and a rollback restored one namespace.
+// a multi-namespace generation half present.
 func TestMergeSnapshots(t *testing.T) {
 	existing := []appresource.ApplicationSnapshot{
 		{Generation: constants.DefaultAddValue, Namespace: entryA}, {Generation: constants.TwoValue, Namespace: entryB},

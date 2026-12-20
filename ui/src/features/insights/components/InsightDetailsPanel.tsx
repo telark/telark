@@ -211,7 +211,7 @@ const TRIAGE_ACTION_LABELS: Record<TriageAction, string> = {
   reopen: T.REOPEN,
 };
 
-// Like the snapshot row's view/rollback actions: borderless, muted, square.
+// Like the snapshot row's view action: borderless, muted, square.
 const triageButtonStyle: React.CSSProperties = {
   width: ROW_ICON_BUTTON_SIZE,
   height: ROW_ICON_BUTTON_SIZE,

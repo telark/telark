@@ -34,7 +34,7 @@ const (
 )
 
 var (
-	summaryPruned = []string{`"resources"`, `"snapshots"`, `"rollbacks"`, `"workloads"`, `"changes"`}
+	summaryPruned = []string{`"resources"`, `"snapshots"`, `"workloads"`, `"changes"`}
 	summaryKept   = []string{`"name":"app-1"`, `"score"`, `"generation":2`, `"changeLog"`}
 )
 
@@ -43,7 +43,6 @@ func applicationStatus() map[string]any {
 	return map[string]any{
 		"resources": []any{map[string]any{"kind": "Deployment"}},
 		"snapshots": []any{map[string]any{"path": "/snapshots/apps/id/ns/V1.json"}},
-		"rollbacks": []any{map[string]any{"id": "rb-1"}},
 		"metrics":   map[string]any{"score": testScore, "workloads": []any{map[string]any{constants.NameParam: "w"}}},
 		"history": map[string]any{
 			"generation": testHistoryGeneration,

@@ -154,12 +154,6 @@ func addApplications(r map[string]authz.Requirement) {
 	r[router.Key(base.Post, applicationendpoints.CreateApplication)] = authz.Internal
 	r[router.Key(base.Get, applicationendpoints.GetAllApplications)] = authz.Read(roledata.ScopeApplications)
 	r[router.Key(base.Get, applicationendpoints.GetApplicationByName)] = authz.Read(roledata.ScopeApplications)
-	r[router.Key(base.Get, applicationendpoints.GetRollbacks)] = authz.Denyable(
-		authz.Read(roledata.ScopeApplications), roledata.ActionViewApplicationsRollbacks,
-	)
-	r[router.Key(base.Get, applicationendpoints.GetRollback)] = authz.Denyable(
-		authz.Read(roledata.ScopeApplications), roledata.ActionViewApplicationsRollbacks,
-	)
 	r[router.Key(base.Patch, applicationendpoints.PatchApplicationByName)] = authz.Denyable(
 		authz.Write(roledata.ScopeApplications), roledata.ActionEditApplication,
 	)

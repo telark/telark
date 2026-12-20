@@ -245,8 +245,6 @@ func deleteRedisByPatterns(ctx context.Context, rdb *redis.Client, appName strin
 		constants.KeyPrefixHistoryDeferred + appName,
 		constants.KeyPrefixSnapshotPending + appName,
 		constants.KeyPrefixLockGen + appName + constants.ColonSeparator + constants.Wildcard,
-		constants.KeyPrefixRollbackApplying + appName,
-		constants.KeyPrefixLockRollback + appName,
 		// The analyzer's document, cooldowns and run lease, in any namespace: the stored app may list none.
 		insightsdata.DocumentKeyPrefix + constants.Wildcard + constants.ColonSeparator + appName,
 	}

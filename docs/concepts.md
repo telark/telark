@@ -67,11 +67,11 @@ A plan's page lists every admission decision since the plan, or its current wind
 
 Details: [protection plans](architecture/protection-plans.md).
 
-## Change history and rollback
+## Change history and snapshots
 
-For each change, Telark records which fields changed and keeps a sanitized snapshot of the manifests from before it. A rollback applies one: missing objects are created and changed ones replaced. It is recorded as a change, so it can be rolled back too.
+For each change, Telark records which fields changed and keeps a sanitized snapshot of the manifests from before it. You can download a snapshot and restore from it yourself ([restore from a snapshot](restore-from-snapshot.md)).
 
-History names who made a change for most kinds, but not for Secrets ([last-modified annotations](CONFIGURATION.md#last-modified-annotations)). Details: [rollback](../services/discovery/README.md#rollback).
+History names who made a change for most kinds, but not for Secrets ([last-modified annotations](CONFIGURATION.md#last-modified-annotations)).
 
 ## Insights
 

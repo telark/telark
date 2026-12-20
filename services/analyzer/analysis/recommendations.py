@@ -56,7 +56,6 @@ from core.constants import (
     EVIDENCE_TYPE_METRIC,
     EVIDENCE_TYPE_OBJECT,
     EVIDENCE_TYPE_PLAN,
-    EVIDENCE_TYPE_SNAPSHOT,
     EVIDENCE_TYPE_SPEC,
     FAMILY_APP,
     FAMILY_DOCUMENT,
@@ -70,7 +69,6 @@ from core.constants import (
     FAMILY_SERVICES,
     FAMILY_USAGE,
     FAMILY_WORKLOADS,
-    FREQUENT_ROLLBACKS_MIN,
     FULL_PERCENT,
     HOST_NAMESPACE_FIELDS,
     HOST_NAMESPACES_PLURAL_TEMPLATE,
@@ -133,13 +131,11 @@ from core.constants import (
     REF_METRIC_WORKLOAD,
     REF_OBJECT,
     REF_PLAN,
-    REF_SNAPSHOT,
     REF_SPEC,
     REQUEST_HEADROOM,
     RESOURCE_CPU,
     RESOURCE_MEMORY,
     RFC3339_FORMAT,
-    ROLLBACKS_WINDOW_S,
     ROOT_MODE_EXPLICIT,
     ROOT_MODE_UNVERIFIED,
     SECRET_NAME_SEGMENTS,
@@ -1073,18 +1069,6 @@ def _high_velocity(ctx: _Ctx, target) -> Result:
                         velocity=VELOCITY_FORMAT.format(rate))
 
 
-def _frequent_rollbacks(ctx: _Ctx, target) -> Result:
-    now = ctx.now.timestamp()
-    recent = [r for r in ctx.inputs.app.get("rollbacks") or []
-              if (t := iso_epoch(r.get("triggeredAt"))) is not None and t >= now - ROLLBACKS_WINDOW_S]
-    if len(recent) < FREQUENT_ROLLBACKS_MIN:
-        return [(_app_subject(ctx), None)]
-    latest = max(recent, key=lambda r: iso_epoch(r.get("triggeredAt")))
-    ref = EvidenceRef(type=EVIDENCE_TYPE_SNAPSHOT, ref=REF_SNAPSHOT.format(id=latest.get("targetSnapshotId")))
-    return _app_finding(ctx, "change_risk.frequent_rollbacks", INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH, [ref],
-                        rollbacks=len(recent))
-
-
 def _excludes_every_workload(plan: dict, workloads: list[tuple[str, str, str]]) -> bool:
     exclusions = (plan.get("scope") or {}).get("exclusions") or {}
     kinds = {k.lower() for k in exclusions.get("kinds") or []}
@@ -1535,7 +1519,6 @@ RULES: dict[str, Rule] = {
     "networking.service_port_mismatch": _rule(W + S, SCOPE_SERVICE, _service_port_mismatch),
     "networking.no_network_policy": _rule(W + N, SCOPE_WORKLOAD, _no_network_policy),
     "change_risk.high_velocity": _rule(A, SCOPE_APP, _high_velocity),
-    "change_risk.frequent_rollbacks": _rule(A, SCOPE_APP, _frequent_rollbacks),
     "protection.production_uncovered": _rule(A + X, SCOPE_APP, _production_uncovered),
     "protection.production_audit_only": _rule(A + X, SCOPE_APP, _production_audit_only),
     "consistency.image_skew": _rule(W, SCOPE_WORKLOAD, _image_skew),

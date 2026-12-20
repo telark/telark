@@ -4,6 +4,7 @@
 
 - [Getting started](getting-started.md): install, sign in and protect a first application.
 - [Concepts](concepts.md): applications, protection plans, change history, Insights and access control.
+- [Restore from a snapshot](restore-from-snapshot.md): download one, and restore through Git or `kubectl`.
 - [Install](INSTALL.md): CLI or Helm, the first admin, exposing the dashboard, uninstall.
 - [Configure](CONFIGURATION.md): settings by topic.
 - [Login and SSO](../services/auth/OIDC.md): Google sign-in.

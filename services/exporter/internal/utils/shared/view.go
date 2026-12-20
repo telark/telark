@@ -32,7 +32,7 @@ func ToView(resource *unstructured.Unstructured) map[string]any {
 	return api.ToView(resource, MetadataForKind(resource.GetKind()))
 }
 
-// Projected status keys, in spec or at the top level (discovery's rollbacks), must reach
+// Projected status keys, in spec or at the top level, must reach
 // the /status subresource: a merge patch on the main resource silently drops them.
 func PatchCustomResource(md v1alpha1.Metadata, name string, payload map[string]any) kubeshared.KubernetesAPIData {
 	body := map[string]any{}

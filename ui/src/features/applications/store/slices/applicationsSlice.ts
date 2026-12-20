@@ -8,8 +8,6 @@ import {
   fetchSnapshotManifestThunk,
   updateApplicationThunk,
   resetApplicationThunk,
-  triggerApplicationRollbackThunk,
-  abortApplicationRollbackThunk,
 } from '../thunks/fetchThunks';
 import {
   handleFetchApplicationsPending,
@@ -34,8 +32,6 @@ export {
   fetchSnapshotManifestThunk,
   updateApplicationThunk,
   resetApplicationThunk,
-  triggerApplicationRollbackThunk,
-  abortApplicationRollbackThunk,
 } from '../thunks/fetchThunks';
 
 const initialState: ApplicationsState = {
@@ -147,9 +143,7 @@ const applicationsSlice = createSlice({
       .addCase(fetchSnapshotManifestThunk.fulfilled, handleFetchSnapshotManifestFulfilled)
       .addCase(fetchSnapshotManifestThunk.rejected, handleFetchSnapshotManifestRejected)
       .addCase(updateApplicationThunk.fulfilled, handleUpdateApplicationFulfilled)
-      .addCase(resetApplicationThunk.fulfilled, handleResetApplicationFulfilled)
-      .addCase(triggerApplicationRollbackThunk.fulfilled, handleUpdateApplicationFulfilled)
-      .addCase(abortApplicationRollbackThunk.fulfilled, handleUpdateApplicationFulfilled);
+      .addCase(resetApplicationThunk.fulfilled, handleResetApplicationFulfilled);
   },
 });
 

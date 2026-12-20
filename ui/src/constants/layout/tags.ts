@@ -26,7 +26,7 @@ export const TAG_CLASS = {
   XSMALL: 'tk-pill-xs',
   AS_IS: 'tk-pill-as-is',
   TRUNCATE: 'tk-pill-truncate',
-  // Snapshot and rollback metadata: a lighter, tighter neutral pill.
+  // Snapshot metadata: a lighter, tighter neutral pill.
   META: 'tk-pill-meta',
   // Children laid out in a row (an icon or spinner before the label).
   ICON: 'tk-pill-icon',

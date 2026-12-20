@@ -48,7 +48,7 @@ const (
 	consumer      = "test-replica"
 	groupPrefix   = "webhook:"
 	approval      = notifclient.TypePlanApprovalRequested
-	rollback      = notifclient.TypeRollbackCompleted
+	incident      = notifclient.TypeIncidentCritical
 	eventTitle    = "Protection plan awaiting approval"
 	eventMessage  = "**Data freeze** was submitted for approval by admin."
 	eventSeverity = "info"
@@ -461,7 +461,7 @@ func TestEventsAndBacklog(t *testing.T) {
 	e := newEnv(t)
 	e.publish(t, approval)
 	recv := e.serve(t, always(http.StatusOK))
-	e.publish(t, rollback)
+	e.publish(t, incident)
 	e.publish(t, approval)
 	waitUntil(t, "the delivery", func() bool { return recv.count() == one })
 	time.Sleep(quietFor)

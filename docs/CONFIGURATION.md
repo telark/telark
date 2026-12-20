@@ -254,7 +254,7 @@ Discovery skips the release namespace unless `app.selfMonitoring.enabled: true`.
 
 ## Webhooks
 
-Discovery sends `rollback.completed`, `plan.approval.requested`, `plan.approval.decided` and `incident.critical` events, signed per [Standard Webhooks](https://www.standardwebhooks.com/), to each target listing the type. Other notification types fail the render.
+Discovery sends `plan.approval.requested`, `plan.approval.decided` and `incident.critical` events, signed per [Standard Webhooks](https://www.standardwebhooks.com/), to each target listing the type. Other notification types fail the render.
 
 ```yaml
 app:
@@ -264,7 +264,7 @@ app:
         url: https://hooks.example.com/telark   # https, no credentials
         secret: whsec_REPLACE_ME       # echo "whsec_$(openssl rand -base64 32)"
         # previousSecret: whsec_OLD    # rotation: adds a second signature
-        events: [rollback.completed, incident.critical]
+        events: [plan.approval.requested, incident.critical]
         # allowPrivate: true           # private or cluster addresses, and http
 ```
 

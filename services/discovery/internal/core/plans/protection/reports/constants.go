@@ -53,7 +53,7 @@ const (
 	SentencePostEnd         = "Policies were removed when the plan ended;" +
 		" records come from the run ledger plus the records the cluster still holds."
 	SentenceRowCap              = "The run ledger keeps at most %d records; older records beyond that cap are dropped."
-	SentenceAppActivityExcluded = "Application change history, snapshots and rollbacks are recorded on the application records" +
+	SentenceAppActivityExcluded = "Application change history and snapshots are recorded on the application records" +
 		" and are not part of this document."
 	GlossaryAudit    = "Audit: violating requests are admitted and recorded."
 	GlossaryEnforce  = "Enforce: violating requests are blocked."

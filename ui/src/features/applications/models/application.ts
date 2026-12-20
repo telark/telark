@@ -85,20 +85,6 @@ export interface ApplicationSnapshot {
   path: string;
 }
 
-export interface ApplicationRollbackEntry {
-  id: string;
-  targetSnapshotId: string;
-  targetGeneration: number;
-  targetPath: string;
-  triggeredBy: string;
-  triggeredAt: string;
-  completedAt?: string | null;
-  status: string;
-  error?: string;
-  restoredGeneration?: number | null;
-  namespace: string;
-}
-
 export interface ApplicationSnapshotSummary {
   id: string;
   scope: string;
@@ -206,11 +192,6 @@ export interface ApplicationUpdatePayload {
   description?: string;
 }
 
-export interface ApplicationRollbackTriggerPayload {
-  snapshotGeneration: number;
-  triggeredBy: string;
-}
-
 export interface DiscoveryCycleStatus {
   inProgress: boolean;
   remaining: number;
@@ -244,7 +225,6 @@ export interface Application {
   ports: number[];
   envVarKeys: string[];
   snapshots: ApplicationSnapshot[];
-  rollbacks?: ApplicationRollbackEntry[];
   metrics: ApplicationMetrics;
   conditions?: ApplicationCondition[];
   history: ApplicationHistory;

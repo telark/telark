@@ -986,8 +986,6 @@ OOM_HISTORY_WINDOW_S = 604800
 NO_STARTUP_WINDOW_S = 3600
 CHANGE_RATE_WINDOW_S = 604800
 CHANGE_RATE_WINDOW_DAYS = 7
-ROLLBACKS_WINDOW_S = 604800
-FREQUENT_ROLLBACKS_MIN = 2
 SHORT_GRACE_MAX_S = 1
 RECOMMENDATION_WORKLOAD_KINDS = ("deployment", "statefulset")
 HOSTNAME_TOPOLOGY_KEY = "kubernetes.io/hostname"
@@ -1200,8 +1198,6 @@ RECOMMENDATION_TEXT = {
     "change_risk.high_velocity": ("{app} changes very often",
         "{app} changed {velocity} times a day on average over the last 7 days; frequent changes are the most "
         "common source of incidents."),
-    "change_risk.frequent_rollbacks": ("{app} was rolled back {rollbacks} times this week",
-        "{app} was rolled back {rollbacks} times in the last 7 days, so changes reach it before they are ready."),
     "protection.production_uncovered": ("Production app {app} has no protection plan",
         "{app} runs in {namespaces}, which looks like production, but no protection plan covers it."),
     "protection.production_audit_only": ("Production app {app} is only audited",

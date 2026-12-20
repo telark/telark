@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button, Tag, Tooltip } from 'antd';
-import { DatabaseOutlined, EyeOutlined, HistoryOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, EyeOutlined } from '@ant-design/icons';
 import {
   BUTTON_COLORS,
   DEFAULT_COLORS,
@@ -59,10 +59,7 @@ const ChangeRow: React.FC<{
   actorName: string;
   hasSnapshot: boolean;
   onOpen: (entry: ApplicationChangeLogEntry) => void;
-  /** Why "Roll back to this" is disabled, or undefined when it is allowed. */
-  rollbackBlockedReason: string | undefined;
-  onRollbackTo: (generation: number) => void;
-}> = ({ entry, actorName, hasSnapshot, onOpen, rollbackBlockedReason, onRollbackTo }) => {
+}> = ({ entry, actorName, hasSnapshot, onOpen }) => {
   const dotColor = getChangeLogDotColor(entry);
   const changes = visibleChanges(entry);
   const suffixParts: string[] = [];
@@ -124,27 +121,13 @@ const ChangeRow: React.FC<{
                   {`${CL.META_SEPARATOR} ${CL.BY_PREFIX} ${actorName}`}
                 </span>
               ) : null}
-              {hasSnapshot ? (
-                <Tooltip title={rollbackBlockedReason ?? CL.ROLL_BACK_TO_THIS}>
-                  <Button
-                    type="text"
-                    icon={<HistoryOutlined />}
-                    aria-label={CL.ROLL_BACK_TO_THIS}
-                    disabled={rollbackBlockedReason != null}
-                    onClick={() => onRollbackTo(entry.generation)}
-                    style={{ ...ROW_ICON_STYLE, marginLeft: SPACING.XS }}
-                  />
-                </Tooltip>
-              ) : null}
               <Tooltip title={CL.OPEN_CHANGE}>
                 <Button
                   type="text"
                   icon={<EyeOutlined />}
                   aria-label={CL.OPEN_CHANGE}
                   onClick={() => onOpen(entry)}
-                  style={
-                    hasSnapshot ? ROW_ICON_STYLE : { ...ROW_ICON_STYLE, marginLeft: SPACING.XS }
-                  }
+                  style={{ ...ROW_ICON_STYLE, marginLeft: SPACING.XS }}
                 />
               </Tooltip>
             </span>

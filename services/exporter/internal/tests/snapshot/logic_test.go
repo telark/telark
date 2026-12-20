@@ -249,8 +249,8 @@ func TestSnapshotNotFoundMessage(t *testing.T) {
 
 func TestContentDispositionFilename(t *testing.T) {
 	cases := map[string]string{
-		constants.SnapshotRollbackFilenameSuffix:     `attachment; filename="app-1-G3-rollback.json"`,
-		constants.SnapshotRollbackYAMLFilenameSuffix: `attachment; filename="app-1-G3-rollback.yaml"`,
+		constants.SnapshotFilenameSuffix:     `attachment; filename="app-1-G3-snapshot.json"`,
+		constants.SnapshotYAMLFilenameSuffix: `attachment; filename="app-1-G3-snapshot.yaml"`,
 	}
 	for suffix, want := range cases {
 		if got := snaputil.ContentDispositionFilename(testAppID, gen3, suffix); got != want {

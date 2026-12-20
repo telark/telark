@@ -43,7 +43,7 @@ const (
 	// snapshot holds them one change earlier); shares the recorded TTL and purge.
 	KeyPrefixHistoryPost = "history:post:"
 	// Field of the post hash naming the generation whose flush wrote it: a newer
-	// generation without one (a rollback, a flush older than this field) means
+	// generation without one (a flush older than this field) means
 	// the newest snapshot is one change behind for resources nobody can name.
 	HistoryPostGenerationField = "generation"
 	HistoryInitialGeneration   = 1

@@ -1,20 +1,14 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { Endpoints, SLIDE_OUT } from '../../../../constants';
 import { clickButton, mockEndpoint, permissionsSeed, type StoreSeed } from '../../../../test';
-import {
-  buildApplication,
-  buildApplicationSnapshot,
-} from '../../../../test/factories/applications';
-import { ROLLBACK_UNDO_WINDOW_SECONDS } from '../../constants/applications';
-import { clickInDialog } from '../../../../test/helpers/dialogs';
+import { buildApplicationSnapshot } from '../../../../test/factories/applications';
 import { renderManagePanel } from '../../../../test/helpers/managePanel';
 import { APPLICATIONS_UI } from '../../constants/texts';
 import ManageSnapshotsPanel from './ManageSnapshotsPanel';
 
 const UI = APPLICATIONS_UI.SECTIONS.SNAPSHOTS;
-const NAME = 'orders';
 const [OLDER, NEWER] = [
   buildApplicationSnapshot({ id: 'snap-older', generation: 3 }),
   buildApplicationSnapshot({ id: 'snap-newer', generation: 4 }),
@@ -22,17 +16,8 @@ const [OLDER, NEWER] = [
 
 const renderPanel = (
   detailSnapshots = [OLDER, NEWER],
-  { seed = permissionsSeed() as StoreSeed, rollbackDisabled = false } = {},
-) =>
-  renderManagePanel(
-    ManageSnapshotsPanel,
-    NAME,
-    {
-      detailSnapshots,
-      rollbackDisabled,
-    },
-    seed,
-  );
+  { seed = permissionsSeed() as StoreSeed } = {},
+) => renderManagePanel(ManageSnapshotsPanel, { detailSnapshots }, seed);
 
 const openRow = async () => screen.findAllByRole('button', { name: UI.VIEW_MANIFEST });
 
@@ -147,68 +132,6 @@ describe('manage snapshots panel', () => {
       expect(
         screen.queryByRole('button', { name: new RegExp(UI.COMPARE) }),
       ).not.toBeInTheDocument();
-    });
-  });
-
-  it('blocks rollback while a rollback runs', async () => {
-    renderPanel([NEWER], { rollbackDisabled: true });
-
-    expect(await screen.findByRole('button', { name: UI.ROLLBACK })).toBeDisabled();
-  });
-
-  describe('rollback undo window', () => {
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    const startRollback = async (user: UserEvent) => {
-      await clickButton(user, UI.ROLLBACK);
-      await clickInDialog(user, UI.ROLLBACK_CONFIRM_OK);
-    };
-
-    it('sends the rollback when the countdown runs out', async () => {
-      const application = buildApplication({ name: NAME });
-      const rollback = mockEndpoint('discovery', Endpoints.APPLICATIONS.TRIGGER_ROLLBACK(NAME), {
-        data: application,
-      });
-      const { user } = renderPanel([NEWER]);
-
-      await startRollback(user);
-      await vi.advanceTimersByTimeAsync(ROLLBACK_UNDO_WINDOW_SECONDS * 1_000);
-
-      await waitFor(() => expect(rollback.calls).toHaveLength(1));
-      expect(rollback.calls[0].body).toEqual({
-        snapshotGeneration: NEWER.generation,
-        triggeredBy: 'user-under-test',
-      });
-    });
-
-    it('sends nothing when the undo is pressed in time', async () => {
-      const rollback = mockEndpoint('discovery', Endpoints.APPLICATIONS.TRIGGER_ROLLBACK(NAME), {});
-      const { user } = renderPanel([NEWER]);
-
-      await startRollback(user);
-      await clickInDialog(user, new RegExp(UI.ROLLBACK_UNDO));
-      await vi.advanceTimersByTimeAsync(ROLLBACK_UNDO_WINDOW_SECONDS * 1_000);
-
-      expect(rollback.calls).toHaveLength(0);
-    });
-
-    it('asks a signed-in user to start a rollback', async () => {
-      const { user } = renderPanel([NEWER], {
-        seed: {
-          ...permissionsSeed(),
-          permissions: { ...permissionsSeed().permissions, userID: '' },
-        },
-      });
-
-      await startRollback(user);
-
-      expect(await screen.findByText(UI.ROLLBACK_USER_REQUIRED)).toBeInTheDocument();
     });
   });
 });

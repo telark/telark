@@ -106,7 +106,6 @@ func buildDiffOpts(app *application.Application, opts GetApplicationsOptions) *d
 		ManifestPairs:       opts.ManifestPairs,
 		FromCoalescingFlush: opts.FromCoalescingFlush,
 		DeleteSnapshot:      opts.DeleteSnapshot,
-		Rollback:            opts.Rollback,
 	}
 	if hasPrewritten {
 		dopts.PrewrittenGeneration = opts.PrewrittenSnapshotGeneration

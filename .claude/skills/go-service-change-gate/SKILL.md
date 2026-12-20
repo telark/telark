@@ -31,6 +31,8 @@ A shared package in `internal/` is compiled into every service that imports it, 
 - **Linter version.** Lint with the version CI pins (`version:` in `.github/actions/go-ci/action.yaml`), not whichever is installed: newer releases add checks, so an older local linter can report 0 issues on code CI then fails. Compare with `golangci-lint version`; when they differ, install the pinned one into a temporary directory (`GOBIN=<dir> go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<version>`) and run that binary.
 - **Linter and Go version.** golangci-lint only handles Go versions up to the one it was built with: if it reports its Go version is lower than the targeted one, upgrade it to the pinned version; don't pin `GOTOOLCHAIN` to an older Go.
 - **A passing build proves nothing about lint.** `revive` flags design issues the compiler accepts: show the lint result in your report.
+- **Deletions leave exported orphans.** No linter reports an exported constant, type or function whose last caller you removed. After deleting code, `git grep -w` each exported identifier of the constants and types files you edited (and of the shared packages the removed code imported); delete the ones only the removed code used.
+- **A removed permission has more than one home.** Dropping a service's Kubernetes verb also means checking the chart's admission policies (`templates/policies/`) that still admit that service for it, and the docs that say it holds the permission.
 
 ## Report
 

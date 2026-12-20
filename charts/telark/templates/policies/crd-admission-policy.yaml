@@ -17,16 +17,7 @@ rather than a side effect of holding namespace edit.
 {{- $ns := $.Values.app.namespace }}
 {{- $extra := $guard.extraAllowedUsers }}
 {{- $exporter := printf "system:serviceaccount:%s:%s" $ns (include "telark.serviceAccountName" (dict "root" $ "serviceConfig" $.Values.services.exporter)) }}
-{{- $discovery := printf "system:serviceaccount:%s:%s" $ns (include "telark.serviceAccountName" (dict "root" $ "serviceConfig" $.Values.services.discovery)) }}
-{{/*
-The exporter owns every one of these resources. Discovery owns nothing outright:
-it only patches the status of applications, so it is admitted for that
-subresource alone rather than for the group. Widening it to the group would state that discovery
-may rewrite sessions, passkeys and roles, which is not true and must not become
-true by accident.
-*/}}
 {{- $ownersAll := concat (list $exporter) $extra }}
-{{- $ownersApplications := concat (list $exporter $discovery) $extra }}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -51,15 +42,6 @@ spec:
     # as YAML lists and be rejected as the wrong type.
     - name: ownersAll
       expression: {{ toJson $ownersAll | squote }}
-    - name: ownersApplications
-      expression: {{ toJson $ownersApplications | squote }}
-    # The allow list narrows to the resource being written, so admitting discovery
-    # for application status does not admit it for specs, sessions, passkeys or roles.
-    # subResource is absent on plain writes, so it needs has().
-    - name: allowed
-      expression: >-
-        request.resource.resource == 'applications' && has(request.subResource) && request.subResource == 'status'
-        ? variables.ownersApplications : variables.ownersAll
     # People create auth requests themselves: the auth-request policy rules that write, and every other one stays here.
     - name: authRequestCreate
       expression: >-
@@ -73,7 +55,7 @@ spec:
     # userInfo is set by the API server from the authenticated request, so it is
     # the one field a caller cannot forge. DELETE carries no object, only
     # oldObject, which is why nothing here reads request.object.
-    - expression: variables.authRequestCreate || variables.namespaceEnding || request.userInfo.username in variables.allowed
+    - expression: variables.authRequestCreate || variables.namespaceEnding || request.userInfo.username in variables.ownersAll
       reason: Forbidden
       messageExpression: '"writes to " + request.resource.resource + "." + request.resource.group + " are reserved to {{ $.Values.app.name }}; use its API so the role model applies"'
 ---

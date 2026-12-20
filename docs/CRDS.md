@@ -48,7 +48,7 @@ With `features.rbac.enabled`, the optional Google JWK set lives in the Secret `t
 
 ## Ownership
 
-The exporter owns every `telark.io` resource, the OIDC trust Secret (RBAC on) and the admin credential Secrets (RBAC off); discovery also patches `applications/status`. The [CRD write guard](CONFIGURATION.md#crd-write-guard) keeps direct writes to those accounts. People create only `AuthRequest`s, which the policy `telark-auth-request` ties to the creator's username; the exporter alone updates them and deletes them after 30 days.
+The exporter owns every `telark.io` resource, the OIDC trust Secret (RBAC on) and the admin credential Secrets (RBAC off). The [CRD write guard](CONFIGURATION.md#crd-write-guard) keeps direct writes to those accounts. People create only `AuthRequest`s, which the policy `telark-auth-request` ties to the creator's username; the exporter alone updates them and deletes them after 30 days.
 
 ## Schema changes across releases
 

@@ -362,7 +362,7 @@ No service can create RBAC objects, escalate, bind or impersonate. But discovery
 
 **CRD write guard** (`crds.guard`, on and enforcing by default, `enforce: false` only audits). It covers every `telark.io` resource and subresource in every namespace.
 
-- Only the exporter and `extraAllowedUsers` write, plus discovery for `applications/status`. Creating an `AuthRequest` in the release namespace is left to its own policy.
+- Only the exporter and `extraAllowedUsers` write. Creating an `AuthRequest` in the release namespace is left to its own policy.
 - A second policy guards the OIDC trust Secret with RBAC on, so namespace `edit` can't plant a key set and mint logins, or the admin credential's `passwordHash` with RBAC off, so it can't plant a hash. Clearing the hash stays allowed (the reset), so someone with `edit` can clear it, restart the exporter and read the new initial password. The guard makes that takeover visible (a new initial password, every `admin` session ends), not impossible: keep namespace write rights with cluster operators.
 - Both let anyone delete in a terminating namespace.
 - The CRD schemas also pin `Session` names to `session-<64 hex>` and `User` `spec.status.phase` to `active`, `inactive` or `suspended`.
@@ -445,7 +445,7 @@ Never bypass, weaken or work around these. A change that needs to is a design ch
 6. **Session tokens are never stored or put in a URL**, and a session name is no credential.
 7. **Valkey is untrusted.** A value that drives an authorization decision, a webhook event or a queued application update is signed with its signer's own key, bound to its Valkey key and verified. A bad entry is a miss, never a grant.
 8. **An outage is not a denial and not a grant**: resolver failures are 503.
-9. **The exporter is the only writer of Telark CRDs**, except that discovery patches `applications/status` and people create `AuthRequest` objects.
+9. **The exporter is the only writer of Telark CRDs**, except that people create `AuthRequest` objects.
 10. **Guards run for user callers on every write path.**
 11. **The analyzer stays local**: open-weight models through Ollama only, no provider API keys, egress only in connected mode.
 12. **CRD schema first.** A field missing from the schema is silently pruned, which can drop security data such as role rules.

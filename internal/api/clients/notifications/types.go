@@ -66,21 +66,18 @@ const (
 )
 
 const (
-	MetaKeyTargetID        = "targetId"
-	MetaKeyApplicationID   = "applicationId"
-	MetaKeyApplicationName = "applicationName"
-	MetaKeyStatus          = "status"
-	MetaKeyAddedRoleIDs    = "addedRoleIds"
-	MetaKeyRemovedRoleIDs  = "removedRoleIds"
-	MetaKeyGroupID         = "groupId"
-	MetaKeyGroupName       = "groupName"
-	MetaKeyAction          = "action"
-	MetaKeyPlanID          = "planId"
-	MetaKeyPlanName        = "planName"
-	MetaKeyDecision        = "decision"
-	MetaKeyInsightID       = "insightId"
-	MetaKeyRequestID       = "requestId"
-	MetaKeyState           = "state"
+	MetaKeyTargetID       = "targetId"
+	MetaKeyAddedRoleIDs   = "addedRoleIds"
+	MetaKeyRemovedRoleIDs = "removedRoleIds"
+	MetaKeyGroupID        = "groupId"
+	MetaKeyGroupName      = "groupName"
+	MetaKeyAction         = "action"
+	MetaKeyPlanID         = "planId"
+	MetaKeyPlanName       = "planName"
+	MetaKeyDecision       = "decision"
+	MetaKeyInsightID      = "insightId"
+	MetaKeyRequestID      = "requestId"
+	MetaKeyState          = "state"
 )
 
 const (

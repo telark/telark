@@ -281,7 +281,7 @@ Read before production.
 
 ### CRD write guard
 
-`crds.guard` (a ValidatingAdmissionPolicy) rejects writes to every `telark.io` resource, in every namespace, from anyone but the owning ServiceAccounts (discovery: `applications/status` only); `AuthRequest` creates follow [their own policy](#authrequest-objects). A second policy guards the OIDC trust Secret with RBAC on, or the admin credential's password hash with it off. Deletes pass in a terminating namespace. Edit rights elsewhere don't become Telark Admin, but `helm upgrade`, `pods/exec`, Secret read or an allowlist entry in `telark` do ([Trust boundaries](security/README.md#trust-boundaries)).
+`crds.guard` (a ValidatingAdmissionPolicy) rejects writes to every `telark.io` resource, in every namespace, from anyone but the exporter's ServiceAccount; `AuthRequest` creates follow [their own policy](#authrequest-objects). A second policy guards the OIDC trust Secret with RBAC on, or the admin credential's password hash with it off. Deletes pass in a terminating namespace. Edit rights elsewhere don't become Telark Admin, but `helm upgrade`, `pods/exec`, Secret read or an allowlist entry in `telark` do ([Trust boundaries](security/README.md#trust-boundaries)).
 
 ```yaml
 crds:

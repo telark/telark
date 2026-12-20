@@ -58,7 +58,7 @@ analyzer        -> exporter         config, applications, plans, categories (rea
 ## Kubernetes access
 
 - discovery runs its informers on every replica. Only the leader flushes history and runs the plan and report controllers.
-- The exporter writes every Telark CR, except that discovery patches `applications/status`.
+- The exporter writes every Telark CR.
 - The analyzer only reads, and auth never calls the Kubernetes API. Rights per service: [security](../security/README.md#kubernetes-privileges).
 
 ## Flows

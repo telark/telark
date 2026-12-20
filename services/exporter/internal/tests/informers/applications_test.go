@@ -66,7 +66,7 @@ func TestRunApplicationsServesTheStoreOnceSynced(t *testing.T) {
 	}
 }
 
-// Discovery patches status and kubectl writes specs past this service: each write
+// kubectl writes past this service: each write
 // the watch sees reports a change, and the records listed at start report none.
 func TestRunApplicationsReportsEachWriteAfterTheSync(t *testing.T) {
 	md := metadata.ApplicationMetadata

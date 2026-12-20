@@ -8,18 +8,25 @@ const SCOPES = {
 
 export type CategoryScope = (typeof SCOPES)[keyof typeof SCOPES];
 
-// `plans` marks a tab that exists only while protection plans are on.
-const PAGE_TABS: { value: CategoryScope; label: string; featureName: string; plans?: true }[] = [
-  { value: SCOPES.GROUPS, label: 'Groups', featureName: 'Group categories' },
-  { value: SCOPES.ROLES, label: 'Roles', featureName: 'Role categories' },
-  { value: SCOPES.PLAN_KINDS, label: 'Plan kinds', featureName: 'Plan kinds', plans: true },
+type CategoryTabMode = 'rbac' | 'plans';
+
+// `requires` names the mode a tab exists in: RBAC for groups and roles, protection plans for the plan types.
+const PAGE_TABS: {
+  value: CategoryScope;
+  label: string;
+  featureName: string;
+  requires: CategoryTabMode;
+}[] = [
+  { value: SCOPES.GROUPS, label: 'Groups', featureName: 'Group categories', requires: 'rbac' },
+  { value: SCOPES.ROLES, label: 'Roles', featureName: 'Role categories', requires: 'rbac' },
+  { value: SCOPES.PLAN_KINDS, label: 'Plan kinds', featureName: 'Plan kinds', requires: 'plans' },
   {
     value: SCOPES.PLAN_ENVIRONMENTS,
     label: 'Plan environments',
     featureName: 'Plan environments',
-    plans: true,
+    requires: 'plans',
   },
-  { value: SCOPES.PLAN_TAGS, label: 'Plan tags', featureName: 'Plan tags', plans: true },
+  { value: SCOPES.PLAN_TAGS, label: 'Plan tags', featureName: 'Plan tags', requires: 'plans' },
 ];
 
 const TYPES = {
@@ -134,7 +141,11 @@ export const CATEGORIES_CONSTANTS = {
   TYPES,
   LABELS,
   PAGE: {
-    SUBTITLE: 'Organize groups, roles and protection plans.',
+    SUBTITLES: {
+      ALL: 'Organize groups, roles and protection plans.',
+      RBAC: 'Organize groups and roles.',
+      PLANS: 'Organize protection plans.',
+    },
     TYPE_PARAM: 'type',
     TABS: PAGE_TABS,
   },

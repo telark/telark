@@ -15,13 +15,15 @@ import (
 )
 
 // The count pins that no route joins or leaves the single-admin refusal silently.
-const rbacOnlyRouteCount = 33
+const rbacOnlyRouteCount = 32
 
 var rbacOnlyFamilies = []string{"/groups", "/bootstrap", "/cleanup/", "/passkeys"}
 
+// The admin saves its own theme, timezone and profile in both modes.
+var bothModesWrites = []string{router.Key(base.Patch, userendpoints.PatchUserByID)}
+
 var rbacOnlyWrites = []string{
 	router.Key(base.Post, userendpoints.CreateUser),
-	router.Key(base.Patch, userendpoints.PatchUserByID),
 	router.Key(base.Delete, userendpoints.DeleteUserByID),
 	router.Key(base.Post, roleendpoints.CreateAccessRole),
 	router.Key(base.Patch, roleendpoints.PatchAccessRoleByID),
@@ -72,7 +74,17 @@ func TestRBACRoutesAreDisabledOnlyInSingleAdminMode(t *testing.T) {
 				t.Errorf("plans=%t: %q stays on in single-admin mode", plans, key)
 			}
 		}
+		assertBothModesOn(t, single)
 		assertFamiliesOff(t, single)
+	}
+}
+
+func assertBothModesOn(t *testing.T, requirements map[string]xauthz.Requirement) {
+	t.Helper()
+	for _, key := range bothModesWrites {
+		if requirements[key].Disabled != constants.EmptyString {
+			t.Errorf("%q is off in single-admin mode", key)
+		}
 	}
 }
 

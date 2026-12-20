@@ -1,6 +1,6 @@
 # exporter service
 
-The exporter is Telark's system of record. It owns every Telark custom resource, seeds the built-in roles, categories and `TelarkConfig`, stores snapshots and reports on a volume, and serves the REST API through which every other service reads and writes them. It is the only stateful service, and the only writer of Telark resources except `applications/status`, which discovery also patches.
+The exporter is Telark's system of record. It owns every Telark custom resource, seeds the built-in roles, categories and `TelarkConfig`, stores snapshots and reports on a volume, and serves the REST API through which every other service reads and writes them. It is the only stateful service, and the only writer of Telark resources.
 
 ## Architecture
 

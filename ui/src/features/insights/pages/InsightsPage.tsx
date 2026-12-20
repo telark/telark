@@ -1,12 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import FullPageLoader from '../../../components/display/views/FullPageLoader';
+import { HEADER_LAYOUT } from '../../../constants';
 import logger from '../../../logging';
 import { fetchApplicationInsights } from '../clients/insights';
 import ClusterInsightsView from '../components/ClusterInsightsView';
+import InsightsNotInstalled from '../components/InsightsNotInstalled';
 import InsightsTabs, { readInsightsTab } from '../components/InsightsTabs';
 import { SetupReviewLine } from '../components/RunLine';
 import { INSIGHTS_ERROR_MESSAGES } from '../constants/errors';
 import { CLUSTER_INSIGHTS } from '../constants/insights';
+import { useAnalyzerStatus } from '../hooks/useAnalyzerStatus';
 import { useClusterInsights } from '../hooks/useClusterInsights';
 import { OPEN_INSIGHT_STATES } from '../hooks/useAttentionInsights';
 import { validApp } from '../utils/view';
@@ -14,7 +18,7 @@ import type { ClusterInsightsQuery, InsightsTab } from '../models';
 
 // /insights?tab=incidents|recommendations; ?app=<namespace>/<name> filters both tabs to one
 // application and ?insight=<id> opens that insight's details panel (on its own tab).
-const InsightsPage: React.FC = () => {
+const InsightsList: React.FC = () => {
   const [searchParams] = useSearchParams();
   const tab = readInsightsTab(searchParams);
   const app = searchParams.get(CLUSTER_INSIGHTS.APP_PARAM) ?? '';
@@ -104,6 +108,14 @@ const InsightsPage: React.FC = () => {
       )}
     </>
   );
+};
+
+// Without the analyzer the lists have nothing to show: the install block replaces them, and
+// waiting for the probe keeps a table from flashing before it.
+const InsightsPage: React.FC = () => {
+  const { installed } = useAnalyzerStatus();
+  if (installed === undefined) return <FullPageLoader minHeight={HEADER_LAYOUT.MIN_HEIGHT} />;
+  return installed ? <InsightsList /> : <InsightsNotInstalled />;
 };
 
 export default InsightsPage;

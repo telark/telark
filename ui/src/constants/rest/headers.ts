@@ -13,6 +13,7 @@ export const HTTP_HEADERS = {
     ACCEPT: 'Accept',
     IF_NONE_MATCH: 'If-None-Match',
     RETRY_AFTER: 'retry-after',
+    CONTENT_DISPOSITION: 'content-disposition',
     ETAG: 'etag',
     ORIGIN: 'Origin',
     ACCESS_CONTROL_REQUEST_METHOD: 'Access-Control-Request-Method',

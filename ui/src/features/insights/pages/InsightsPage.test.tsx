@@ -66,14 +66,22 @@ describe('insights list', () => {
     expect(await screen.findByText(title)).toBeInTheDocument();
   });
 
-  it('says the analyzer is not installed, with the command that installs it', async () => {
-    mockInsightsApi();
+  it('shows only a link to the Insights settings when the analyzer is not installed', async () => {
+    const { list } = mockInsightsApi({ rows: [buildInsightRow()] });
     mockAnalyzerNotInstalled();
 
     renderPage(ROUTE, seedGlobalConfig({ ai: { enabled: true } }));
 
     expect(await screen.findByText(P.ANALYZER_NOT_INSTALLED_TITLE)).toBeInTheDocument();
-    expect(screen.getByText(P.ANALYZER_INSTALL_COMMAND)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: P.OPEN_SETTINGS })).toHaveAttribute(
+      'href',
+      CLUSTER_INSIGHTS.ANALYZER_SETTINGS_ROUTE,
+    );
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(P.SEARCH_PLACEHOLDER)).not.toBeInTheDocument();
+    expect(screen.queryByText(tabLabel(P.TABS.INCIDENTS, 0))).not.toBeInTheDocument();
+    expect(list.calls).toHaveLength(0);
   });
 
   it('shows the open counts of both categories in the tabs', async () => {

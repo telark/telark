@@ -182,6 +182,12 @@ export const APPLICATIONS_UI = {
         'You do not have permission to view snapshot manifests',
       VIEW_MANIFEST_FILE_MISSING_TOOLTIP:
         'This snapshot is no longer stored, so its manifest cannot be shown.',
+      DOWNLOAD: 'Download snapshot',
+      DOWNLOAD_PERMISSION_DENIED_TOOLTIP: 'You do not have permission to download snapshots',
+      DOWNLOAD_FILE_MISSING_TOOLTIP:
+        'This snapshot is no longer stored, so it cannot be downloaded.',
+      DOWNLOAD_ERROR: 'Could not download the snapshot.',
+      DOWNLOAD_MISSING: 'This snapshot is no longer stored.',
     },
     METRICS: {
       TITLE: 'Change activity',

@@ -1,4 +1,5 @@
 import { APP_ROUTES } from '../../../constants';
+import type { SnapshotDownloadFormat } from '../models';
 import { LIST_PAGE } from '../../../constants/shared/pages';
 import { SHARED_DETAILS_CONSTANTS } from '../../../constants/shared/details';
 
@@ -12,6 +13,18 @@ export const APPLICATION_TRACKING_ANNOTATION_PREFIX =
 // Manifests can be large: past this, the least recently opened one is evicted.
 export const SNAPSHOT_MANIFEST_CACHE_LIMIT = 20;
 
+// The manifest route answers in the format its Accept header names.
+export const SNAPSHOT_DOWNLOAD_FORMATS: Record<
+  SnapshotDownloadFormat,
+  { label: string; accept: string; extension: string }
+> = {
+  json: { label: 'JSON', accept: 'application/json', extension: 'json' },
+  yaml: { label: 'YAML', accept: 'application/yaml', extension: 'yaml' },
+};
+export const SNAPSHOT_DOWNLOAD_TIMEOUT_MS = 60_000;
+// The name the exporter gives the file, for when a browser hides its Content-Disposition header.
+export const SNAPSHOT_DOWNLOAD_FILE_NAME = (id: string, generation: number, extension: string) =>
+  `${id}-G${generation}-snapshot.${extension}`;
 // Discovery's identity labels, in its order (telark discovery derivation/helpers.go).
 export const DISCOVERY_LABELS =
   'app.kubernetes.io/name, app.kubernetes.io/part-of, app.kubernetes.io/instance with app.kubernetes.io/component, or app';

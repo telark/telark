@@ -17,6 +17,7 @@ export type {
   ApplicationChangeLogEntry,
   ApplicationSnapshot,
   ApplicationSnapshotSummary,
+  SnapshotDownloadFormat,
   SnapshotManifestState,
   SnapshotStorageInfos,
   SnapshotStorageMetric,

@@ -6,6 +6,7 @@ interface UserMenuItemsProps {
   onNavigate: (route: string) => void;
   onLogout: () => void;
   loggingOut: boolean;
+  rbacEnabled: boolean;
 }
 
 const { TEXTS } = HEADER_CONSTANTS.USER.MENU;
@@ -17,18 +18,21 @@ const SHORTCUTS = [
     label: TEXTS.PROFILE,
     icon: <UserOutlined style={iconStyle} />,
     slug: 'profile',
+    rbacOnly: false,
   },
   {
     key: 'security',
     label: TEXTS.SECURITY,
     icon: <SafetyOutlined style={iconStyle} />,
     slug: 'security',
+    rbacOnly: true,
   },
   {
     key: 'permissions',
     label: TEXTS.MY_PERMISSIONS,
     icon: <LockOutlined style={iconStyle} />,
     slug: 'permissions',
+    rbacOnly: true,
   },
 ];
 
@@ -36,13 +40,17 @@ export const createUserMenuItems = ({
   onNavigate,
   onLogout,
   loggingOut,
+  rbacEnabled,
 }: UserMenuItemsProps): MenuProps['items'] => [
-  ...SHORTCUTS.map(({ key, label, icon, slug }) => ({
-    key,
-    label,
-    icon,
-    onClick: () => onNavigate(`${APP_ROUTES.SETTINGS}/${slug}`),
-  })),
+  // Single-admin mode has no Security or My Permissions section, so their entries are not offered.
+  ...SHORTCUTS.filter(({ rbacOnly }) => rbacEnabled || !rbacOnly).map(
+    ({ key, label, icon, slug }) => ({
+      key,
+      label,
+      icon,
+      onClick: () => onNavigate(`${APP_ROUTES.SETTINGS}/${slug}`),
+    }),
+  ),
   { type: 'divider', style: HEADER_CONSTANTS.USER.MENU.DIVIDER_STYLE },
   {
     key: 'logout',

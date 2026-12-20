@@ -82,6 +82,23 @@ describe('MenuItems', () => {
     );
   });
 
+  it.each([
+    ['RBAC and plans', true, true],
+    ['RBAC only', false, true],
+    ['plans only', true, false],
+  ])('lists Categories with %s', (_mode, plans, rbac) => {
+    renderApp(<MenuItems isCollapsed />, { seed: ownerCapabilitiesSeed(plans, rbac) });
+
+    expect(screen.getByRole('button', { name: MENU_LABELS.CATEGORIES })).toBeInTheDocument();
+  });
+
+  it('hides Categories in single-admin mode without plans', () => {
+    renderApp(<MenuItems isCollapsed />, { seed: ownerCapabilitiesSeed(false, false) });
+
+    expect(screen.queryByRole('button', { name: MENU_LABELS.CATEGORIES })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: MENU_LABELS.SETTINGS })).toBeInTheDocument();
+  });
+
   it('places Images right after Insights in Operations', () => {
     renderApp(<MenuItems isCollapsed />);
 

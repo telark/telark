@@ -1,6 +1,7 @@
 import React, { useState, useEffect, memo } from 'react';
 import { Dropdown, App as AntdApp, theme } from 'antd';
 import { HiChevronUpDown } from 'react-icons/hi2';
+import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import {
   getCurrentUser,
@@ -8,6 +9,7 @@ import {
   CURRENT_USER_UPDATED_EVENT,
   handleUserLogout,
 } from '../../../../auth/utils';
+import { selectRbacEnabled } from '../../../../auth/store/slices/authConfigSlice';
 import { fetchCurrentUserDetails } from '../../utils';
 import { createUserMenuItems } from './UserMenuItems';
 import UserAvatar from './UserAvatar';
@@ -43,6 +45,7 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = memo(
     const [loggingOut, setLoggingOut] = useState(false);
     const [rowHovered, setRowHovered] = useState(false);
     const navigate = useNavigate();
+    const rbacEnabled = useSelector(selectRbacEnabled);
     const { message } = AntdApp.useApp();
     const { token } = theme.useToken();
 
@@ -88,6 +91,7 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = memo(
       onNavigate: (route) => void navigate(route),
       onLogout: handleLogoutWrapper,
       loggingOut,
+      rbacEnabled,
     });
 
     const isSidebar = variant === 'sidebar';

@@ -1,6 +1,6 @@
 import React, { memo, useState } from 'react';
-import { EyeOutlined } from '@ant-design/icons';
-import { Button, Checkbox, Tag, Tooltip } from 'antd';
+import { DownloadOutlined, EyeOutlined } from '@ant-design/icons';
+import { Button, Checkbox, Dropdown, Tag, Tooltip } from 'antd';
 import {
   DEFAULT_COLORS,
   EMPTY_VALUE,
@@ -14,9 +14,10 @@ import {
 } from '../../../../constants';
 import TimeAgo from '../../../../components/display/time/TimeAgo';
 import { formatTimeAgo } from '../../../../utils/shared/time';
-import { APPLICATIONS_UI } from '../../constants';
+import { APPLICATIONS_UI, SNAPSHOT_DOWNLOAD_FORMATS } from '../../constants';
 import { APPLICATION_SNAPSHOT_ROW } from '../../constants/sectionLayout';
-import type { ApplicationSnapshotSummary } from '../../models';
+import { useSnapshotDownload } from '../../hooks/useSnapshotDownload';
+import type { ApplicationSnapshotSummary, SnapshotDownloadFormat } from '../../models';
 import {
   usePermission,
   ACTION_PERMISSIONS,
@@ -37,6 +38,51 @@ function manifestTooltip(canViewManifest: boolean, fileMissing: boolean): string
   if (fileMissing) return ui.VIEW_MANIFEST_FILE_MISSING_TOOLTIP;
   return ui.VIEW_MANIFEST;
 }
+
+function downloadTooltip(canView: boolean, fileMissing: boolean): string {
+  const ui = APPLICATIONS_UI.SECTIONS.SNAPSHOTS;
+  if (!canView) return ui.DOWNLOAD_PERMISSION_DENIED_TOOLTIP;
+  if (fileMissing) return ui.DOWNLOAD_FILE_MISSING_TOOLTIP;
+  return ui.DOWNLOAD;
+}
+
+const DOWNLOAD_MENU_ITEMS = Object.entries(SNAPSHOT_DOWNLOAD_FORMATS).map(([key, { label }]) => ({
+  key,
+  label,
+}));
+
+interface SnapshotDownloadButtonProps {
+  snapshot: ApplicationSnapshotSummary;
+  canView: boolean;
+}
+
+/** One icon next to the row's other actions: the menu under it picks the file format. */
+const SnapshotDownloadButton: React.FC<SnapshotDownloadButtonProps> = ({ snapshot, canView }) => {
+  const { downloading, download } = useSnapshotDownload(snapshot);
+  const fileMissing = snapshot.unavailable === true;
+  return (
+    <Dropdown
+      trigger={['click']}
+      placement="bottomRight"
+      disabled={!canView || fileMissing}
+      menu={{
+        items: DOWNLOAD_MENU_ITEMS,
+        onClick: ({ key }) => download(key as SnapshotDownloadFormat),
+      }}
+    >
+      <Tooltip title={downloadTooltip(canView, fileMissing)}>
+        <Button
+          type="text"
+          icon={<DownloadOutlined />}
+          style={ICON_BTN}
+          aria-label={APPLICATIONS_UI.SECTIONS.SNAPSHOTS.DOWNLOAD}
+          loading={downloading}
+          disabled={!canView || fileMissing}
+        />
+      </Tooltip>
+    </Dropdown>
+  );
+};
 
 export interface ApplicationSnapshotRowProps {
   snapshot: ApplicationSnapshotSummary;
@@ -185,6 +231,7 @@ const ApplicationSnapshotRow: React.FC<ApplicationSnapshotRowProps> = memo(
                 disabled={!canViewManifest || fileMissing}
               />
             </Tooltip>
+            <SnapshotDownloadButton snapshot={s} canView={canViewManifest} />
           </div>
         </div>
       </div>

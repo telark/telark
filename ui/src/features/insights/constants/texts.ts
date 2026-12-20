@@ -141,8 +141,7 @@ export const INSIGHTS_UI = {
       'Turn them on in Settings to explain incidents and review each application’s setup. Existing findings stay listed.',
     ANALYZER_NOT_INSTALLED_TITLE: 'Insights are not installed',
     ANALYZER_NOT_INSTALLED:
-      'An admin can install the analyzer with the command below to explain incidents and review each application’s setup.',
-    ANALYZER_INSTALL_COMMAND: 'telark insights enable',
+      'An admin can install the analyzer from Settings > AI Insights to explain incidents and review each application’s setup.',
     OPEN_SETTINGS: 'Open Insights settings',
     GROUP_BY: 'Group by',
     SEVERITY_FILTER: 'Filter by severity',

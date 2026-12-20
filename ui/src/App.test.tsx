@@ -14,6 +14,7 @@ import {
   MENU_LABELS,
 } from './constants';
 import { STORAGE_KEYS } from './constants/store/store';
+import { CATEGORIES_CONSTANTS } from './features/access-and-permissions/categories/constants';
 import { AUTH_CONSTANTS } from './features/auth/constants/messages';
 import { LOGIN_CONSTANTS } from './features/auth/constants/login';
 import { REGISTER_CONSTANTS } from './features/auth/constants/register';
@@ -132,6 +133,51 @@ describe('app shell', () => {
       screen.queryByRole('button', { name: MENU_LABELS.PROTECTION_PLANS }),
     ).not.toBeInTheDocument();
     expect(planList.calls).toHaveLength(0);
+  });
+
+  it('drops the Categories menu entry and route, and never lists a category, in single-admin mode without plans', async () => {
+    signIn();
+    mockShellReads();
+    mockAuthConfig({ capabilities: {} });
+    const categoryList = mockEndpoint(
+      'exporter',
+      Endpoints.CATEGORIES.GET_BY_SCOPE(CATEGORIES_CONSTANTS.SCOPES.GROUPS),
+      { data: { items: [] } },
+    );
+
+    renderShell(APP_ROUTES.CATEGORIES);
+
+    await waitFor(() => expect(window.location.pathname).toBe(APP_ROUTES.HOME));
+    expect(
+      await screen.findByRole('button', { name: MENU_LABELS.APPLICATIONS }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: MENU_LABELS.CATEGORIES })).not.toBeInTheDocument();
+    expect(categoryList.calls).toHaveLength(0);
+  });
+
+  it('shows only the plan types on the Categories page in single-admin mode with plans', async () => {
+    signIn();
+    mockShellReads();
+    mockAuthConfig({ capabilities: { protectionPlans: true } });
+    mockEndpoint(
+      'exporter',
+      Endpoints.CATEGORIES.GET_BY_SCOPE(CATEGORIES_CONSTANTS.SCOPES.PLAN_KINDS),
+      { data: { items: [] } },
+    );
+
+    renderShell(APP_ROUTES.CATEGORIES);
+
+    const { TABS } = CATEGORIES_CONSTANTS.PAGE;
+    const planTabs = TABS.filter(({ requires }) => requires === 'plans');
+    expect(await screen.findByRole('radio', { name: planTabs[0].label })).toBeInTheDocument();
+    planTabs.forEach(({ label }) =>
+      expect(screen.getByRole('radio', { name: label })).toBeInTheDocument(),
+    );
+    TABS.filter(({ requires }) => requires === 'rbac').forEach(({ label }) =>
+      expect(screen.queryByRole('radio', { name: label })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: MENU_LABELS.CATEGORIES })).toBeInTheDocument();
+    expect(window.location.pathname).toBe(APP_ROUTES.CATEGORIES);
   });
 
   it('offers to sign in again when the session expired', async () => {

@@ -103,6 +103,9 @@ export interface ApplicationSnapshotSummary {
   unavailable?: boolean;
 }
 
+/** The formats the snapshot manifest route answers in. */
+export type SnapshotDownloadFormat = 'json' | 'yaml';
+
 export interface SnapshotStorageMetric {
   bytes: number;
   kb: number;

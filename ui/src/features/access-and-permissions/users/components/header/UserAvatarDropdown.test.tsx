@@ -15,16 +15,19 @@ import {
   clickButton,
 } from '../../../../../test';
 import { buildUser } from '../../../../../test/factories/users';
+import { capabilitiesSeed } from '../../../../../test/helpers/authApi';
 import { signIn } from '../../../../../test/helpers/session';
 import { CURRENT_USER_UPDATED_EVENT } from '../../../../auth/utils';
 import UserAvatarDropdown from './UserAvatarDropdown';
 
 const { TEXTS } = HEADER_CONSTANTS.USER.MENU;
 
-const renderSidebarMenu = () => {
+const renderSidebarMenu = (rbac = true) => {
   const user = signIn({ username: 'release_lead' });
   mockEndpoint('exporter', Endpoints.USERS.GET_BY_ID(user.id), { data: user });
-  return renderApp(<UserAvatarDropdown variant="sidebar" />);
+  return renderApp(<UserAvatarDropdown variant="sidebar" />, {
+    seed: capabilitiesSeed(false, rbac),
+  });
 };
 
 describe('user avatar menu', () => {
@@ -61,6 +64,23 @@ describe('user avatar menu', () => {
     await user.click(await screen.findByRole('menuitem', { name: new RegExp(label) }));
 
     await waitFor(() => expect(currentLocation()).toBe(`${APP_ROUTES.SETTINGS}/${slug}`));
+  });
+
+  it('offers only Profile and Sign out in single-admin mode', async () => {
+    const { user } = renderSidebarMenu(false);
+
+    await clickButton(user, SIDEBAR_USER_MENU.ARIA_LABEL);
+
+    expect(
+      await screen.findByRole('menuitem', { name: new RegExp(TEXTS.PROFILE) }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: new RegExp(TEXTS.LOGOUT) })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: new RegExp(TEXTS.SECURITY) }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: new RegExp(TEXTS.MY_PERMISSIONS) }),
+    ).not.toBeInTheDocument();
   });
 
   it('signs out from the menu', async () => {

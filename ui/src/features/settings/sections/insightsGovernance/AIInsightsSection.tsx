@@ -46,6 +46,7 @@ import {
 } from '../../../insights';
 import { SETTINGS_CONSTANTS } from '../../constants';
 import CommandHint from './CommandHint';
+import { useCopyCommand } from './useCopyCommand';
 import { INSIGHTS_GOVERNANCE_CONSTANTS as C } from './constants';
 import {
   InstallConfirm,
@@ -186,20 +187,6 @@ const RuntimeNotes: React.FC<RuntimeNotesProps> = ({
     ) : null}
   </>
 );
-
-// Copies a command hint's command and says whether the browser allowed it.
-const useCopyCommand = () => {
-  const { message } = AntdApp.useApp();
-  return useCallback(
-    (command: string) => {
-      globalThis.navigator.clipboard.writeText(command).then(
-        () => message.success(C.MESSAGES.COPIED),
-        () => message.error(C.MESSAGES.COPY_FAILED),
-      );
-    },
-    [message],
-  );
-};
 
 const AIInsightsSettings: React.FC = memo(() => {
   const dispatch = useDispatch<AppDispatch>();

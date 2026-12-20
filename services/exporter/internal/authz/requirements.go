@@ -47,9 +47,9 @@ func Requirements(rbacEnabled, protectionPlansEnabled bool) map[string]authz.Req
 	addCleanup(rbac)
 	addPasskeys(rbac)
 	// The admin single-admin mode seeds is the only account: nothing creates, changes or signs in another.
+	// User patches stay on: GuardUserPatch limits a session to its own profile and settings.
 	for _, key := range []string{
 		router.Key(base.Post, userendpoints.CreateUser),
-		router.Key(base.Patch, userendpoints.PatchUserByID),
 		router.Key(base.Delete, userendpoints.DeleteUserByID),
 		router.Key(base.Post, roleendpoints.CreateAccessRole),
 		router.Key(base.Patch, roleendpoints.PatchAccessRoleByID),

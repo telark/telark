@@ -5,6 +5,7 @@ import {
   selectProtectionPlansEnabled,
   selectRbacEnabled,
 } from '../../../features/auth/store/slices/authConfigSlice';
+import { useCategoryTabs } from '../../../features/access-and-permissions/categories/hooks';
 import SidebarSectionLabel from './SidebarSectionLabel';
 import {
   HomeMenuButton,
@@ -26,6 +27,7 @@ interface MenuItemsProps {
 const MenuItems = memo(({ isCollapsed = false }: MenuItemsProps) => {
   const plansEnabled = useSelector(selectProtectionPlansEnabled);
   const rbacEnabled = useSelector(selectRbacEnabled);
+  const hasCategories = useCategoryTabs().tabs.length > 0;
   return (
     <nav
       style={{
@@ -49,7 +51,7 @@ const MenuItems = memo(({ isCollapsed = false }: MenuItemsProps) => {
           <RolesMenuButton isCollapsed={isCollapsed} />
         </>
       )}
-      <CategoriesMenuButton isCollapsed={isCollapsed} />
+      {hasCategories && <CategoriesMenuButton isCollapsed={isCollapsed} />}
       <SettingsMenuButton isCollapsed={isCollapsed} />
     </nav>
   );

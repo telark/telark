@@ -1,5 +1,6 @@
 import type { JsonBodyType } from 'msw';
 import { describe, expect, it } from 'vitest';
+import { captureDownloads } from '../../../test/helpers/downloads';
 import { Endpoints, EMPTY_VALUE, HEADER_VALUES, HTTP_HEADERS } from '../../../constants';
 import { describeClients, EMPTY_LIST_BODY, mockEndpoint, mockList } from '../../../test';
 import { buildApplicationSnapshot } from '../../../test/factories/applications';
@@ -10,6 +11,7 @@ import {
   getApplicationSnapshotSummaries,
   getSnapshotInfos,
   getSnapshotManifest,
+  downloadSnapshotManifest,
   resetApplication,
   updateApplication,
 } from '.';
@@ -82,6 +84,45 @@ describe('getSnapshotManifest', () => {
     const params = manifest.calls[0].url.searchParams;
     expect(params.get('namespace')).toBe(SNAPSHOT_PARAMS.namespace);
     expect(params.get('generation')).toBe(String(SNAPSHOT_PARAMS.generation));
+  });
+});
+
+describe('downloadSnapshotManifest', () => {
+  const MANIFEST = Endpoints.SNAPSHOTS.GET_MANIFEST(SNAPSHOT_ID);
+
+  it.each([
+    ['json', 'application/json'],
+    ['yaml', 'application/yaml'],
+  ] as const)(
+    'asks for %s and saves the file named in Content-Disposition',
+    async (format, accept) => {
+      const downloads = captureDownloads();
+      const manifest = mockEndpoint(
+        'exporter',
+        MANIFEST,
+        {},
+        {
+          headers: { 'Content-Disposition': `attachment; filename="server-G4-snapshot.${format}"` },
+        },
+      );
+
+      await downloadSnapshotManifest(SNAPSHOT_ID, SNAPSHOT_PARAMS, format);
+
+      expect(manifest.calls[0].headers.get(HTTP_HEADERS.STANDARD.ACCEPT)).toBe(accept);
+      expect(manifest.calls[0].url.searchParams.get('generation')).toBe(
+        String(SNAPSHOT_PARAMS.generation),
+      );
+      expect(downloads).toEqual([`server-G4-snapshot.${format}`]);
+    },
+  );
+
+  it('names the file itself when the header is not readable', async () => {
+    const downloads = captureDownloads();
+    mockEndpoint('exporter', MANIFEST, {});
+
+    await downloadSnapshotManifest(SNAPSHOT_ID, SNAPSHOT_PARAMS, 'yaml');
+
+    expect(downloads).toEqual(['snapshot-1-G4-snapshot.yaml']);
   });
 });
 

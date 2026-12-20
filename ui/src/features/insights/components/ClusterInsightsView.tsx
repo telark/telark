@@ -24,7 +24,6 @@ import {
   Icons,
   INPUT_LIMITS,
   LINE_HEIGHT,
-  MONOSPACE_CLASS,
   SPACING,
 } from '../../../constants';
 import { PageLayout } from '../../../components/display/views';
@@ -239,20 +238,11 @@ const StateEmpty: React.FC<{ title: string; text: string; children?: React.React
 const EmptyInsights: React.FC<{
   category: InsightCategory;
   filtered: boolean;
-  analyzerInstalled: boolean | undefined;
   analyzerEnabled: boolean | undefined;
   // Undefined when the global config is unreadable: then "All clear" can't be claimed.
   autoAnalyze: boolean | undefined;
   indexedAt?: string;
-}> = ({ category, filtered, analyzerInstalled, analyzerEnabled, autoAnalyze, indexedAt }) => {
-  // Checked before the filters: without the analyzer no read can answer.
-  if (analyzerInstalled === false) {
-    return (
-      <StateEmpty title={P.ANALYZER_NOT_INSTALLED_TITLE} text={P.ANALYZER_NOT_INSTALLED}>
-        <code className={MONOSPACE_CLASS}>{P.ANALYZER_INSTALL_COMMAND}</code>
-      </StateEmpty>
-    );
-  }
+}> = ({ category, filtered, analyzerEnabled, autoAnalyze, indexedAt }) => {
   if (filtered) return <Empty description={P.NO_MATCH} />;
   if (analyzerEnabled === false) {
     return (
@@ -378,7 +368,7 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
   const insightId = active ? (params.get(CLUSTER_INSIGHTS.INSIGHT_PARAM) ?? '') : '';
   const canBulk = usePermission(BULK_PERMISSION.scope, BULK_PERMISSION.level, BULK_PERMISSION.deny);
   const autoAnalyze = useAutoAnalyze();
-  const { installed: analyzerInstalled, enabled: analyzerEnabled } = useAnalyzerStatus();
+  const { enabled: analyzerEnabled } = useAnalyzerStatus();
   const { categories: environments } = useCategories(CC.SCOPES.PLAN_ENVIRONMENTS);
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const [namespaces, setNamespaces] = useState<string[]>([]);
@@ -770,13 +760,12 @@ const ClusterInsightsView: React.FC<Props> = memo(({ tab, active, tabs, appNote,
       <EmptyInsights
         category={category}
         filtered={filtered}
-        analyzerInstalled={analyzerInstalled}
         analyzerEnabled={analyzerEnabled}
         autoAnalyze={autoAnalyze}
         indexedAt={page?.indexedAt}
       />
     ),
-    [category, filtered, analyzerInstalled, analyzerEnabled, autoAnalyze, page?.indexedAt],
+    [category, filtered, analyzerEnabled, autoAnalyze, page?.indexedAt],
   );
 
   const rowSelection: PageLayoutConfig<InsightListItem>['rowSelection'] = useMemo(

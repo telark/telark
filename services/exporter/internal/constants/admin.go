@@ -10,6 +10,7 @@ const (
 	EnvAdminCredentialSecretName = "ADMIN_CREDENTIAL_SECRET_NAME"
 	EnvInitialAdminSecretName    = "INITIAL_ADMIN_SECRET_NAME"
 	AdminUserName                = "admin"
+	AdminFullName                = "Admin"
 	AdminPasswordHashKey         = "passwordHash"
 	InitialAdminPasswordKey      = "password"
 	AdminSessionField            = "session"
@@ -17,6 +18,8 @@ const (
 	AdminPasswordMinBytes        = 12
 	// bcrypt refuses a longer password.
 	AdminPasswordMaxBytes = 72
+	// The users CRD requires an email; the single admin never receives mail.
+	AdminEmail = "admin@telark.local"
 )
 
 const (

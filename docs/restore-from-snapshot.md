@@ -4,7 +4,7 @@ Telark records each change to an application and keeps a snapshot of its manifes
 
 ## Download a snapshot
 
-Open the application, then Manage Snapshots, and download a generation as YAML or JSON. The file is named `<app>-G<n>-snapshot.yaml` or `.json`, where `G<n>` is the generation. It holds the application's manifests as they were before that change, without the fields the cluster assigns (such as `status`, `resourceVersion`, `uid` and `ownerReferences`).
+Open the application, then Manage Snapshots, and download a generation as YAML or JSON. The file is named `<snapshot id>-G<n>-snapshot.yaml` or `.json`, where `G<n>` is the generation. It holds the application's manifests as they were before that change, without the fields the cluster assigns (such as `status`, `resourceVersion`, `uid` and `ownerReferences`).
 
 Secret values in the file are `[redacted]`.
 
@@ -14,11 +14,9 @@ If Argo CD or Flux manages the application, restore through Git: change the mani
 
 ## Without GitOps
 
-Untested: the commands below follow from how the file is built and have not been run against a cluster.
-
 ```sh
-kubectl diff -f <app>-G<n>-snapshot.yaml
-kubectl apply -f <app>-G<n>-snapshot.yaml
+kubectl diff -f <snapshot id>-G<n>-snapshot.yaml
+kubectl apply -f <snapshot id>-G<n>-snapshot.yaml
 ```
 
 Read the diff before you apply. Limits:

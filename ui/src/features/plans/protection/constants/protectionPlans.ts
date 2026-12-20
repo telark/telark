@@ -587,7 +587,6 @@ export const REPORT_FILE_NAME = (planName: string, reportId: string, format: str
 
 export const REPORT_GENERATE_TIMEOUT_MS = 35_000;
 export const REPORT_DOWNLOAD_TIMEOUT_MS = 60_000;
-export const OBJECT_URL_REVOKE_DELAY_MS = 1_000;
 export const REPORT_BUSY_STATUS = 429;
 export const REPORT_SYSTEM_USER_ID = 'system';
 // Between a report row's download and delete buttons, in the Reports tab and on the plan page.

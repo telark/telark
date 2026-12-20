@@ -9,6 +9,7 @@ export {
   getApplicationSnapshotSummaries,
   getSnapshotInfos,
   getSnapshotManifest,
+  downloadSnapshotManifest,
 } from './snapshots';
 
 export { fetchDiscoveryStatus } from './discoveryStatus';

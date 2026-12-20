@@ -33,6 +33,8 @@ A shared package in `internal/` is compiled into every service that imports it, 
 - **A passing build proves nothing about lint.** `revive` flags design issues the compiler accepts: show the lint result in your report.
 - **Deletions leave exported orphans.** No linter reports an exported constant, type or function whose last caller you removed. After deleting code, `git grep -w` each exported identifier of the constants and types files you edited (and of the shared packages the removed code imported); delete the ones only the removed code used.
 - **A removed permission has more than one home.** Dropping a service's Kubernetes verb also means checking the chart's admission policies (`templates/policies/`) that still admit that service for it, and the docs that say it holds the permission.
+- **The fake client skips CRD schemas.** `dynamicfake` accepts any object, so code creating a CR (a startup seed above all) sets every field the CRD's `required` list and formats demand, and its test reads those fields back.
+- **A route a mode turns off has callers.** Before marking a route `Disabled` for a mode, `git grep` its endpoint constant in `ui/src` and the other services: every caller that still runs in that mode (a settings save, a background stamp) gets the 403 too.
 
 ## Report
 

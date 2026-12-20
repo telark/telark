@@ -9,6 +9,7 @@ import {
   selectProtectionPlansEnabled,
   selectRbacEnabled,
 } from '../features/auth/store/slices/authConfigSlice';
+import { useCategoryTabs } from '../features/access-and-permissions/categories/hooks';
 import { FeatureErrorBoundary } from '../components/error-boundary';
 import FullPageLoader from '../components/display/views/FullPageLoader';
 import { NoPermissionCard } from '../components/shared';
@@ -73,6 +74,7 @@ const AppRoutes: React.FC = () => {
   const { initialized: configLoaded } = useSelector(selectAuthConfigState);
   const plansEnabled = useSelector(selectProtectionPlansEnabled);
   const rbacEnabled = useSelector(selectRbacEnabled);
+  const hasCategories = useCategoryTabs().tabs.length > 0;
   // Signed-out pages may render before the config answers; they drop out once it says single-admin.
   const publicAccessRoutes = rbacEnabled || !configLoaded;
   useEffect(() => {
@@ -256,20 +258,22 @@ const AppRoutes: React.FC = () => {
             />
           </>
         )}
-        {/* No route gate: each type's tab shows its own no-access state. */}
-        <Route
-          path={APP_ROUTES.CATEGORIES}
-          element={
-            <ProtectedRoute>
-              <FeatureErrorBoundary
-                key={APP_ROUTES.CATEGORIES}
-                featureName={MENU_LABELS.CATEGORIES}
-              >
-                <CategoriesPage />
-              </FeatureErrorBoundary>
-            </ProtectedRoute>
-          }
-        />
+        {/* No permission gate: each type's tab shows its own no-access state. Without RBAC or plans no type remains. */}
+        {hasCategories && (
+          <Route
+            path={APP_ROUTES.CATEGORIES}
+            element={
+              <ProtectedRoute>
+                <FeatureErrorBoundary
+                  key={APP_ROUTES.CATEGORIES}
+                  featureName={MENU_LABELS.CATEGORIES}
+                >
+                  <CategoriesPage />
+                </FeatureErrorBoundary>
+              </ProtectedRoute>
+            }
+          />
+        )}
         {plansEnabled && (
           <>
             <Route

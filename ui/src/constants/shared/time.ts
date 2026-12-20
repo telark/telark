@@ -27,6 +27,8 @@ export const TIME_CONFIGS = {
   UPDATE_INTERVAL: 60000, // 1 minute in milliseconds
   MS_PER_SECOND: 1000,
 } as const;
+// A synchronous revoke can cancel a download in Firefox and Safari, so it waits this long.
+export const OBJECT_URL_REVOKE_DELAY_MS = 1_000;
 
 export const TIME_TEXTS = {
   INVALID_DATE: COMMON_VALUES.DATES.INVALID,

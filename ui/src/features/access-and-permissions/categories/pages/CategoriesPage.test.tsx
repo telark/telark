@@ -42,6 +42,9 @@ const mockScope = (scope: CategoryScope, categories: Category[]) =>
     data: { items: categories },
   });
 
+const tabsRequiring = (mode: 'rbac' | 'plans') =>
+  CC.PAGE.TABS.filter(({ requires }) => requires === mode);
+
 const withPlans = (seed: StoreSeed = permissionsSeed()): StoreSeed => ({
   ...seed,
   ...capabilitiesSeed(true),
@@ -92,18 +95,22 @@ describe('categories page', () => {
   it('opens the first type for a type the page does not know', async () => {
     mockScope(GROUPS, [categoryIn(GROUPS)]);
 
-    renderApp(<CategoriesPage />, { route: `${APP_ROUTES.CATEGORIES}?${CC.PAGE.TYPE_PARAM}=none` });
+    renderApp(<CategoriesPage />, {
+      route: `${APP_ROUTES.CATEGORIES}?${CC.PAGE.TYPE_PARAM}=none`,
+      seed: ownerCapabilitiesSeed(false),
+    });
 
     expect(await findRow('ops_category')).toBeInTheDocument();
   });
 
-  it('offers the plan tabs only when plans are on', async () => {
+  it('offers every tab and names groups, roles and plans when RBAC and plans are on', async () => {
     renderScope(GROUPS);
     await findRow('ops_category');
 
     CC.PAGE.TABS.forEach(({ label }) =>
       expect(screen.getByRole('radio', { name: label })).toBeInTheDocument(),
     );
+    expect(screen.getByText(CC.PAGE.SUBTITLES.ALL)).toBeInTheDocument();
   });
 
   it('drops the plan tabs while plans are off and sends a link to one to the first tab', async () => {
@@ -115,13 +122,38 @@ describe('categories page', () => {
     });
 
     expect(await findRow('ops_category')).toBeInTheDocument();
-    CC.PAGE.TABS.filter(({ plans }) => plans).forEach(({ label }) =>
+    tabsRequiring('plans').forEach(({ label }) =>
       expect(screen.queryByRole('radio', { name: label })).not.toBeInTheDocument(),
     );
-    CC.PAGE.TABS.filter(({ plans }) => !plans).forEach(({ label }) =>
+    tabsRequiring('rbac').forEach(({ label }) =>
       expect(screen.getByRole('radio', { name: label })).toBeInTheDocument(),
     );
+    expect(screen.getByText(CC.PAGE.SUBTITLES.RBAC)).toBeInTheDocument();
     expect(list.calls.map(({ url }) => url.searchParams.get('scope'))).toEqual([GROUPS]);
+  });
+
+  it('drops the groups and roles tabs in single-admin mode and sends a link to one to the first plan tab', async () => {
+    const firstPlan = tabsRequiring('plans')[0];
+    const list = mockScope(firstPlan.value, [categoryIn(firstPlan.value)]);
+
+    renderApp(<CategoriesPage />, {
+      route: categoriesPageRoute(GROUPS),
+      seed: ownerCapabilitiesSeed(true, false),
+    });
+
+    expect(await findRow('ops_category')).toBeInTheDocument();
+    tabsRequiring('rbac').forEach(({ label }) =>
+      expect(screen.queryByRole('radio', { name: label })).not.toBeInTheDocument(),
+    );
+    tabsRequiring('plans').forEach(({ label }) =>
+      expect(screen.getByRole('radio', { name: label })).toBeInTheDocument(),
+    );
+    expect(screen.getByRole('radio', { name: firstPlan.label })).toBeChecked();
+    expect(screen.getByText(CC.PAGE.SUBTITLES.PLANS)).toBeInTheDocument();
+    expect(
+      screen.getByText(labelsFor(firstPlan.value).TOOLBAR.MANAGE_CATEGORIES.ADD_CATEGORY),
+    ).toBeInTheDocument();
+    expect(list.calls.map(({ url }) => url.searchParams.get('scope'))).toEqual([firstPlan.value]);
   });
 
   it('switches type from the tabs and keeps it in the URL', async () => {

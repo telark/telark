@@ -242,6 +242,8 @@ func seedAdminUser() error {
 	spec, err := sharedutils.StructToSpecMap(userdata.User{
 		ID:           constants.AdminUserName,
 		Username:     constants.AdminUserName,
+		Fullname:     constants.AdminFullName,
+		Email:        constants.AdminEmail,
 		RoleRefs:     []*string{&admin},
 		CreationDate: time.Now().UTC().Format(time.RFC3339),
 		Status:       userdata.UserStatus{Phase: string(userdata.AccountPhaseActive)},

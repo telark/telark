@@ -126,6 +126,20 @@ func exists(t *testing.T, client *dynamicfake.FakeDynamicClient, md v1alpha1.Met
 	return err == nil
 }
 
+// The users CRD requires a non-empty fullname and an email.
+func assertAdminSpecValid(t *testing.T, client *dynamicfake.FakeDynamicClient) {
+	t.Helper()
+	obj, err := client.Resource(gvrOf(userMD)).Namespace(userMD.Namespace).Get(t.Context(), constants.AdminUserName, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullname, _, _ := unstructured.NestedString(obj.Object, constants.SpecField, "fullname")
+	email, _, _ := unstructured.NestedString(obj.Object, constants.SpecField, "email")
+	if fullname != constants.AdminFullName || email != constants.AdminEmail {
+		t.Fatalf("admin spec fullname=%q email=%q, want %q and %q", fullname, email, constants.AdminFullName, constants.AdminEmail)
+	}
+}
+
 func failOn(client *dynamicfake.FakeDynamicClient, verb, resource string, err error) {
 	client.PrependReactor(verb, resource, func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, err
@@ -162,6 +176,7 @@ func TestPrepareSingleAdminGeneratesOnce(t *testing.T) {
 	if !exists(t, client, userMD, constants.AdminUserName) || !exists(t, client, sessionMD, "s-admin") || exists(t, client, sessionMD, "s-other") {
 		t.Fatal("admin must be seeded, its session kept and the other one deleted")
 	}
+	assertAdminSpecValid(t, client)
 
 	// A second start keeps the hash and publishes nothing new.
 	if err := startup.PrepareSingleAdmin(); err != nil {

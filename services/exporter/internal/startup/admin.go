@@ -278,8 +278,24 @@ func verifyStoredAdmin() error {
 	adminOnly := stored != nil && slices.EqualFunc(stored.RoleRefs, []string{apiconstants.RoleIDAdmin}, func(ref *string, id string) bool {
 		return ref != nil && *ref == id
 	})
-	if !adminOnly || len(stored.Identities) > constants.DefaultInitValue {
-		return fmt.Errorf(string(constants.ErrAdminUserNotPlain), constants.AdminUserName, apiconstants.RoleIDAdmin)
+	notPlain := fmt.Errorf(string(constants.ErrAdminUserNotPlain), constants.AdminUserName, apiconstants.RoleIDAdmin)
+	if !adminOnly || stored.Bootstrap || len(stored.Identities) > constants.DefaultInitValue || len(stored.GroupRefs) > constants.DefaultInitValue {
+		return notPlain
 	}
-	return nil
+	switch stored.Status.Phase {
+	case string(userdata.AccountPhaseActive):
+		return nil
+	case constants.EmptyString:
+		// A record stored without its status has no phase: give it the one the seed writes.
+		return activateStoredAdmin()
+	default:
+		return notPlain
+	}
+}
+
+func activateStoredAdmin() error {
+	result := api.PatchCustomResource(v1alpha1.UserMetadata, constants.AdminUserName, map[string]any{constants.SpecField: map[string]any{
+		constants.FieldStatus: map[string]any{constants.FieldPhase: string(userdata.AccountPhaseActive)},
+	}})
+	return resultError(result.Status, result.Error)
 }

@@ -3,6 +3,7 @@ package informers
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 	applicationmodel "github.com/telark/telark/internal/api/resources/application"
@@ -26,6 +27,15 @@ type snapshotManifestFn func(
 type encodedEntry struct {
 	obj *unstructured.Unstructured
 	raw json.RawMessage
+}
+
+type nsPrewarm struct {
+	timer   *time.Timer
+	gen     uint64
+	since   time.Time
+	running bool
+	rerun   bool
+	apps    map[string]struct{}
 }
 
 type reconcilePass struct {

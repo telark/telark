@@ -1539,6 +1539,76 @@ func TestOnAddPrewarmsNamespaceOfUnknownApp(t *testing.T) {
 	}
 }
 
+func awaitPrewarm(t *testing.T, started <-chan string, why string) {
+	t.Helper()
+	select {
+	case <-started:
+	case <-time.After(constants.InformerPrewarmDebounce + 3*time.Second):
+		t.Fatal(why)
+	}
+}
+
+// A prewarm slower than the debounce never overlaps the next one: adds during it
+// queue a single rerun, and the prewarmed app counts as known right after.
+func TestPrewarmNSRunsOnePerNamespaceAndLearnsTheApp(t *testing.T) {
+	m := newManager(Config{})
+	m.appNames = map[string]struct{}{idxApp: {}}
+	started := make(chan string, constants.TwoValue)
+	release := make(chan struct{})
+	var running, overlaps atomic.Int32
+	m.cfg.RunPrewarmNS = func(_ context.Context, _ *redis.Client, ns string) error {
+		if running.Add(constants.DefaultAddValue) > constants.DefaultAddValue {
+			overlaps.Add(constants.DefaultAddValue)
+		}
+		defer running.Add(-constants.DefaultAddValue)
+		started <- ns
+		<-release
+		return nil
+	}
+	m.runPrewarmNS(idxNeighborNS, idxNeighborApp)
+	awaitPrewarm(t, started, "the first prewarm never started")
+	for range constants.TwoValue {
+		m.runPrewarmNS(idxNeighborNS, idxNeighborApp)
+	}
+	time.Sleep(constants.InformerPrewarmDebounce + time.Second)
+	if n := len(started); n != constants.DefaultInitValue || overlaps.Load() != constants.DefaultInitValue {
+		t.Fatalf("%d prewarms started while one was running, want none", n)
+	}
+	close(release)
+	awaitPrewarm(t, started, "events during a prewarm queued no rerun")
+	time.Sleep(constants.InformerPrewarmDebounce + time.Second)
+	if n := len(started); n != constants.DefaultInitValue {
+		t.Fatalf("%d extra prewarms after the rerun, want none", n)
+	}
+	if !m.isKnownAppName(idxNeighborApp) {
+		t.Fatal("a prewarmed app is still unknown, so its next add prewarms again")
+	}
+}
+
+// Events closer together than the debounce still prewarm within the max wait.
+func TestPrewarmNSFiresWithinMaxWaitUnderChurn(t *testing.T) {
+	m := newManager(Config{})
+	prewarmed := make(chan string, constants.TwoValue)
+	m.cfg.RunPrewarmNS = func(_ context.Context, _ *redis.Client, ns string) error {
+		prewarmed <- ns
+		return nil
+	}
+	churn := time.NewTicker(constants.InformerPrewarmDebounce / 4)
+	defer churn.Stop()
+	deadline := time.After(constants.InformerPrewarmMaxWait + time.Second)
+	m.runPrewarmNS(idxNeighborNS, constants.EmptyString)
+	for {
+		select {
+		case <-prewarmed:
+			return
+		case <-churn.C:
+			m.runPrewarmNS(idxNeighborNS, constants.EmptyString)
+		case <-deadline:
+			t.Fatal("churn faster than the debounce postponed the prewarm past the max wait")
+		}
+	}
+}
+
 // One informer per namespace, indexed like the factory's, as in production.
 func perNamespaceManager(tb testing.TB, namespaces, perNS int, indexers cache.Indexers) *Manager {
 	tb.Helper()

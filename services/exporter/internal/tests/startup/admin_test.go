@@ -3,6 +3,8 @@ package startup
 import (
 	"encoding/base64"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,6 +37,8 @@ const (
 	verbDelete     = "delete"
 	writeFailed    = "failed to write "
 	otherRole      = "r-other"
+	otherGroup     = "ug-other"
+	phaseActive    = "active"
 )
 
 var (
@@ -336,26 +340,38 @@ func TestRemoveSingleAdmin(t *testing.T) {
 	}
 }
 
-// A conflicting create keeps the stored admin only when it holds the admin role alone and no linked login.
+// A conflicting create keeps the stored admin only when it is active, holds the admin role alone, and has
+// no group, linked login or bootstrap mark; a stored admin without a phase gets the seed's.
 func TestPrepareSingleAdminVerifiesStoredAdmin(t *testing.T) {
-	notPlain := "the stored admin user must hold only the " + apiconstants.RoleIDAdmin + " role and no linked identity"
+	notPlain := "the stored admin user must be active and hold only the " + apiconstants.RoleIDAdmin +
+		" role, with no group, linked identity or bootstrap mark, so delete that User to reseed it"
 	identity := []any{map[string]any{"provider": "google", "issuer": "https://accounts.google.com", "subject": "111"}}
+	plain := func(extra map[string]any) map[string]any {
+		spec := map[string]any{
+			constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin},
+			constants.FieldStatus:   map[string]any{constants.FieldPhase: phaseActive},
+		}
+		maps.Copy(spec, extra)
+		return spec
+	}
 	tests := []struct {
 		name    string
 		spec    map[string]any
 		failGet bool
 		want    string
 	}{
-		{"plain admin", map[string]any{constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin}}, false, constants.EmptyString},
-		{"extra role", map[string]any{constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin, otherRole}}, false, notPlain},
-		{"other role", map[string]any{constants.FieldRoleRefs: []any{otherRole}}, false, notPlain},
-		{"no role", map[string]any{}, false, notPlain},
-		{"linked identity", map[string]any{
-			constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin}, constants.FieldIdentities: identity,
-		}, false, notPlain},
+		{"plain admin", plain(nil), false, constants.EmptyString},
+		{"extra role", plain(map[string]any{constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin, otherRole}}), false, notPlain},
+		{"other role", plain(map[string]any{constants.FieldRoleRefs: []any{otherRole}}), false, notPlain},
+		{"no role", map[string]any{constants.FieldStatus: map[string]any{constants.FieldPhase: phaseActive}}, false, notPlain},
+		{"linked identity", plain(map[string]any{constants.FieldIdentities: identity}), false, notPlain},
+		{"bootstrap mark", plain(map[string]any{constants.FieldBootstrap: true}), false, notPlain},
+		{"in a group", plain(map[string]any{constants.FieldGroupRefs: []any{otherGroup}}), false, notPlain},
+		{"suspended", plain(map[string]any{constants.FieldStatus: map[string]any{constants.FieldPhase: "suspended"}}), false, notPlain},
+		{"inactive", plain(map[string]any{constants.FieldStatus: map[string]any{constants.FieldPhase: "inactive"}}), false, notPlain},
 		{"no spec", nil, false, notPlain},
 		{"mistyped spec", map[string]any{constants.FieldRoleRefs: true}, false, "cannot unmarshal"},
-		{"unreadable", map[string]any{constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin}}, true, errBoom.Error()},
+		{"unreadable", plain(nil), true, errBoom.Error()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -379,5 +395,32 @@ func TestPrepareSingleAdminVerifiesStoredAdmin(t *testing.T) {
 				t.Fatalf("err = %v, want the seed failure naming %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// A stored admin without a status gets the active phase the seed writes, and nothing else changes.
+func TestPrepareSingleAdminActivatesStoredAdminWithoutPhase(t *testing.T) {
+	client := installAdminWorld(t, plantedHash, nil)
+	mustCreate(t, client, gvrOf(userMD), userMD.Namespace,
+		crd(userMD, constants.AdminUserName, map[string]any{constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin}}))
+	if err := startup.PrepareSingleAdmin(); err != nil {
+		t.Fatal(err)
+	}
+	obj, err := client.Resource(gvrOf(userMD)).Namespace(userMD.Namespace).Get(t.Context(), constants.AdminUserName, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	phase, _, _ := unstructured.NestedString(obj.Object, constants.SpecField, constants.FieldStatus, constants.FieldPhase)
+	roles, _, _ := unstructured.NestedStringSlice(obj.Object, constants.SpecField, constants.FieldRoleRefs)
+	if phase != phaseActive || !slices.Equal(roles, []string{apiconstants.RoleIDAdmin}) {
+		t.Fatalf("stored phase = %q roles = %v, want %q and only %s", phase, roles, phaseActive, apiconstants.RoleIDAdmin)
+	}
+
+	client = installAdminWorld(t, plantedHash, nil)
+	mustCreate(t, client, gvrOf(userMD), userMD.Namespace,
+		crd(userMD, constants.AdminUserName, map[string]any{constants.FieldRoleRefs: []any{apiconstants.RoleIDAdmin}}))
+	failOn(client, "patch", userMD.Plural, errBoom)
+	if err := startup.PrepareSingleAdmin(); err == nil || !strings.Contains(err.Error(), errBoom.Error()) {
+		t.Fatalf("err = %v, want the failed phase write", err)
 	}
 }

@@ -17,7 +17,9 @@ const (
 	InformerEventUpdate          = "update"
 	InformerEventDelete          = "delete"
 	// A burst of ADD events (initial replay, a new app rolling out) prewarms once.
-	InformerPrewarmDebounce   = 2 * time.Second
+	InformerPrewarmDebounce = 2 * time.Second
+	// Churn faster than the debounce still prewarms at least this often.
+	InformerPrewarmMaxWait    = 10 * time.Second
 	InformersGVRRetryInterval = 10 * time.Second
 	// An ADD older than this is a replay (startup, resync), already in the stored app.
 	InformerAddFreshWindow = time.Minute

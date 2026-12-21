@@ -45,7 +45,8 @@ type Manager struct {
 	appNamesMu          sync.RWMutex
 	appNames            map[string]struct{}
 	nsPrewarmMu         sync.Mutex
-	nsPrewarmTimers     map[string]*time.Timer
+	nsPrewarms          map[string]*nsPrewarm
+	nsPrewarmGen        uint64
 	reconcileMu         sync.Mutex
 	groupsMu            sync.Mutex
 	groups              map[string]map[string]string // per namespace, resource key → app, dropped by any change there
@@ -58,7 +59,7 @@ func newManager(cfg Config) *Manager {
 		cfg:                 cfg,
 		informers:           make(map[string]cache.SharedIndexInformer),
 		nsCancels:           make(map[string]context.CancelFunc),
-		nsPrewarmTimers:     make(map[string]*time.Timer),
+		nsPrewarms:          make(map[string]*nsPrewarm),
 		getStoredApp:        clients.NewExporterClient().GetApplicationByNameFresh,
 		getSnapshotManifest: clients.NewSnapshotClient().GetSnapshotManifest,
 		flushLimiter:        rate.NewLimiter(rate.Limit(flushRate), flushRate),
@@ -238,7 +239,7 @@ func (m *Manager) onAdd(obj any) {
 	// A new app's first snapshot is taken from live state when its namespace is
 	// prewarmed: do it now, not at the next prewarm tick, so changes after it are recorded.
 	if !m.isKnownAppName(app) {
-		m.runPrewarmNS(u.GetNamespace())
+		m.runPrewarmNS(u.GetNamespace(), app)
 		return
 	}
 	m.coalesce.schedule(app, resourceKey(u), nil)
@@ -345,7 +346,7 @@ func (m *Manager) onDelete(obj any) {
 	}
 	app := m.appGroupFromCache(ctx, u)
 	if !m.isKnownAppName(app) {
-		m.runPrewarmNS(ns)
+		m.runPrewarmNS(ns, constants.EmptyString)
 		return
 	}
 	// The deleted object is the pre-image: the flush records the removal and
@@ -353,21 +354,81 @@ func (m *Manager) onDelete(obj any) {
 	m.coalesce.schedule(app, resourceKey(u), u)
 }
 
-func (m *Manager) runPrewarmNS(ns string) {
+func (m *Manager) runPrewarmNS(ns, app string) {
 	if m.cfg.RunPrewarmNS == nil {
 		return
 	}
 	m.nsPrewarmMu.Lock()
 	defer m.nsPrewarmMu.Unlock()
-	if t, ok := m.nsPrewarmTimers[ns]; ok {
-		t.Stop()
+	p, ok := m.nsPrewarms[ns]
+	if !ok {
+		p = &nsPrewarm{since: time.Now(), apps: make(map[string]struct{})}
+		m.nsPrewarms[ns] = p
 	}
-	m.nsPrewarmTimers[ns] = time.AfterFunc(constants.InformerPrewarmDebounce, func() {
-		m.nsPrewarmMu.Lock()
-		delete(m.nsPrewarmTimers, ns)
+	if app != constants.EmptyString {
+		p.apps[app] = struct{}{}
+	}
+	if !p.running {
+		m.armPrewarm(ns, p)
+		return
+	}
+	// One prewarm at a time per namespace: events during it queue a single rerun.
+	if !p.rerun {
+		p.rerun, p.since = true, time.Now()
+	}
+}
+
+func (m *Manager) armPrewarm(ns string, p *nsPrewarm) {
+	if p.timer != nil {
+		p.timer.Stop()
+	}
+	m.nsPrewarmGen++
+	p.gen = m.nsPrewarmGen
+	gen := p.gen
+	// Capped so churn faster than the debounce cannot postpone the prewarm forever.
+	wait := min(constants.InformerPrewarmDebounce, constants.InformerPrewarmMaxWait-time.Since(p.since))
+	p.timer = time.AfterFunc(wait, func() { m.firePrewarm(ns, gen) })
+}
+
+func (m *Manager) firePrewarm(ns string, gen uint64) {
+	m.nsPrewarmMu.Lock()
+	p, ok := m.nsPrewarms[ns]
+	// A timer whose Stop came too late finds a newer generation and leaves it be.
+	if !ok || p.gen != gen || p.running {
 		m.nsPrewarmMu.Unlock()
-		_ = m.cfg.RunPrewarmNS(m.ctxOrBackground(), m.cfg.RDB, ns)
-	})
+		return
+	}
+	p.running, p.timer = true, nil
+	apps := p.apps
+	p.apps = make(map[string]struct{})
+	m.nsPrewarmMu.Unlock()
+
+	// The prewarm stored the app: its next adds are tracked without waiting for the known-apps refresh.
+	if err := m.cfg.RunPrewarmNS(m.ctxOrBackground(), m.cfg.RDB, ns); err == nil {
+		m.addKnownAppNames(apps)
+	}
+
+	m.nsPrewarmMu.Lock()
+	defer m.nsPrewarmMu.Unlock()
+	p.running = false
+	if !p.rerun {
+		delete(m.nsPrewarms, ns)
+		return
+	}
+	p.rerun = false
+	m.armPrewarm(ns, p)
+}
+
+func (m *Manager) addKnownAppNames(apps map[string]struct{}) {
+	m.appNamesMu.Lock()
+	defer m.appNamesMu.Unlock()
+	// A nil set already counts every app as known.
+	if m.appNames == nil {
+		return
+	}
+	for app := range apps {
+		m.appNames[app] = struct{}{}
+	}
 }
 
 func (m *Manager) ctxOrBackground() context.Context {

@@ -96,4 +96,4 @@ Branch and commit types:
 
 ## AI coding assistants
 
-Coding assistants are welcome. [AGENTS.md](AGENTS.md) holds the rules they follow (Claude Code reads it through `CLAUDE.md`). You stay responsible for what you submit: review and test it yourself, since assisted pull requests meet the same expectations as any other.
+Coding assistants are welcome. [AGENTS.md](AGENTS.md) and the skills it routes to hold the rules they follow (Claude Code reads it through `CLAUDE.md`). You stay responsible for what you submit: review and test it yourself, since assisted pull requests meet the same expectations as any other.

@@ -1,0 +1,17 @@
+---
+name: cli-install-upgrade
+description: Use when changing the `telark` CLI in `cmd/telark`, above all `install`, `upgrade`, the Helm runs, and the Jobs and pods it builds, or the by-hand upgrade procedure in `docs/UPGRADE.md`.
+---
+
+# CLI, install and upgrade
+
+The Go rules (`go-conventions`) apply to the CLI like to a service.
+
+- Every CLI client takes its `rest.Config` from `kube.Flags` (`Clientset`, `Dynamic`, `RESTClientGetter` for Helm), whose warning handler prints each distinct API server warning as kubectl does, one `Warning: <text>` line on stderr. A config built another way logs raw klog lines.
+- A Helm upgrade reusing stored values edits the values map it is given: it deletes each `null` that drops a stored key and copies the stored values in. Code running Helm twice on the same values (the CLI's server dry run, then the upgrade) hands the first run a deep copy, or the second gets the dropped keys back. Its test passes a `null` to the real upgrade, not only to `--dry-run`.
+- `telark upgrade` also runs against older charts: a release more than one behind steps through each release with the newest CLI. A step rewriting stored values for a renamed key runs only when the target chart's default values hold the new key, never by chart version (a checkout keeps the last release's version until the release bump); its tests include a target still reading the old key. A "since this release" bound whose release can still ship candidates compares against `<version>-0` (`TagSignedSince`), since a plain `0.3.0` bound refuses `0.3.0-rc.1`; its test installs such a candidate.
+- Helm restores `spec.replicas` only where the chart renders it, and an autoscaled Deployment has none. A `telark upgrade` step that stops Deployments restarts each one still at zero itself, after a failure and after the upgrade; the documented by-hand procedure ends with the `kubectl scale` that does the same.
+- `telark upgrade` renders its server dry run before any step that changes the cluster, so a chart guard must not read state such a step creates (a claim, an annotation), or the dry run fails on it.
+- A Job or pod the CLI builds takes its pull secrets from a pod Telark renders (the exporter's), never a subchart's: a subchart can print `global.imagePullSecrets` in a form naming no Secret and pull through a ServiceAccount the Job doesn't run under. Its test sets pull secrets on the test chart and checks the Job's list.
+- A `telark upgrade` step that writes to a volume (a Job filling a claim) first stops the workload mounting it, applied with `replicas: 0` under Helm's field manager, and waits until no running pod mounts the claim, including one the release doesn't name. The by-hand procedure stops and waits the same way; the test seeds a pod on the claim.
+- Every CLI Job goes through `runCopyJob` (`cmd/telark/internal/install/storage.go`), which starts it only once no running pod mounts a claim it mounts (a selector misses an earlier copy's pod still ending). It fails at once, deleting the Job, when its pod waits on `ImagePullBackOff` or `ErrImagePull`, naming the pod, container and kubelet message, because the kubelet retries a pull forever. A wait that can give up names what it still waited on and what to do (`held`), never a bare `context deadline exceeded`; its test ends the wait by canceling the command's context (`testutil.StartUntil`), since a timeout constant can't be waited out.

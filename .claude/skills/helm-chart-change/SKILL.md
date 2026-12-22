@@ -5,11 +5,17 @@ description: Use when changing anything under charts/ (values.yaml, templates, C
 
 # Helm chart change
 
-Done = both charts lint and validate (default and full render), the render holds exactly what you intended, docs updated in the same change. `AGENTS.md` holds the rules every change sees: chart safety under "Helm chart", env-var and CRD-first under "Go services".
+Done = both charts lint and validate (default and full render), the render holds exactly what you intended, docs updated in the same change. Env-var rules: `go-conventions` → Configuration. CRD schema rules: `crd-changes`. A change to `policies/` or `rbac/` also follows `auth-and-sessions`.
 
 ## Chart rules
 
-- API group `telark.io` (`v1alpha1`) and the `telark.io/` label domain: `AGENTS.md` → Helm chart. `.Values.app.name` (default `telark`) only prefixes object names: derive names with the `telark.name` and `telark.fullname` helpers, never a hardcoded `telark` or `.Chart.Name` (the CRD chart is `telark-crds`).
+- The CRD API group is the constant `telark.io` (version `v1alpha1`); labels, annotations and finalizers use the `telark.io/` domain, in both charts and the Go code.
+- Optional components stay off by default (see the `system-map` skill, Services; `ollama.enabled`: Insights runs on its rules without a model runtime). A default that turns off a component an existing release runs comes with a carry-over in `telark upgrade`, an upgrade note for plain `helm upgrade`, and the sizes in `cmd/telark/internal/constants/check.go` re-rendered from the new defaults. A new on-by-default pod re-renders those sizes too (with their tests and `CLI.md`), or `telark check` and `install` under-count the cluster's needs.
+- A NetworkPolicy rule rendered from a values list sits inside `{{- with .Values...list }}`: from an empty list, `ports:` renders empty and the rule allows every port.
+- An egress rule to destinations outside the cluster (registries, model pulls) renders its `to` with `telark.outsideClusterTo`, never hand-written ipBlocks or a cluster-specific value: IPv4 and IPv6 blocks excepting every private, shared, link-local, loopback, multicast, reserved and tunnel range. Pods or nodes on other addresses (EKS IPv6 pods, public pod CIDRs) are not excepted. A rule with ports and no `to` reaches every in-cluster service on those ports. An in-cluster destination (the API server) gets its own rule to its exact addresses (`telark.apiServerEgress`).
+- An admission policy refusing a DELETE lets it through in a terminating namespace (`has(namespaceObject.metadata.deletionTimestamp)`), or `kubectl delete namespace` hangs on the objects it guards; its live check deletes a namespace that still holds one.
+- A ServiceAccount the chart binds to no role sets `automountServiceAccountToken: false` (SonarCloud kubernetes:S6865 rates it a vulnerability); a pod that still calls the API under it, once a cluster admin grants access, mounts its token through `kubeApiToken`.
+- `.Values.app.name` (default `telark`) only prefixes object names: derive names with the `telark.name` and `telark.fullname` helpers, never a hardcoded `telark` or `.Chart.Name` (the CRD chart is `telark-crds`).
 - Subchart values, least mechanism: nothing when the subchart's `values.yaml` default is right, a parent `<subchart>:` block only to override, `global.*` only when many subcharts need the value.
 - Shared sizing: every service gets `app.shared.resources`; its own `resources:` holds only differing keys, merged over it. No copied shared keys or sizing template branches (copies drift and hide where values come from).
 - Reuse existing chart directories and subcharts (e.g. install an existing subchart as its own release), no parallel chart folders.
@@ -20,10 +26,10 @@ Done = both charts lint and validate (default and full render), the render holds
 ## While editing
 
 - **Identity.** After a template edit, `grep -rn telark charts/*/templates` finds only helper names (`telark.labels`, `telark.fullname`, …) and prose in comments or `NOTES.txt`, never the literal as rendered data.
-- **New env var or tunable.** `AGENTS.md` "Configuration": internal tuning = plain code constant, no env var, no `values.yaml` row; only operator-set values are env vars with a row. Subcharts keep their own keys and defaults.
+- **New env var or tunable.** `go-conventions` → Configuration: internal tuning = plain code constant, no env var, no `values.yaml` row; only operator-set values are env vars with a row. Subcharts keep their own keys and defaults.
 - **New value key.** `values.schema.json` rejects unknown keys in blocks with `additionalProperties: false`: add it there; `make helm-lint` catches a miss.
 - **Subchart override.** Each key under a `<subchart>:` block must change a rendered object: read the subchart template using it (one gated on another value, e.g. a PodDisruptionBudget only with replicas, is a dead value implying a feature). Render with and without the key and diff.
-- **CRD field.** Schema first (`AGENTS.md` "CRDs"). The app chart renders a vendored `telark-crds` copy: `helm dependency build charts/telark` before linting or rendering again. Applying CRDs to a cluster is a user-requested deploy, not part of the code change.
+- **CRD field.** Schema first (`crd-changes`). The app chart renders a vendored `telark-crds` copy: `helm dependency build charts/telark` before linting or rendering again. Applying CRDs to a cluster is a user-requested deploy, not part of the code change.
 - **Versions.** Leave `Chart.yaml` versions and `services.<svc>.version` alone (release workflows bump them). A change under `charts/telark-crds` (`Chart.yaml` included) reaches users only via a `release-charts` run with `chart=both` (publishes a new telark-crds, re-pins `charts/telark`, since the source now differs from the published chart of that version): say in your report the release needs that run.
 - **Subchart bump.** `helm pull` old and new, diff `values.yaml` and `templates/`: removed keys, render-time `lookup` or `fail` gates, new hooks and their images, CRDs gaining `helm.sh/resource-policy: keep`. Grep the repo for the old version (comments and Known limitations included); operator actions go in the version's upgrade notes in `docs/UPGRADE.md`. Also:
   - A cluster-state gate gets notes for every source version the upgrade allows, oldest supported included.
@@ -68,7 +74,7 @@ For a new or changed chart value or flag:
 1. `docs/CONFIGURATION.md`: usage (the `--set` example) and non-obvious gotchas.
 2. `charts/<chart>/README.md`: a value-reference row linking that CONFIGURATION section, anchor checked (GitHub lowercases the heading, spaces → hyphens, drops punctuation).
 3. `VALUES.md`: `make values-docs`, never by hand.
-4. Sweep `README.md`, `docs/concepts.md`, `docs/PUBLISHING.md`, `CONTRIBUTING.md`, service READMEs and the website for stale references (a changed default above all: grep the component's name, not only the key). Write them per `AGENTS.md` "Docs": literal `telark` names, procedures as inline command blocks.
+4. Sweep `README.md`, `docs/concepts.md`, `docs/PUBLISHING.md`, `CONTRIBUTING.md`, service READMEs and the website for stale references (a changed default above all: grep the component's name, not only the key). Write them per `docs-change` → Write it: literal `telark` names, procedures as inline command blocks.
 
 ## Report
 

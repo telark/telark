@@ -57,9 +57,9 @@ The values that matter. [VALUES.md](VALUES.md) is the generated index of every k
 | `app.webhooks.targets` / `existingSecret` | `[]` / `""` | Signed event targets, rendered into `<app.name>-webhooks`, or your own Secret (key `targets.json`) ([Webhooks](../../docs/CONFIGURATION.md#webhooks)) |
 | `app.ollama.autoPull` | `true` | The analyzer pulls missing models and Ollama gets HTTPS egress; `false` air-gapped |
 | `app.ollama.runtimeUrl` | `""` | Your own Ollama-API endpoint (URL, no key); empty = the subchart |
-| `app.persistence.enabled` | `true` | The exporter's claim for snapshots and reports, kept on uninstall; `false` = emptyDir unless the claim exists |
-| `app.persistence.storageClass` | `""` | `""` = cluster default (on upgrade, the claim's class), `"-"` = no provisioning, `"<name>"` = that class. A new class moves the exporter to a new claim; more than one replica needs ReadWriteMany ([Exporter storage](../../docs/CONFIGURATION.md#exporter-storage)) |
-| `app.persistence.size` | `512Mi` | Snapshots and reports together; only grows, where the class allows |
+| `app.persistence.enabled` | `true` | The exporter's claim for snapshots, reports and the release ledger, kept on uninstall; `false` = emptyDir unless the claim exists |
+| `app.persistence.storageClass` | `""` | `""` = cluster default (on upgrade, the claim's class), `"-"` = no provisioning, `"<name>"` = that class. A new class moves the exporter to a new claim; more than one replica needs ReadWriteMany and `features.releases.enabled=false` ([Exporter storage](../../docs/CONFIGURATION.md#exporter-storage)) |
+| `app.persistence.size` | `512Mi` | Snapshots, reports and the release ledger together; only grows, where the class allows |
 
 #### Protection plan reports
 
@@ -71,12 +71,13 @@ Reports share the exporter's claim with snapshots ([Exporter storage](../../docs
 
 ### `features`
 
-Both features are off by default ([Optional features](../../docs/CONFIGURATION.md#optional-features)).
+Only `releases` is on by default ([Optional features](../../docs/CONFIGURATION.md#optional-features)).
 
 | Key | Default | Description |
 |---|---|---|
 | `features.rbac.enabled` | `false` | `false`: one built-in `admin` with a generated password ([Single admin](../../docs/CONFIGURATION.md#single-admin)). `true`: users, groups, roles and the bootstrap account, and the `Group`, `Passkey` and `AuthRequest` CRDs. `RBAC_ENABLED` |
 | `features.protectionPlans.enabled` | `false` | `true` reconciles plans, renders their Kyverno policies and installs the `ProtectionPlan` CRD. Independent of `kyverno.enabled`. `PROTECTION_PLANS_ENABLED` |
+| `features.releases.enabled` | `true` | Record every change to the watched objects in a ledger on the exporter's claim. Needs one exporter replica. `RELEASES_ENABLED` ([Releases](../../docs/CONFIGURATION.md#releases)) |
 
 #### `features.rbac`
 
@@ -94,6 +95,20 @@ Read only with `features.rbac.enabled`, except `passkey.origin` and `passkey.nam
 | `features.rbac.passkey.origin` | `""` | `RP_ORIGIN`, comma-separated. Empty follows `Origin` (the RP host or a subdomain). Required with ingress or gateway in both modes. All `https://` = cookie `__Host-telark_session`, else `telark_session` ([Passkeys and HTTPS](../../docs/INSTALL.md#passkeys-and-https)) |
 
 Self-registration is a Settings toggle (TelarkConfig `selfRegistration.enabled`, off), not a value.
+
+### `releases`
+
+Read only with `features.releases.enabled` ([Releases](../../docs/CONFIGURATION.md#releases)).
+
+| Key | Default | Description |
+|---|---|---|
+| `releases.retentionDays` | `400` | Days the ledger keeps (at least 1). `RELEASES_RETENTION_DAYS` |
+| `releases.maxDiskMi` | `256` | Largest ledger in MiB; leave room in `app.persistence.size`. `RELEASES_MAX_DISK_MI` |
+| `releases.pairingPolicy.enabled` | `false` | Two audit-only admission policies that tie each audit event to the version it replaced; they never refuse a write |
+| `releases.audit.ingest.enabled` | `false` | The exporter's TLS listener (port 8444) and its Service `<fullname>-exporter-audit`. `RELEASES_AUDIT_INGEST_ENABLED` |
+| `releases.audit.ingest.tls.secretName` | `""` | Required when enabled: your Secret with `tls.crt`, `tls.key` and `ca.crt` |
+| `releases.audit.ingest.service.type` / `clusterIP` / `nodePort` | `ClusterIP` / `""` / `null` | `ClusterIP` (optionally a fixed address) or `NodePort` |
+| `releases.audit.ingest.allowedCIDRs` | `[]` | Sources the NetworkPolicy lets reach the listener; empty = none |
 
 ### `app.serviceDefaults`
 
@@ -143,6 +158,7 @@ Only operator settings are variables below; internal tuning is in code.
 - `EXPORTER_K8S_CLIENT_QPS` / `BURST` (`50` / `100`): client limits for CRD-write fanout.
 - `SNAPSHOT_GC_INTERVAL_SEC` (`3600`): sweep of unreferenced snapshots and orphan reports older than 1 h; `0` = off.
 - `RBAC_ENABLED` / `PROTECTION_PLANS_ENABLED` (from `features.*.enabled`): read once at start; a missing or unparsable value stops the service.
+- `RELEASES_ENABLED` / `RELEASES_RETENTION_DAYS` / `RELEASES_MAX_DISK_MI` / `RELEASES_AUDIT_INGEST_ENABLED`: from `features.releases` and [`releases`](#releases).
 - `BOOTSTRAP_ADMIN` / `BOOTSTRAP_DEVICE_BOUND_ONLY` / `AUTH_REQUEST_WAIT_HOURS` (from `features.rbac`): a session can't give the bootstrap email to another user (403); a non-boolean device flag stops the exporter.
 - `SESSION_EXPIRY` (auth's value): upper bound of a bootstrap session, in hours; not a whole number ≥ 1 stops the exporter.
 - `AUTH_REQUEST_RETENTION_DAYS` (`30`): age at which `AuthRequest` objects are deleted.
@@ -152,6 +168,7 @@ Only operator settings are variables below; internal tuning is in code.
 #### `services.discovery.env`
 
 - `TELARK_SERVICE_CALLERS` (discovery, registry): callers it accepts: another replica's reset, the registry reader's routes.
+- `RELEASES_ENABLED` (from `features.releases.enabled`): record writes; `TELARK_FINGERPRINT_KEY` comes from the generated Secret `<fullname>-fingerprint-key`.
 - `DISCOVERY_K8S_CLIENT_QPS` / `BURST` (`100` / `200`): client limits for snapshot LIST fanout.
 - `PROTECTION_PLAN_REPORT_MAX_VIOLATIONS` (`5000`): report ledger bound; oldest rows over budget drop, flagged.
 - `PROTECTION_PLAN_REPORT_CHECKPOINT_SEC` (`900`): report checkpoints, held to 60–1800.

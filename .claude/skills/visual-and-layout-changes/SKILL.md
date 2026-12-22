@@ -5,7 +5,7 @@ description: Use when a request or bug report in the dashboard UI (`ui/`) is abo
 
 # Visual, color and layout changes
 
-Detail behind `ui/AGENTS.md` → Styling & theme, Layout & responsiveness. Check against what the user sees, not what the code suggests. Paths relative to `ui/`.
+Before any edit, read [references/styling-rules.md](references/styling-rules.md) in full: the color, surface, antd theme, sizing and layout rules this file adds detail to. Check against what the user sees, not what the code suggests. Paths relative to `ui/`.
 
 ## Start from a screenshot
 
@@ -14,7 +14,7 @@ For a reported visual bug, ask for a screenshot before editing and read it with 
 ## Colors: surface first
 
 - Find the surface: page and cards (dark or light by theme) or a light surface (slide-out panel, modal, dropdown, popover, tooltip). Portals render outside the panel that opened them.
-- Pick from that surface's `DEFAULT_COLORS` palette (`ui/AGENTS.md` surface table). Missing text that can be copied = white on white (a dark-surface token like `TEXT_PRIMARY` on a light surface).
+- Pick from that surface's `DEFAULT_COLORS` palette (surface table in [references/styling-rules.md](references/styling-rules.md)). Missing text that can be copied = white on white (a dark-surface token like `TEXT_PRIMARY` on a light surface).
 - antd component spanning two surfaces (`Select`: control on the page, dropdown portal on white): no `colorText` (one `Select.colorText` drives both); pin the portal side in `src/styles/antd.css` like the `.ant-select-dropdown` and `.ant-select-multiple` rules. Option group titles read `colorTextDescription` (used nowhere else in Select), so `SELECT_THEME` pins it to `TEXT_ON_SURFACE_MUTED` (dark theme's is white at 45% on the white dropdown). Panels are scoped by `PANEL_SURFACE_CLASS` (`app-panel-surface`), portals render outside it: style against that seam.
 - Only autofilled inputs white on white: the light surface lacks `color-scheme: light` (`src/styles/index.css`); no other CSS reaches that color.
 

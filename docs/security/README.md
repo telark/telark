@@ -146,7 +146,7 @@ The public routes `POST auth/bootstrap/requests/{id}/assert/start` and `.../fini
   - It scans only versions in discovery's inventory, and takes a pull token only for a repository a running scan asked for.
 - **Signing keys**, each known to its signers only. A service without its key fails its ceremonies or events rather than passing them.
   - `TELARK_AUTH_SIGNING_KEY` (Secret `telark-auth-signing-key`, auth alone): registration entries.
-  - `TELARK_EVENTS_SIGNING_KEY` (Secret `telark-events-signing-key`, exporter and discovery): webhook events and queued application updates.
+  - `TELARK_EVENTS_SIGNING_KEY` (Secret `telark-events-signing-key`, exporter and discovery): webhook events, queued application updates and the recorded writes on `release:writes`.
   - A random key per exporter process, in no Secret: its grants cache.
 
 ## Authorization
@@ -387,9 +387,16 @@ No service can create RBAC objects, escalate, bind or impersonate. But discovery
 - `telark-pod-exec` admits exec, attach and ephemeral containers only for `app.security.exec.allowedUsers`, empty by default, on every pod of the namespace ([settings](../CONFIGURATION.md#exec-into-telark-pods)).
 - **Not closed:** namespace `edit` can create a pod under a Telark ServiceAccount, also through `kubectl debug --copy-to`. Keep it an owner's right.
 
+**Release pairing policies** (`releases.pairingPolicy.enabled`, off by default). `pairing.telark.io` and `pairing-digits.telark.io` match creates, updates and deletes of the kinds discovery watches, in every namespace.
+
+- They only add audit annotations: the replaced version, the UID, whether the object changed, whether it was a dry run, and the digits of the replaced version, which expose a retried request. No object value is recorded.
+- They can't refuse a write: no validation, `failurePolicy: Ignore` and an `Audit` binding.
+- Whoever may write admission policies can edit or remove them, and so falsify or stop the annotations.
+
 **Network** (`app.security.networkPolicy.enabled`, on by default). **None of it applies without a CNI that enforces NetworkPolicy.**
 
 - Ingress is denied by default. The service APIs accept only Telark pods of the release, ui any source on its port, Ollama only analyzer pods, Valkey only its clients.
+- **Audit listener** (`releases.audit.ingest.enabled`, off by default): exporter port 8444, over TLS, open only to `releases.audit.ingest.allowedCIDRs`; an empty list opens it to nobody. Its callers hold a bearer token, `telark-audit-webhook-token` for the API server or `telark-audit-import-token` for file imports. The Secrets are mounted in the exporter, so its role gains nothing. Whoever reads the webhook token can send forged audit events and name a false author when the real event is missing.
 - **Registry reader egress**: DNS, discovery, the scanner, the API server's own addresses and port (the `kubernetes` EndpointSlice, looked up only on install and upgrade, so a changed control-plane address blocks its Secret read until the next `helm upgrade` or a pinned `services.registry.apiServerEndpoints`) and `services.registry.egressPorts` on internet addresses only.
 - **Scanner**: its own pod and policy (`scanner-networkpolicy`). Only discovery and the registry reader reach its port `8081`; it reaches DNS, Valkey and `services.scanner.egressPorts` (443) on internet addresses only, so a redirect Trivy follows from a public image reaches no cluster service and not the cloud metadata address on port 80. Its pod mounts no Kubernetes token, and its environment holds only its own Valkey user's password and `TELARK_SCANNER_SIGNING_KEY`: no service token, events key or webhooks secret. Trivy runs as a child process with an allowlisted environment, so it gets neither of those two.
 - **Ollama egress**: DNS, plus 443 on internet addresses only while `app.ollama.autoPull` is on.
@@ -425,8 +432,8 @@ The env vars keep their `REDIS_*` names.
   | User | Keys |
   |---|---|
   | `auth` | `auth:*` |
-  | `discovery` | its coordination, history and cleanup prefixes, `insights:*`, `analyzer:*`, `images:*`, `webhook:*`, the streams `apps:updates` and `notif:events` |
-  | `exporter` | `exporter:*`, `notif:*`, `authz:*` and its response cache |
+  | `discovery` | its coordination, history and cleanup prefixes, `insights:*`, `analyzer:*`, `images:*`, `webhook:*`, the streams `apps:updates`, `notif:events` and `release:writes` |
+  | `exporter` | `exporter:*`, `notif:*`, `authz:*`, its response cache and the stream `release:writes`, which it reads and empties |
   | `analyzer` | `analyzer:*`, `insights:jobs`, `images:*` read-only |
   | `scanner` | `images:scan`, `images:vuln`, `images:scanmeta`, and read-only its settings and the image inventory |
 

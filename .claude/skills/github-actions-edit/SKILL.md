@@ -32,11 +32,14 @@ Bump the linter deliberately: run the new version locally over every Go service 
 ## Scripts and comments
 
 - Shell longer than about five lines lives in `.github/scripts/<area>/` (`ci`, `images`, `release`), not in the workflow; run `shellcheck -x -P SCRIPTDIR` on it. Inputs reach it through `env:`, never as `${{ }}` inside `run:`.
+- In shell, bash tests use `[[ ]]` (shell:S7688) and a function assigns its positional parameters to named variables first (shell:S7679).
 - Comments say only a non-obvious why, in one line.
 - A gate runs only when its files changed. Renaming or removing a job changes the required checks in the repository's `MAIN_RULE` ruleset: tell the user which names change.
 
 ## Keep the gates
 
+- `.github/workflows/ci.yaml` is the merge gate ([what each job runs](../../../docs/testing/README.md#what-runs-where)), including the CLI's release build (every target `.goreleaser.yaml` releases); coverage goes to Codecov, the UI's under the `ui` flag. A PR changing only `ui/` skips the Go, analyzer, Helm and CLI work, and one leaving `ui/` alone skips `ui`; the Go legs are required checks, so they skip their steps, never the job. Build and release workflows run on demand (`workflow_dispatch`; chart publishing starts its own run on the release tag it creates, which also releases the CLI).
+- Coverage floors are a ratchet, never lowered. After a round that raises coverage, set each floor to its leg's measured total minus 1, rounded down, in every file that repeats it (`build-images.yaml`, `docs/testing/README.md`, the analyzer README).
 - Coverage floors in `ci.yaml` only go up. Don't relax lint, tests or checks to get a run green.
 - Files matching `.github/workflows/local-*` are git-ignored and local-only.
 - A released artifact is built and attested only inside its reusable workflow (`build-image.yaml`, `build-charts.yaml`, `release-cli.yaml`): an attestation made in the caller drops it from SLSA Build L3. Chart and `checksums.txt` signing stays in `release-charts.yaml` jobs, whose identity `telark install` checks.

@@ -19,7 +19,7 @@ Confirm with `list_graph_stats` that the graph covers this repository and is cur
 
 Tests in this repository live apart from the code (`services/<svc>/internal/tests/<area>/`, `services/analyzer/tests/`); when `tests_for` finds nothing, look there before calling a change untested. For untested changes, suggest specific test cases.
 
-Also check the diff against `AGENTS.md`: version fields untouched, docs updated in the same change, tests in the right place, constants instead of literals.
+Also check the diff against `AGENTS.md` and the skills it names for the changed paths: version fields untouched, docs updated in the same change, tests in the right place, constants instead of literals.
 
 ## Output
 

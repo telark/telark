@@ -12,6 +12,7 @@ import (
 	"github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/internal/api/insights"
 	"github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/releases"
 	"github.com/telark/telark/internal/x-ware/redis/stream"
 	"sigs.k8s.io/yaml"
 )
@@ -72,6 +73,7 @@ func keyOwners(t *testing.T) map[string][]string {
 		"insights:notified:billing/invoices":           {userDiscover},
 		"insights:notified-seeded":                     {userDiscover},
 		notifclient.EventsStream:                       {userDiscover, userExporter},
+		releases.Stream:                                {userDiscover, userExporter},
 		"notif:user:u-1:items":                         {userExporter},
 		"notif:changed":                                {userExporter},
 		"exporter:snapshot:gc":                         {userExporter},

@@ -198,6 +198,10 @@ spec:
           ports:
             - containerPort: {{ $port }}
               name: http
+{{- range $serviceConfig.extraPorts }}
+            - containerPort: {{ .port }}
+              name: {{ .name }}
+{{- end }}
           env:
 {{- if $serviceToken }}
             - name: TELARK_SERVICE_TOKEN_FILE
@@ -213,6 +217,13 @@ spec:
                   name: {{ include "telark.signingKeySecretName" (dict "root" $root "key" .) }}
                   key: key
 {{- end }}
+{{- end }}
+{{- if and (eq $service "discovery") $values.features.releases.enabled }}
+            - name: TELARK_FINGERPRINT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "telark.fingerprintKeySecretName" $root }}
+                  key: fingerprint-key
 {{- end }}
 {{- if $useRedis }}
             - name: REDIS_USERNAME

@@ -7,9 +7,20 @@ description: Use when changing anything in the Python analyzer service (services
 
 `services/analyzer` passes the `analyzer` job in `.github/workflows/ci.yaml`, the source of truth for Python version, test file lists and coverage floor (copy from it where it differs from below).
 
+## Product constraints
+
+`services/analyzer` (chart key `services.analyzer`, image `analyzer`, off by default); its `README.md` and `ARCHITECTURE.md` describe the pipeline.
+
+Tests don't check these: review the change against them.
+
+- It runs only free, open-weight models on open-source runtimes (Ollama). No commercial AI providers or API keys, not even as an optional or bring-your-own-key tier: the product promise is a free, open-source, privacy-first analyzer, and provider keys were removed on purpose.
+- The only deployment switch is air-gapped versus connected. Air-gapped: no egress, models pre-loaded (`app.ollama.autoPull=false`). Connected: egress only to fetch open models or reach the customer's own self-hosted Ollama-API endpoint (`app.ollama.runtimeUrl`, a URL, no key).
+- It must answer in seconds on small CPU-only nodes; designs needing minutes, or a GPU by default, don't fit.
+- It reaches the same Valkey as the Go services: a setting they refuse to start without (TLS without a readable CA file, for one) stops the analyzer at start too, never falls back to something more open such as the system trust store.
+
 ## Analyzer rules
 
-Product constraints (open-weight models only, no API keys, air-gapped vs connected, seconds on CPU-only nodes, TLS never falls back): `AGENTS.md` "Analyzer (Python)". Tests don't check them: review the change against them.
+Tuning values and env vars: `go-conventions` → Configuration covers the analyzer too.
 
 - `main.py` is the only root module; the rest sits in domain packages: `api/` (HTTP app, session checks), `analysis/` (incident runs, rules, messages, setup review, recommendations, insight document), `core/` (config, constants, models, helpers, logging, events, exporter client), `providers/` (Ollama client, model runtime), `prompts/`, `tools/`. A new module goes in its domain's package; a new package needs its own Dockerfile `COPY` line (`tests/test_dockerfile_cov.py` fails without it). `bench/` (replay benchmark) is a dev tool that never ships: in `.dockerignore`, skipped by the Dockerfile test, own constants.
 - The image puts packages straight under `/app`, so no module derives a path from `__file__`'s parents at import or in a default argument (a missing level crash-loops the pod, invisible to tests from the checkout). Dev-only helpers writing repo files (`write_docs`) take paths as arguments from the Makefile.

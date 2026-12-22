@@ -47,7 +47,13 @@ No row fits: extend the closest file. A new doc file needs the user's agreement.
 - Say what is true now. History goes in upgrade notes; incident stories nowhere.
 - Before cutting text, check its home holds every command, value, limit and caveat.
 - Renaming or removing a heading breaks inbound anchors (the website links here too): grep `#<old-anchor>` first; name each changed heading in your report.
-- Names, placeholders, generated files, security docs: `AGENTS.md` "Docs".
+- For a new or changed chart value or flag, the `helm-chart-change` skill lists the docs that change with it.
+- User docs use the literal `telark` names and labels, with no "if you changed app.name, replace…" caveats. Operational procedures (uninstall teardown, for example) are copy-paste command blocks in the docs, not scripts.
+- Shipped files (docs, code comments, docstrings, test fixtures) never contain a personal email address or a real person's name. Contact, maintainer, disclosure and bootstrap-admin fields use `contact@telark.io`; examples and tests use `test@example.com`, never a person-like placeholder. The repositories and charts are public; a comment ships as publicly as a README.
+- Reusable guideline and checklist docs stay feature-agnostic: the general mechanism, not one feature's keys, names or scenarios.
+- Generated files are regenerated, never edited: `VALUES.md` (`make values-docs`) and `CHANGELOG.md` (the release workflow prepends each version's section with git-cliff; `make changelog` previews it).
+- `docs/security/` changes in the same diff as any change to authentication, authorization, RBAC, service identities or admission policies.
+- A new admission policy or RBAC limit refuses commands the docs may still give: grep `docs/`, the chart and service READMEs, the website and `.claude/skills/` for the `kubectl` writes it now blocks (`patch`, `exec`, `create token`…) and replace each in the same change.
 
 The website mirrors `docs/CLI.md` and follows `docs/UPGRADE.md` each release: write both copyable as-is, no repo-only links where a plain name would do.
 
@@ -55,12 +61,14 @@ The website mirrors `docs/CLI.md` and follows `docs/UPGRADE.md` each release: wr
 
 A new rule goes in the narrowest place that still loads when needed:
 
-1. A procedure step, or detail for one kind of change: that skill.
-2. UI work only: `ui/AGENTS.md`.
-3. Every change, or authentication, security, CLI and upgrade work: root `AGENTS.md`.
+1. A rule or procedure step for one kind of change (authentication, security, CLI and upgrade work included): that area's skill. Past about 12 KB, move a part into a file under its `references/` and link it.
+2. Every UI change, whatever it touches: `ui/AGENTS.md` (at most 6 KB).
+3. Every change in the repository: root `AGENTS.md` (at most 9 KB, since every session loads it).
 4. A coding standard people follow too: `CONVENTIONS.md`.
 
-Search all four first and sharpen the existing line rather than adding one. Rule and reason in one or two sentences, no dates, no incident history, and no "(user decision)" marker, in docs and code comments alike: state the reason instead. A new skill gets a row in `AGENTS.md` "Skills index".
+Search all four first and sharpen the existing line rather than adding one. Rule and reason in one or two sentences, no dates, no incident history, and no "(user decision)" marker, in docs and code comments alike: state the reason instead. A new skill's `description` starts with "Use when" and names its paths and tasks, and it gets a row in the "Read before you edit" table of root `AGENTS.md`, or of `ui/AGENTS.md` for UI work.
+
+**Learn from every finding.** When a review, a QA tool (SonarCloud, Codecov, CI) or the user flags a defect, fix it and, in the same change, add the rule that prevents it in the narrowest home that loads for that work (a skill, `ui/AGENTS.md`, `docs/testing/README.md`; root `AGENTS.md` only when it applies to every change). State the rule and its why, not the incident. A rule overlapping an existing one replaces it or points to it; a change that retires a pattern a rule or skill names updates those mentions in the same diff. Sweep the repo for every form a new rule names, and fix each breach in the same change or list it in your report.
 
 ## 5. Before reporting done
 

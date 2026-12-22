@@ -33,6 +33,14 @@ render instead, with the value to set.
 {{- fail (printf "services.%s uses Valkey but has no user: add valkey.auth.aclUsers.%s with the permissions for the keys it owns, or set services.%s.useRedis=false." $name $name $name) -}}
 {{- end -}}
 {{- end -}}
+{{- $exporter := (include "telark.values" . | fromYaml).services.exporter -}}
+{{- $autoscaling := mergeOverwrite (deepCopy (.Values.app.serviceDefaults.autoscaling | default dict)) ($exporter.autoscaling | default dict) -}}
+{{- if and .Values.features.releases.enabled $exporter.enabled (or (gt (int $exporter.replicas) 1) $autoscaling.enabled) -}}
+{{- fail "features.releases.enabled=true writes one ledger, so the exporter must stay at one replica: set services.exporter.replicas=1 and services.exporter.autoscaling.enabled=false, or turn releases off with --set features.releases.enabled=false." -}}
+{{- end -}}
+{{- if and (eq (include "telark.auditIngestEnabled" .) "true") (not .Values.releases.audit.ingest.tls.secretName) -}}
+{{- fail "releases.audit.ingest.enabled=true needs releases.audit.ingest.tls.secretName: the Secret with the keys tls.crt, tls.key and ca.crt that the audit listener serves." -}}
+{{- end -}}
 {{- $certManager := .Values.app.security.valkeyTLS.certManager -}}
 {{- if and $valkey.tls.enabled (not $valkey.tls.existingSecret) -}}
 {{- fail "valkey.tls.enabled=true needs valkey.tls.existingSecret: the Secret with the keys tls.crt, tls.key and ca.crt, which you fill or which app.security.valkeyTLS.certManager.enabled=true fills." -}}

@@ -1,11 +1,23 @@
 ---
 name: verify-ui-change
-description: Use before reporting any dashboard UI (`ui/`) change as done, or when type-check, lint or the build fails. Runs the repo's checks and covers what they miss.
+description: Use before reporting any dashboard UI (`ui/`) change as done, or when type-check, lint or the build fails. Holds the done criteria, runs the repo's checks and covers what they miss. Its `references/sonar-rules.md` holds the SonarCloud rules to read before writing UI code.
 ---
 
 # Verify a UI change
 
 Goal: the change passes the same gate telark's CI and UI build run on `ui/`, and anything the checks can't see is either verified another way or named as still open. Run every command from `ui/`; paths are relative to it.
+
+## Done criteria
+
+- `npm run check-all` after each change set; `npm run check-all-and-build` (the CI gate) before handing off, zero errors (`verify-ui-change`).
+- Root `AGENTS.md` → Gates stay strict covers `eslint-disable` and config bypasses (`eslint.config.mjs`, `tsconfig.json`, `.prettierrc`).
+- Add no warnings; fix prettier ones in touched code only.
+- A page from an approved mock matches it element by element: add missing API fields to the backend read, and compare headless light and dark screenshots before handing off.
+- Done: surrounding structure followed; strings and config only in `constants/`; no new `any`, `console.*`, dead or commented-out code, unused imports or TODOs; complexity target met; new logic tested.
+
+## SonarCloud rules
+
+Read [references/sonar-rules.md](references/sonar-rules.md) before writing any UI code.
 
 ## Commands
 
@@ -23,13 +35,17 @@ Run `check-all` after every change set and `check-all-and-build` before handing 
 - Prettier findings are auto-fixable warnings: run `npx eslint --fix <files you touched>`. `npm run lint:f` and `npm run format` rewrite the whole repo, which breaks the surgical-change rule. If one edited line makes prettier want a whole block reflowed (a `memo(({ … }) =>` signature pushed past `printWidth` 100 re-indents the entire component), shorten that line instead of accepting hundreds of whitespace-only hunks.
 - `@typescript-eslint/no-explicit-any` is only a warning, so a new `any` passes `check-all`: check your diff for `any` and give it a real type (`ui/AGENTS.md` → Types lists the known ones).
 
+## Debug output
+
+- Browser debug output: `localStorage.setItem('loglevel', 'debug')` and reload, or `DEFAULT_LOG_LEVELS.DEVELOPMENT` in `src/logging/levels.ts`.
+
 ## Build side effects
 
 The build scripts regenerate the tracked `public/licenses.json` from the installed runtime dependencies, so expect it in the diff only when dependencies changed. `dist/` is build output and is git-ignored.
 
 ## Cognitive complexity
 
-No repo check measures S3776, so measure what Sonar will: eslint-plugin-sonarjs's `cognitive-complexity` rule, installed in a scratch folder and run with a scratch flat config (`eslint --no-config-lookup -c <config>`, `settings: { sonarRuntime: true }` to list every increment), never as a dependency or in `eslint.config.mjs`. It scores each function on its own: a callback, a `useMemo` body or a hook inside a component counts apart, so a component's score is the ternaries, `&&` and `||` runs and `if`s in its render. Before choosing what to move out, read which of those branches `coverage/lcov.info` already hits: every moved line is a patch line (`ui/AGENTS.md` → Testing), and a branch no test reaches needs a test first.
+No repo check measures S3776, so measure what Sonar will: eslint-plugin-sonarjs's `cognitive-complexity` rule, installed in a scratch folder and run with a scratch flat config (`eslint --no-config-lookup -c <config>`, `settings: { sonarRuntime: true }` to list every increment), never as a dependency or in `eslint.config.mjs`. It scores each function on its own: a callback, a `useMemo` body or a hook inside a component counts apart, so a component's score is the ternaries, `&&` and `||` runs and `if`s in its render. Before choosing what to move out, read which of those branches `coverage/lcov.info` already hits: every moved line is a patch line (`ui-tests`), and a branch no test reaches needs a test first.
 
 ## What the checks don't cover
 

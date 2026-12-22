@@ -156,6 +156,14 @@ telark.io
 {{- tpl .Values.valkey.auth.usersExistingSecret . -}}
 {{- end -}}
 
+{{- define "telark.fingerprintKeySecretName" -}}
+{{- printf "%s-fingerprint-key" (include "telark.fullname" .) -}}
+{{- end -}}
+
+{{- define "telark.auditIngestEnabled" -}}
+{{- and .Values.features.releases.enabled .Values.releases.audit.ingest.enabled -}}
+{{- end -}}
+
 {{- define "telark.scannerClaimName" -}}
 {{- printf "%s-scanner-data" (include "telark.fullname" .) -}}
 {{- end -}}

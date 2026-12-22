@@ -4,7 +4,7 @@ Pass settings with `-f values.yaml` (or `--set`) on install and every [upgrade](
 
 ## Optional features
 
-Both features are off by default and share one `features` block:
+The features share one `features` block. Only `releases` is on by default:
 
 ```yaml
 features:
@@ -13,10 +13,13 @@ features:
     adminEmail: test@example.com
   protectionPlans:
     enabled: true            # default false
+  releases:
+    enabled: true            # default true
 ```
 
 - **`features.rbac`:** off, one built-in account, `admin`, signs in with a password ([Single admin](#single-admin)). On, users, groups and roles, started by the [bootstrap account](#bootstrap-account) of `adminEmail`, which the render requires. `telark install --bootstrap-admin <email>` sets both keys.
 - **`features.protectionPlans`:** off, no plan is reconciled, no Kyverno policy is rendered and the plan and report routes answer 403 `protection_plans_disabled`. It is independent of `kyverno.enabled`. With RBAC off, plans need no approval.
+- **`features.releases`:** on, discovery records every change to the watched objects and the exporter keeps them in a ledger ([Releases](#releases)). Off, nothing is recorded; an existing ledger stays on the claim.
 - **Access screens and plan screens** appear in the dashboard only for the features that are on.
 
 **CRDs.** `Group`, `Passkey` and `AuthRequest` install with `features.rbac.enabled`, `ProtectionPlan` with `features.protectionPlans.enabled`. The app chart installs them while `crds.enabled` is true; with `crds.enabled: false`, install the [CRD chart](../charts/telark-crds/README.md) with the same two flags, and before the app (an earlier sync wave in GitOps). Until the kinds exist, enrollment fails (RBAC) or the plan routes return the API server's error (plans). Turning a flag off removes no CRD or object.
@@ -139,12 +142,12 @@ Subcharts size under their own keys ([Subcharts](#subcharts)). Containers reques
 
 ## Exporter storage
 
-The exporter keeps snapshots and reports on one claim, `telark-exporter-pvc`: one replica, ReadWriteOnce, the default StorageClass (written into the claim so rollbacks stay clean). More replicas need a ReadWriteMany class (`efs-sc` on EKS).
+The exporter keeps snapshots, reports and the release ledger on one claim, `telark-exporter-pvc`: one replica, ReadWriteOnce, the default StorageClass (written into the claim so rollbacks stay clean). More replicas need a ReadWriteMany class (`efs-sc` on EKS) and `features.releases.enabled: false`: the ledger has one writer, so the render refuses a second replica while releases are on.
 
 ```yaml
 services:
   exporter:
-    replicas: 2              # default 1
+    replicas: 2              # default 1; needs features.releases.enabled: false
 app:
   persistence:
     storageClass: efs-sc     # default "": the cluster default
@@ -174,12 +177,13 @@ spec:
         - name: copy
           image: ghcr.io/telark/exporter:<version>
           command: ["/app/copy-tree"]
-          args: ["/previous/snapshots", "/snapshots", "/previous/reports", "/reports"]
+          args: ["/previous/snapshots", "/snapshots", "/previous/reports", "/reports", "/previous/ledger", "/ledger"]
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
           volumeMounts:
             - { name: previous, mountPath: /previous, readOnly: true }
             - { name: storage, mountPath: /snapshots, subPath: snapshots }
             - { name: storage, mountPath: /reports, subPath: reports }
+            - { name: storage, mountPath: /ledger, subPath: ledger }
       volumes:
         - { name: previous, persistentVolumeClaim: { claimName: telark-exporter-pvc, readOnly: true } }
         - { name: storage, persistentVolumeClaim: { claimName: telark-exporter-pvc-efs-sc-rwx } }
@@ -189,7 +193,7 @@ kubectl delete job telark-storage-copy -n telark
 kubectl scale deployment telark-exporter-service -n telark --replicas=<replicas>
 ```
 
-- Apply only once no pod mounts either claim (`kubectl describe pvc`: `Used By: <none>`). The newer file wins, so reruns are safe. On `ImagePullBackOff`, which `kubectl wait` ignores, delete the Job, fix the image and reapply.
+- Apply only once no pod mounts either claim (`kubectl describe pvc`: `Used By: <none>`). The newer file wins, so reruns are safe. Leave out the `/previous/ledger` and `/ledger` arguments when the old claim has no `ledger` directory (it never served a release that keeps one), or the Job fails. On `ImagePullBackOff`, which `kubectl wait` ignores, delete the Job, fix the image and reapply.
 - `helm rollback` returns to the old claim, for example when the new one stays `Pending`.
 - Uninstall keeps the claim; a reinstall reuses the one matching its storage settings and copies nothing. [Cluster-less renders](#gitops-cluster-less-renders) can't see the live claim: keep your install's class.
 
@@ -275,6 +279,33 @@ The chart renders them into the Secret `telark-webhooks`, re-read within a minut
 - **Retries:** network errors, 10 s timeouts, 408, 429 and 5xx retry, 8 attempts over about 8 h; other non-2xx, redirects included, fail. Deliveries survive restarts, unordered; the queue keeps 1,000 events. Each attempt is logged (`grep 'webhook target='`) without URL or secret.
 - **Addresses:** checked after DNS. Loopback, link-local (cloud metadata), multicast, broadcast, unspecified, NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`) and 6to4 (`2002::/16`) are refused; private ranges need `allowPrivate`. No environment proxy.
 
+## Releases
+
+With `features.releases.enabled` (the default), Telark records who changed what only as far as its inputs allow. The watch alone shows every change but no author.
+
+```yaml
+releases:
+  retentionDays: 400               # days the ledger keeps
+  maxDiskMi: 256                   # its share of the exporter's claim (app.persistence.size)
+  pairingPolicy:
+    enabled: true                  # default false
+  audit:
+    ingest:
+      enabled: true                # default false
+      tls:
+        secretName: telark-audit-tls   # keys tls.crt, tls.key, ca.crt
+      service:
+        clusterIP: 10.96.0.44      # or type: NodePort with nodePort
+      allowedCIDRs: [10.0.0.10/32] # the API servers' addresses
+```
+
+- **Pairing policies** (`releases.pairingPolicy.enabled`): two `ValidatingAdmissionPolicy` objects, `pairing.telark.io` and `pairing-digits.telark.io`, that add the replaced version and the UID to each audit event of a watched kind. They only annotate: `failurePolicy: Ignore`, `Audit` action, no validation, so they never refuse a write. They record no object values. A write retried on a conflict makes the API server log one warning line per conflicting annotation. The names are cluster-wide, so only one release per cluster can enable them.
+- **Audit listener** (`releases.audit.ingest.enabled`): a TLS port, 8444, on the exporter with its own Service `telark-exporter-audit`, for the API server's audit webhook and `telark audit import`. The render fails without `tls.secretName`.
+- **Certificate.** You own it, because the API server reads its CA from a file on the control plane. It must name the address the API server dials: usually the fixed `clusterIP` or a node address, since a control plane on the host network often can't resolve cluster names.
+- **Tokens.** The chart generates `telark-audit-webhook-token` and `telark-audit-import-token` (key `token`), keeps them across upgrades and on uninstall.
+- **Who can reach it.** Nobody until `allowedCIDRs` lists the API servers' addresses (with an enforcing CNI). Through a `NodePort` the exporter can see a node's address instead of the caller's, and some CNIs match no host-network traffic with an `ipBlock` ([Network policies](#network-policies)).
+- **Fingerprint key.** `telark-fingerprint-key` (key `fingerprint-key`) keys the fingerprints of recorded values. A new key makes unchanged values look changed, so keep it with your backups.
+
 ## Security and cluster integration
 
 Read before production.
@@ -293,7 +324,7 @@ crds:
 
 ### Network policies
 
-`app.security.networkPolicy.enabled` (default `true`) denies ingress to Telark pods by default: the APIs accept only the release's pods, the dashboard anyone, the [scanner](IMAGES.md#image-vulnerability-scanning) discovery and the registry reader, and Valkey and Ollama ship their own. Only the [registry reader](IMAGES.md#registry-metadata), scanner and Ollama have egress rules, to internet addresses only. A private registry or mirror is reachable only through its range in `app.security.networkPolicy.privateRegistryCIDRs` (`--set 'app.security.networkPolicy.privateRegistryCIDRs={10.20.0.0/16}'`), on the scanner's and registry reader's `egressPorts` (at most `/8` IPv4, `/32` IPv6); Ollama never gets it. On Cilium an `ipBlock` matches no cluster entity (host, remote node, kube-apiserver), so with the control plane on nodes the API server rule matches nothing unless Cilium runs with `policy-cidr-match-mode: nodes`; a CNI that enforces before Service DNAT sees the `kubernetes` ClusterIP instead, which `apiServerEndpoints` can list (`10.96.0.1:443`). It needs an enforcing CNI.
+`app.security.networkPolicy.enabled` (default `true`) denies ingress to Telark pods by default: the APIs accept only the release's pods, the dashboard anyone, the [scanner](IMAGES.md#image-vulnerability-scanning) discovery and the registry reader, and Valkey and Ollama ship their own. The [audit listener](#releases) accepts only `releases.audit.ingest.allowedCIDRs`. Only the [registry reader](IMAGES.md#registry-metadata), scanner and Ollama have egress rules, to internet addresses only. A private registry or mirror is reachable only through its range in `app.security.networkPolicy.privateRegistryCIDRs` (`--set 'app.security.networkPolicy.privateRegistryCIDRs={10.20.0.0/16}'`), on the scanner's and registry reader's `egressPorts` (at most `/8` IPv4, `/32` IPv6); Ollama never gets it. On Cilium an `ipBlock` matches no cluster entity (host, remote node, kube-apiserver), so with the control plane on nodes the API server rule matches nothing unless Cilium runs with `policy-cidr-match-mode: nodes`; a CNI that enforces before Service DNAT sees the `kubernetes` ClusterIP instead, which `apiServerEndpoints` can list (`10.96.0.1:443`). It needs an enforcing CNI.
 
 ### Exec into Telark pods
 
@@ -363,6 +394,7 @@ kyverno:
       enabled: false                 # bundled Kyverno only
 ```
 
+- The release feature's Secrets (`telark-fingerprint-key`, and with the audit listener `telark-audit-webhook-token` and `telark-audit-import-token`) have no value to name your own. A cluster-less render generates new ones each time, so make your tool keep the live data: in Argo CD, `ignoreDifferences` on `/data` of these Secrets with the sync option `RespectIgnoreDifferences=true`.
 - With the registry reader, set `services.registry.apiServerEndpoints` to the API server's `address:port` pairs (`kubectl get endpointslice kubernetes -n default`), or the render fails ([Registry metadata](IMAGES.md#registry-metadata)).
 - Don't name the Valkey Secret `telark-valkey-users`, which the chart renders over. Generated Secrets are kept on uninstall.
 - With RBAC, the exporter writes the OIDC trust Secret you name when the bootstrap admin saves the JWK set.

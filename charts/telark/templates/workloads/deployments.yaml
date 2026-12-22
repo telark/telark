@@ -14,6 +14,17 @@
 {{- end -}}
 {{- $_ := set $values.services.exporter "volumes" $volumes -}}
 {{- end -}}
+{{- if eq (include "telark.auditIngestEnabled" $) "true" -}}
+{{- $exporter := $values.services.exporter -}}
+{{- $name := include "telark.fullname" $ -}}
+{{- $secrets := dict "audit-tls" $values.releases.audit.ingest.tls.secretName "audit-webhook-token" (printf "%s-audit-webhook-token" $name) "audit-import-token" (printf "%s-audit-import-token" $name) -}}
+{{- $paths := dict "audit-tls" "tls" "audit-webhook-token" "webhook" "audit-import-token" "import" -}}
+{{- range $volume, $secret := $secrets -}}
+{{- $_ := set $exporter "volumes" (append $exporter.volumes (dict "name" $volume "secret" (dict "name" $secret))) -}}
+{{- $_ := set $exporter "volumeMounts" (append $exporter.volumeMounts (dict "name" $volume "path" (printf "/etc/telark/audit/%s" (get $paths $volume)) "readOnly" true)) -}}
+{{- end -}}
+{{- $_ := set $exporter "extraPorts" (list (dict "name" "audit" "port" 8444)) -}}
+{{- end -}}
 {{- if $values.services.scanner.persistence.enabled -}}
 {{- $_ := set $values.services.scanner "volumes" (list (dict "name" "data" "persistentVolumeClaim" (dict "claimName" (include "telark.scannerClaimName" $)))) -}}
 {{- end -}}

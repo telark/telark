@@ -115,6 +115,7 @@ Kubernetes: `>=1.34.0-0`
 | features.rbac.passkey.id | string | `""` |  |
 | features.rbac.passkey.name | string | `"Dashboard App"` |  |
 | features.rbac.passkey.origin | string | `""` |  |
+| features.releases.enabled | bool | `true` |  |
 | gateway.annotations | object | `{}` |  |
 | gateway.enabled | bool | `false` |  |
 | gateway.hostnames | list | `[]` |  |
@@ -194,6 +195,15 @@ Kubernetes: `>=1.34.0-0`
 | ollama.securityContext.capabilities.drop[0] | string | `"ALL"` |  |
 | ollama.securityContext.readOnlyRootFilesystem | bool | `true` |  |
 | ollama.securityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
+| releases.audit.ingest.allowedCIDRs | list | `[]` |  |
+| releases.audit.ingest.enabled | bool | `false` |  |
+| releases.audit.ingest.service.clusterIP | string | `""` |  |
+| releases.audit.ingest.service.nodePort | string | `nil` |  |
+| releases.audit.ingest.service.type | string | `"ClusterIP"` |  |
+| releases.audit.ingest.tls.secretName | string | `""` |  |
+| releases.maxDiskMi | int | `256` |  |
+| releases.pairingPolicy.enabled | bool | `false` |  |
+| releases.retentionDays | int | `400` |  |
 | services.analyzer.autoscaling.enabled | bool | `false` |  |
 | services.analyzer.category | string | `"ai-insights"` |  |
 | services.analyzer.enabled | bool | `false` |  |
@@ -270,6 +280,7 @@ Kubernetes: `>=1.34.0-0`
 | services.discovery.env.PROTECTION_PLAN_REPORT_MAX_VIOLATIONS | string | `"5000"` |  |
 | services.discovery.env.RBAC_ENABLED | string | `"{{ .Values.features.rbac.enabled }}"` |  |
 | services.discovery.env.REDIS_POOL_SIZE | string | `"20"` |  |
+| services.discovery.env.RELEASES_ENABLED | string | `"{{ .Values.features.releases.enabled }}"` |  |
 | services.discovery.env.SELF_MONITORING_ENABLED | string | `"{{ .Values.app.selfMonitoring.enabled }}"` |  |
 | services.discovery.env.TELARK_SERVICE_CALLERS | string | `"{{ include \"telark.serviceCallers\" (dict \"root\" . \"services\" (list \"discovery\" \"registry\")) }}"` |  |
 | services.discovery.name | string | `"discovery-service"` |  |
@@ -300,6 +311,10 @@ Kubernetes: `>=1.34.0-0`
 | services.exporter.env.OIDC_TRUST_SECRET_NAME | string | `"{{ if .Values.features.rbac.enabled }}{{ include \"telark.oidcTrustSecretName\" . }}{{ end }}"` |  |
 | services.exporter.env.PROTECTION_PLANS_ENABLED | string | `"{{ .Values.features.protectionPlans.enabled }}"` |  |
 | services.exporter.env.RBAC_ENABLED | string | `"{{ .Values.features.rbac.enabled }}"` |  |
+| services.exporter.env.RELEASES_AUDIT_INGEST_ENABLED | string | `"{{ include \"telark.auditIngestEnabled\" . }}"` |  |
+| services.exporter.env.RELEASES_ENABLED | string | `"{{ .Values.features.releases.enabled }}"` |  |
+| services.exporter.env.RELEASES_MAX_DISK_MI | string | `"{{ .Values.releases.maxDiskMi }}"` |  |
+| services.exporter.env.RELEASES_RETENTION_DAYS | string | `"{{ .Values.releases.retentionDays }}"` |  |
 | services.exporter.env.REPORTS_PVC_NAME | string | `"{{ include \"telark.exporterPvcName\" . }}"` |  |
 | services.exporter.env.REPORTS_PVC_NAMESPACE | string | `"{{ .Values.app.namespace }}"` |  |
 | services.exporter.env.SESSION_EXPIRY | string | `"{{ .Values.services.auth.env.SESSION_EXPIRY }}"` |  |
@@ -318,6 +333,9 @@ Kubernetes: `>=1.34.0-0`
 | services.exporter.volumeMounts[1].name | string | `"exporter-storage"` |  |
 | services.exporter.volumeMounts[1].path | string | `"/reports"` |  |
 | services.exporter.volumeMounts[1].subPath | string | `"reports"` |  |
+| services.exporter.volumeMounts[2].name | string | `"exporter-storage"` |  |
+| services.exporter.volumeMounts[2].path | string | `"/ledger"` |  |
+| services.exporter.volumeMounts[2].subPath | string | `"ledger"` |  |
 | services.exporter.volumes[0].name | string | `"exporter-storage"` |  |
 | services.exporter.volumes[0].persistentVolumeClaim.claimName | string | `"{{ include \"telark.exporterPvcName\" . }}"` |  |
 | services.registry.apiServerEndpoints | list | `[]` | The API server's address:port pairs (IPv6 in brackets), looked up on install and upgrade when empty: set them for a render without a cluster. |
@@ -397,8 +415,8 @@ Kubernetes: `>=1.34.0-0`
 | valkey.auth.aclUsers.analyzer.permissions | string | `"resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs %R~images:*"` |  |
 | valkey.auth.aclUsers.auth.permissions | string | `"resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.default.permissions | string | `"resetchannels -@all +ping"` |  |
-| valkey.auth.aclUsers.discovery.permissions | string | `"resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~webhook:* ~health_check ~connectivity:service:*"` |  |
-| valkey.auth.aclUsers.exporter.permissions | string | `"resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"` |  |
+| valkey.auth.aclUsers.discovery.permissions | string | `"resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~release:writes ~webhook:* ~health_check ~connectivity:service:*"` |  |
+| valkey.auth.aclUsers.exporter.permissions | string | `"resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~release:writes ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.scanner.permissions | string | `"resetchannels +@all -@admin -@dangerous ~images:scan ~images:vuln ~images:scanmeta %R~images:scanconf %R~images:repo:* %R~images:meta ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.enabled | bool | `true` |  |
 | valkey.auth.usersExistingSecret | string | `"{{ .Release.Name }}-valkey-users"` |  |

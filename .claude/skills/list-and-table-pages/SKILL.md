@@ -5,7 +5,10 @@ description: Use when building or changing a list page or table in the dashboard
 
 # List and table pages
 
-Detail, code to copy and checks behind `ui/AGENTS.md` → Tables & lists: client-side sort and group, stable column widths, one fact per column. Paths relative to `ui/`.
+Rules, code to copy and checks. Paths relative to `ui/`.
+
+- Sort, group and paginate client-side over the loaded, filtered set (`useSortState`, `sortData`, `generateColumn`); never send sort or group params.
+- One fact per column; no table wider than its box (`scrollWidth` vs `clientWidth`).
 
 ## Reference implementations
 
@@ -19,7 +22,7 @@ Detail, code to copy and checks behind `ui/AGENTS.md` → Tables & lists: client
 - `PageLayout` renders the table from a deferred config copy: a keystroke re-renders only the toolbar; the table re-renders only when `columns`, `data`, `rowKey`, `empty`, `rowSelection` or `onRowClick` change identity. Memoize each (and anything derived from a measured width on what it decides, like `fittingInsightColumns`; an inline one re-renders every cell), in its own memo or a module constant, never the whole-config memo (it holds the toolbar, new each render, so the table re-renders whenever a panel opens). `setSearchParams`-based handlers change with every URL change: read it through a ref (`ClusterInsightsView`). Card grids use `useDeferredValue` on the search (Applications).
 - Title (free-text) column: one line, ellipsis, full text on hover (`title`). The shared table (`PageLayout` → `DataTable`) uses `scroll: { x: 'max-content' }`, so antd `ellipsis` alone lets long text widen the column: cell content gets `width: 0; min-width: max(100%, <floor>px)` (`TitleCell` in `src/features/insights/components/InsightsTable.tsx`, `titleCellStyle` holds the ellipsis). Content-driven widths make the table jump between pages.
 - Never wider than its box (the overlay scrollbar rarely shows, so overflow reads as clipped; an Images detail table cut its "+N" pills at 1440px): columns get widths from constants, one column none (its `width: 0` content with a floor takes the rest); drop least important columns against the measured width: `droppableColumns` in a `PageLayout` list (least important first, as Roles, Groups, Members, Categories), `useElementWidth` on a self-measuring page (`fittingImageColumns`, Images detail tables' `fittingColumns`, `fittingInsightColumns` in `InsightsTable.tsx`). Title cells use `TRUNCATED_CELL_STYLE` (else a long name widens past the sum). Check `scrollWidth` vs `clientWidth` at 1440, 1280, 1024px.
-- Status cells: antd `Tag`s from `STATUS_COLORS` (`src/constants/shared/statusColors.ts`, `DEFAULT_COLORS` accents): `<Tag color={getPillColor(STATUS_COLORS.INSIGHT_SEVERITY[severity])}>`. New status maps go there, not in the feature (pills: `ui/AGENTS.md` → Colors and surfaces; `visual-and-layout-changes` → Pills).
+- Status cells: antd `Tag`s from `STATUS_COLORS` (`src/constants/shared/statusColors.ts`, `DEFAULT_COLORS` accents): `<Tag color={getPillColor(STATUS_COLORS.INSIGHT_SEVERITY[severity])}>`. New status maps go there, not in the feature (pills: `visual-and-layout-changes` → Pills and its `references/styling-rules.md` → Colors and surfaces).
 - Toolbar counts: `CountLabel { one, other }` (`src/interfaces/layout/toolbar.ts`, `countSuffix` on `ListToolbar`, strings in the feature's constants), never concatenation. `compactWidth` thresholds compare to the toolbar row's measured width: set from measured need.
 - `Toolbar` shows a button's `tooltip` only while disabled (or `iconOnly`): `tooltip: allowed ? undefined : MESSAGE` for a permission hint. `loading` also blocks repeat clicks.
 - "More" overflow holds rare or irreversible actions (reset, so it's never one slip from a neighbor). A mode's exit ("Exit bulk") stays inline (hiding it strands users).

@@ -5,7 +5,18 @@ description: Use when adding or changing a slide-out side panel, a filter panel,
 
 # Side panels and forms
 
-Detail behind `ui/AGENTS.md` → Panels & forms: every panel looks and behaves alike (light surface, header aligned with the app header, edge-to-edge frame that doesn't shift the page, compact vertical form). Paths relative to `ui/`.
+Every panel looks and behaves alike (light surface, header aligned with the app header, edge-to-edge frame that doesn't shift the page, compact vertical form). Paths relative to `ui/`.
+
+## Rules
+
+- Side panels use `SlideOutPanel` (`contentOnly` for non-forms), `AnimationWrapper` or `FilterPanel`, never a hand-built frame; contents use the light palette.
+- An edit panel mounted per open owns its form (`Form.useForm` inside); a page-owned form resets before the fields exist and merges in the previous record. Change checks compare only registered fields.
+- `SlideOutPanel` closes when `onSubmit` resolves: a handler showing its own error rethrows, shows it once and leaves the slice's `error` alone. Submits while `disabled` are dropped, Enter included.
+- Dialogs use `BaseModal`, confirmations `ActionConfirmModal`: no raw antd `Modal`, hand-styled frame, modal motion or mask blur.
+- A role or group list without read access shows a no-access card instead of its field; its panel hides search, toggles and filter and disables submit, or Save sends an empty selection that removes every assignment. Such panels set `listScope` (and `aboveCaller` when blocking removals above the viewer) in their `describeAssignmentPanel` entry.
+- A selection list showing a message instead of options keeps its field registered (`<Form.Item name noStyle />`, as `RoleList`), or it drops out of `Form.useWatch` and the submit. A search box never submits its form (`SearchInput` stops Enter).
+- A confirm over an expanding panel offsets from `panelWidth`, not the collapsed constant.
+- A fix in a shared list or control is tested in every panel hosting it, inside the assignment contract or not.
 
 ## Pick the shared component
 

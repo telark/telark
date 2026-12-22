@@ -34,7 +34,7 @@ app:
         duration: 2160h
         renewBefore: 720h
 
-  # The exporter's claim for snapshots and reports, kept on uninstall.
+  # The exporter's claim for snapshots, reports and the release ledger, kept on uninstall.
   persistence:
     enabled: true
     storageClass: ""
@@ -116,7 +116,7 @@ app:
       seccompProfile:
         type: RuntimeDefault
 
-# Optional features, off by default.
+# Optional features; only releases is on by default.
 features:
   # false: one built-in admin with a password. true: users, groups and roles, started by the bootstrap account below.
   rbac:
@@ -134,6 +134,28 @@ features:
   # false: no plan is reconciled and no Kyverno policy is rendered. Independent of kyverno.enabled.
   protectionPlans:
     enabled: false
+  # Records every change to the watched objects; naming authors needs an audit input (releases below).
+  releases:
+    enabled: true           # needs a single exporter replica
+
+# Read only with features.releases.enabled.
+releases:
+  retentionDays: 400
+  maxDiskMi: 256            # the ledger's share of app.persistence.size
+  # Two audit-only admission policies that tie each audit event to the version it replaced; they never refuse a write.
+  pairingPolicy:
+    enabled: false
+  audit:
+    # A TLS listener on the exporter for the API server's audit webhook and `telark audit import`.
+    ingest:
+      enabled: false
+      tls:
+        secretName: ""      # required when enabled: keys tls.crt, tls.key, ca.crt
+      service:
+        type: ClusterIP     # or NodePort
+        clusterIP: ""       # a fixed address the certificate can name; empty = assigned
+        nodePort: null
+      allowedCIDRs: []      # the API servers' addresses; empty opens the port to nobody
 
 crds:
   enabled: true             # false when GitOps applies the CRDs; the guard works either way
@@ -259,7 +281,7 @@ services:
     resources:
       limits:
         memory: "512Mi"
-    # More than one replica needs a ReadWriteMany app.persistence.storageClass; an auth request recovery needs one (INSTALL).
+    # More than one replica needs features.releases.enabled=false and a ReadWriteMany app.persistence.storageClass; an auth request recovery needs one (INSTALL).
     replicas: 1
     autoscaling:
       enabled: false
@@ -284,6 +306,10 @@ services:
       INITIAL_ADMIN_SECRET_NAME: '{{ if not .Values.features.rbac.enabled }}{{ include "telark.initialAdminSecretName" . }}{{ end }}'
       RBAC_ENABLED: '{{ .Values.features.rbac.enabled }}'
       PROTECTION_PLANS_ENABLED: '{{ .Values.features.protectionPlans.enabled }}'
+      RELEASES_ENABLED: '{{ .Values.features.releases.enabled }}'
+      RELEASES_RETENTION_DAYS: '{{ .Values.releases.retentionDays }}'
+      RELEASES_MAX_DISK_MI: '{{ .Values.releases.maxDiskMi }}'
+      RELEASES_AUDIT_INGEST_ENABLED: '{{ include "telark.auditIngestEnabled" . }}'
     volumes:
       - name: exporter-storage
         persistentVolumeClaim:
@@ -295,6 +321,9 @@ services:
       - name: exporter-storage
         path: /reports
         subPath: reports
+      - name: exporter-storage
+        path: /ledger
+        subPath: ledger
   discovery:
     enabled: true
     name: "discovery-service"
@@ -314,6 +343,7 @@ services:
       TELARK_SERVICE_CALLERS: '{{ include "telark.serviceCallers" (dict "root" . "services" (list "discovery" "registry")) }}'
       RBAC_ENABLED: '{{ .Values.features.rbac.enabled }}'
       PROTECTION_PLANS_ENABLED: '{{ .Values.features.protectionPlans.enabled }}'
+      RELEASES_ENABLED: '{{ .Values.features.releases.enabled }}'
       DISCOVERY_REGISTRY_READER_SA: '{{ if .Values.services.registry.enabled }}{{ include "telark.serviceAccountName" (dict "root" . "serviceConfig" .Values.services.registry) }}{{ end }}'
       DISCOVERY_K8S_CLIENT_QPS: "100"
       DISCOVERY_K8S_CLIENT_BURST: "200"
@@ -450,9 +480,9 @@ valkey:
       auth:
         permissions: "resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"
       discovery:
-        permissions: "resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~webhook:* ~health_check ~connectivity:service:*"
+        permissions: "resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~release:writes ~webhook:* ~health_check ~connectivity:service:*"
       exporter:
-        permissions: "resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"
+        permissions: "resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~release:writes ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"
       analyzer:
         permissions: "resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs %R~images:*"
       scanner:

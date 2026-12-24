@@ -151,6 +151,7 @@ const (
 	KeyPersistence             = "persistence"
 	KeyStorageClass            = "storageClass"
 	KeyKyverno                 = "kyverno"
+	KeyProtectionPlans         = "protectionPlans"
 	KeyEnabled                 = "enabled"
 	ValueAdmin                 = "features.rbac.adminEmail=%s"
 	ValueRBACOn                = "features.rbac.enabled=true"

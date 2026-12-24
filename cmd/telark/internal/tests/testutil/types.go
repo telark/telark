@@ -28,6 +28,9 @@ type Cluster struct {
 	Forbidden   []string
 	Pruned      []string
 	NoWatchList bool
+	// Listener is the address every port-forward ends at. Held receives when one arrives, which then waits for its close.
+	Listener string
+	Held     chan struct{}
 }
 
 // FakeCluster keeps what the CLI writes, so a test reads back what an install or upgrade left behind.

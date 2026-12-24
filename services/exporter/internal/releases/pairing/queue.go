@@ -2,8 +2,10 @@ package pairing
 
 import (
 	"cmp"
+	"container/heap"
 	"maps"
 	"slices"
+	"time"
 )
 
 func (q queue) Len() int           { return len(q) }
@@ -25,9 +27,28 @@ func (q *queue) Pop() any {
 	return x
 }
 
-// Groups are visited in a fixed order, so the same input always gives the same entries.
+func (q *queue) drain(until time.Time, visit map[*group]struct{}) {
+	for q.Len() > none && !(*q)[none].at.After(until) {
+		if next, ok := heap.Pop(q).(due); ok {
+			visit[next.group] = struct{}{}
+		}
+	}
+}
+
+// Groups are visited oldest write first, as short ticks would: they share the events without an object name.
 func inOrder(groups map[*group]struct{}) []*group {
-	return slices.SortedFunc(maps.Keys(groups), func(a, b *group) int { return a.key.compare(b.key) })
+	return slices.SortedFunc(maps.Keys(groups), func(a, b *group) int {
+		return cmp.Or(a.since().Compare(b.since()), a.key.compare(b.key))
+	})
+}
+
+func (g *group) since() time.Time {
+	for _, w := range g.writes {
+		if !w.frozen {
+			return w.at
+		}
+	}
+	return time.Time{}
 }
 
 func (k objectKey) compare(other objectKey) int {

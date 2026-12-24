@@ -10,6 +10,7 @@
 - [Login and SSO](../services/auth/OIDC.md): Google sign-in.
 - [Images](IMAGES.md): inventory, registry metadata and vulnerability scanning.
 - [Upgrade](UPGRADE.md): procedure, backups and version notes.
+- [Lost release key](lost-release-key.md): restore one, what its loss costs, and how to back both up.
 
 ## Reference
 

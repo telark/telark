@@ -48,3 +48,7 @@ To restore other objects into a running release, add Velero's ServiceAccount to 
 ## Upgrade notes
 
 The current release is the first supported baseline: install it fresh. Later versions get notes here when they change a CRD schema, add a migration step or need a step from you.
+
+### 0.4.0
+
+- **Protection plans on, with your own Kyverno and `kyverno.enabled` unset:** set `kyverno.enabled=false` in this upgrade. The bundled Kyverno now comes with `features.protectionPlans.enabled`. `helm upgrade` and `telark upgrade` refuse to add it beside another; Argo CD and `helm template` can't check, and would install a second one.

@@ -41,7 +41,7 @@ Telark does not copy or host these. Your cluster pulls them from their publisher
 | Kyverno | the Kyverno chart's images | Apache-2.0 |
 | metrics-server, and the Vertical Pod Autoscaler (off by default) | `registry.k8s.io` | Apache-2.0 |
 | Ollama | `ollama/ollama` | MIT. The image also carries NVIDIA CUDA libraries under NVIDIA's terms. |
-| kubectl, used by the uninstall hooks | `registry.k8s.io/kubectl` | Apache-2.0 |
+| kubectl, used by the bundled Kyverno's cleanup hooks | `registry.k8s.io/kubectl` | Apache-2.0 |
 | Analyzer models | the Ollama registry, at runtime | The catalog models (`granite4:350m-h`, `granite4:350m`, `qwen3:1.7b`, `qwen3:4b-instruct`, `qwen2.5:7b`) are Apache-2.0. A tag you type can carry other terms, and the analyzer warns about the non-commercial ones (`qwen2.5:3b`, `command-r7b`, `exaone3.5`, `exaone-deep`, `codestral`). |
 
 ## License texts

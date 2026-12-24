@@ -20,7 +20,7 @@ brew install telark/tap/telark   # or: curl -sSfL https://telark.io/install.sh |
 telark install --set features.protectionPlans.enabled=true
 ```
 
-If the cluster already runs Kyverno, Telark uses it ([what it needs](INSTALL.md#a-cluster-that-already-runs-kyverno)).
+If the cluster already runs Kyverno, add `--set kyverno.enabled=false` so Telark uses it ([what it needs](INSTALL.md#a-cluster-that-already-runs-kyverno)).
 
 Wait until every pod is `Running` and ready:
 

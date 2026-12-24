@@ -68,6 +68,19 @@ jobs:
         if: ${{ needs.changes.outputs.backend == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # For the release test harness, which fails here without them instead of skipping.
+      - name: Set up Helm
+        if: ${{ needs.changes.outputs.backend == 'true' && matrix.service == 'internal' && matrix.task == 'test' }}
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+      - name: Fetch chart dependencies
+        if: ${{ needs.changes.outputs.backend == 'true' && matrix.service == 'internal' && matrix.task == 'test' }}
+        run: make deps
+
+      - name: Install the API server binaries
+        if: ${{ needs.changes.outputs.backend == 'true' && matrix.service == 'internal' && matrix.task == 'test' }}
+        run: bash .github/scripts/ci/envtest.sh
+
       - name: Go CI
         if: ${{ needs.changes.outputs.backend == 'true' }}
         uses: ./.github/actions/go-ci
@@ -166,11 +179,9 @@ jobs:
       - name: Setup Helm and Go
         uses: ./.github/actions/setup-helm-go
 
-      - name: Add Helm dependency repos
-        uses: ./.github/actions/helm-add-dependency-repos
-
+      # The pinned telark-crds can lack templates this checkout needs: make deps packages it from here.
       - name: Fetch chart dependencies
-        run: helm dependency build "$CHART_DIR"
+        run: make deps
 
       - name: Lint charts
         run: |

@@ -188,6 +188,15 @@ func TestSkippedEvents(t *testing.T) {
 	}
 }
 
+// The version of the API a request used is no part of what its write is found by.
+func TestSeveralAPIVersionsOfOneObject(t *testing.T) {
+	const oldAPI = "v1beta1"
+	body := set(keyResponse, object{keyKind: deployment, keyAPIVersion: appsGroup + "/" + oldAPI, keyMetadata: live(newVersion)})
+	got := kept(t, encode(t, event(ref(object{keyAPIVersion: oldAPI}), body)))
+	want := kept(t, encode(t, event(ref(object{keyAPIVersion: coreVersion}), answer(deployment, live(newVersion)))))
+	equal(t, "event", encode(t, got), encode(t, want))
+}
+
 func TestADeleteBodyOverridesTheQuery(t *testing.T) {
 	got := kept(t, encode(t, event(set(keyVerb, model.VerbDelete), set(keyURI, "/x?dryRun=All"), set(keyRequest, object{keyKind: "DeleteOptions"}))))
 	equal(t, keyVerb, got.Verb, model.VerbDelete)

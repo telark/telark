@@ -104,8 +104,16 @@ spec:
 {{- end }}
       containers:
 {{- include "serviceContainer" (dict "service" $service "values" $values "root" $root) }}
-{{- if or $podVolumes $redisTLS $serviceToken $kubeApiToken }}
+{{- $releaseKeys := include "telark.releaseKeysOf" (dict "root" $root "service" $service) | fromJsonArray }}
+{{- if or $podVolumes $redisTLS $serviceToken $kubeApiToken $releaseKeys }}
       volumes:
+{{- range $key := $releaseKeys }}
+        # Optional: the pod starts without the key and reads it once it is there.
+        - name: release-{{ $key }}-key
+          secret:
+            secretName: {{ include "telark.releaseKeySecretName" (dict "root" $root "key" $key) }}
+            optional: true
+{{- end }}
 {{- if $serviceToken }}
         # The pod's own identity toward the other services: short-lived, for this audience only, rotated by the kubelet.
         - name: service-token
@@ -218,13 +226,6 @@ spec:
                   key: key
 {{- end }}
 {{- end }}
-{{- if and (eq $service "discovery") $values.features.releases.enabled }}
-            - name: TELARK_FINGERPRINT_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "telark.fingerprintKeySecretName" $root }}
-                  key: fingerprint-key
-{{- end }}
 {{- if $useRedis }}
             - name: REDIS_USERNAME
               value: {{ $service | quote }}
@@ -297,8 +298,14 @@ spec:
               {{- toYaml . | nindent 14 }}
             {{- end }}
 {{- end }}
-{{- if or $serviceConfig.volumeMounts $redisTLS $serviceToken $kubeApiToken }}
+{{- $releaseKeys := include "telark.releaseKeysOf" (dict "root" $root "service" $service) | fromJsonArray }}
+{{- if or $serviceConfig.volumeMounts $redisTLS $serviceToken $kubeApiToken $releaseKeys }}
           volumeMounts:
+{{- range $key := $releaseKeys }}
+            - name: release-{{ $key }}-key
+              mountPath: /etc/telark/release-keys/{{ $key }}
+              readOnly: true
+{{- end }}
 {{- if $serviceToken }}
             - name: service-token
               mountPath: /var/run/secrets/telark.io/serviceaccount

@@ -19,7 +19,7 @@ const (
 )
 
 // describe turns one watch event into its record. prev is nil when the object's last version is not known.
-func describe(kind watch.EventType, prev, next *unstructured.Unstructured, key []byte) (*releases.Write, []releases.Value) {
+func describe(kind watch.EventType, prev, next *unstructured.Unstructured, key []byte, hiding *releases.Hiding) (*releases.Write, []releases.Text) {
 	w := &releases.Write{
 		Name: next.GetName(), UID: string(next.GetUID()), Version: next.GetResourceVersion(), Event: string(kind),
 		Created: next.GetCreationTimestamp().Time, Fingerprint: releases.Fingerprint(key, next),
@@ -42,14 +42,14 @@ func describe(kind watch.EventType, prev, next *unstructured.Unstructured, key [
 	if kind == watch.Deleted {
 		return w, nil
 	}
-	var values []releases.Value
-	w.Changes, values, w.Truncated = releases.Diff(prev, next)
+	var texts []releases.Text
+	w.Changes, texts, w.Truncated = hiding.Diff(prev, next, key)
 	w.Managers = touched(prev.GetManagedFields(), next.GetManagedFields())
 	w.Skipped = prev.GetGeneration() > none && next.GetGeneration() > prev.GetGeneration()+nextGeneration
 	w.VersionOnly = releases.Unchanged(prev, next)
 	w.StatusOnly = len(w.Changes) == none && !w.DeleteStart && !w.VersionOnly &&
 		!reflect.DeepEqual(prev.Object[statusField], next.Object[statusField])
-	return w, values
+	return w, texts
 }
 
 func touched(before, after []metav1.ManagedFieldsEntry) []releases.Manager {

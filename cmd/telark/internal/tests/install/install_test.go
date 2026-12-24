@@ -19,7 +19,7 @@ const (
 	preChecks      = `✔ Kubernetes v1.34.0 is 1.34 or newer
 ✔ You can create the 16 kinds of objects the chart installs
 ✔ standard is the default StorageClass, for the volume claims
-‼ No Kyverno runs in the cluster, so protection plans record but do not enforce
+‼ No Kyverno runs in the cluster, so protection plans only record unless the install adds the bundled one
 ✔ No data from an earlier install
 ✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for Telark's 0.14 CPU and 0.3 GiB
 `
@@ -86,7 +86,7 @@ func TestInstallValues(t *testing.T) {
 		setFlag, "features.rbac.enabled=true", setFlag, "features.rbac.adminEmail="+adminEmail)
 	for _, line := range []string{
 		"✔ standard exists, for the volume claims\n",
-		"✔ Kyverno runs in the cluster, and Telark will use it (kyverno.enabled=false)\n",
+		"✔ Kyverno runs in the cluster: protection plans use it with kyverno.enabled=false\n",
 		"enough for Telark's 0.14 CPU and 0.3 GiB\n",
 		"telark auth enroll --email test@example.com\n",
 	} {
@@ -111,7 +111,7 @@ func TestInstallChecksWhatTheValuesSet(t *testing.T) {
 			line: "enough for Telark with Ollama's 0.39 CPU and 1.8 GiB\n",
 		},
 		"no Kyverno to use": {
-			line: "‼ No Kyverno runs in the cluster, so protection plans record but do not enforce\n",
+			line: "‼ No Kyverno runs in the cluster, so protection plans only record unless the install adds the bundled one\n",
 		},
 		"the bundled Kyverno with none running": {
 			args: []string{setFlag, bundledKyverno},
@@ -120,7 +120,7 @@ func TestInstallChecksWhatTheValuesSet(t *testing.T) {
 		"the bundled Kyverno beside another": {
 			objects: []runtime.Object{testutil.KyvernoWebhook(kyvernoWebhook)},
 			args:    []string{setFlag, bundledKyverno}, code: failed,
-			line: "× Kyverno already runs in this cluster (kyverno-resource-validating-webhook-cfg): to use it, leave kyverno.enabled false\n",
+			line: "× Kyverno already runs in this cluster (kyverno-resource-validating-webhook-cfg): to use it, set kyverno.enabled=false\n",
 		},
 	}
 	for name, c := range cases {

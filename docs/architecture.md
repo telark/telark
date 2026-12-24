@@ -46,7 +46,7 @@ flowchart LR
 | [`scanner`](../services/discovery/cmd/scanner/README.md) | Go | Scans running images for vulnerabilities with Trivy, off by default |
 | [`ui`](../ui/) | TypeScript | The dashboard |
 
-Subcharts: `valkey`, `kyverno`, `metrics-server` and `ollama`, each off by default (without `kyverno.enabled`, Telark uses a Kyverno you already run).
+Subcharts: `valkey`, `kyverno`, `metrics-server` and `ollama`, each off by default (`kyverno` comes with `features.protectionPlans.enabled`; with `kyverno.enabled=false`, Telark uses a Kyverno you already run).
 
 ## Data flow
 

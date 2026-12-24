@@ -152,7 +152,16 @@ const (
 const (
 	EnvProtectionPlansEnabled = "PROTECTION_PLANS_ENABLED"
 	EnvRBACEnabled            = "RBAC_ENABLED"
+	EnvReleasesEnabled        = "RELEASES_ENABLED"
 )
+
+const (
+	EnvReleasesStoreValues    = "RELEASES_STORE_FIELD_VALUES"
+	EnvReleasesHiddenNames    = "RELEASES_HIDDEN_NAMES"
+	EnvReleasesHiddenPatterns = "RELEASES_HIDDEN_PATTERNS"
+)
+
+const ReleaseKeysInterval = 30 * time.Second
 
 // Logger prefixes.
 const (

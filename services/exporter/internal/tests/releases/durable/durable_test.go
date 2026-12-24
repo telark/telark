@@ -15,6 +15,13 @@ const (
 	oldText = "old"
 	newText = "new"
 	target  = "file"
+	nowhere = "none"
+	inside  = "x"
+	folder  = "a"
+
+	none = 0
+	one  = 1
+	two  = 2
 )
 
 var errWrite = errors.New("write failed")
@@ -37,7 +44,7 @@ func wantText(t *testing.T, path, want string) {
 func wantAlone(t *testing.T, dir string) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 1 {
+	if err != nil || len(entries) != one {
 		t.Fatalf("entries = %v, %v, want one", entries, err)
 	}
 }
@@ -60,7 +67,7 @@ func TestWriteFileReplacesOrKeeps(t *testing.T) {
 
 func TestWriteFileReportsPathsItCannotUse(t *testing.T) {
 	dir := t.TempDir()
-	if err := durable.WriteFile(filepath.Join(dir, "none", target), writeText(newText, nil)); !errors.Is(err, fs.ErrNotExist) {
+	if err := durable.WriteFile(filepath.Join(dir, nowhere, target), writeText(newText, nil)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("missing folder: err = %v", err)
 	}
 	taken := filepath.Join(dir, target)
@@ -89,10 +96,10 @@ func TestWriteAtDropsWhatFollowed(t *testing.T) {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := durable.WriteAt(f, 0, []byte(newText)); !errors.Is(err, fs.ErrClosed) {
+	if err := durable.WriteAt(f, none, []byte(newText)); !errors.Is(err, fs.ErrClosed) {
 		t.Errorf("WriteAt on a closed file: err = %v", err)
 	}
-	if err := durable.Cut(f, 0); !errors.Is(err, fs.ErrClosed) {
+	if err := durable.Cut(f, none); !errors.Is(err, fs.ErrClosed) {
 		t.Errorf("Cut on a closed file: err = %v", err)
 	}
 }
@@ -101,8 +108,8 @@ func TestMakeDirAnyRoot(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, c := range []struct{ root, path string }{
 		{".", "a/b/c"},
-		{"a", "a/d"},
-		{"a", "a"},
+		{folder, "a/d"},
+		{folder, folder},
 		{"a/b", "a/e"},
 	} {
 		if err := durable.MakeDir(c.root, c.path); err != nil {
@@ -115,7 +122,7 @@ func TestMakeDirAnyRoot(t *testing.T) {
 	if err := os.WriteFile(target, nil, durable.FileMode); err != nil {
 		t.Fatal(err)
 	}
-	if err := durable.MakeDir(".", filepath.Join(target, "x")); err == nil {
+	if err := durable.MakeDir(".", filepath.Join(target, inside)); err == nil {
 		t.Error("a folder was made inside a file")
 	}
 }
@@ -126,18 +133,18 @@ func TestRemove(t *testing.T) {
 	if err := os.WriteFile(path, nil, durable.FileMode); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
+	for range two {
 		if err := durable.Remove(path); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(path, "x"), durable.DirMode); err != nil {
+	if err := os.MkdirAll(filepath.Join(path, inside), durable.DirMode); err != nil {
 		t.Fatal(err)
 	}
 	if err := durable.Remove(path); err == nil {
 		t.Error("a full folder was removed")
 	}
-	if err := durable.SyncDir(filepath.Join(dir, "none")); !errors.Is(err, fs.ErrNotExist) {
+	if err := durable.SyncDir(filepath.Join(dir, nowhere)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("SyncDir of a missing folder = %v", err)
 	}
 }
@@ -158,8 +165,34 @@ func TestRemoveTempsKeepsTheRest(t *testing.T) {
 	}
 	wantAlone(t, dir)
 	wantAlone(t, sub)
-	if err := durable.RemoveTemps(filepath.Join(dir, "none")); !errors.Is(err, fs.ErrNotExist) {
+	if err := durable.RemoveTemps(filepath.Join(dir, nowhere)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("RemoveTemps of a missing folder = %v", err)
+	}
+}
+
+func TestKeptFindsWhatKeepSetAside(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, folder)
+	path := filepath.Join(sub, target)
+	if err := os.Mkdir(sub, durable.DirMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(oldText), durable.FileMode); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := durable.Keep(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := durable.WriteFile(path, writeText(newText+newText, nil)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := durable.Kept(dir)
+	if err != nil || len(got) != one || got[filepath.Join(sub, kept)] != int64(len(oldText)) {
+		t.Errorf("Kept = %v, %v, want only %s", got, err, kept)
+	}
+	if _, err := durable.Kept(filepath.Join(dir, nowhere)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Kept of a missing folder = %v", err)
 	}
 }
 
@@ -182,7 +215,7 @@ func TestLockIsExclusive(t *testing.T) {
 	if err := again.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := durable.Lock(filepath.Join(path, "x")); err == nil {
+	if _, err := durable.Lock(filepath.Join(path, inside)); err == nil {
 		t.Error("locked a path inside a file")
 	}
 }

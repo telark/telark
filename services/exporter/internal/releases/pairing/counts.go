@@ -2,22 +2,22 @@ package pairing
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"time"
 
+	"github.com/telark/telark/internal/releases"
 	"github.com/telark/telark/services/exporter/internal/releases/model"
 )
 
 func (e *Engine) tally(g *group, w *write) {
 	v := w.result
-	if w.record == nil || !w.link.statusOnly || !counted(v.Outcome) || g.issued[w.row()] != noText {
+	told := w.counted || w.stored != nil || g.issued[w.row()] != noText
+	if w.record == nil || !w.link.statusOnly || !counted(v.Outcome) || told {
 		return
 	}
 	key := countKey{
 		object: g.key, uid: w.uid, author: v.Author, outcome: v.Outcome, file: v.File, hour: w.at.Truncate(hour).Unix(),
-	}
-	if _, done := e.counted[key]; done {
-		return
 	}
 	c, ok := e.counts[key]
 	if !ok {
@@ -48,30 +48,29 @@ func (e *Engine) closeHours(mark time.Time) {
 	})
 	for _, key := range due {
 		e.out = append(e.out, model.Entry{Type: model.EntryCount, Count: e.counts[key]})
-		e.counted[key] = struct{}{}
 		delete(e.counts, key)
 	}
-	for key := range e.counted {
-		if time.Unix(key.hour, none).Add(hour * retainHours).Before(mark) {
-			delete(e.counted, key)
-		}
-	}
+	maps.DeleteFunc(e.judged, func(hourSec int64, _ map[string]struct{}) bool {
+		return time.Unix(hourSec, none).Add(hour * retainHours).Before(mark)
+	})
+	past := func(_ string, stage time.Time) bool { return stage.Before(e.horizon()) }
+	maps.DeleteFunc(e.ids, past)
+	maps.DeleteFunc(e.audits, past)
 }
 
-// OpenSince is the start of the oldest hour whose counts are not in the ledger yet: until then its writes must be kept.
-func (e *Engine) OpenSince() time.Time {
-	oldest := e.now.Truncate(hour)
-	for key := range e.counts {
-		if at := time.Unix(key.hour, none); at.Before(oldest) {
-			oldest = at
+func (e *Engine) remember(w *write) {
+	hourSec := e.heard.Truncate(hour).Unix()
+	if e.judged[hourSec] == nil {
+		e.judged[hourSec] = map[string]struct{}{}
+	}
+	e.judged[hourSec][w.row()] = struct{}{}
+}
+
+func (e *Engine) remembers(rec *releases.Record) bool {
+	for _, rows := range e.judged {
+		if _, done := rows[rec.Write.UID+rowVersion+rec.Write.Version]; done {
+			return true
 		}
 	}
-	for _, g := range e.groups {
-		for _, w := range g.writes {
-			if w.record != nil && !w.frozen && w.at.Before(oldest) {
-				oldest = w.at.Truncate(hour)
-			}
-		}
-	}
-	return oldest
+	return false
 }

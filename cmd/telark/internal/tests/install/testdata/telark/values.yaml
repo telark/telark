@@ -16,6 +16,8 @@ exporter:
   enabled: false
   claim: telark-exporter-pvc
 pullSecret: ""
+kyverno:
+  enabled: false
 ollama:
   enabled: false
 services:

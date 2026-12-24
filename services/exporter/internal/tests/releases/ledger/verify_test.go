@@ -95,7 +95,7 @@ func TestVerifyFindsTampering(t *testing.T) {
 			closeLedger(t, l)
 			again, err := ledger.Open(dir, ledger.Options{})
 			if err != nil {
-				return
+				t.Fatal(err)
 			}
 			if err := again.Verify(); !errors.Is(err, ledger.ErrBroken) {
 				t.Errorf("Verify after reopen: %v", err)
@@ -111,71 +111,80 @@ func swapLines(t *testing.T, dir string) {
 	write(t, dir, gzip21, zip(t, []byte(lines[one]+lines[none])))
 }
 
-func TestScanStopsAtDamage(t *testing.T) {
+func TestScanGoesOnBehindDamage(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	l := threeDays(t, dir)
 	text := unzip(t, read(t, dir, gzip21))
 	write(t, dir, gzip21, zip(t, text[:bytes.IndexByte(text, '\n')+one]))
-	seen := none
-	err := l.Scan(none, func(model.Entry) error { seen++; return nil })
-	if !errors.Is(err, ledger.ErrBroken) || seen != three {
-		t.Errorf("Scan = %d entries, %v", seen, err)
-	}
+	wantNames(t, l, nameA, nameA, nameB, nameC, nameC)
 	remove(t, dir, gzip21)
-	if err := l.Scan(none, func(model.Entry) error { return nil }); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("Scan without a file: %v", err)
+	wantNames(t, l, nameA, nameA, nameC, nameC)
+	if got := damagesOf(t, l); len(got) != two || got[one].FirstSeq != three || got[one].LastSeq != three+one {
+		t.Errorf("damages = %+v, want the whole segment in the last one", got)
+	}
+	stop := errors.New("stop")
+	if err := l.Scan(none, func(model.Entry) error { return stop }); !errors.Is(err, stop) {
+		t.Errorf("Scan = %v, want the error of its caller", err)
 	}
 }
 
 // Every line hashes right, but the content is not an entry, or not the next one.
-func TestOpenRefusesValidHashesOfWrongLines(t *testing.T) {
+func TestValidHashesOfWrongLines(t *testing.T) {
 	t.Parallel()
 	first, skipped := named(nameA), named(nameB)
 	first.Seq, skipped.Seq = one, three
 	good := line(t, "", first)
 	hash := strings.Fields(good)[none]
 	sum := sha256.Sum256([]byte(hash + newline + "{"))
-	for name, c := range map[string]struct{ raw, want string }{
-		"skipped number": {good + line(t, hash, skipped), "the sequence number is not the next one"},
-		"not JSON":       {good + hex.EncodeToString(sum[:]) + " {" + newline, "unexpected end of JSON input"},
-		"no hash":        {good + "x" + newline, "the line is not a hash and an entry"},
-		"wrong first":    {line(t, "", skipped), "HEAD is at entry 9"},
+	for name, c := range map[string]struct {
+		raw   string
+		names []string
+	}{
+		"skipped number": {good + line(t, hash, skipped), []string{nameA}},
+		"not JSON":       {good + hex.EncodeToString(sum[:]) + " {" + newline, []string{nameA}},
+		"no hash":        {good + "x" + newline, []string{nameA}},
+		"wrong first":    {line(t, "", skipped), nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			write(t, dir, headFile, headJSON(farSeq, otherHash))
 			write(t, dir, plain20, []byte(c.raw))
-			_, err := ledger.Open(dir, ledger.Options{})
-			if !errors.Is(err, ledger.ErrHead) || !strings.Contains(err.Error(), c.want) {
-				t.Errorf("Open: %v, want %q", err, c.want)
+			got := wantDamaged(t, dir, c.names...)
+			if got.File != plain20 || got.FirstSeq != uint64(len(c.names))+one || got.LastSeq != farSeq {
+				t.Errorf("damage = %+v", got)
+			}
+			if string(read(t, dir, plain20)) != c.raw {
+				t.Error("the damaged segment was changed")
 			}
 		})
 	}
 }
 
-func TestOpenRefusesOddFiles(t *testing.T) {
+func TestOddFiles(t *testing.T) {
 	t.Parallel()
 	src := t.TempDir()
 	closeLedger(t, threeDays(t, src))
-	for name, change := range map[string]func(dir string){
-		"gzip without manifest":     func(dir string) { remove(t, dir, meta20) },
-		"plain in the middle":       func(dir string) { write(t, dir, plain21, nil); remove(t, dir, gzip21, meta21) },
-		"plain unlike its manifest": func(dir string) { write(t, dir, plain21, []byte("x")) },
-		"manifest not JSON":         func(dir string) { write(t, dir, meta20, []byte("{")) },
+	all, without := []string{nameA, nameA, nameB, nameB, nameC, nameC}, []string{nameA, nameA, nameC, nameC}
+	for name, c := range map[string]struct {
+		change func(dir string)
+		names  []string
+	}{
+		"gzip without manifest":     {func(dir string) { remove(t, dir, meta20) }, all},
+		"plain in the middle":       {func(dir string) { write(t, dir, plain21, nil); remove(t, dir, gzip21, meta21) }, without},
+		"plain unlike its manifest": {func(dir string) { write(t, dir, plain21, []byte("x")) }, all},
+		"manifest not JSON":         {func(dir string) { write(t, dir, meta20, []byte("{")) }, all},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := clone(t, src)
-			change(dir)
-			if _, err := ledger.Open(dir, ledger.Options{}); !errors.Is(err, ledger.ErrBroken) {
-				t.Errorf("Open: %v", err)
-			}
+			c.change(dir)
+			wantDamaged(t, dir, c.names...)
 		})
 	}
 	write(t, src, segments+"/notes.jsonl", nil)
-	wantChain(t, open(t, src, ledger.Options{}), nameA, nameA, nameB, nameB, nameC, nameC)
+	wantChain(t, open(t, src, ledger.Options{}), all...)
 }
 
 func TestFailedDeleteIsRetried(t *testing.T) {

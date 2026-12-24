@@ -6,10 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -106,12 +109,23 @@ func wantChain(t *testing.T, l *ledger.Ledger, names ...string) []model.Entry {
 	if err := l.Verify(); err != nil {
 		t.Fatal(err)
 	}
-	all := scan(t, l, none)
-	var got []string
+	all := wantNames(t, l, names...)
 	for i, e := range all {
 		if e.Seq != all[none].Seq+uint64(i) {
 			t.Fatalf("entry %d follows %d", e.Seq, all[i-one].Seq)
 		}
+	}
+	if seq, _ := l.Head(); len(all) > none && all[len(all)-one].Seq != seq {
+		t.Fatalf("the last entry is %d, HEAD says %d", all[len(all)-one].Seq, seq)
+	}
+	return all
+}
+
+func wantNames(t *testing.T, l *ledger.Ledger, names ...string) []model.Entry {
+	t.Helper()
+	all := scan(t, l, none)
+	var got []string
+	for _, e := range all {
 		if e.Gap != nil && e.Gap.Kind == model.GapObject {
 			got = append(got, e.Gap.Name)
 		}
@@ -119,10 +133,43 @@ func wantChain(t *testing.T, l *ledger.Ledger, names ...string) []model.Entry {
 	if fmt.Sprint(got) != fmt.Sprint(names) {
 		t.Fatalf("names = %v, want %v", got, names)
 	}
-	if seq, _ := l.Head(); len(all) > none && all[len(all)-one].Seq != seq {
-		t.Fatalf("the last entry is %d, HEAD says %d", all[len(all)-one].Seq, seq)
-	}
 	return all
+}
+
+func damagesOf(t *testing.T, l *ledger.Ledger) []model.Damage {
+	t.Helper()
+	var got []model.Damage
+	for _, e := range scan(t, l, none) {
+		if e.Damage != nil {
+			if e.Gap == nil || e.Gap.Kind != model.GapDamaged || !e.Gap.Start.Equal(e.Damage.Start) || e.Gap.End.IsZero() {
+				t.Errorf("the gap of %+v is %+v", *e.Damage, e.Gap)
+			}
+			got = append(got, *e.Damage)
+		}
+	}
+	return got
+}
+
+// wantDamaged opens a damaged ledger: one gap records it, these names are still there, and it goes on, now and after a restart.
+func wantDamaged(t *testing.T, dir string, names ...string) model.Damage {
+	t.Helper()
+	var damages []model.Damage
+	for i := range two {
+		l := open(t, dir, ledger.Options{})
+		wantNames(t, l, names...)
+		if err := l.Verify(); !errors.Is(err, ledger.ErrBroken) || !errors.Is(err, ledger.ErrRecorded) {
+			t.Fatalf("Verify = %v, want damage that is recorded", err)
+		}
+		if damages = damagesOf(t, l); len(damages) != one {
+			t.Fatalf("%d damage entries, want one", len(damages))
+		}
+		next := nameZ + strconv.Itoa(i)
+		add(t, l, time.Now(), next)
+		names = slices.Concat(names, []string{next})
+		wantNames(t, l, names...)
+		closeLedger(t, l)
+	}
+	return damages[none]
 }
 
 func ofType(all []model.Entry, kind string) []model.Entry {

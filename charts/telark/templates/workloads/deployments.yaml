@@ -16,8 +16,9 @@
 {{- end -}}
 {{- if eq (include "telark.auditIngestEnabled" $) "true" -}}
 {{- $exporter := $values.services.exporter -}}
-{{- $name := include "telark.fullname" $ -}}
-{{- $secrets := dict "audit-tls" $values.releases.audit.ingest.tls.secretName "audit-webhook-token" (printf "%s-audit-webhook-token" $name) "audit-import-token" (printf "%s-audit-import-token" $name) -}}
+{{- $webhook := include "telark.auditTokenSecretName" (dict "root" $ "key" "webhook") -}}
+{{- $import := include "telark.auditTokenSecretName" (dict "root" $ "key" "import") -}}
+{{- $secrets := dict "audit-tls" $values.features.releases.audit.ingest.tls.secretName "audit-webhook-token" $webhook "audit-import-token" $import -}}
 {{- $paths := dict "audit-tls" "tls" "audit-webhook-token" "webhook" "audit-import-token" "import" -}}
 {{- range $volume, $secret := $secrets -}}
 {{- $_ := set $exporter "volumes" (append $exporter.volumes (dict "name" $volume "secret" (dict "name" $secret))) -}}

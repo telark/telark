@@ -1,4 +1,5 @@
 {{- if $.Values.services.discovery.enabled }}
+{{- $group := include "telark.apiGroup" $ }}
 {{ include "serviceRole" (dict "kind" "ClusterRole" "service" "discovery" "root" $ "rules" (concat (list
   (dict "apiGroups" (list "") "resources" (list "namespaces" "services" "pods" "events" "configmaps" "secrets" "persistentvolumeclaims" "serviceaccounts") "verbs" (list "get" "list" "watch"))
   (dict "apiGroups" (list "apps") "resources" (list "deployments" "statefulsets" "daemonsets") "verbs" (list "get" "list" "watch"))
@@ -11,7 +12,9 @@
   (dict "apiGroups" (list "authentication.k8s.io") "resources" (list "tokenreviews") "verbs" (list "create"))
 ) (ternary (list
   (dict "apiGroups" (list "policies.kyverno.io") "resources" (list "namespacedvalidatingpolicies") "verbs" (list "create" "list" "update" "delete" "patch"))
-) (list) $.Values.features.protectionPlans.enabled))) }}
+) (list) $.Values.features.protectionPlans.enabled) (ternary (list
+  (dict "apiGroups" (list "admissionregistration.k8s.io") "resources" (list "validatingadmissionpolicies" "validatingadmissionpolicybindings") "resourceNames" (list (printf "pairing.%s" $group) (printf "pairing-digits.%s" $group)) "verbs" (list "get" "list" "watch"))
+) (list) (and $.Values.features.releases.enabled $.Values.features.releases.pairingPolicy.enabled)))) }}
 ---
 {{- /* Discovery mints the kubelet reader's tokens and no other account's: it never sends its own to a node. */}}
 {{ include "serviceRole" (dict "kind" "Role" "service" "discovery" "root" $ "rules" (list

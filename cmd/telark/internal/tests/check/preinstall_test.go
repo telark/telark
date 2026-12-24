@@ -22,7 +22,7 @@ const (
 	freshOutput = `✔ Kubernetes v1.34.0 is 1.34 or newer
 ✔ You can create the 16 kinds of objects the chart installs
 ✔ standard is the default StorageClass, for the volume claims
-‼ No Kyverno runs in the cluster, so protection plans record but do not enforce
+‼ No Kyverno runs in the cluster, so protection plans only record unless the install adds the bundled one
 ✔ No data from an earlier install
 ✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for Telark's 0.14 CPU and 0.3 GiB
 ✔ This CLI (0.0.0-dev) is the latest release
@@ -86,11 +86,11 @@ func TestCheckPreStorageAndKyverno(t *testing.T) {
 		},
 		"another Kyverno to use": {
 			cluster: objects(with(testutil.FreshCluster(), testutil.KyvernoWebhook(kyvernoWebhook))),
-			lines:   []string{"✔ Kyverno runs in the cluster, and Telark will use it (kyverno.enabled=false)\n"},
+			lines:   []string{"✔ Kyverno runs in the cluster: protection plans use it with kyverno.enabled=false\n"},
 		},
 		"no Kyverno": {
 			cluster: testutil.Cluster{Objects: testutil.FreshCluster()},
-			lines:   []string{"‼ No Kyverno runs in the cluster, so protection plans record but do not enforce\n"},
+			lines:   []string{"‼ No Kyverno runs in the cluster, so protection plans only record unless the install adds the bundled one\n"},
 		},
 		"unreadable webhooks": {
 			cluster: blocked("validatingwebhookconfigurations.admissionregistration.k8s.io"),

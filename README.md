@@ -65,8 +65,8 @@ kubectl port-forward -n telark svc/telark-ui-service 3000:8080
 | Feature | What it does | Value (default) | Needs | When it is on |
 |---|---|---|---|---|
 | Users, groups and roles | Accounts with roles scoped to parts of the cluster | `features.rbac.enabled` (`false`) and `features.rbac.adminEmail` | An email for the bootstrap account | `admin` is replaced by an enrolled admin ([First admin](docs/INSTALL.md#2-first-admin)). Passkeys, Google sign-in. Plans in the Production environment need a second person's approval |
-| Protection plans | Time windows that audit or block the changes you choose | `features.protectionPlans.enabled` (`false`) | Kyverno serving `policies.kyverno.io/v1`, yours or the bundled one | Plan screens, templates, a report per window, edited policies put back. Without Kyverno a plan audits and blocks nothing |
-| Bundled Kyverno | Installs Kyverno in the release | `kyverno.enabled` (`false`) | No other Kyverno in the cluster | Plans audit and block. History names who made a change, except for Secrets and system namespaces |
+| Protection plans | Time windows that audit or block the changes you choose | `features.protectionPlans.enabled` (`false`) | Nothing: the bundled Kyverno comes with it. A cluster that already runs Kyverno sets `kyverno.enabled=false` ([your own](docs/INSTALL.md#a-cluster-that-already-runs-kyverno)) | Plan screens, templates, a report per window, edited policies put back. Without Kyverno a plan audits and blocks nothing |
+| Bundled Kyverno | Installs Kyverno in the release | `kyverno.enabled` (unset: follows `features.protectionPlans.enabled`) | No other Kyverno in the cluster | Plans audit and block. History names who made a change, except for Secrets and system namespaces |
 | Insights | Explains degraded applications, read-only | `services.analyzer.enabled` (`false`) | Nothing: rules find the causes | Cards with the likely cause, evidence and triggering change |
 | Insights model | A local model that words the findings by default, no API key | `ollama.enabled` (`false`) | CPU and memory ([Analyzer runtime](docs/CONFIGURATION.md#analyzer-runtime)) | `telark insights enable` turns on both |
 | Registry metadata | Reads image details from registries | `services.registry.enabled` (`false`) | Outbound HTTPS | Registry details on the Images page |
@@ -81,7 +81,6 @@ Example with the main features on ([options](docs/CONFIGURATION.md#optional-feat
 features:
   rbac: { enabled: true, adminEmail: test@example.com }
   protectionPlans: { enabled: true }
-kyverno: { enabled: true }
 services:
   analyzer: { enabled: true }
 ollama: { enabled: true }

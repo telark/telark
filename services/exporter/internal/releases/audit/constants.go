@@ -23,13 +23,12 @@ const (
 	levelRequest  = "Request"
 	levelResponse = "RequestResponse"
 
-	truncatedKey = "audit.k8s.io/truncated"
 	statusKind   = "Status"
 	coreVersion  = "v1"
 	queryDryRun  = "dryRun"
 	queryManager = "fieldManager"
+	queryTarget  = "container"
 	slash        = "/"
-	podResource  = "pods"
 
 	// The API server's own limit of a field manager, metav1/validation.FieldManagerMaxLength.
 	maxManagerBytes = 128

@@ -13,8 +13,9 @@ func New(opts Options, now time.Time) *Engine {
 		opts: opts, started: now, now: now,
 		scope: map[string]struct{}{}, excluded: map[string]struct{}{},
 		producers: map[string]*producer{}, streams: map[streamKey]*stream{}, groups: map[objectKey]*group{},
-		counts: map[countKey]*model.Count{}, counted: map[countKey]struct{}{},
-		loaded: map[string]string{}, gapsSeen: map[string]struct{}{},
+		counts: map[countKey]*model.Count{}, recounts: map[countSlot]int{}, judged: map[int64]map[string]struct{}{},
+		loaded: map[string]*model.Verdict{}, gapsSeen: map[string]struct{}{}, lows: map[int64]uint64{}, ids: map[string]time.Time{},
+		audits: map[string]time.Time{}, sessions: map[string][]session{},
 	}
 }
 
@@ -30,21 +31,33 @@ func (e *Engine) Tick(now time.Time) []model.Entry {
 	if now.After(e.now) {
 		e.now = now
 	}
+	// A sender whose clock is ahead must not hide that the input stopped.
+	if e.position.After(e.now) {
+		e.position = e.now
+	}
+	if e.delivered.After(e.now) {
+		e.delivered = e.now
+	}
+	e.heard = e.progress()
 	mark := e.mark()
+	e.marked = mark
 	visit := map[*group]struct{}{}
 	for key, s := range e.streams {
 		e.settle(key, s)
 		e.ripen(s, visit)
 	}
-	for len(e.due) > none && !e.due[none].at.After(mark) {
-		if next, ok := heap.Pop(&e.due).(due); ok {
-			visit[next.group] = struct{}{}
+	e.due.drain(mark, visit)
+	e.kept.drain(e.heard, visit)
+	for _, g := range inOrder(visit) {
+		// An emptied group may still be queued after a new one took its key.
+		if e.groups[g.key] == g {
+			e.evaluate(g, mark)
 		}
 	}
-	for _, g := range inOrder(visit) {
-		e.evaluate(g, mark)
+	for _, s := range e.streams {
+		e.expire(s)
 	}
-	e.closeHours(mark)
+	e.closeHours(e.heard)
 	return e.take()
 }
 
@@ -54,29 +67,45 @@ func (e *Engine) take() []model.Entry {
 	return out
 }
 
-// mark is the time up to which every audit event had its chance to arrive.
-func (e *Engine) mark() time.Time {
-	if !e.opts.Live {
+// progress is the time up to which every audit event had its chance to arrive.
+func (e *Engine) progress() time.Time {
+	switch {
+	case e.opts.Replay:
+		return e.now
+	case !e.opts.Live:
 		return e.now.Add(-e.opts.Lag)
 	}
 	// After a restart the API server may still be sending again what it could not deliver meanwhile.
-	if !e.opts.Replay && e.now.Before(e.started.Add(e.opts.Wait)) {
-		return time.Time{}
+	if e.starting() || e.position.IsZero() {
+		return e.heard
 	}
-	heard := e.position.Add(-e.opts.Wait)
-	if quiet := e.now.Add(-e.opts.Wait - e.opts.Silence); quiet.After(heard) {
+	return e.position.Add(-e.opts.Wait)
+}
+
+func (e *Engine) starting() bool {
+	return !e.opts.Replay && e.now.Before(e.started.Add(e.opts.Wait))
+}
+
+// mark is the time up to which writes get a verdict. Past heard the input is silent, which proves nothing.
+func (e *Engine) mark() time.Time {
+	if !e.opts.Live || e.opts.Replay {
+		return e.heard
+	}
+	if e.starting() {
+		return e.marked
+	}
+	if quiet := e.now.Add(-e.opts.Wait - e.opts.Silence); quiet.After(e.heard) {
 		return quiet
 	}
-	return heard
+	return e.heard
 }
 
 // horizon is the time before which verdicts are no longer revised in memory, only through a replay.
 func (e *Engine) horizon() time.Time {
-	mark := e.mark()
-	if mark.IsZero() {
-		return mark
+	if e.heard.IsZero() || e.opts.Replay {
+		return time.Time{}
 	}
-	return mark.Add(-e.opts.Keep)
+	return e.heard.Add(-e.opts.Keep)
 }
 
 func (e *Engine) margin() time.Duration { return e.opts.Lag + e.opts.Lag }
@@ -93,7 +122,10 @@ func (e *Engine) schedule(g *group, at time.Time) {
 func (e *Engine) stream(key streamKey) *stream {
 	s, ok := e.streams[key]
 	if !ok {
-		s = &stream{tips: map[string]tip{}, feeds: map[string]*feed{}}
+		s = &stream{
+			tips: map[string]tip{}, states: map[string][]state{}, feeds: map[string]*feed{}, past: map[string][]feed{},
+			unwatched: map[string]period{},
+		}
 		e.streams[key] = s
 	}
 	return s
@@ -104,9 +136,16 @@ func (e *Engine) group(key objectKey) *group {
 	if ok {
 		return g
 	}
-	g = &group{key: key, base: map[string]*known{}, issued: map[string]string{}}
+	g = &group{key: key, base: map[string]*known{}, issued: map[string]string{}, lost: map[string]struct{}{}}
+	// A late write may replace an older version than the newest one.
+	for _, known := range e.stream(key.stream).states[key.name] {
+		if !known.gone {
+			g.learn(known.UID, known.Version, known.At)
+		}
+	}
 	if t, held := e.stream(key.stream).tips[key.name]; held {
-		g.learn(t.UID, t.Version, time.Time{}).ending = t.Terminating
+		k := g.learn(t.UID, t.Version, time.Time{})
+		k.ending, k.requester = t.Terminating, t.Requester
 	}
 	e.groups[key] = g
 	return g
@@ -134,6 +173,10 @@ func (e *Engine) gap(g *model.Gap) {
 }
 
 func gapID(g *model.Gap) string {
+	// Which of the events came last depends on the order they are read in, so an audit ID is told of once.
+	if g.Kind == model.GapDuplicate {
+		return g.Kind + slash + g.Audit
+	}
 	return g.Kind + slash + g.Producer + slash + g.Group + slash + g.Resource + slash + g.Namespace + slash + g.UID +
 		slash + g.From + slash + g.To + slash + g.Start.UTC().Format(time.RFC3339Nano) + slash + g.End.UTC().Format(time.RFC3339Nano)
 }

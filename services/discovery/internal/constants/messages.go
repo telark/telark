@@ -148,4 +148,5 @@ const (
 		"— writing changeLog."
 	InfoRecoveryWritingChangeLog       messages.Message = "[recovery] Recovery detected for %s — writing changeLog."
 	InfoRecoverySkippingAlreadyHealthy messages.Message = "[recovery] %s already healthy — skipping recovery entry."
+	InfoReleaseKeysLoaded              messages.Message = "[releases] keys loaded: fingerprint key %s, value key %s"
 )

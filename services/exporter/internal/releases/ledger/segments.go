@@ -86,15 +86,15 @@ func (l *Ledger) readManifest(n name) (manifest, error) {
 	if err != nil {
 		return m, err
 	}
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return m, fmt.Errorf(segmentFormat, ErrBroken, n, err)
+	if json.Unmarshal(raw, &m) != nil {
+		return m, fmt.Errorf(segmentFormat, ErrBroken, n, errJSON)
 	}
 	return m, nil
 }
 
-func (l *Ledger) sealedSize(n name) (int64, error) {
+func (l *Ledger) sizeOf(n name, exts ...string) (int64, error) {
 	var total int64
-	for _, ext := range []string{extGzip, extManifest} {
+	for _, ext := range exts {
 		info, err := os.Stat(l.path(n, ext))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -200,8 +200,22 @@ func (l *Ledger) compress(s *segment) error {
 	if err := writeJSON(l.path(s.name, extManifest), s.meta); err != nil {
 		return err
 	}
-	s.size, err = l.sealedSize(s.name)
+	s.size, err = l.sizeOf(s.name, extGzip, extManifest)
 	return err
+}
+
+func (l *Ledger) openSegment(n name, ext string) (*segmentReader, error) {
+	if ext == extPlain {
+		return l.openPlain(segment{name: n, size: maxOffset})
+	}
+	return l.openGzip(n)
+}
+
+func (l *Ledger) openSealed(s *segment) (*segmentReader, error) {
+	if s.damage != nil && s.damage.Plain {
+		return l.openSegment(s.name, extPlain)
+	}
+	return l.openGzip(s.name)
 }
 
 func (l *Ledger) openPlain(s segment) (*segmentReader, error) {

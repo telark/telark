@@ -17,9 +17,15 @@ const (
 	rowDeleted = "deleted"
 	rowAudit   = "audit:"
 	slash      = "/"
+	lineBreak  = "\n"
+
+	digestBytes = 16
 
 	maxNamed   = 10
 	maxOptions = 256
+	maxBroken  = 64
+
+	indexFormat = 1
 
 	hour        = time.Hour
 	retainHours = 4

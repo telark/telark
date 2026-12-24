@@ -14,6 +14,7 @@ import (
 	"github.com/telark/telark/services/exporter/internal/releases/ledger"
 	"github.com/telark/telark/services/exporter/internal/releases/model"
 	"github.com/telark/telark/services/exporter/internal/releases/values"
+	"github.com/telark/telark/services/exporter/internal/tests/releases/testutil"
 )
 
 var errDrop = errors.New("drop failed")
@@ -185,8 +186,8 @@ func TestFullLedgerStopsWithoutChurn(t *testing.T) {
 	opts := ledger.Options{MaxBytes: reserve + room, Extra: store.Size, Drop: store.Drop}
 	l := open(t, dir, opts)
 	add(t, l, start, nameA)
-	big := releases.NewValue(strings.Repeat("v", two*room))
-	if err := store.Put(start, []releases.Value{big}); err != nil {
+	big := releases.Sealed{Value: releases.Value{Hash: "big", Data: strings.Repeat("v", two*room)}}
+	if err := store.Put(start, []releases.Sealed{big}); err != nil {
 		t.Fatal(err)
 	}
 	seqs := make([]uint64, none, three)
@@ -230,6 +231,9 @@ func limitFiles(t *testing.T, size uint64) {
 }
 
 func TestFullDiskUndoesThePartialLine(t *testing.T) {
+	if !testutil.InChild(t) {
+		return
+	}
 	dir := t.TempDir()
 	l := open(t, dir, ledger.Options{})
 	add(t, l, start, nameA, nameB)

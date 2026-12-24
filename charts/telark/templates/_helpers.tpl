@@ -22,6 +22,15 @@ Chart name and version, for the helm.sh/chart label.
 {{- end -}}
 
 {{/*
+The release whose docs the exporter links to. Services keep their own versions, and only the chart's has a git tag: an
+exporter with a release tag gets that one, any other keeps its tag (without the digest) and links to no release.
+*/}}
+{{- define "telark.exporterRelease" -}}
+{{- $tag := .Values.services.exporter.version | toString | splitList "@" | first -}}
+{{- ternary .Chart.AppVersion $tag (regexMatch "^[0-9]+[.][0-9]+[.][0-9]+$" $tag) -}}
+{{- end -}}
+
+{{/*
 Recommended labels applied to every telark resource. Call with the ROOT context:
   {{- include "telark.labels" $root | nindent 4 }}
 Per-resource component labels (app.kubernetes.io/component) are added at the call
@@ -156,12 +165,32 @@ telark.io
 {{- tpl .Values.valkey.auth.usersExistingSecret . -}}
 {{- end -}}
 
-{{- define "telark.fingerprintKeySecretName" -}}
-{{- printf "%s-fingerprint-key" (include "telark.fullname" .) -}}
+{{/* The Secret of a release key, "value" or "fingerprint". Call with dict "root" and "key". */}}
+{{- define "telark.releaseKeySecretName" -}}
+{{- default (printf "%s-release-%s-key" (include "telark.fullname" .root) .key) (index .root.Values.features.releases.keys .key).existingSecret -}}
+{{- end -}}
+
+{{/* The same, empty for a Secret Telark must not write: your own, or with releases off. */}}
+{{- define "telark.ownReleaseKeySecretName" -}}
+{{- if and .root.Values.features.releases.enabled (not (index .root.Values.features.releases.keys .key).existingSecret) -}}
+{{- include "telark.releaseKeySecretName" . -}}
+{{- end -}}
+{{- end -}}
+
+{{/* The release keys a service mounts, as JSON: the exporter needs no hashing key. Call with dict "root" and "service". */}}
+{{- define "telark.releaseKeysOf" -}}
+{{- $keys := dict "discovery" (list "value" "fingerprint") "exporter" (list "value") -}}
+{{- ternary (get $keys .service | default list) list .root.Values.features.releases.enabled | toJson -}}
 {{- end -}}
 
 {{- define "telark.auditIngestEnabled" -}}
-{{- and .Values.features.releases.enabled .Values.releases.audit.ingest.enabled -}}
+{{- and .Values.features.releases.enabled .Values.features.releases.audit.ingest.enabled -}}
+{{- end -}}
+
+{{/* The Secret of an audit listener token, "webhook" or "import". Call with dict "root" and "key". */}}
+{{- define "telark.auditTokenSecretName" -}}
+{{- $own := index .root.Values.features.releases.audit.ingest (printf "%sToken" .key) -}}
+{{- default (printf "%s-audit-%s-token" (include "telark.fullname" .root) .key) $own.existingSecret -}}
 {{- end -}}
 
 {{- define "telark.scannerClaimName" -}}
@@ -226,4 +255,40 @@ private, so outsideClusterTo blocks them. The lookup re-reads them on each upgra
     - port: {{ $port }}
       protocol: TCP
 {{- end }}
+{{- end -}}
+
+{{/* The bundled Kyverno's kyverno.fullname, and the Services its webhooks point to, by its chart's default names. */}}
+{{- define "telark.kyvernoFullname" -}}
+{{- ternary .Release.Name (printf "%s-kyverno" .Release.Name) (contains "kyverno" .Release.Name) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- define "telark.kyvernoServices" -}}
+- {{ printf "%s-svc" (include "telark.kyvernoFullname" .) | trunc 63 | trimSuffix "-" }}
+- kyverno-cleanup-controller
+{{- end -}}
+
+{{/*
+"true" in an upgrade that finds webhooks of this release's bundled Kyverno: they carry its label, which any other
+Kyverno drops when it takes them over, and point to its Service here, which this release owns or which is gone.
+*/}}
+{{- define "telark.kyvernoLeftWebhooks" -}}
+{{- $left := false -}}
+{{- if .Release.IsUpgrade -}}
+{{- range $kind := list "ValidatingWebhookConfiguration" "MutatingWebhookConfiguration" -}}
+{{- range (lookup "admissionregistration.k8s.io/v1" $kind "" "").items -}}
+{{- if eq (dig "metadata" "labels" "telark.io/bundled-kyverno" "" .) "true" -}}
+{{- range .webhooks -}}
+{{- $service := .clientConfig.service | default dict -}}
+{{- if and (eq (get $service "namespace") $.Release.Namespace) (has (get $service "name") (include "telark.kyvernoServices" $ | fromYamlArray)) -}}
+{{- $found := lookup "v1" "Service" $service.namespace $service.name -}}
+{{- $by := $found | default dict | dig "metadata" "annotations" dict -}}
+{{- if or (not $found) (and (eq (get $by "meta.helm.sh/release-name") $.Release.Name) (eq (get $by "meta.helm.sh/release-namespace") $.Release.Namespace)) -}}
+{{- $left = true -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $left -}}
 {{- end -}}

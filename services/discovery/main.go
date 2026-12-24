@@ -29,6 +29,7 @@ import (
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/internal/kcore/kubelet"
 	kcoremetrics "github.com/telark/telark/internal/kcore/metrics"
+	"github.com/telark/telark/internal/releases"
 	"github.com/telark/telark/internal/x-ware/async"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/internal/x-ware/cors"
@@ -71,6 +72,9 @@ var (
 	// Read once at startup; the plan engine, its routes and the insights plan list follow it.
 	protectionPlansEnabled bool
 	rbacEnabled            bool
+	releasesEnabled        bool
+	releaseValues          bool
+	releaseHiding          *releases.Hiding
 )
 
 var (
@@ -87,14 +91,7 @@ func main() {
 		lg.Error(msg)
 		os.Exit(constants.ExitCodeFatal)
 	}
-	enabled, err := config.ProtectionPlansEnabled()
-	if err != nil {
-		lg.Error(err.Error())
-		os.Exit(constants.ExitCodeFatal)
-	}
-	protectionPlansEnabled = enabled
-	rbacEnabled, err = config.RBACEnabled()
-	if err != nil {
+	if err := readFeatures(); err != nil {
 		lg.Error(err.Error())
 		os.Exit(constants.ExitCodeFatal)
 	}
@@ -139,6 +136,25 @@ func main() {
 		lg.Error(string(constants.ErrFailedSendShutdownSignal))
 		lg.Error(string(constants.ErrGracefulShutdownFailed))
 	}
+}
+
+func readFeatures() (err error) {
+	if protectionPlansEnabled, err = config.ProtectionPlansEnabled(); err != nil {
+		return err
+	}
+	if rbacEnabled, err = config.RBACEnabled(); err != nil {
+		return err
+	}
+	releasesEnabled, err = config.ReleasesEnabled()
+	if err != nil || !releasesEnabled {
+		return err
+	}
+	releaseValues, err = config.ReleaseValuesStored()
+	if err != nil {
+		return err
+	}
+	releaseHiding, err = config.ReleaseHiding()
+	return err
 }
 
 func newAuthzMiddleware() (func(http.Handler) http.Handler, error) {
@@ -287,7 +303,20 @@ func startDiscoveryWatchers(ctx context.Context, rdb *goredis.Client, replicaID 
 		ReplicaID:    replicaID,
 		DiscoverApps: coordination.DiscoverApplications,
 		RunPrewarmNS: coordination.RunPrewarmForNamespace,
+		Releases:     releaseRecording(rdb, replicaID),
 	})
+}
+
+// A missing signing key stops the recording alone: discovery goes on without it.
+func releaseRecording(rdb *goredis.Client, replicaID string) *informers.Recording {
+	if !releasesEnabled {
+		return nil
+	}
+	recording, err := informers.NewRecording(rdb, replicaID, releaseHiding, releaseValues)
+	if err != nil {
+		lg.Error(err.Error())
+	}
+	return recording
 }
 
 func startInsightsIndex(ctx context.Context, rdb *goredis.Client) {

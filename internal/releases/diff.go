@@ -1,8 +1,6 @@
 package releases
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"reflect"
@@ -18,18 +16,21 @@ var serverMetadata = []string{"managedFields", "resourceVersion", "generation", 
 
 const lastApplied = "kubectl.kubernetes.io/last-applied-configuration"
 
-// Diff lists what a write changed outside status. Values never reach the changes, only their hashes do.
-func Diff(prev, next *unstructured.Unstructured) ([]Change, []Value, bool) {
-	d := &Differ{secret: kindOf(prev, next) == SecretKind}
-	d.walk(emptyString, content(prev), content(next))
-	return d.changes, d.values, d.cut
+// Diff lists what a write changed outside status. The changes hold no value and no name someone chose: those are in the
+// texts, which Seal puts into the record.
+func Diff(prev, next *unstructured.Unstructured, hashKey []byte) ([]Change, []Text, bool) {
+	return (*Hiding)(nil).Diff(prev, next, hashKey)
 }
 
-func kindOf(prev, next *unstructured.Unstructured) string {
-	if next != nil {
-		return next.GetKind()
+// Diff also leaves out what the user hides, before a long value is cut: a match across the cut would be missed after it.
+func (h *Hiding) Diff(prev, next *unstructured.Unstructured, hashKey []byte) ([]Change, []Text, bool) {
+	last := next
+	if last == nil {
+		last = prev
 	}
-	return prev.GetKind()
+	d := &Differ{hashKey: hashKey, hiding: h, secret: last.GetKind() == SecretKind}
+	d.walk(spot{kind: typeOf(last)}, content(prev), content(next))
+	return d.changes, d.texts, d.cut
 }
 
 func content(u *unstructured.Unstructured) map[string]any {
@@ -68,20 +69,20 @@ func userMetadata(meta map[string]any) map[string]any {
 	return out
 }
 
-func (d *Differ) walk(path string, before, after any) {
+func (d *Differ) walk(at spot, before, after any) {
 	if d.cut || reflect.DeepEqual(before, after) {
 		return
 	}
 	a, aMap := asMap(before)
 	b, bMap := asMap(after)
 	if !aMap || !bMap {
-		d.leaf(path, before, after)
+		d.add(at, OpChange, before, after)
 		return
 	}
 	for _, k := range keysOf(a, b) {
 		va, inA := a[k]
 		vb, inB := b[k]
-		child := join(path, k)
+		child := d.child(at, k)
 		switch {
 		case !inA:
 			d.side(child, OpAdd, vb)
@@ -93,49 +94,61 @@ func (d *Differ) walk(path string, before, after any) {
 	}
 }
 
-func (d *Differ) side(path, op string, v any) {
+func (d *Differ) child(at spot, key string) spot {
+	kind, known := fieldOf(at.kind, key)
+	shown := key
+	if !known {
+		shown = HideKey(d.hashKey, key)
+	}
+	return spot{path: join(at.path, shown), plain: join(at.plain, key), hidden: at.hidden || !known, kind: kind}
+}
+
+func (d *Differ) side(at spot, op string, v any) {
 	if m, ok := asMap(v); ok && len(m) > none {
 		for _, k := range keysOf(m, nil) {
-			d.side(join(path, k), op, m[k])
+			d.side(d.child(at, k), op, m[k])
 		}
 		return
 	}
-	c := Change{Path: path, Op: op}
-	if op == OpAdd {
-		c.New = d.keep(path, v)
-	} else {
-		c.Old = d.keep(path, v)
-	}
-	d.add(c)
+	d.add(at, op, v, v)
 }
 
-func (d *Differ) leaf(path string, before, after any) {
-	d.add(Change{Path: path, Op: OpChange, Old: d.keep(path, before), New: d.keep(path, after)})
-}
-
-func (d *Differ) add(c Change) {
+func (d *Differ) add(at spot, op string, before, after any) {
 	if len(d.changes) == MaxFieldPaths {
 		d.cut = true
 		return
 	}
+	c := Change{Path: at.path, Op: op}
+	if op != OpAdd {
+		c.NoOld = d.value(SideOld, at.plain, before)
+	}
+	if op != OpRemove {
+		c.NoNew = d.value(SideNew, at.plain, after)
+	}
+	if at.hidden {
+		c.NoName = d.keep(SideName, emptyString, at.plain)
+	}
 	d.changes = append(d.changes, c)
 }
 
-// A Secret is listed by key name only; elsewhere a likely secret is marked and its value goes nowhere.
-func (d *Differ) keep(path string, v any) string {
-	if d.secret || d.cut {
-		return emptyString
+func (d *Differ) value(side, path string, v any) string {
+	if d.secret {
+		return WhySecret
 	}
-	text := render(v)
-	if LikelySecret(path, text) {
-		return mask
+	return d.keep(side, path, render(v))
+}
+
+// keep takes a text of the change being added, or returns why it goes nowhere.
+func (d *Differ) keep(side, path, text string) string {
+	// The rest is never kept; the margin shows a token the cut would split.
+	if seen := text[:min(len(text), MaxValueBytes+secretMargin)]; LikelySecret(path, seen) || d.hiding.hides(path, seen) {
+		return WhySecret
 	}
 	if len(text) > MaxValueBytes {
-		text = text[:MaxValueBytes]
+		text = strings.ToValidUTF8(text[:MaxValueBytes], emptyString)
 	}
-	val := NewValue(text)
-	d.values = append(d.values, val)
-	return val.Hash
+	d.texts = append(d.texts, Text{change: len(d.changes), side: side, text: text})
+	return emptyString
 }
 
 // Lists whose items all have distinct names compare by name, so an inserted container does not move the rest.
@@ -193,9 +206,7 @@ func Fingerprint(key []byte, u *unstructured.Unstructured) string {
 	if err != nil {
 		return emptyString
 	}
-	mac := hmac.New(sha256.New, key)
-	_, _ = mac.Write(raw)
-	return hex.EncodeToString(mac.Sum(nil))
+	return hex.EncodeToString(mac(key, domainObject, raw))
 }
 
 // Unchanged reports a rewrite: the stored object differs from the last one in its version alone.

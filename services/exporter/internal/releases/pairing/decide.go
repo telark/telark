@@ -57,9 +57,19 @@ func (d *decision) learn() {
 	}
 	for _, in := range d.group.events {
 		d.sort(in)
+		d.keep(in)
 		if in.Policy != nil && d.unknown(in.uid, in.Policy.Old) {
 			d.orphans[in.uid] = append(d.orphans[in.uid], in)
 		}
+	}
+}
+
+// keep leaves an event with the write that took it once that write is final.
+func (d *decision) keep(in *event) {
+	if in.taken != nil && in.taken.frozen {
+		d.taken[in] = in.taken
+	} else {
+		in.taken, in.picked = nil, false
 	}
 }
 
@@ -76,19 +86,17 @@ func (d *decision) name(uid, version string) {
 func (d *decision) follow(w *write) {
 	w.link, w.doubt = w.links[none], false
 	for _, other := range w.links[one:] {
-		switch {
-		case other.previous == w.link.previous:
-		case w.link.previous == noText, d.descends(w.uid, other.previous, w.link.previous):
+		if w.link.previous == noText || d.group.descends(w.uid, other.previous, w.link.previous) {
 			w.link = other
-		case other.previous != noText && !d.descends(w.uid, w.link.previous, other.previous):
+		} else if other.previous != noText && !d.group.descends(w.uid, w.link.previous, other.previous) {
 			w.doubt = true
 		}
 	}
 }
 
-func (d *decision) descends(uid, version, ancestor string) bool {
-	for i := len(d.group.writes) - one; i >= none; i-- {
-		w := d.group.writes[i]
+func (g *group) descends(uid, version, ancestor string) bool {
+	for i := len(g.writes) - one; i >= none; i-- {
+		w := g.writes[i]
 		if w.uid != uid || w.version != version {
 			continue
 		}
@@ -110,7 +118,7 @@ func (d *decision) settleExact() {
 		found := d.claimsOn(w)
 		for _, c := range found {
 			if c.level == levelExact && !contradicted(w, c.event) {
-				d.taken[c.event] = w
+				d.taken[c.event], c.event.taken = w, w
 			}
 		}
 		d.claims[w] = found
@@ -128,7 +136,9 @@ func (d *decision) settleLoose() {
 		}
 	}
 	for w, in := range d.picks {
-		d.taken[in] = w
+		if !in.shared() {
+			d.taken[in], in.taken, in.picked = w, w, true
+		}
 	}
 }
 
@@ -186,23 +196,40 @@ func (d *decision) borrow(w *write) {
 		return
 	}
 	var latest *event
-	for _, in := range d.stream.nameless {
-		if in.uid != noText || in.taken != nil && in.taken != w || in.Received.After(w.at.Add(d.engine.opts.Skew)) {
-			continue
-		}
-		if in.taken == w {
-			latest = in
-			break
-		}
-		if latest == nil || in.Received.After(latest.Received) {
+	for _, in := range d.offered(w) {
+		d.claims[w] = append(d.claims[w], claim{event: in, level: levelLoose, basis: model.BasisCount})
+		if in.taken == w || in.taken == nil && (latest == nil || latest.taken == nil && in.Received.After(latest.Received)) {
 			latest = in
 		}
 	}
 	if latest != nil {
 		latest.taken = w
 		d.picks[w] = latest
-		d.claims[w] = append(d.claims[w], claim{event: latest, level: levelLoose, basis: model.BasisCount})
 	}
+}
+
+// offered are the creates without a name that may have made the write, also those another write took.
+func (d *decision) offered(w *write) []*event {
+	var out []*event
+	for _, in := range d.stream.nameless {
+		if d.precedes(in, w) && (in.taken == nil || in.taken == w || d.exchangeable(in)) {
+			out = append(out, in)
+		}
+	}
+	return out
+}
+
+// precedes reports a create of which only the time is known, and that time fits the write.
+func (d *decision) precedes(in *event, w *write) bool {
+	return in.uid == noText && !in.Received.After(w.at.Add(d.engine.opts.Skew))
+}
+
+// exchangeable is false when the write that took a create has no other to take: a create that succeeded made one object.
+func (d *decision) exchangeable(in *event) bool {
+	since := in.taken.at.Add(-d.engine.opts.Lag)
+	return slices.ContainsFunc(d.stream.nameless, func(other *event) bool {
+		return other != in && d.precedes(other, in.taken) && !other.Stage.Before(since)
+	})
 }
 
 func (d *decision) judge(w *write) {
@@ -211,19 +238,46 @@ func (d *decision) judge(w *write) {
 	best, picked := d.best(w), d.picks[w]
 	switch {
 	case best == levelExact:
-		d.credit(&v, only(open, levelExact), model.OutcomeProven)
+		credit(&v, only(open, levelExact), model.OutcomeProven)
 	case best == levelKeyed:
-		d.credit(&v, d.pointed(w, open), model.OutcomeApproximate)
+		credit(&v, pointed(w, open), model.OutcomeApproximate)
 		if d.anonymous(w) {
 			v.Author, v.Via = noText, noText
 		}
 	case picked != nil:
-		v.Outcome, v.Candidates = model.OutcomeApproximate, d.possible(w, open)
-		d.evidence(&v, open, picked)
+		v.Outcome, v.Candidates = model.OutcomeApproximate, d.possible(w)
+		evidence(&v, open, picked)
 	default:
-		d.unexplained(&v, w, len(open) > none)
+		d.unexplained(&v, w)
 	}
-	d.rows = append(d.rows, row{id: v.Row, verdict: v, write: w})
+	if w.finishes() {
+		v.Requester, v.Notes = d.requester(w.uid), append(v.Notes, model.NoteFinalizer)
+	}
+	// The last engine may have heard more of the input than this one yet.
+	if w.stored != nil && (!w.at.After(d.engine.final) || v.Outcome == model.OutcomeNotVerified) {
+		v = *w.stored
+	}
+	w.result = v
+	if !w.past && !w.counted {
+		d.rows = append(d.rows, row{id: v.Row, verdict: v, write: w})
+	}
+}
+
+func (w *write) finishes() bool {
+	return w.event == releases.EventDeleted && (w.terminating || w.marked)
+}
+
+// requester is who asked for the deletion, which is seldom who removed the last finalizer.
+func (d *decision) requester(uid string) string {
+	for _, w := range d.group.writes {
+		if w.uid == uid && w.deleteStart {
+			return w.result.Author
+		}
+	}
+	if k, ok := d.group.base[uid]; ok {
+		return k.requester
+	}
+	return noText
 }
 
 func only(claims []claim, wanted level) []claim {
@@ -231,14 +285,18 @@ func only(claims []claim, wanted level) []claim {
 }
 
 // pointed adds to the keyed claims the loose ones that name the same version: each is a reason not to name an author.
-func (d *decision) pointed(w *write, open []claim) []claim {
+func pointed(w *write, open []claim) []claim {
 	return slices.DeleteFunc(slices.Clone(open), func(c claim) bool {
 		return c.level == levelLoose && (c.event.Policy == nil || c.event.Policy.Old != w.link.previous)
 	})
 }
 
 // anonymous holds when a claim alone cannot tell the writer from someone whose request changed nothing.
+// Who removes the last finalizer finishes a deletion, but is not the one who asked for it.
 func (d *decision) anonymous(w *write) bool {
+	if w.finishes() {
+		return true
+	}
 	if w.event != releases.EventModified || w.deleteStart {
 		return false
 	}
@@ -249,11 +307,11 @@ func (d *decision) anonymous(w *write) bool {
 }
 
 // credit names the author only when every claim that counts comes from one user.
-func (d *decision) credit(v *model.Verdict, claims []claim, outcome string) {
+func credit(v *model.Verdict, claims []claim, outcome string) {
 	first := claims[none]
 	v.Outcome, v.Author, v.Via = outcome, first.event.User, first.event.Via
-	d.evidence(v, claims, first.event)
-	users := usersOf(claims)
+	evidence(v, claims, first.event)
+	users := claimants(claims)
 	if len(users) > one || first.level == levelLoose {
 		v.Outcome, v.Author, v.Via, v.Candidates = model.OutcomeApproximate, noText, noText, users
 	} else if outcome == model.OutcomeApproximate {
@@ -261,16 +319,24 @@ func (d *decision) credit(v *model.Verdict, claims []claim, outcome string) {
 	}
 }
 
-func usersOf(claims []claim) []string {
+func claimants(claims []claim) []string {
+	events := make([]*event, len(claims))
+	for i, c := range claims {
+		events[i] = c.event
+	}
+	return usersOf(events)
+}
+
+func usersOf(events []*event) []string {
 	users := map[string]struct{}{}
-	for _, c := range claims {
-		users[c.event.User] = struct{}{}
+	for _, in := range events {
+		users[in.User] = struct{}{}
 	}
 	sorted := slices.Sorted(maps.Keys(users))
 	return sorted[:min(len(sorted), maxNamed)]
 }
 
-func (d *decision) evidence(v *model.Verdict, claims []claim, in *event) {
+func evidence(v *model.Verdict, claims []claim, in *event) {
 	v.Audit, v.File = in.ID, in.Input == model.InputFile
 	if !in.stored {
 		v.Event = in.Event
@@ -287,27 +353,27 @@ func (d *decision) evidence(v *model.Verdict, claims []claim, in *event) {
 }
 
 // possible lists who may have made the write; users of requests long past it are left out unless nobody else remains.
-func (d *decision) possible(w *write, open []claim) []string {
-	near := slices.DeleteFunc(slices.Clone(open), func(c claim) bool {
+func (d *decision) possible(w *write) []string {
+	return claimants(slices.DeleteFunc(slices.Clone(d.claims[w]), func(c claim) bool {
+		if contradicted(w, c.event) || !d.open(w, c) && !c.event.picked {
+			return true
+		}
 		return c.event != d.picks[w] && c.event.Stage.Before(w.at.Add(-d.engine.opts.Lag))
-	})
-	return usersOf(near)
+	}))
 }
 
-func (d *decision) unexplained(v *model.Verdict, w *write, contended bool) {
+func (d *decision) unexplained(v *model.Verdict, w *write) {
 	e := d.engine
 	switch {
 	case !e.opts.Live, e.first.IsZero(), w.at.Before(e.first.Add(-e.opts.Skew)):
 		v.Outcome = model.OutcomeNotVerified
 	case e.overload.holds(w.at) || e.overload.holds(w.at.Add(-e.opts.Lag)):
 		v.Outcome = model.OutcomeOverload
+	case w.at.After(e.heard):
+		v.Outcome = model.OutcomeNotVerified
+		// After a restart nothing was heard yet, which is no silence.
+		e.silent = e.silent || !e.starting()
 	default:
 		v.Outcome = model.OutcomeAuditGap
-		if contended {
-			v.Notes = []string{model.NoteCounted}
-		}
-		if w.at.After(e.position.Add(-e.opts.Wait)) {
-			e.silent = true
-		}
 	}
 }

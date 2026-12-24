@@ -1,8 +1,10 @@
 package pairing
 
 import (
+	"container/heap"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/telark/telark/internal/releases"
@@ -14,18 +16,9 @@ func (d *decision) surplus() {
 	if d.engine.opts.Replay && len(d.group.writes) == none {
 		return
 	}
-	extra := map[string][]*event{}
-	for _, in := range d.group.events {
-		if !d.engine.ripe(d.stream, in) || !d.stream.covers(in) || d.engine.overload.holds(in.Stage) {
-			continue
-		}
-		d.unseen(in)
-		if d.unanswered(in) {
-			extra[in.uid] = append(extra[in.uid], in)
-		}
-	}
+	extra := d.extra()
 	for _, w := range d.group.writes {
-		if !w.frozen && !w.at.After(d.mark) && d.unknown(w.uid, w.link.previous) {
+		if !w.past && !w.at.After(d.mark) && d.engine.passed(d.stream, noText, w.at) && d.unknown(w.uid, w.link.previous) {
 			d.miss(w.uid, w.link.previous, nil)
 		}
 	}
@@ -34,10 +27,33 @@ func (d *decision) surplus() {
 	}
 	for _, uid := range slices.Sorted(maps.Keys(extra)) {
 		for _, in := range extra[uid] {
-			d.tell(rowAudit+in.ID, in, in)
+			d.tell(in.row(), in, in)
 		}
 	}
 	d.tellDeletes()
+}
+
+// extra collects the events no write is left for, and notes each version they name.
+func (d *decision) extra() map[string][]*event {
+	extra := map[string][]*event{}
+	for _, in := range d.group.events {
+		if !d.expected(in) {
+			continue
+		}
+		d.unseen(in)
+		if d.unanswered(in) {
+			extra[in.uid] = append(extra[in.uid], in)
+		}
+	}
+	return extra
+}
+
+// expected reports whether the watch must have shown by now what an event did.
+func (d *decision) expected(in *event) bool {
+	if in.past || slices.ContainsFunc(d.group.counted, func(p period) bool { return p.during(in) }) {
+		return false
+	}
+	return d.engine.ripe(d.stream, in) && d.stream.covers(in) && !d.engine.overload.holds(in.Stage)
 }
 
 func (d *decision) miss(uid, version string, by *event) {
@@ -59,9 +75,13 @@ func (d *decision) unseen(in *event) {
 		}
 		return
 	}
-	if d.unknown(in.uid, in.Version) {
+	id := in.uid + rowVersion + in.Version
+	if in.made() && d.stream.missed(id, in) {
+		d.group.lost[id] = struct{}{}
+		d.miss(in.uid, in.Version, in)
+	} else if d.unknown(in.uid, in.Version) {
 		var maker *event
-		if !in.noop && !in.Gone {
+		if in.made() {
 			maker = in
 		}
 		d.miss(in.uid, in.Version, maker)
@@ -72,20 +92,29 @@ func (d *decision) unseen(in *event) {
 	}
 }
 
+// made reports a request that may have written the version it was answered with.
+func (in *event) made() bool {
+	return !in.noop && !in.Gone && (in.Policy == nil || in.flagged || in.Policy.Old != in.Version)
+}
+
 // unanswered is a request without a response body that surely wrote, and no write is left for it.
 func (d *decision) unanswered(in *event) bool {
-	if in.Policy == nil || in.Version != noText || in.Gone || in.flagged || in.noop || in.failed() || in.uid == noText {
-		return false
-	}
-	if _, taken := d.taken[in]; taken || d.keyed(in) || in.kind == kindDelete || in.kind == kindBulk {
+	if _, taken := d.taken[in]; taken || !in.wrote() || d.keyed(in) {
 		return false
 	}
 	if in.kind == kindCreate {
-		return len(d.names[in.uid]) == none
+		return len(d.names[in.uid]) == none || d.stream.missed(in.uid, in)
 	}
+	// A final write keeps what it took; what finished a deletion is never taken.
 	return !slices.ContainsFunc(d.group.writes, func(w *write) bool {
-		return w.frozen && w.uid == in.uid && w.link.previous == in.Policy.Old
+		return w.frozen && w.finishes() && w.uid == in.uid && w.link.previous == in.Policy.Old
 	})
+}
+
+// wrote is true for a create or an update that the policy alone shows to have written.
+func (in *event) wrote() bool {
+	return in.Policy != nil && in.Version == noText && in.uid != noText && !in.Gone && !in.flagged && !in.noop && !in.failed() &&
+		(in.kind == kindCreate || in.kind == kindUpdate)
 }
 
 // keyed reports an event a write claims by its key: settleLoose never hands such a claim out, so it is not in taken.
@@ -103,6 +132,10 @@ func (d *decision) tellMissing(uid string, answered int) {
 		makers := d.missing[uid][version]
 		if len(makers) == none && answered > none {
 			answered--
+			// That event has its own row, also once it is let go of.
+			if id := uid + rowVersion + version; d.group.issued[id] == noText {
+				d.group.issued[id] = signOf(&model.Verdict{Outcome: model.OutcomeWithdrawn})
+			}
 			continue
 		}
 		var sure *event
@@ -113,23 +146,24 @@ func (d *decision) tellMissing(uid string, answered int) {
 		}
 		if sure == nil && len(makers) > none {
 			d.tell(uid+rowVersion+version, makers[none], nil)
+			d.rows[len(d.rows)-one].verdict.Candidates = usersOf(makers)
 			continue
 		}
 		d.tell(uid+rowVersion+version, sure, sure)
 	}
 }
 
-// tell adds a watch gap. by names the author, evidence only the event that proves the write existed.
-func (d *decision) tell(id string, evidence, by *event) {
+// tell adds a watch gap. by names the author, proof only the event that proves the write existed.
+func (d *decision) tell(id string, proof, by *event) {
 	v := model.Verdict{Row: id, Outcome: model.OutcomeWatchGap}
-	if evidence != nil {
-		d.evidence(&v, nil, evidence)
-		v.Notes = d.stream.notes(evidence)
+	if proof != nil {
+		evidence(&v, nil, proof)
+		v.Notes = d.stream.notes(proof)
 	}
 	if by != nil {
 		v.Author, v.Via = by.User, by.Via
-	} else if evidence != nil {
-		v.Candidates = []string{evidence.User}
+	} else if proof != nil {
+		v.Candidates = []string{proof.User}
 	}
 	d.rows = append(d.rows, row{id: id, verdict: v})
 }
@@ -141,23 +175,25 @@ func (d *decision) tellDeletes() {
 		if end {
 			continue
 		}
-		for _, in := range d.index.uid[uid] {
-			if in.failed() || !d.engine.ripe(d.stream, in) || !d.stream.covers(in) || d.engine.overload.holds(in.Stage) {
-				continue
-			}
-			ends := in.Gone && in.item == nil
-			starts := in.kind == kindBulk || in.kind == kindDelete && in.Version == noText
-			if !ends && (!starts || start) {
-				continue
-			}
-			var by *event
-			if in.kind == kindDelete && !start {
-				by = in
-			}
-			d.tell(uid+rowVersion+rowDeleted, in, by)
-			break
+		first := slices.IndexFunc(d.index.uid[uid], func(in *event) bool { return in.deleted(start) && d.expected(in) })
+		if first < none {
+			continue
 		}
+		in := d.index.uid[uid][first]
+		var by *event
+		if in.kind == kindDelete && !start {
+			by = in
+		}
+		d.tell(uid+rowVersion+rowDeleted, in, by)
 	}
+}
+
+// deleted reports a request that surely ended an object, or began to if nobody had before.
+func (in *event) deleted(started bool) bool {
+	if in.failed() {
+		return false
+	}
+	return in.Gone && in.item == nil || !started && (in.kind == kindBulk || in.kind == kindDelete && in.Version == noText)
 }
 
 func (d *decision) ending(uid string) (start, end bool) {
@@ -177,15 +213,9 @@ func (d *decision) emit() {
 	told := map[string]struct{}{}
 	for _, r := range d.rows {
 		told[r.id] = struct{}{}
-		if r.write != nil {
-			r.write.result = r.verdict
+		if !d.quiet(r) {
+			d.engine.emit(r, d.group)
 		}
-		if r.write != nil && r.write.record != nil && r.write.link.statusOnly && counted(r.verdict.Outcome) {
-			if _, before := d.group.issued[r.id]; !before && d.engine.loaded[r.id] == noText {
-				continue
-			}
-		}
-		d.engine.emit(r, d.group)
 	}
 	for _, id := range slices.Sorted(maps.Keys(d.group.issued)) {
 		if _, still := told[id]; !still && !d.settled(id) {
@@ -194,41 +224,58 @@ func (d *decision) emit() {
 	}
 }
 
+// quiet rows are status-only writes, which go into a count, and a gap whose proof was let go of: it stays as it was told.
+func (d *decision) quiet(r row) bool {
+	_, before := d.group.issued[r.id]
+	if r.write == nil {
+		return before && r.verdict.Audit == noText
+	}
+	return r.write.record != nil && r.write.link.statusOnly && counted(r.verdict.Outcome) && !before && d.engine.loaded[r.id] == nil
+}
+
 // Status-only writes are counted by the hour; one that shows a gap always gets its own row.
 func counted(outcome string) bool {
 	return outcome == model.OutcomeProven || outcome == model.OutcomeApproximate || outcome == model.OutcomeNotVerified
 }
 
-// settled rows belong to writes no longer judged here, or to events since dropped.
+// settled rows belong to writes no longer judged here, or to events since dropped: a gap is only taken back once explained.
 func (d *decision) settled(id string) bool {
 	for _, w := range d.group.writes {
 		if w.row() == id {
-			return w.frozen
+			return w.frozen || w.at.After(d.mark)
 		}
 	}
-	return !d.fresh(id)
+	if strings.HasPrefix(id, rowAudit) {
+		return !slices.ContainsFunc(d.group.events, func(in *event) bool { return in.row() == id && d.engine.ripe(d.stream, in) })
+	}
+	return d.unchanged(id)
 }
 
-func (d *decision) fresh(id string) bool {
-	return d.group.issued[id] != noText && slices.ContainsFunc(d.group.events, func(in *event) bool {
-		return id == rowAudit+in.ID || in.uid != noText && len(id) > len(in.uid) && id[:len(in.uid)] == in.uid
-	})
+// unchanged reports that nothing new is known of a version or a deletion the watch missed.
+func (d *decision) unchanged(id string) bool {
+	uid, version, _ := strings.Cut(id, rowVersion)
+	// After a restart the watch has to pass an event again before it says anything about it.
+	if slices.ContainsFunc(d.index.uid[uid], func(in *event) bool { return !d.engine.ripe(d.stream, in) }) {
+		return true
+	}
+	if version == rowDeleted {
+		start, end := d.ending(uid)
+		asked := func(in *event) bool { return in.kind == kindDelete || in.kind == kindBulk }
+		return !end && (!start || !slices.ContainsFunc(d.index.uid[uid], asked))
+	}
+	if _, lost := d.group.lost[id]; lost || d.stream.listing(func(o releases.Object) bool { return o.UID == uid && o.Version == version }) {
+		return true
+	}
+	_, missing := d.missing[uid][version]
+	return d.unknown(uid, version) && !missing
 }
 
 func (e *Engine) emit(r row, g *group) {
 	v := r.verdict
 	v.Row = r.id
-	sign := v.Outcome + slash + v.Author + slash + v.Via
-	before, told := g.issued[r.id]
-	if !told {
-		before, told = e.loaded[r.id]
-		delete(e.loaded, r.id)
-	}
-	g.issued[r.id] = sign
-	if told && before == sign {
-		return
-	}
-	if !e.opts.Live && r.write != nil {
+	sign := signOf(&v)
+	told, changed := e.compared(r, g, sign)
+	if !changed || !e.opts.Live && !e.opts.Replay && r.write != nil {
 		return
 	}
 	kind := model.EntryVerdict
@@ -241,45 +288,102 @@ func (e *Engine) emit(r row, g *group) {
 	e.out = append(e.out, model.Entry{Type: kind, Verdict: &v})
 }
 
+// compared reports whether a row was told before, and whether it now says something else.
+func (e *Engine) compared(r row, g *group, sign string) (told, changed bool) {
+	before, told := g.issued[r.id]
+	g.issued[r.id] = sign
+	if told && before == sign {
+		return told, false
+	}
+	stored := e.loaded[r.id]
+	if e.opts.Replay {
+		return stored != nil, revises(r, stored, before, sign)
+	}
+	if told || stored == nil {
+		return told, true
+	}
+	delete(e.loaded, r.id)
+	return true, signOf(stored) != sign
+}
+
+// revises reports a row the late events of a replay changed. What was pieced together otherwise than when it was first
+// judged proves nothing, and neither does what an import does not hold.
+func revises(r row, stored *model.Verdict, before, sign string) bool {
+	if !explained(r.verdict.Outcome) {
+		return false
+	}
+	if stored == nil {
+		return r.verdict.Outcome != model.OutcomeWithdrawn
+	}
+	was := signOf(stored)
+	return was != sign && (was == before || !explained(stored.Outcome))
+}
+
+func explained(outcome string) bool {
+	return outcome != model.OutcomeAuditGap && outcome != model.OutcomeNotVerified && outcome != model.OutcomeOverload
+}
+
+func signOf(v *model.Verdict) string {
+	return strings.Join(append([]string{v.Outcome, v.Author, v.Via, v.Requester}, v.Candidates...), slash)
+}
+
 // trim freezes what is old enough and lets go of it once no event can name it anymore.
 func (d *decision) trim() {
 	e, g := d.engine, d.group
 	horizon := e.horizon()
-	if horizon.IsZero() {
-		return
-	}
 	for _, w := range g.writes {
 		if !w.frozen && w.result.Outcome != noText && !w.at.After(horizon) {
 			w.frozen = true
 			e.tally(g, w)
 		}
 	}
-	last := horizon.Add(-e.margin() - e.margin())
-	before := len(g.writes) + len(g.events)
-	g.writes = slices.DeleteFunc(g.writes, func(w *write) bool {
-		gone := w.frozen && !w.at.After(last)
-		if gone {
-			g.forget(w)
+	d.release(horizon)
+	if len(g.writes) == none && len(g.events) == none && !g.held.After(horizon) {
+		if t, ok := d.stream.tips[g.key.name]; ok && g.base[t.UID] != nil {
+			t.Requester = g.base[t.UID].requester
+			d.stream.tips[g.key.name] = t
 		}
-		return gone
-	})
-	g.events = slices.DeleteFunc(g.events, func(in *event) bool { return d.done(in, horizon) })
-	e.keys -= before - len(g.writes) - len(g.events)
-	if len(g.writes) == none && len(g.events) == none {
 		delete(e.groups, g.key)
 		return
 	}
-	e.schedule(g, g.revisit(horizon.Add(e.opts.Keep), e))
+	heap.Push(&e.kept, due{at: g.revisit(e.heard, e), group: g})
+}
+
+func (d *decision) release(horizon time.Time) {
+	e, g := d.engine, d.group
+	before := len(g.writes) + len(g.events)
+	g.events = slices.DeleteFunc(g.events, func(in *event) bool { return d.done(in, horizon) })
+	last := horizon.Add(-e.margin() - e.margin())
+	// An event kept for a late watch may still name an old write.
+	for _, in := range g.events {
+		if oldest := in.Stage.Add(-e.margin()); oldest.Before(last) {
+			last = oldest
+		}
+	}
+	g.writes = slices.DeleteFunc(g.writes, func(w *write) bool {
+		gone := w.frozen && !w.at.After(last) && e.passed(d.stream, noText, w.at)
+		if gone {
+			g.forget(w)
+			e.remember(w)
+		}
+		return gone
+	})
+	e.keys -= before - len(g.writes) - len(g.events)
 }
 
 func (d *decision) done(in *event, horizon time.Time) bool {
 	if w, taken := d.taken[in]; taken && !in.shared() {
-		return w.frozen
+		// It may also be a possible maker of a later write that is still judged.
+		return w.frozen && !in.Stage.After(horizon.Add(-d.engine.margin())) && d.engine.ripe(d.stream, in)
 	}
-	if in.Stage.After(horizon.Add(-d.engine.margin())) {
+	young := func(in *event) bool {
+		return in.Stage.After(horizon.Add(-d.engine.margin())) || !d.engine.ripe(d.stream, in)
+	}
+	// All who may have made a missing version go together, or its row would lose some of them.
+	if young(in) || slices.ContainsFunc(d.missing[in.uid][in.Version], young) {
 		return false
 	}
-	if _, told := d.group.issued[rowAudit+in.ID]; !told && !in.noop && in.uid == noText {
+	if _, told := d.group.issued[in.row()]; !told && !in.noop && in.uid == noText {
 		d.engine.unmatched++
 	}
 	return true
@@ -288,10 +392,14 @@ func (d *decision) done(in *event, horizon time.Time) bool {
 // forget keeps the newest version let go of: the next write replaces it.
 func (g *group) forget(w *write) {
 	k := g.learn(w.uid, noText, w.at)
-	clear(k.versions)
+	// A list may have shown a newer one, which the next write replaces.
+	maps.DeleteFunc(k.versions, func(_ string, at time.Time) bool { return !at.After(w.at) })
 	k.versions[w.version] = w.at
 	k.ending = k.ending || w.marked
 	k.deleted = k.deleted || w.event == releases.EventDeleted
+	if w.deleteStart {
+		k.requester = w.result.Author
+	}
 	delete(g.issued, w.row())
 }
 
@@ -299,7 +407,10 @@ func (g *group) forget(w *write) {
 func (g *group) revisit(mark time.Time, e *Engine) time.Time {
 	next := mark.Add(e.opts.Keep)
 	for _, w := range g.writes {
-		at := w.at.Add(e.opts.Keep)
+		at := w.at
+		if !at.After(mark) {
+			at = at.Add(e.opts.Keep)
+		}
 		if w.frozen {
 			at = at.Add(e.margin() + e.margin())
 		}

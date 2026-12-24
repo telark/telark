@@ -115,6 +115,14 @@ func isTrue(vals map[string]any, path ...string) bool {
 	return ok && on
 }
 
+// The chart's rule (its Chart.yaml condition): a set kyverno.enabled wins, else Kyverno comes with the protection plans.
+func bundlesKyverno(vals map[string]any) bool {
+	if on, set := valueAt(vals, constants.KeyKyverno, constants.KeyEnabled).(bool); set {
+		return on
+	}
+	return isTrue(vals, constants.KeyFeatures, constants.KeyProtectionPlans, constants.KeyEnabled)
+}
+
 func stringAt(vals map[string]any, path ...string) string {
 	if text, ok := valueAt(vals, path...).(string); ok {
 		return text

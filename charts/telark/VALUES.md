@@ -115,7 +115,23 @@ Kubernetes: `>=1.34.0-0`
 | features.rbac.passkey.id | string | `""` |  |
 | features.rbac.passkey.name | string | `"Dashboard App"` |  |
 | features.rbac.passkey.origin | string | `""` |  |
-| features.releases.enabled | bool | `true` |  |
+| features.releases.audit.ingest.allowedCIDRs | list | `[]` |  |
+| features.releases.audit.ingest.enabled | bool | `false` |  |
+| features.releases.audit.ingest.importToken.existingSecret | string | `""` |  |
+| features.releases.audit.ingest.service.clusterIP | string | `""` |  |
+| features.releases.audit.ingest.service.nodePort | string | `nil` |  |
+| features.releases.audit.ingest.service.type | string | `"ClusterIP"` |  |
+| features.releases.audit.ingest.tls.secretName | string | `""` |  |
+| features.releases.audit.ingest.webhookToken.existingSecret | string | `""` |  |
+| features.releases.enabled | bool | `false` |  |
+| features.releases.hiddenNames | list | `[]` |  |
+| features.releases.hiddenPatterns | list | `[]` |  |
+| features.releases.keys.fingerprint.existingSecret | string | `""` |  |
+| features.releases.keys.value.existingSecret | string | `""` |  |
+| features.releases.maxDiskMi | int | `256` |  |
+| features.releases.pairingPolicy.enabled | bool | `false` |  |
+| features.releases.retentionDays | int | `400` |  |
+| features.releases.storeFieldValues | bool | `true` |  |
 | gateway.annotations | object | `{}` |  |
 | gateway.enabled | bool | `false` |  |
 | gateway.hostnames | list | `[]` |  |
@@ -151,7 +167,7 @@ Kubernetes: `>=1.34.0-0`
 | kyverno.cleanupController.resources.limits.memory | string | `"256Mi"` |  |
 | kyverno.cleanupController.resources.requests.cpu | string | `"100m"` |  |
 | kyverno.cleanupController.resources.requests.memory | string | `"128Mi"` |  |
-| kyverno.enabled | bool | `false` |  |
+| kyverno.config.webhookLabels."telark.io/bundled-kyverno" | string | `"true"` |  |
 | kyverno.features.forceFailurePolicyIgnore.enabled | bool | `true` |  |
 | kyverno.reportsController.extraArgs.clientRateLimitBurst | int | `100` |  |
 | kyverno.reportsController.extraArgs.clientRateLimitQPS | int | `50` |  |
@@ -195,15 +211,6 @@ Kubernetes: `>=1.34.0-0`
 | ollama.securityContext.capabilities.drop[0] | string | `"ALL"` |  |
 | ollama.securityContext.readOnlyRootFilesystem | bool | `true` |  |
 | ollama.securityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
-| releases.audit.ingest.allowedCIDRs | list | `[]` |  |
-| releases.audit.ingest.enabled | bool | `false` |  |
-| releases.audit.ingest.service.clusterIP | string | `""` |  |
-| releases.audit.ingest.service.nodePort | string | `nil` |  |
-| releases.audit.ingest.service.type | string | `"ClusterIP"` |  |
-| releases.audit.ingest.tls.secretName | string | `""` |  |
-| releases.maxDiskMi | int | `256` |  |
-| releases.pairingPolicy.enabled | bool | `false` |  |
-| releases.retentionDays | int | `400` |  |
 | services.analyzer.autoscaling.enabled | bool | `false` |  |
 | services.analyzer.category | string | `"ai-insights"` |  |
 | services.analyzer.enabled | bool | `false` |  |
@@ -281,6 +288,9 @@ Kubernetes: `>=1.34.0-0`
 | services.discovery.env.RBAC_ENABLED | string | `"{{ .Values.features.rbac.enabled }}"` |  |
 | services.discovery.env.REDIS_POOL_SIZE | string | `"20"` |  |
 | services.discovery.env.RELEASES_ENABLED | string | `"{{ .Values.features.releases.enabled }}"` |  |
+| services.discovery.env.RELEASES_HIDDEN_NAMES | string | `"{{ .Values.features.releases.hiddenNames | toJson }}"` |  |
+| services.discovery.env.RELEASES_HIDDEN_PATTERNS | string | `"{{ .Values.features.releases.hiddenPatterns | toJson | replace \"$\" \"\\\\u0024\" }}"` |  |
+| services.discovery.env.RELEASES_STORE_FIELD_VALUES | string | `"{{ .Values.features.releases.storeFieldValues }}"` |  |
 | services.discovery.env.SELF_MONITORING_ENABLED | string | `"{{ .Values.app.selfMonitoring.enabled }}"` |  |
 | services.discovery.env.TELARK_SERVICE_CALLERS | string | `"{{ include \"telark.serviceCallers\" (dict \"root\" . \"services\" (list \"discovery\" \"registry\")) }}"` |  |
 | services.discovery.name | string | `"discovery-service"` |  |
@@ -313,8 +323,10 @@ Kubernetes: `>=1.34.0-0`
 | services.exporter.env.RBAC_ENABLED | string | `"{{ .Values.features.rbac.enabled }}"` |  |
 | services.exporter.env.RELEASES_AUDIT_INGEST_ENABLED | string | `"{{ include \"telark.auditIngestEnabled\" . }}"` |  |
 | services.exporter.env.RELEASES_ENABLED | string | `"{{ .Values.features.releases.enabled }}"` |  |
-| services.exporter.env.RELEASES_MAX_DISK_MI | string | `"{{ .Values.releases.maxDiskMi }}"` |  |
-| services.exporter.env.RELEASES_RETENTION_DAYS | string | `"{{ .Values.releases.retentionDays }}"` |  |
+| services.exporter.env.RELEASES_FINGERPRINT_KEY_SECRET_NAME | string | `"{{ include \"telark.ownReleaseKeySecretName\" (dict \"root\" . \"key\" \"fingerprint\") }}"` |  |
+| services.exporter.env.RELEASES_MAX_DISK_MI | string | `"{{ .Values.features.releases.maxDiskMi | int64 }}"` |  |
+| services.exporter.env.RELEASES_RETENTION_DAYS | string | `"{{ .Values.features.releases.retentionDays | int64 }}"` |  |
+| services.exporter.env.RELEASES_VALUE_KEY_SECRET_NAME | string | `"{{ include \"telark.ownReleaseKeySecretName\" (dict \"root\" . \"key\" \"value\") }}"` |  |
 | services.exporter.env.REPORTS_PVC_NAME | string | `"{{ include \"telark.exporterPvcName\" . }}"` |  |
 | services.exporter.env.REPORTS_PVC_NAMESPACE | string | `"{{ .Values.app.namespace }}"` |  |
 | services.exporter.env.SESSION_EXPIRY | string | `"{{ .Values.services.auth.env.SESSION_EXPIRY }}"` |  |
@@ -322,6 +334,7 @@ Kubernetes: `>=1.34.0-0`
 | services.exporter.env.SNAPSHOTS_PVC_NAMESPACE | string | `"{{ .Values.app.namespace }}"` |  |
 | services.exporter.env.SNAPSHOT_GC_INTERVAL_SEC | string | `"3600"` |  |
 | services.exporter.env.TELARK_SERVICE_CALLERS | string | `"{{ include \"telark.serviceCallers\" (dict \"root\" . \"services\" (list \"auth\" \"discovery\" \"analyzer\")) }}"` |  |
+| services.exporter.env.TELARK_VERSION | string | `"{{ include \"telark.exporterRelease\" . }}"` |  |
 | services.exporter.name | string | `"exporter-service"` |  |
 | services.exporter.replicas | int | `1` |  |
 | services.exporter.repository | string | `"exporter"` |  |
@@ -415,8 +428,8 @@ Kubernetes: `>=1.34.0-0`
 | valkey.auth.aclUsers.analyzer.permissions | string | `"resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs %R~images:*"` |  |
 | valkey.auth.aclUsers.auth.permissions | string | `"resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.default.permissions | string | `"resetchannels -@all +ping"` |  |
-| valkey.auth.aclUsers.discovery.permissions | string | `"resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~release:writes ~webhook:* ~health_check ~connectivity:service:*"` |  |
-| valkey.auth.aclUsers.exporter.permissions | string | `"resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~release:writes ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"` |  |
+| valkey.auth.aclUsers.discovery.permissions | string | `"resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~release:writes %R~release:epoch ~webhook:* ~health_check ~connectivity:service:*"` |  |
+| valkey.auth.aclUsers.exporter.permissions | string | `"resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~release:writes ~release:epoch ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.aclUsers.scanner.permissions | string | `"resetchannels +@all -@admin -@dangerous ~images:scan ~images:vuln ~images:scanmeta %R~images:scanconf %R~images:repo:* %R~images:meta ~health_check ~connectivity:service:*"` |  |
 | valkey.auth.enabled | bool | `true` |  |
 | valkey.auth.usersExistingSecret | string | `"{{ .Release.Name }}-valkey-users"` |  |

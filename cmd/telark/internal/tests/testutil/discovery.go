@@ -15,6 +15,7 @@ const (
 	groupDiscovery  = "/apis"
 	crdGroup        = "apiextensions.k8s.io"
 	crdResource     = "customresourcedefinitions"
+	webhookGroup    = "admissionregistration.k8s.io"
 	coreVersion     = "v1"
 	openAPIResource = "openapi"
 	openAPIType     = "application/com.github.proto-openapi.spec.v2.v1.0+protobuf"
@@ -26,6 +27,9 @@ var served = []servedResource{
 	{version: coreVersion, resource: "configmaps", kind: "ConfigMap", namespaced: true},
 	{version: coreVersion, resource: "secrets", kind: "Secret", namespaced: true},
 	{version: coreVersion, resource: "persistentvolumeclaims", kind: "PersistentVolumeClaim", namespaced: true},
+	{version: coreVersion, resource: "services", kind: "Service", namespaced: true},
+	{group: webhookGroup, version: coreVersion, resource: "validatingwebhookconfigurations", kind: "ValidatingWebhookConfiguration"},
+	{group: webhookGroup, version: coreVersion, resource: "mutatingwebhookconfigurations", kind: "MutatingWebhookConfiguration"},
 	{group: "apps", version: coreVersion, resource: "deployments", kind: "Deployment", namespaced: true},
 	{group: "apps", version: coreVersion, resource: "statefulsets", kind: "StatefulSet", namespaced: true},
 	{group: "networking.k8s.io", version: coreVersion, resource: "networkpolicies", kind: "NetworkPolicy", namespaced: true},

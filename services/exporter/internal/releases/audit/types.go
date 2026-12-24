@@ -6,14 +6,24 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"io"
+	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/telark/telark/services/exporter/internal/releases/model"
 )
 
+// Sink returns once the events are durable. After any error the sender is asked to send them again.
 type Sink interface {
-	Accept(ctx context.Context, input string, events []model.Event, skipped int) error
+	Take(ctx context.Context, events []model.Event) error
+}
+
+// Server is started with ListenAndServeTLS and no file names: it loads its own certificate.
+type Server struct {
+	*http.Server
+	truncated atomic.Uint64
+	skipped   atomic.Uint64
 }
 
 type Config struct {
@@ -89,9 +99,10 @@ type shallow struct {
 }
 
 type handler struct {
-	sink  Sink
-	route route
-	slots chan struct{}
+	server *Server
+	sink   Sink
+	route  route
+	slots  chan struct{}
 }
 
 type route struct {

@@ -48,3 +48,11 @@ func (v *Valkey) room(ctx context.Context) error {
 	}
 	return nil
 }
+
+func (v *Valkey) Epoch(ctx context.Context) (string, error) {
+	entry, err := v.client.Get(ctx, releases.EpochKey).Result()
+	if err != nil {
+		return "", fmt.Errorf("read release epoch: %w", err)
+	}
+	return entry, nil
+}

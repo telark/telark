@@ -2,7 +2,9 @@ package pairing_test
 
 import (
 	"maps"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 const (
 	alice     = "alice"
 	bob       = "bob"
+	carol     = "carol"
 	manager   = "kubectl"
 	namespace = "shop"
 	objName   = "cart"
@@ -23,8 +26,44 @@ const (
 	producer  = "watch-0"
 	row11     = objUID + "@11"
 	row12     = objUID + "@12"
-	one       = 1
 	step      = 100 * time.Millisecond
+)
+
+const (
+	none = 0
+	one  = 1
+	two  = 2
+	four = 4
+
+	afterV11, afterV12 = 11, 12
+	busyUntil          = 100
+
+	eventA = "a1"
+	eventB = "b1"
+	eventC = "c1"
+
+	v8  = "8"
+	v9  = "9"
+	v10 = "10"
+	v11 = "11"
+	v12 = "12"
+	v13 = "13"
+	v14 = "14"
+	v15 = "15"
+	v16 = "16"
+	v20 = "20"
+
+	rowA    = "audit:" + eventA
+	row20   = newUID + "@" + v20
+	rowGone = objUID + "@deleted"
+
+	// In steps of a scenario, whose writes are seen one second apart: a request between the first and the second write, or
+	// the second and the third, one the first write may still have come from, and one it cannot.
+	perMinute   = int(time.Minute / step)
+	secondWrite = 12
+	thirdWrite  = 23
+	beforeSkew  = 5
+	afterSkew   = 40
 )
 
 var (
@@ -38,7 +77,6 @@ var (
 
 type scenario struct {
 	name     string
-	skip     string
 	resource string
 	// listed puts the object at version 10 in the first list.
 	listed      bool
@@ -51,67 +89,145 @@ type scenario struct {
 }
 
 type want struct {
-	row, outcome, author, via, basis, note string
-	candidates                             []string
+	row, outcome, author, via, requester, basis, note string
+	candidates                                        []string
 }
 
 type result struct {
 	verdicts map[string]model.Verdict
 	gaps     []model.Gap
 	counts   int
+	// told is every outcome in the order it was written, also those amended later.
+	told []string
 }
 
 type option func(*model.Event)
 
-func run(c scenario) result {
+// pace is how the exporter ticks: next gives each step, late delivers the audit events only after the first one, and
+// lateWatch the writes, each before a tick of its own, while the audit input is far ahead of them.
+type pace struct {
+	next      func() time.Duration
+	late      bool
+	lateWatch bool
+	restarts  restarts
+}
+
+type bench struct {
+	engine   *pairing.Engine
+	resource string
+	seqs     map[string]uint64
+	out      []model.Entry
+	disk     disk
+	// watching are the producers that go on after the scenario, the first one if there are none.
+	watching []string
+}
+
+func newBench(opts pairing.Options, resource string, objects ...releases.Object) *bench {
+	b := &bench{engine: pairing.New(opts, t0), resource: resource, seqs: map[string]uint64{}}
+	b.record(&releases.Record{Kind: releases.KindScope, At: t0, Scope: &releases.Scope{Resources: []string{resource}}}, true)
+	b.record(&releases.Record{Kind: releases.KindOpen, At: t0, Reason: releases.OpenStart, Last: true, Objects: objects}, true)
+	b.tick(t0)
+	return b
+}
+
+func (b *bench) record(r *releases.Record, ledger bool) { b.recordOf(producer, r, ledger) }
+
+func (b *bench) recordOf(name string, r *releases.Record, ledger bool) {
+	b.seqs[name]++
+	r.Producer, r.Seq, r.Resource, r.Namespace = name, b.seqs[name], b.resource, namespace
+	b.take(input{record: r, stored: ledger && r.Kind != releases.KindProgress})
+}
+
+func (b *bench) write(w releases.Write, at time.Time) {
+	b.record(&releases.Record{Kind: releases.KindWrite, At: at, Write: &w}, !w.StatusOnly)
+}
+
+func (b *bench) feed(events ...model.Event) {
+	for i := range events {
+		events[i].Resource = b.resource
+		b.take(input{event: &events[i], stored: events[i].Subresource != model.SubStatus})
+	}
+}
+
+// beat is an event elsewhere: it tells the engine how far its audit input has come.
+func (b *bench) beat(at time.Time) {
+	b.take(input{event: &model.Event{ID: "heartbeat " + at.String(), Input: model.InputWebhook, Verb: model.VerbPatch, Code: http.StatusOK, User: bob,
+		Resource: b.resource, Namespace: elsewhere, Name: objName, Received: at, Stage: at}})
+}
+
+// progress is what a producer tells every 30 seconds: how far its watch has come.
+func (b *bench) progress(at time.Time) {
+	b.record(&releases.Record{Kind: releases.KindProgress, At: at,
+		Through: []releases.StreamPos{{Resource: b.resource, Namespace: namespace, Through: at}}}, true)
+}
+
+// move brings both inputs up to a time.
+func (b *bench) move(at time.Time) {
+	b.beat(at)
+	b.progress(at)
+}
+
+func (b *bench) tick(now time.Time) {
+	out := b.engine.Tick(now)
+	b.out = append(b.out, out...)
+	b.disk.save(b.engine, out)
+	b.restart(now)
+}
+
+func everyMinute() time.Duration { return time.Minute }
+
+func run(c scenario) result { return runAt(c, pace{next: everyMinute}) }
+
+func runAt(c scenario, p pace) result { return collect(playAt(c, p).out) }
+
+func playAt(c scenario, p pace) *bench {
 	resource := c.resource
 	if resource == "" {
 		resource = configMap
 	}
-	e := pairing.New(pairing.Defaults(true), t0)
-	var seq uint64
-	record := func(r *releases.Record, ledger bool) {
-		seq++
-		r.Producer, r.Seq, r.Resource, r.Namespace = producer, seq, resource, namespace
-		if ledger {
-			e.Record(r, seq)
-			return
-		}
-		e.Record(r, 0)
-	}
-	record(&releases.Record{Kind: releases.KindScope, At: t0, Scope: &releases.Scope{Resources: []string{resource}}}, true)
-	opened := &releases.Record{Kind: releases.KindOpen, At: t0, Reason: releases.OpenStart, Last: true}
+	var objects []releases.Object
 	if c.listed {
-		opened.Objects = []releases.Object{{Name: objName, UID: objUID, Version: "10", Terminating: c.terminating}}
+		objects = []releases.Object{{Name: objName, UID: objUID, Version: v10, Terminating: c.terminating}}
 	}
-	record(opened, true)
-	e.Tick(t0)
-	// An event elsewhere tells the engine its audit input works.
-	e.Event(&model.Event{ID: "heartbeat", Input: model.InputWebhook, Verb: model.VerbPatch, Code: 200, User: bob,
-		Resource: resource, Namespace: "elsewhere", Name: objName, Received: base, Stage: base}, true)
-	feed := func() {
-		for i := range c.events {
-			c.events[i].Resource = resource
-			e.Event(&c.events[i], true)
-		}
+	b := newBench(pairing.Defaults(true), resource, objects...)
+	b.disk.restarts = p.restarts
+	b.beat(base)
+	if c.eventsFirst && !p.late {
+		b.feed(c.events...)
 	}
-	if c.eventsFirst {
-		feed()
+	if !p.lateWatch {
+		b.deliver(c.writes, func() {})
 	}
-	for i := range c.writes {
-		w := c.writes[i]
-		at := base.Add(time.Second * time.Duration(i+one))
-		record(&releases.Record{Kind: releases.KindWrite, At: at, Write: &w}, !w.StatusOnly)
+	if !c.eventsFirst && !p.late {
+		b.feed(c.events...)
 	}
-	if !c.eventsFirst {
-		feed()
+	now := t0.Add(p.next())
+	if p.late {
+		b.tick(now)
+		b.feed(c.events...)
 	}
-	// The exporter ticks often: each write is judged soon after the watch and audit deadlines pass.
-	var out []model.Entry
-	for now := t0; !now.After(hoursClosed); now = now.Add(time.Minute) {
-		out = append(out, e.Tick(now)...)
+	if p.lateWatch {
+		b.beat(now)
+		b.tick(now)
+		b.deliver(c.writes, func() { b.tick(now) })
 	}
-	return collect(out)
+	// The exporter ticks on until the hour of the writes is closed, with audit events of others still coming in.
+	end := now.Add(hoursClosed.Sub(t0))
+	for ; now.Before(end); now = now.Add(p.next()) {
+		b.move(now)
+		b.tick(now)
+	}
+	b.move(end)
+	b.tick(end)
+	b.rest(end)
+	return b
+}
+
+func (b *bench) deliver(writes []releases.Write, then func()) {
+	for i := range writes {
+		b.write(writes[i], base.Add(time.Second*time.Duration(i+one)))
+		then()
+	}
 }
 
 func collect(out []model.Entry) result {
@@ -119,19 +235,29 @@ func collect(out []model.Entry) result {
 	for _, entry := range out {
 		switch entry.Type {
 		case model.EntryVerdict, model.EntryAmend:
-			r.verdicts[entry.Verdict.Row] = *entry.Verdict
+			r.verdicts[shown(entry.Verdict.Row)] = *entry.Verdict
+			r.told = append(r.told, entry.Verdict.Outcome)
 		case model.EntryGap:
 			r.gaps = append(r.gaps, *entry.Gap)
 		case model.EntryCount:
 			r.counts += entry.Count.Writes
+		default:
 		}
 	}
 	return r
 }
 
+// shown leaves out of the row of an audit event what tells it from another one with the same audit ID.
+func shown(row string) string {
+	if audit, _, ok := strings.Cut(row, "@"); ok && strings.HasPrefix(row, "audit:") {
+		return audit
+	}
+	return row
+}
+
 func check(t *testing.T, got result, c scenario) {
 	t.Helper()
-	if len(got.gaps) > 0 {
+	if len(got.gaps) > none {
 		t.Errorf("unexpected stream gaps: %+v", got.gaps)
 	}
 	if got.counts != c.counts {
@@ -155,6 +281,9 @@ func matches(t *testing.T, v model.Verdict, w want) {
 	if v.Outcome != w.outcome || v.Author != w.author || v.Via != w.via {
 		t.Errorf("row %s: outcome/author/via = %s/%q/%q, want %s/%q/%q", w.row, v.Outcome, v.Author, v.Via, w.outcome, w.author, w.via)
 	}
+	if v.Requester != w.requester {
+		t.Errorf("row %s: requester = %q, want %q", w.row, v.Requester, w.requester)
+	}
 	if w.basis != "" && v.Basis != w.basis {
 		t.Errorf("row %s: basis = %s, want %s", w.row, v.Basis, w.basis)
 	}
@@ -168,7 +297,7 @@ func matches(t *testing.T, v model.Verdict, w want) {
 
 func ev(id, user, verb string, opts ...option) model.Event {
 	in := model.Event{
-		ID: id, Input: model.InputWebhook, Verb: verb, Code: 200, User: user, Manager: manager,
+		ID: id, Input: model.InputWebhook, Verb: verb, Code: http.StatusOK, User: user, Manager: manager,
 		Resource: configMap, Namespace: namespace, Name: objName, Received: base, Stage: base.Add(2 * step),
 	}
 	for _, o := range opts {
@@ -178,7 +307,7 @@ func ev(id, user, verb string, opts ...option) model.Event {
 }
 
 func code(c int) option            { return func(in *model.Event) { in.Code = c } }
-func named(name string) option     { return func(in *model.Event) { in.Name = name } }
+func nameless() option             { return func(in *model.Event) { in.Name = "" } }
 func client(version string) option { return func(in *model.Event) { in.ObjectVersion = version } }
 func via(user string) option       { return func(in *model.Event) { in.Via = user } }
 func sub(s string) option          { return func(in *model.Event) { in.Subresource = s } }
@@ -206,12 +335,12 @@ func digits(d ...byte) option {
 	return func(in *model.Event) { in.Policy.Retried, in.Policy.Digits = true, d }
 }
 
-func items(uid, version string) option {
-	return func(in *model.Event) { in.Items = []model.Item{{Name: objName, UID: uid, Version: version}} }
+func items(version string) option {
+	return func(in *model.Event) { in.Items = []model.Item{{Name: objName, UID: objUID, Version: version}} }
 }
 
-func bumped(name, subresource string) releases.Manager {
-	return releases.Manager{Name: name, Operation: "Update", Subresource: subresource, Time: base, Bumped: true}
+func bumped(subresource string) releases.Manager {
+	return releases.Manager{Name: manager, Operation: "Update", Subresource: subresource, Time: base, Bumped: true}
 }
 
 func modified(previous, version string, managers ...releases.Manager) releases.Write {
@@ -222,8 +351,8 @@ func created(uid, version string) releases.Write {
 	return releases.Write{Name: objName, UID: uid, Version: version, Event: releases.EventAdded}
 }
 
-func deleted(previous, version string) releases.Write {
-	return releases.Write{Name: objName, UID: objUID, Version: version, Previous: previous, Event: releases.EventDeleted}
+func deleted(previous string) releases.Write {
+	return releases.Write{Name: objName, UID: objUID, Version: v12, Previous: previous, Event: releases.EventDeleted}
 }
 
-func recreated() releases.Write { return created(newUID, "20") }
+func recreated() releases.Write { return created(newUID, v20) }

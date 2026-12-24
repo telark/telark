@@ -18,6 +18,8 @@ var featureFlags = []struct {
 }{
 	{constants.EnvProtectionPlansEnabled, "PROTECTION_PLANS_ENABLED", config.ProtectionPlansEnabled},
 	{constants.EnvRBACEnabled, "RBAC_ENABLED", config.RBACEnabled},
+	{constants.EnvReleasesEnabled, "RELEASES_ENABLED", config.ReleasesEnabled},
+	{constants.EnvReleasesStoreValues, "RELEASES_STORE_FIELD_VALUES", config.ReleaseValuesStored},
 }
 
 func TestFeatureFlagsReadTrueOrFalse(t *testing.T) {
@@ -56,6 +58,30 @@ func TestFeatureFlagsRefuseAMissingVariable(t *testing.T) {
 		}
 		if _, err := flag.read(); err == nil {
 			t.Fatalf("a missing %s was accepted", flag.name)
+		}
+	}
+}
+
+func TestReleaseHiding(t *testing.T) {
+	const names, patterns = "RELEASES_HIDDEN_NAMES", "RELEASES_HIDDEN_PATTERNS"
+	for _, tc := range []struct{ names, patterns, want string }{
+		{"", "", ""},
+		{`["license"]`, `["^\\\u0024$"]`, ""},
+		{`license`, "", names + " must be a JSON list of texts"},
+		{`[]`, `{"a":1}`, patterns + " must be a JSON list of texts"},
+		{`[]`, `["a","("]`, "features.releases.hiddenPatterns[1] must be a Go regular expression of 1 to 256 characters"},
+	} {
+		t.Setenv(names, tc.names)
+		t.Setenv(patterns, tc.patterns)
+		got, err := config.ReleaseHiding()
+		if tc.want == "" {
+			if err != nil || got == nil {
+				t.Errorf("%s %s: got %v, %v", tc.names, tc.patterns, got, err)
+			}
+			continue
+		}
+		if got != nil || err == nil || err.Error() != tc.want {
+			t.Errorf("%s %s: got %v, want %q", tc.names, tc.patterns, err, tc.want)
 		}
 	}
 }

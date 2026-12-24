@@ -2,7 +2,7 @@
 Two policies because one holds at most 20 audit annotations. The API server prefixes each annotation with the policy's
 name, which the exporter matches (internal/releases/ingest), so the names don't follow app.name.
 */}}
-{{- if and .Values.features.releases.enabled .Values.releases.pairingPolicy.enabled }}
+{{- if and .Values.features.releases.enabled .Values.features.releases.pairingPolicy.enabled }}
 {{- $group := include "telark.apiGroup" . }}
 {{- range $name, $positions := dict "pairing" (list 0 1 2 3) "pairing-digits" (list 4 5 6 7 8) }}
 ---

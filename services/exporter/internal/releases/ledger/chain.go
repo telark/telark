@@ -32,9 +32,10 @@ func encode(prev head, now time.Time, entries []model.Entry) (batch, error) {
 			return batch{}, err
 		}
 		at = head{Seq: e.Seq, Hash: lineHash(at.Hash, body)}
+		before := len(b.data)
 		b.data = append(b.data, at.Hash+space...)
 		b.data = append(append(b.data, body...), newline)
-		b.lines = append(b.lines, at)
+		b.lines, b.entries, b.sizes = append(b.lines, at), append(b.entries, e), append(b.sizes, int64(len(b.data)-before))
 	}
 	return b, nil
 }
@@ -105,8 +106,9 @@ func parseLine(at head, raw []byte) (model.Entry, string, error) {
 	if hash != string(sum) {
 		return e, hash, errHash
 	}
-	if err := json.Unmarshal(body, &e); err != nil {
-		return e, hash, err
+	// The error of the decoder could quote the line.
+	if json.Unmarshal(body, &e) != nil {
+		return e, hash, errFormat
 	}
 	if e.Seq != at.Seq+one {
 		return e, hash, errSeq
@@ -118,7 +120,8 @@ func after(h head) manifest {
 	return manifest{First: h.Seq + one, Last: h.Seq, Prev: h.Hash, Hash: h.Hash}
 }
 
-func (m *manifest) add(line head, at time.Time) {
+func (m *manifest) add(line head, e *model.Entry) {
+	at := e.At
 	if m.Count == none {
 		m.From, m.To = at, at
 	}
@@ -130,6 +133,16 @@ func (m *manifest) add(line head, at time.Time) {
 	}
 	m.Last, m.Hash = line.Seq, line.Hash
 	m.Count++
+	if e.Record != nil {
+		m.Epoch = max(m.Epoch, e.Record.Epoch)
+	}
+	if e.Erase != nil {
+		m.erase(e.Erase.Markers)
+	}
+	if e.Prune != nil {
+		m.Pruned = e.Prune.LastSeq
+		m.erase(e.Prune.Markers)
+	}
 }
 
 func (m *manifest) start() head {
@@ -138,4 +151,26 @@ func (m *manifest) start() head {
 
 func (m *manifest) end() head {
 	return head{Seq: m.Last, Hash: m.Hash}
+}
+
+// end is where the next segment starts: behind what is lost, for a damaged one.
+func (s *segment) end() head {
+	if s.damage != nil {
+		return s.damage.Next
+	}
+	return s.meta.end()
+}
+
+func (s *segment) from() time.Time {
+	if s.damage != nil && s.meta.Count == none {
+		return s.damage.Start
+	}
+	return s.meta.From
+}
+
+func (s *segment) to() time.Time {
+	if s.damage != nil {
+		return s.damage.End
+	}
+	return s.meta.To
 }

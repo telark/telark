@@ -10,11 +10,11 @@ import (
 	"strings"
 
 	"github.com/telark/telark/cmd/telark/internal/constants"
+	"github.com/telark/telark/cmd/telark/internal/kube"
 	"github.com/telark/telark/cmd/telark/internal/output"
 	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/api/resources/authrequest"
 	"golang.org/x/crypto/nacl/box"
-	authenticationv1 "k8s.io/api/authentication/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/fields"
@@ -38,11 +38,10 @@ func (o *options) enroll(ctx context.Context, stdin io.Reader, w io.Writer) erro
 	if err != nil {
 		return err
 	}
-	review, err := core.AuthenticationV1().SelfSubjectReviews().Create(ctx, &authenticationv1.SelfSubjectReview{}, metav1.CreateOptions{})
+	username, err := kube.Username(ctx, core)
 	if err != nil {
-		return fmt.Errorf(constants.ErrWhoAmI, err)
+		return err
 	}
-	username := review.Status.UserInfo.Username
 	// crypto/rand never fails since Go 1.24, so neither does the key.
 	public, private, _ := box.GenerateKey(rand.Reader)
 	requests := objects.Resource(requestsResource).Namespace(o.kube.Namespace)

@@ -13,6 +13,7 @@ import (
 	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 	kcoreinformers "github.com/telark/telark/internal/kcore/informers"
 	"github.com/telark/telark/internal/kcore/k8sclient"
+	"github.com/telark/telark/internal/releases/recorder"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -36,6 +37,8 @@ type Manager struct {
 	informers           map[string]cache.SharedIndexInformer
 	nsRunMu             sync.Mutex
 	nsCancels           map[string]context.CancelFunc
+	nsCreated           map[string]time.Time
+	recorder            *recorder.Recorder
 	watchGVRs           []schema.GroupVersionResource
 	coalesce            *coalescer
 	getStoredApp        func(string) (*applicationmodel.Application, error)
@@ -102,6 +105,7 @@ func (m *Manager) run(ctx context.Context) {
 		return
 	}
 	m.watchGVRs = gvrs
+	m.startRecorder(ctx)
 	go m.watchLeaderResume(ctx)
 	nsTick := time.NewTicker(time.Duration(constants.TelarkConfigExcludedPollSec) * time.Second)
 	defer nsTick.Stop()

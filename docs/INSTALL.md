@@ -56,7 +56,7 @@ Install with `telark install -f values.yaml` or `helm install … -f values.yaml
 
 ### A cluster that already runs Kyverno
 
-Without Kyverno, protection plans run recording only: they record changes but block none. Telark enforces through your Kyverno, or `kyverno.enabled=true` installs the bundled v1.20.0 (refused by `telark install` while another runs). Yours must:
+`features.protectionPlans.enabled=true` also installs the bundled Kyverno v1.20.0. Where another Kyverno runs, set `kyverno.enabled=false` so plans enforce through yours: two overwrite each other's webhooks, so `telark install`, `helm install` and `helm upgrade` refuse the second one. `helm template` and Argo CD can't see the cluster and render it. With `false` and no Kyverno, plans run recording only: they record changes but block none. Yours must:
 
 - be 1.18 or later and serve the `policies.kyverno.io` CRDs, or active plans read Degraded;
 - keep `PolicyViolation` Events (default `omitEvents`), the source of admission decisions.
@@ -219,7 +219,7 @@ Or with the CLI, which removes the services, the bundled Kyverno with its webhoo
 telark uninstall
 ```
 
-Data stays for a reinstall: CRDs and custom resources, the signing-key, Valkey and OIDC Secrets, and the exporter, Valkey and Ollama volumes. With your own Kyverno, also delete the plan policies, which keep enforcing:
+Data stays for a reinstall: CRDs and custom resources, the signing-key, [release-key](CONFIGURATION.md#release-keys), [audit-token](CONFIGURATION.md#releases), Valkey and OIDC Secrets, and the exporter, Valkey and Ollama volumes. With your own Kyverno, also delete the plan policies, which keep enforcing:
 
 ```sh
 kubectl delete namespacedvalidatingpolicies.policies.kyverno.io -A -l telark.io/protection-plan

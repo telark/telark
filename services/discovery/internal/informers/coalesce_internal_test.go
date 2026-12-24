@@ -1,22 +1,30 @@
 package informers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 	restshared "github.com/telark/telark/internal/api/clients/shared"
+	"github.com/telark/telark/internal/api/logger"
 	applicationmodel "github.com/telark/telark/internal/api/resources/application"
+	kinformers "github.com/telark/telark/internal/kcore/informers"
+	kcoreshared "github.com/telark/telark/internal/kcore/shared"
+	"github.com/telark/telark/internal/releases"
+	"github.com/telark/telark/internal/releases/recorder"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	applicationscore "github.com/telark/telark/services/discovery/internal/core/applications/core"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/manifestdiff"
@@ -30,6 +38,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/watch"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/dynamic/dynamicinformer"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/tools/cache"
@@ -1818,6 +1828,453 @@ func TestGroupingMoved(t *testing.T) {
 	} {
 		if got := groupingMoved(tc.old, tc.new); got != tc.want {
 			t.Errorf("%s: moved = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+type recordBox struct {
+	mu      sync.Mutex
+	entries []string
+	stuck   bool
+}
+
+func (b *recordBox) Send(ctx context.Context, entries []string) error {
+	if b.stuck {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.entries = append(b.entries, entries...)
+	return nil
+}
+
+func (*recordBox) Epoch(context.Context) (string, error) { return "", context.Canceled }
+
+func (b *recordBox) take(t *testing.T) []releases.Record {
+	t.Helper()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]releases.Record, constants.DefaultInitValue, len(b.entries))
+	for _, entry := range b.entries {
+		rec, err := releases.Decode(recSigningKey, entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, rec)
+	}
+	b.entries = nil
+	return out
+}
+
+const recSigningKey, recReplica, recNoDir = "signing-key", "replica", "/nonexistent"
+
+const (
+	recBadKey  = "plain-text"
+	recSides   = 3
+	recKeyMode = 0o600
+	recDirMode = 0o700
+)
+
+func recordingManager(ctx context.Context, to *recordBox) (*Manager, dynamic.Interface) {
+	m := newTestManager(nil)
+	m.informers = make(map[string]cache.SharedIndexInformer)
+	m.nsCancels = make(map[string]context.CancelFunc)
+	m.cfg.LeaderFn = func(context.Context) bool { return false }
+	lists := make(map[schema.GroupVersionResource]string)
+	for _, gvr := range kcoreshared.AppGVRs() {
+		m.watchGVRs = append(m.watchGVRs, gvr)
+		lists[gvr] = kcoreshared.ResourceKind(gvr.Resource) + "List"
+	}
+	if to != nil {
+		m.cfg.Releases = &Recording{Replica: recReplica, SigningKey: recSigningKey, HashKeyDir: recNoDir, ValueKeyDir: recNoDir, To: to}
+	}
+	m.startRecorder(ctx)
+	return m, dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists)
+}
+
+func recObject(gvr schema.GroupVersionResource, version string) *unstructured.Unstructured {
+	u := idxObject(kcoreshared.ResourceKind(gvr.Resource), idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	u.SetAPIVersion(gvr.GroupVersion().String())
+	u.SetResourceVersion(version)
+	return u
+}
+
+func recExpectWrites(ctx context.Context, t *testing.T, m *Manager, client dynamic.Interface, to *recordBox, scope *releases.Scope) {
+	t.Helper()
+	for _, gvr := range m.watchGVRs {
+		objects := client.Resource(gvr).Namespace(idxNeighborNS)
+		if _, err := objects.Create(ctx, recObject(gvr, "2"), metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		got := to.take(t)
+		if len(got) != constants.DefaultAddValue {
+			t.Fatalf("%s: recorded %+v, want one write", gvr.Resource, got)
+		}
+		rec := got[constants.DefaultInitValue]
+		if rec.Write == nil || !slices.Equal(rec.Write.Apps, []string{idxNeighborApp}) {
+			t.Fatalf("recorded %+v, want a write of %s", rec, idxNeighborApp)
+		}
+		if name := (schema.GroupResource{Group: rec.Group, Resource: rec.Resource}).String(); !slices.Contains(scope.Resources, name) {
+			t.Errorf("%s is recorded, but the scope is %v", name, scope.Resources)
+		}
+	}
+}
+
+func recExpectClosed(ctx context.Context, t *testing.T, m *Manager, client dynamic.Interface, to *recordBox) {
+	t.Helper()
+	m.watchNamespaces(ctx, client, constants.DefaultInitValue, map[string]time.Time{})
+	synctest.Wait()
+	closed := to.take(t)
+	for _, rec := range closed {
+		if rec.Kind != releases.KindClose {
+			t.Errorf("recorded %s after the namespace went", rec.Kind)
+		}
+	}
+	if len(closed) != len(m.watchGVRs) {
+		t.Errorf("%d streams closed, want %d", len(closed), len(m.watchGVRs))
+	}
+}
+
+// Every kind discovery watches is recorded under a name the scope lists, as the exporter compares them. A namespace that
+// goes closes its streams, and the bubble fails on a goroutine that outlives the end.
+func TestInformersAreRecorded(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		to := &recordBox{}
+		m, client := recordingManager(ctx, to)
+		created := time.Now().Add(time.Second)
+		m.watchNamespaces(ctx, client, constants.DefaultInitValue, map[string]time.Time{idxNeighborNS: created})
+		synctest.Wait()
+		recs := to.take(t)
+		scope := recs[0].Scope
+		if scope == nil || !slices.Contains(scope.Resources, "deployments.apps") || !slices.Contains(scope.Excluded, idxExcludedNS) {
+			t.Fatalf("first record %+v, want the scope", recs[0])
+		}
+		if len(recs) != 1+len(m.watchGVRs) || len(scope.Resources) != len(m.watchGVRs) {
+			t.Fatalf("%d records and %d kinds in scope, want a list of each of %d kinds", len(recs), len(scope.Resources), len(m.watchGVRs))
+		}
+		for _, rec := range recs[1:] {
+			if rec.Reason != releases.OpenNamespace || !rec.Since.Equal(created) {
+				t.Errorf("%s opened as %q since %s", rec.Resource, rec.Reason, rec.Since)
+			}
+		}
+		recExpectWrites(ctx, t, m, client, to, scope)
+		recExpectClosed(ctx, t, m, client, to)
+		cancel()
+	})
+}
+
+// With a send that never returns, and with releases off, the informers hold what the cluster holds.
+func TestInformersDoNotDependOnTheRecorder(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	for name, to := range map[string]*recordBox{"stuck": {stuck: true}, "off": nil} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				m, client := recordingManager(ctx, to)
+				if (m.recorder == nil) != (to == nil) {
+					t.Fatalf("recorder %v", m.recorder)
+				}
+				m.watchNamespaces(ctx, client, constants.DefaultInitValue, map[string]time.Time{idxNeighborNS: {}})
+				synctest.Wait()
+				gvr := m.watchGVRs[constants.DefaultInitValue]
+				objects := client.Resource(gvr).Namespace(idxNeighborNS)
+				if _, err := objects.Create(ctx, recObject(gvr, "1"), metav1.CreateOptions{}); err != nil {
+					t.Fatal(err)
+				}
+				for i := range 500 {
+					if _, err := objects.Update(ctx, recObject(gvr, strconv.Itoa(i+2)), metav1.UpdateOptions{}); err != nil {
+						t.Fatal(err)
+					}
+					synctest.Wait()
+				}
+				obj, ok, _ := m.informers[informerIndexKey(idxNeighborNS, gvr)].GetStore().GetByKey(idxNeighborNS + "/" + idxNeighborApp)
+				if held, isObject := obj.(*unstructured.Unstructured); !ok || !isObject || held.GetResourceVersion() != "501" {
+					t.Errorf("the informer holds %v", obj)
+				}
+				cancel()
+			})
+		})
+	}
+}
+
+func TestRecordedAppsSeeAnObjectBeforeTheHandlersDo(t *testing.T) {
+	useCluster(t)
+	m := Global()
+	known, fresh := skewObjects(idxOtherNS)[constants.DefaultInitValue], idxObject(testKindDeployment, idxOtherNS, idxThirdApp, idxThirdApp)
+	for _, tc := range []struct {
+		obj  *unstructured.Unstructured
+		want []string
+	}{{known, []string{idxApp}}, {fresh, []string{idxThirdApp}}, {&unstructured.Unstructured{}, nil}} {
+		if got := m.recordedApps(t.Context(), tc.obj); !slices.Equal(got, tc.want) {
+			t.Errorf("%s is in %v, want %v", tc.obj.GetName(), got, tc.want)
+		}
+	}
+}
+
+func TestNewRecordingNeedsTheSigningKey(t *testing.T) {
+	hiding := &releases.Hiding{}
+	t.Setenv("TELARK_EVENTS_SIGNING_KEY", "")
+	const want = "[releases] nothing is recorded: TELARK_EVENTS_SIGNING_KEY is not set"
+	if got, err := NewRecording(nil, recReplica, hiding, true); got != nil || err == nil || err.Error() != want {
+		t.Errorf("got %+v, %v, want %q", got, err, want)
+	}
+	t.Setenv("TELARK_EVENTS_SIGNING_KEY", recSigningKey)
+	for _, store := range []bool{true, false} {
+		got, err := NewRecording(nil, recReplica, hiding, store)
+		if err != nil || got.SigningKey != recSigningKey || got.Replica != recReplica || got.ValuesOff == store || got.Hiding != hiding ||
+			got.HashKeyDir != "/etc/telark/release-keys/fingerprint" || got.ValueKeyDir != "/etc/telark/release-keys/value" {
+			t.Errorf("got %+v, %v", got, err)
+		}
+	}
+}
+
+func recWriteKey(t *testing.T, dir, name, text string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(text), recKeyMode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRecordingKeys(t *testing.T) {
+	hash, value := releases.NewKey(), releases.NewKey()
+	for name, tc := range map[string]struct {
+		hash, value, previous string
+		badDir                string
+		want                  error
+		inValue, hasHash      bool
+	}{
+		"nothing yet":           {want: releases.ErrNoKey},
+		"only the hashing key":  {hash: hash, want: releases.ErrNoKey, inValue: true, hasHash: true},
+		"only the value key":    {value: value, want: releases.ErrNoKey},
+		"a wrong hashing key":   {hash: recBadKey, value: value, want: releases.ErrKeyFormat},
+		"a wrong value key":     {hash: hash, value: recBadKey, want: releases.ErrKeyFormat, inValue: true, hasHash: true},
+		"a wrong old value key": {hash: hash, value: value, previous: recBadKey, want: releases.ErrKeyFormat, inValue: true, hasHash: true},
+		"one key for both":      {hash: hash, value: hash, want: releases.ErrKeyShared, inValue: true, hasHash: true},
+		"both":                  {hash: hash + "\n", value: value + "\n", hasHash: true},
+	} {
+		rec := &Recording{SigningKey: recSigningKey, HashKeyDir: t.TempDir(), ValueKeyDir: t.TempDir()}
+		for _, f := range []struct{ dir, file, text string }{
+			{rec.HashKeyDir, releases.KeyFileCurrent, tc.hash}, {rec.ValueKeyDir, releases.KeyFileCurrent, tc.value},
+			{rec.ValueKeyDir, releases.KeyFilePrevious, tc.previous},
+		} {
+			if f.text != "" {
+				recWriteKey(t, f.dir, f.file, f.text)
+			}
+		}
+		got, hashErr, valueErr := rec.next(&keySet{})
+		err := cmp.Or(hashErr, valueErr)
+		if (got.hash != nil) != tc.hasHash || (got.values != nil) != (tc.want == nil) || !errors.Is(err, tc.want) {
+			t.Errorf("%s: got a hashing key %v, a value key %v, %v", name, got.hash != nil, got.values != nil, err)
+		}
+		dir := rec.HashKeyDir
+		if tc.inValue {
+			dir = rec.ValueKeyDir
+		}
+		if tc.want != nil && err.Error() != "[releases] changes are recorded without their values, "+dir+": "+tc.want.Error() {
+			t.Errorf("%s: told %v", name, err)
+		}
+	}
+}
+
+func TestRecordingKeysThatCannotBeRead(t *testing.T) {
+	for _, inValue := range []bool{false, true} {
+		rec := &Recording{SigningKey: recSigningKey, HashKeyDir: t.TempDir(), ValueKeyDir: t.TempDir()}
+		dir := rec.HashKeyDir
+		if inValue {
+			recWriteKey(t, dir, releases.KeyFileCurrent, releases.NewKey())
+			dir = rec.ValueKeyDir
+		}
+		if err := os.Mkdir(filepath.Join(dir, releases.KeyFileCurrent), recDirMode); err != nil {
+			t.Fatal(err)
+		}
+		got, hashErr, valueErr := rec.next(&keySet{})
+		err := cmp.Or(hashErr, valueErr)
+		if (got.hash != nil) != inValue || got.values != nil || err == nil || !strings.Contains(err.Error(), dir) {
+			t.Errorf("value key %v: got %v, %v, %v", inValue, got.hash != nil, got.values != nil, err)
+		}
+	}
+}
+
+// recKeys is a running discovery with both keys, one config map listed, and the two directories it looks at.
+type recKeys struct {
+	t       *testing.T
+	m       *Manager
+	to      *recordBox
+	version int
+}
+
+var recMaps = kinformers.Stream{Resource: schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}, Namespace: idxNeighborNS}
+
+func newRecKeys(t *testing.T, hash, value string) *recKeys {
+	t.Helper()
+	r := &recKeys{t: t, m: newTestManager(nil), to: &recordBox{}}
+	r.m.nsCreated = map[string]time.Time{}
+	r.m.cfg.Releases = &Recording{SigningKey: recSigningKey, HashKeyDir: t.TempDir(), ValueKeyDir: t.TempDir(), To: r.to}
+	r.put(hash, value, "")
+	r.m.startRecorder(t.Context())
+	r.m.recorder.Scope(releases.Scope{Resources: []string{"configmaps"}}, time.Now())
+	r.m.recorder.Listed(recMaps, []*unstructured.Unstructured{r.object()}, strconv.Itoa(r.version), time.Now())
+	r.sent()
+	return r
+}
+
+func (r *recKeys) put(hash, value, previous string) {
+	r.t.Helper()
+	recWriteKey(r.t, r.m.cfg.Releases.HashKeyDir, releases.KeyFileCurrent, hash)
+	recWriteKey(r.t, r.m.cfg.Releases.ValueKeyDir, releases.KeyFileCurrent, value)
+	recWriteKey(r.t, r.m.cfg.Releases.ValueKeyDir, releases.KeyFilePrevious, previous)
+}
+
+func (r *recKeys) object() *unstructured.Unstructured {
+	version := strconv.Itoa(r.version)
+	u := &unstructured.Unstructured{Object: map[string]any{
+		testKeyAPIVersion: recMaps.Resource.Version, testKeyKind: "ConfigMap", "data": map[string]any{"mode": "text " + version, "same": "text"},
+	}}
+	u.SetName(idxNeighborApp)
+	u.SetNamespace(idxNeighborNS)
+	u.SetUID("uid")
+	u.SetResourceVersion(version)
+	return u
+}
+
+func (r *recKeys) sent() []releases.Record {
+	r.t.Helper()
+	synctest.Wait()
+	return r.to.take(r.t)
+}
+
+// expect lets discovery look again, records one more write of the one field and checks which keys made it.
+func (r *recKeys) expect(step, hash, value string) {
+	r.t.Helper()
+	time.Sleep(constants.ReleaseKeysInterval)
+	synctest.Wait()
+	r.version++
+	r.m.recorder.Event(recMaps, watch.Modified, r.object(), time.Now())
+	recs := r.sent()
+	recCheckKeys(r.t, step, &recs[len(recs)-constants.DefaultAddValue], hash, value)
+}
+
+// recCheckKeys wants the change of the one field alone, its hidden path, fingerprint key and values all from one set of keys.
+func recCheckKeys(t *testing.T, step string, rec *releases.Record, hash, value string) {
+	t.Helper()
+	hashKey, err := releases.LoadHashKey(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := releases.LoadKeys(value, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Write == nil || len(rec.Write.Changes) != constants.DefaultAddValue {
+		t.Fatalf("%s: recorded %+v, want the change of one field", step, rec)
+	}
+	path := rec.Write.Changes[constants.DefaultInitValue].Path
+	if want := "data." + releases.HideKey(hashKey, "mode"); rec.HashKeyID != releases.HashKeyID(hashKey) || path != want {
+		t.Errorf("%s: got %s under the key %s, want %s", step, path, rec.HashKeyID, want)
+	}
+	sealed := rec.Sealed()
+	if len(sealed) != recSides {
+		t.Errorf("%s: %d values, want the old, the new and the name", step, len(sealed))
+	}
+	for i := range sealed {
+		if _, err := keys.Open(&sealed[i]); err != nil {
+			t.Errorf("%s: the %s side: %v", step, sealed[i].Side, err)
+		}
+	}
+}
+
+func TestChangedKeysAreTakenOverWhileRunning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hash, hash2 := releases.NewKey(), releases.NewKey()
+		value, value2, value3 := releases.NewKey(), releases.NewKey(), releases.NewKey()
+		r := newRecKeys(t, hash, value)
+		r.expect("as started", hash, value)
+		r.put(hash, value2, "")
+		r.expect("value key replaced", hash, value2)
+		r.put(hash, value3, value2)
+		r.expect("value key rotated", hash, value3)
+		r.put(hash2, value3, value2)
+		r.expect("hashing key replaced", hash2, value3)
+		r.put(hash, value, "")
+		r.expect("both restored", hash, value)
+	})
+}
+
+func TestUnusableFilesLeaveTheKeysInUse(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hash, value, hash2, value2 := releases.NewKey(), releases.NewKey(), releases.NewKey(), releases.NewKey()
+		r := newRecKeys(t, hash, value)
+		for _, bad := range []string{"", recBadKey, hash2[:len(hash2)/2]} {
+			r.put(bad, bad, "")
+			r.expect("both unusable", hash, value)
+			r.put(bad, value2, "")
+			r.expect("only the value key usable", hash, value2)
+			r.put(hash2, bad, "")
+			r.expect("only the hashing key usable", hash2, value2)
+			r.put(hash, value, bad+" "+recBadKey)
+			r.expect("a wrong old value key", hash, value2)
+			r.put(hash, value, "")
+			r.expect("restored", hash, value)
+		}
+		r.put(value, recBadKey, "")
+		r.expect("the value key in use as hashing key", hash, value)
+		r.put(value, hash, "")
+		r.expect("the two exchanged", value, hash)
+	})
+}
+
+// The exporter fills the Secrets after discovery started, and the kubelet then updates the files.
+func TestKeysThatComeLaterAreInstalled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hash, value := releases.NewKey(), releases.NewKey()
+		r := newRecKeys(t, "", "")
+		r.put(hash, "", "")
+		time.Sleep(constants.ReleaseKeysInterval)
+		synctest.Wait()
+		r.put(hash, value, "")
+		r.expect("both there", hash, value)
+	})
+}
+
+// Each reason is told once per directory, unchanged files say nothing, and no line holds a key.
+func TestKeyProblemsAreToldOnce(t *testing.T) {
+	hash, value := releases.NewKey(), releases.NewKey()
+	rec := &Recording{SigningKey: recSigningKey, HashKeyDir: t.TempDir(), ValueKeyDir: t.TempDir()}
+	w := &keyWatch{from: rec, to: recorder.New(recorder.Options{SigningKey: recSigningKey})}
+	told := func(what, dir string, why error) string {
+		return "[releases] " + what + ", " + dir + ": " + why.Error()
+	}
+	const kept = "the key loaded before stays in use"
+	for _, step := range []struct {
+		hash, value string
+		want        []string
+	}{
+		{want: []string{told("changes are recorded without their values", rec.HashKeyDir, releases.ErrNoKey)}},
+		{hash: hash, value: value, want: []string{"[releases] keys loaded: fingerprint key "}},
+		{value: recBadKey, want: []string{
+			told(kept, rec.HashKeyDir, releases.ErrNoKey), told(kept, rec.ValueKeyDir, releases.ErrKeyFormat),
+		}},
+		{hash: hash, value: value},
+		{hash: hash, want: []string{told(kept, rec.ValueKeyDir, releases.ErrNoKey)}},
+	} {
+		recWriteKey(t, rec.HashKeyDir, releases.KeyFileCurrent, step.hash)
+		recWriteKey(t, rec.ValueKeyDir, releases.KeyFileCurrent, step.value)
+		out := testutil.CaptureStdout(t, func() {
+			w.lg = logger.NewCustomLogger("")
+			w.look()
+			w.look()
+		})
+		if strings.Count(out, "[releases]") != len(step.want) || strings.Contains(out, hash) || strings.Contains(out, value) {
+			t.Errorf("told %q, want %q", out, step.want)
+		}
+		for _, want := range step.want {
+			if !strings.Contains(out, want) {
+				t.Errorf("told %q, want %q", out, want)
+			}
 		}
 	}
 }

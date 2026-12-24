@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 
 	// The image is FROM scratch, and repeating plans name IANA zones: the zone data ships in the binary.
 	_ "time/tzdata"
@@ -17,6 +18,7 @@ import (
 	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/internal/api/router"
 	restserver "github.com/telark/telark/internal/api/server"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/internal/x-ware/async"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
@@ -35,10 +37,12 @@ import (
 	"github.com/telark/telark/services/exporter/internal/membership"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
 	notifstorage "github.com/telark/telark/services/exporter/internal/redis/notifications"
+	"github.com/telark/telark/services/exporter/internal/releases/runner"
 	"github.com/telark/telark/services/exporter/internal/routes"
 	"github.com/telark/telark/services/exporter/internal/startup"
 	"github.com/telark/telark/services/exporter/internal/utils/performance"
 	snaputil "github.com/telark/telark/services/exporter/internal/utils/snapshot"
+	"k8s.io/client-go/kubernetes"
 )
 
 var (
@@ -53,8 +57,7 @@ func main() {
 	initSnapshotsConfig()
 	initReportsConfig()
 	envmanager.InitBootstrapAdmin()
-	err := errors.Join(envmanager.InitAuthRequestWait(), envmanager.InitAuthRequestRetention(), envmanager.InitDeviceBoundOnly(),
-		envmanager.InitSessionExpiry(), envmanager.InitProtectionPlansEnabled(), envmanager.InitRBACEnabled())
+	releaseSettings, err := initFeatures()
 	if err != nil {
 		lg.Error(err.Error())
 		os.Exit(constants.ExitCodeFailure)
@@ -87,17 +90,22 @@ func main() {
 	notifHub := notifstorage.NewHub(exprdb.Get())
 	go notifHub.Run(gcCtx)
 
-	authzMiddleware, err := newAuthzMiddleware()
+	server, recorder, err := startServing(optimizer, notifHub, &releaseSettings)
 	if err != nil {
-		lg.Error(fmt.Sprintf(string(dataerrors.ErrAuthzInitFailed), err))
+		lg.Error(err.Error())
 		os.Exit(constants.ExitCodeFailure)
 	}
-	server := startServer(optimizer, notifHub, authzMiddleware)
-	waitForShutdown(server)
+	waitForShutdown(server, recorder)
 	stopGC()
 	async.Drain()
 	optimizer.Close()
 	lg.Warn(string(constants.InfServerExitedGracefully))
+}
+
+func initFeatures() (envmanager.ReleaseSettings, error) {
+	releaseSettings, err := envmanager.ReadReleases()
+	return releaseSettings, errors.Join(err, envmanager.InitAuthRequestWait(), envmanager.InitAuthRequestRetention(),
+		envmanager.InitDeviceBoundOnly(), envmanager.InitSessionExpiry(), envmanager.InitProtectionPlansEnabled(), envmanager.InitRBACEnabled())
 }
 
 // The watch-fed mirrors the exporter answers from: until one synced, its readers ask the apiserver.
@@ -117,11 +125,7 @@ func seedBootstrap(optimizer *performance.Optimizer) {
 	}
 }
 
-func newAuthzMiddleware() (func(http.Handler) http.Handler, error) {
-	kube, err := k8sclient.InitKubernetesClient()
-	if err != nil {
-		return nil, err
-	}
+func newAuthzMiddleware(kube kubernetes.Interface) (func(http.Handler) http.Handler, error) {
 	// The verdict on a caller's ServiceAccount token is the API server's, asked through TokenReview.
 	services, err := xauthz.NewServiceVerifierFromEnv(kube.AuthenticationV1().TokenReviews())
 	if err != nil {
@@ -212,10 +216,44 @@ func startServer(
 	return server
 }
 
-func waitForShutdown(server *http.Server) {
+// Without releases there is no runner, and nothing of theirs is opened.
+func startServing(
+	optimizer *performance.Optimizer, notifHub *notifstorage.Hub, releaseSettings *envmanager.ReleaseSettings,
+) (*http.Server, *runner.Runner, error) {
+	kube, err := k8sclient.InitKubernetesClient()
+	if err != nil {
+		return nil, nil, fmt.Errorf(string(dataerrors.ErrAuthzInitFailed), err)
+	}
+	authzMiddleware, err := newAuthzMiddleware(kube)
+	if err != nil {
+		return nil, nil, fmt.Errorf(string(dataerrors.ErrAuthzInitFailed), err)
+	}
+	var recorder *runner.Runner
+	if releaseSettings.Enabled {
+		recorder = runner.Start(releaseSettings.Runner(kube.CoreV1().Secrets(globalshared.ReleaseNamespace()), exprdb.Get()))
+	}
+	return startServer(optimizer, notifHub, authzMiddleware), recorder, nil
+}
+
+func stopReleases(recorder *runner.Runner) {
+	if recorder == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), constants.ReleasesStopTimeout)
+	defer cancel()
+	if err := recorder.Stop(ctx); err != nil {
+		lg.Error(fmt.Sprintf(string(constants.ErrReleasesStopTimedOut), err))
+	}
+}
+
+func waitForShutdown(server *http.Server, recorder *runner.Runner) {
 	<-getQuitChannel()
 
 	lg.Warn(string(constants.InfServerShuttingDown))
+	// Next to the server: its open requests may take all of their own time.
+	var stopping sync.WaitGroup
+	stopping.Go(func() { stopReleases(recorder) })
+	defer stopping.Wait()
 	ctx, cancel := context.WithTimeout(context.Background(), constants.ServerShutdownTimeout)
 	defer cancel()
 	if err := server.Shutdown(ctx); err != nil {

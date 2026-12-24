@@ -25,7 +25,7 @@ echo "$CR_PAT" | cosign login ghcr.io -u <your-gh-user> --password-stdin
 ## 2. Package + push
 
 ```sh
-make publish-charts   # make deps, package both charts, push to $REGISTRY, cosign-sign each
+make publish-charts   # make deps-published, package both charts, push to $REGISTRY, cosign-sign each
 ```
 
 Signing is keyless (your OIDC identity, browser login), hence the cosign login. For a key, see step 5.

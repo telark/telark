@@ -7,6 +7,7 @@
 | Check | Needs | CI job |
 |---|---|---|
 | Go build, vet, unit tests (per service and shared package) | Go | `go`, test leg |
+| Release test harness ([below](#release-test-harness)) | Go, Docker, API server binaries, the subcharts from `make deps` | `go`, test leg of `internal` |
 | `golangci-lint` (per service and shared package) | golangci-lint | `go`, lint leg |
 | Helm lint, `VALUES.md` drift, kubeconform | Helm, Go (helm-docs), kubeconform, network access to chart repos and schemas | `helm` |
 | Analyzer syntax check, pytest, coverage | Python 3.15 | `analyzer` |
@@ -24,6 +25,7 @@ Only the last row needs a cluster. A pull request that changes only `ui/` skips 
 | kubeconform | v0.8.0 | `.github/actions/helm-kubeconform-validate/action.yaml` |
 | helm-docs | v1.14.2 | `Makefile` (`HELM_DOCS`, `go run`: nothing to install) |
 | Helm | unpinned: CI installs the latest (`azure/setup-helm`) | any Helm ≥ 3 with OCI support; checked with v4.3.0 |
+| API server and etcd | Kubernetes 1.34.1 | `.github/scripts/ci/envtest.sh` and `APIServerVersion` in the release test harness |
 | Python | 3.15 | `analyzer` job in `ci.yaml` |
 | git-cliff | unpinned | only `make changelog` needs it |
 
@@ -58,14 +60,14 @@ Python 3.15: the image's `python3.15`, else `uv venv --python 3.15 --seed <dir>`
 | `make test` | `go test -ldflags=-linkmode=internal ./...` (Go's own linker, since the host one is slow on the CLI's cgo dependencies), after any Go change |
 | `make lint` | `golangci-lint run` per service, shared package and the CLI (`SERVICE=<name>` for one, `SERVICE=telark` for the CLI), then `make helm-lint`: before every PR |
 | `make check` | `make lint`, then `make test`: the local gate before a PR. It skips the race detector, the coverage floors, the analyzer and `values-docs`; use the per-area commands for CI parity |
-| `make deps` | `helm repo add` and `helm dependency build`: fetches the git-ignored subchart packages (`charts/*/charts/*.tgz`), once or after editing chart dependencies |
+| `make deps` | `helm repo add` and `helm dependency build`, then `telark-crds` packaged from this checkout in place of the published one: fetches the git-ignored subchart packages (`charts/*/charts/*.tgz`), once or after editing chart dependencies |
 | `make helm-lint` | `helm lint` on `telark-crds` (with the app values) and `telark`, after any chart change once `make deps` ran |
 | `make helm-template` | Renders the app chart with its defaults, to inspect manifests after `make deps` |
 | `make helm-validate` | `make deps`, then renders the default, RBAC, plans and full installs (every optional component on) and checks the schemas with `kubeconform`, after any chart change |
 | `make values-docs` | Regenerates each chart's `VALUES.md` with helm-docs, after editing any `values.yaml` (CI fails on drift) |
 | `make models-docs` | Regenerates the model table in the chart README and the "Analyzer models" row of `THIRD-PARTY-NOTICES.md` from `services/analyzer/core/catalog.json`, after editing it (the analyzer's tests fail on drift). Pass the analyzer's venv as `PYTHON=<venv>/bin/python` |
 | `make changelog` | Previews the next release's `CHANGELOG.md` section (`git-cliff`, format in `cliff.toml`) without writing it, since the release workflow prepends it. PR links and contributors need `GITHUB_TOKEN`, else the preview runs offline without them |
-| `make publish-charts` | `make deps`, then packages, pushes and cosign-signs both charts in the OCI registry ([Publishing](../PUBLISHING.md)), after `helm registry login ghcr.io` and `cosign login ghcr.io` |
+| `make publish-charts` | `make deps-published` (every subchart as published), then packages, pushes and cosign-signs both charts in the OCI registry ([Publishing](../PUBLISHING.md)), after `helm registry login ghcr.io` and `cosign login ghcr.io` |
 
 ## Commands
 
@@ -97,6 +99,33 @@ What makes a Go test flaky, hang or pass for the wrong reason:
 - Every `httptest.NewTLSServer` serves the same certificate, so a test that a client refuses an unknown CA builds its own CA (`otherCA` in `internal/kcore/tests/kubelet`), or another server's certificate verifies.
 - A test body that must pass a size cap is built from few long lines (32 KiB, under the line cap), never millions of short ones: under `-race` on a CI runner a parser outlasts the client's timeout, and the test fails on the timeout instead of the cap.
 - A test that measures from when it starts a goroutine takes the start mark (clock, counter) before the `go` statement: the goroutine can act before the next line runs, which a busy CI runner turns into a flake.
+
+### Release test harness
+
+`internal/releases/tests/harness` runs discovery and the exporter as real processes, against a real API server, etcd and Valkey. It shows that:
+
+- discovery restarts, after a normal stop and after a kill, without changing or losing the records in the stream;
+- the exporter starts again with releases on, after a normal stop and after a kill;
+- while a release key is missing or replaced by another one, changes are recorded without their values, the exporter names the Secret, and the ledger holds the period. Once the right key is back in its Secret, values are stored again without a restart. This runs for both keys, with Telark's own Secrets and with the user's (`existingSecret`), side by side in two releases of the chart. The test changes the mounted files itself, so the times it logs leave out the kubelet's delay;
+- the test's marker values and Telark's keys are never readable in the stream, in Valkey's disk file or in the logs;
+- the chart's rights are enough for what these tests make both services do. The roles, service accounts, Valkey users, Secrets and the services' variables come from `charts/telark`, rendered at test time. A request that RBAC forbids, or a command that Valkey denies, fails the test and is named in its output.
+
+It takes about 4 minutes, most of it waiting for the services' key checks every 30 seconds. It needs Docker, the subcharts (`make deps`) and the Kubernetes 1.34.1 binaries. From the repository root:
+
+```sh
+make deps
+export KUBEBUILDER_ASSETS="$(go run sigs.k8s.io/controller-runtime/tools/setup-envtest@latest use 1.34.1 -p path)"
+go test -count=1 -v ./internal/releases/tests/harness/
+```
+
+Without `KUBEBUILDER_ASSETS` the tests that need the API server are skipped. In CI (`CI` is set) they fail instead.
+
+Each test removes its containers, network, processes and files, also when the test process is killed. If Docker or the machine stops first, some can stay. These commands find them:
+
+```sh
+docker ps -aq --filter label=io.telark.test=releases
+docker network ls -q --filter label=io.telark.test=releases
+```
 
 ### Helm charts
 
@@ -157,7 +186,7 @@ A protection plan crosses every layer. After each step, check the layer below in
 
 1. **UI → discovery.** Create and start a plan from the UI, or through the discovery plan routes with a session token. Expect a 2xx and the plan in the list.
 2. **discovery → exporter → CRD.** `kubectl -n telark get protectionplans.telark.io -o yaml` shows the plan under `spec` and its phase under `.status`. A field the API accepted but missing here was pruned by the CRD schema ([crd-changes](../../.claude/skills/crd-changes/SKILL.md)).
-3. **discovery → Kyverno.** With Kyverno running (`kyverno.enabled=true` or your own; without it the query below is empty and health reads `recording_only`), while the plan is active, `kubectl get namespacedvalidatingpolicies -A -l telark.io/protection-plan=<plan-id>` lists its `NamespacedValidatingPolicy` objects.
+3. **discovery → Kyverno.** With Kyverno running (the bundled one, which `features.protectionPlans.enabled=true` installs, or your own; without it the query below is empty and health reads `recording_only`), while the plan is active, `kubectl get namespacedvalidatingpolicies -A -l telark.io/protection-plan=<plan-id>` lists its `NamespacedValidatingPolicy` objects.
 4. **Admission.** Make a change one of the plan's templates blocks: the API server rejects it when the plan enforces (audit mode only records it). Violations are read from Kubernetes Events, which expire ([Protection plans](../architecture/protection-plans.md)).
 5. **Terminate or cancel.** The step 3 query returns nothing and the finished plan reports zero live violations, by design; its history is in the reports.
 

@@ -18,6 +18,10 @@ const (
 
 	// Startup configuration.
 	ErrProtectionPlansFlagInvalid errors.Error = "%s must be true or false: %w"
+	ErrReleaseKeyMissing          errors.Error = "[releases] nothing is recorded: %s is not set"
+	ErrReleaseKeyUnusable         errors.Error = "[releases] changes are recorded without their values, %s: %w"
+	ErrReleaseKeyKept             errors.Error = "[releases] the key loaded before stays in use, %s: %w"
+	ErrReleaseHidingInvalid       errors.Error = "%s must be a JSON list of texts"
 
 	// Error Messages.
 	ErrBootstrapPanicRecovered    errors.Error = "bootstrap panic recovered: %v"

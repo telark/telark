@@ -2,8 +2,6 @@ package ledger
 
 import (
 	"bytes"
-	"errors"
-	"io/fs"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -44,28 +42,32 @@ func TestTornLastLineAtEveryOffset(t *testing.T) {
 			if cut == len(full) {
 				names = append(names, nameC)
 			}
-			gaps := none
-			for _, e := range wantChain(t, open(t, dir, ledger.Options{}), names...) {
-				if e.Gap.Kind == model.GapTorn && e.Gap.Start.Equal(start) {
-					gaps++
-				}
+			all := wantChain(t, open(t, dir, ledger.Options{}), names...)
+			if len(ofType(all, model.EntryGap)) != len(names) {
+				t.Error("a gap for an entry its source sends again")
 			}
-			if torn := cut > acked && cut < len(full); torn != (gaps == one) {
-				t.Errorf("cut at %d of %d: %d gap entries", cut, len(full), gaps)
+			notes := ofType(all, model.EntryRecovery)
+			if torn := cut > acked && cut < len(full); torn != (len(notes) == one) {
+				t.Errorf("cut at %d of %d: %d recovery entries", cut, len(full), len(notes))
+			}
+			for _, e := range notes {
+				if e.Recovery.File != plain20 || e.Recovery.Bytes != int64(cut-acked) {
+					t.Errorf("recovery = %+v, want %d bytes of %s", *e.Recovery, cut-acked, plain20)
+				}
 			}
 		})
 	}
 }
 
 // Pages of one append can reach the disk in any order, so junk can also end in a newline.
-func TestJunkAfterHeadBecomesOneGap(t *testing.T) {
+func TestJunkAfterHeadIsDropped(t *testing.T) {
 	t.Parallel()
 	dir, full, acked := twoAndThird(t)
 	junk := append(bytes.Clone(full[:acked]), make([]byte, junkSize)...)
 	write(t, dir, plain20, append(junk, full[acked:]...))
 	l := open(t, dir, ledger.Options{})
 	if all := wantChain(t, l, nameA, nameB); len(all) != three {
-		t.Fatalf("%d entries, want the two and a gap", len(all))
+		t.Fatalf("%d entries, want the two and a recovery", len(all))
 	}
 	add(t, l, start, nameD)
 	closeLedger(t, l)
@@ -96,28 +98,31 @@ func TestFirstAppendCutShort(t *testing.T) {
 	}
 }
 
-func TestHeadThatNeverMatchesIsNotRepaired(t *testing.T) {
+func TestHeadThatDoesNotMatch(t *testing.T) {
 	t.Parallel()
 	src, full, acked := twoAndThird(t)
-	firstLine := bytes.IndexByte(full, '\n') + one
+	cut := bytes.IndexByte(full, '\n') + one + few
 	hash := string(bytes.Fields(full[acked:])[none])
 	sealed := t.TempDir()
 	l := open(t, sealed, ledger.Options{})
 	add(t, l, start, nameA, nameB)
 	add(t, l, start.Add(day), nameC)
 	closeLedger(t, l)
+	both, all := []string{nameA, nameB}, []string{nameA, nameB, nameC}
 	for name, c := range map[string]struct {
-		from string
-		head []byte
-		file []byte
+		from  string
+		head  []byte
+		file  []byte
+		names []string
+		want  model.Damage
 	}{
-		"ahead by a line":     {src, headJSON(three, hash), full[:acked]},
-		"ahead of a torn one": {src, headJSON(three, hash), full[:acked+few]},
-		"ahead of all":        {src, headJSON(three, hash), nil},
-		"acknowledged damage": {src, headJSON(two, otherHash), full[:firstLine+few]},
-		"another hash":        {src, headJSON(one, otherHash), full},
-		"not JSON":            {src, []byte("{"), full},
-		"empty over a chain":  {sealed, headJSON(none, ""), nil},
+		"ahead by a line":     {src, headJSON(three, hash), full[:acked], both, model.Damage{File: plain20, FirstSeq: three, LastSeq: three}},
+		"ahead of a torn one": {src, headJSON(three, hash), full[:acked+few], both, model.Damage{File: plain20, FirstSeq: three, LastSeq: three}},
+		"ahead of all":        {src, headJSON(three, hash), nil, nil, model.Damage{File: plain20, FirstSeq: one, LastSeq: three}},
+		"acknowledged damage": {src, headJSON(two, otherHash), full[:cut], both[:one], model.Damage{File: plain20, FirstSeq: two, LastSeq: two}},
+		"another hash":        {src, headJSON(one, otherHash), full, all, model.Damage{File: headFile}},
+		"not JSON":            {src, []byte("{"), full, all, model.Damage{File: headFile}},
+		"empty over a chain":  {sealed, headJSON(none, ""), nil, all, model.Damage{File: headFile}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -126,22 +131,40 @@ func TestHeadThatNeverMatchesIsNotRepaired(t *testing.T) {
 			if c.from == src {
 				write(t, dir, plain20, c.file)
 			}
-			if _, err := ledger.Open(dir, ledger.Options{}); !errors.Is(err, ledger.ErrHead) {
-				t.Fatalf("Open: %v", err)
+			got := wantDamaged(t, dir, c.names...)
+			if got.File != c.want.File || got.FirstSeq != c.want.FirstSeq || got.LastSeq != c.want.LastSeq {
+				t.Errorf("damage = %+v, want %+v", got, c.want)
 			}
-			if !bytes.Equal(read(t, dir, headFile), c.head) || c.from == src && !bytes.Equal(read(t, dir, plain20), c.file) {
-				t.Error("a refused ledger was changed")
+			kept, raw := got.File, c.file
+			if got.File == headFile {
+				kept, raw = got.Kept, c.head
+			}
+			if !bytes.Equal(read(t, dir, kept), raw) {
+				t.Errorf("%s was not kept as it was", got.File)
 			}
 		})
 	}
-	remove(t, src, headFile)
-	if _, err := ledger.Open(src, ledger.Options{}); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("Open without HEAD: %v", err)
+}
+
+func TestHeadGoneAndTheLastLineTorn(t *testing.T) {
+	t.Parallel()
+	dir, full, acked := twoAndThird(t)
+	remove(t, dir, headFile)
+	write(t, dir, plain20, full[:acked+few])
+	l := open(t, dir, ledger.Options{})
+	damages := damagesOf(t, l)
+	if len(damages) != two || damages[none].File != headFile || !damages[none].Missing || damages[one].File != plain20 {
+		t.Errorf("damages = %+v, want HEAD and the segment", damages)
 	}
-	remove(t, src, plain20)
-	write(t, src, headFile, headJSON(two, otherHash))
-	if _, err := ledger.Open(src, ledger.Options{}); !errors.Is(err, ledger.ErrHead) {
-		t.Errorf("Open without segments: %v", err)
+	wantNames(t, l, nameA, nameB)
+}
+
+func TestHeadWithoutAnySegment(t *testing.T) {
+	t.Parallel()
+	dir, _, _ := twoAndThird(t)
+	remove(t, dir, plain20)
+	if got := wantDamaged(t, dir); !got.Missing || got.FirstSeq != one || got.LastSeq != two {
+		t.Errorf("damage = %+v, want entries 1 and 2 missing", got)
 	}
 }
 

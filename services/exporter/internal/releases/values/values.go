@@ -40,8 +40,8 @@ func (s *Store) Close() error {
 	return s.lock.Close()
 }
 
-// Put is safe to repeat: a value delivered twice is stored twice, and erased or dropped with every copy.
-func (s *Store) Put(date time.Time, vals []releases.Value) error {
+// Put takes sealed values only, and never opens one. It is safe to repeat: every copy is erased or dropped.
+func (s *Store) Put(date time.Time, vals []releases.Sealed) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -52,12 +52,12 @@ func (s *Store) Put(date time.Time, vals []releases.Value) error {
 	}
 	var data []byte
 	offsets := make(map[key]int64, len(vals))
-	for _, v := range vals {
-		line, err := encode(v)
+	for i := range vals {
+		line, err := encode(&vals[i])
 		if err != nil {
 			return err
 		}
-		offsets[keyOf(v.Hash)] = int64(len(data))
+		offsets[keyOf(vals[i].Hash)] = int64(len(data))
 		data = append(data, line...)
 	}
 	d := s.dayAt(dayOf(date))
@@ -71,24 +71,25 @@ func (s *Store) Put(date time.Time, vals []releases.Value) error {
 	return nil
 }
 
-func (s *Store) Get(hash string) (string, bool, error) {
+// Get returns a value as it was sealed, with all that is needed to open it: only the key is missing.
+func (s *Store) Get(hash string) (releases.Sealed, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return noData, false, ErrClosed
+		return releases.Sealed{}, false, ErrClosed
 	}
 	k := keyOf(hash)
 	for _, d := range s.days {
 		if offset, ok := d.index[k]; ok {
-			data, err := s.read(d, offset)
-			return data, err == nil, err
+			v, err := s.read(d, offset)
+			return v, err == nil, err
 		}
 	}
-	return noData, false, nil
+	return releases.Sealed{}, false, nil
 }
 
 // Erase counts stored copies, and match must not call the store. After a crash or an error, run it again: it leaves out what is already gone.
-func (s *Store) Erase(match func(hash string) bool) (int, error) {
+func (s *Store) Erase(match func(v *releases.Sealed) bool) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -160,45 +161,48 @@ func (s *Store) write(d *day, data []byte) error {
 	return durable.SyncDir(s.dir)
 }
 
-func (s *Store) read(d *day, offset int64) (string, error) {
+func (s *Store) read(d *day, offset int64) (releases.Sealed, error) {
 	f, err := os.Open(s.path(d))
 	if err != nil {
-		return noData, err
+		return releases.Sealed{}, err
 	}
 	line, err := bufio.NewReader(io.NewSectionReader(f, offset, d.size-offset)).ReadBytes(newline)
 	if err = errors.Join(err, f.Close()); err != nil {
-		return noData, err
+		return releases.Sealed{}, err
 	}
-	v, err := decode(line)
-	return v.Data, err
+	return decode(line)
 }
 
-func (s *Store) eraseDay(d *day, match func(hash string) bool) (int, error) {
+func (s *Store) eraseDay(d *day, match func(v *releases.Sealed) bool) (int, error) {
 	f, err := os.OpenFile(s.path(d), os.O_CREATE|os.O_RDWR, durable.FileMode)
 	if err != nil {
 		return none, err
 	}
-	count := none
-	_, err = eachLine(f, func(offset int64, line []byte) error {
-		if erased(line) {
-			return nil
-		}
-		v, err := decode(line)
-		if err != nil {
-			// Nobody can tell whether a damaged line was asked for, so it goes too.
+	count, index := none, make(map[key]int64, len(d.index))
+	// A failed append that could not be undone may have left part of a value behind.
+	if err = f.Truncate(d.size); err == nil {
+		_, err = eachLine(f, func(offset int64, line []byte) error {
+			if erased(line) {
+				return nil
+			}
+			v, err := decode(line)
+			if err != nil {
+				// Nobody can tell whether a damaged line was asked for, so it goes too.
+				return wipe(f, offset, line)
+			}
+			if !match(&v) {
+				index[keyOf(v.Hash)] = offset
+				return nil
+			}
+			count++
 			return wipe(f, offset, line)
-		}
-		if !match(v.Hash) {
-			return nil
-		}
-		if err := wipe(f, offset, line); err != nil {
-			return err
-		}
-		delete(d.index, keyOf(v.Hash))
-		count++
-		return nil
-	})
-	return count, errors.Join(err, f.Sync(), f.Close())
+		})
+	}
+	if err = errors.Join(err, f.Sync(), f.Close()); err == nil {
+		// Another copy of an erased value may stay, so the index is made of what is left.
+		d.index = index
+	}
+	return count, err
 }
 
 func (s *Store) load() error {
@@ -216,7 +220,8 @@ func (s *Store) load() error {
 			return err
 		}
 	}
-	return nil
+	// The run that made a file may have ended before the folder was synced.
+	return durable.SyncDir(s.dir)
 }
 
 func (s *Store) loadDay(d *day) error {

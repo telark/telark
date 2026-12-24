@@ -10,7 +10,7 @@ helm install telark oci://ghcr.io/telark/charts/telark -n telark --create-namesp
 
 The default install has one `admin` account with a generated password; `features.rbac.enabled` with `features.rbac.adminEmail` turns on users, groups and roles, and the render fails without the email. The exporter's claim uses the default StorageClass ([Exporter storage](../../docs/CONFIGURATION.md#exporter-storage)). Prerequisites, first sign-in, exposure and uninstall are in the [install guide](../../docs/INSTALL.md), a guided first run in [Getting started](../../docs/getting-started.md).
 
-Protection plans are opt-in (`features.protectionPlans.enabled`). Without Kyverno, they only record changes. They block changes through a Kyverno you already run (1.18 or later) or the bundled one, `kyverno.enabled=true` ([Install](../../docs/INSTALL.md#1-install)). Size the services with `app.shared.resources` and per-service `resources` ([Sizing](../../docs/CONFIGURATION.md#sizing)).
+Protection plans are opt-in (`features.protectionPlans.enabled`). Without Kyverno, they only record changes. They block changes through the bundled Kyverno, which the same flag installs, or with `kyverno.enabled=false` through one you already run (1.18 or later) ([Install](../../docs/INSTALL.md#1-install)). Size the services with `app.shared.resources` and per-service `resources` ([Sizing](../../docs/CONFIGURATION.md#sizing)).
 
 ### Upgrade order
 
@@ -29,7 +29,7 @@ The values that matter. [VALUES.md](VALUES.md) is the generated index of every k
 | `crds.guard.enabled` / `enforce` | `true` / `true` | Only the owning ServiceAccounts write `telark.io` resources and the OIDC trust Secret's key; `enforce: false` audits ([CRD write guard](../../docs/CONFIGURATION.md#crd-write-guard)) |
 | `crds.guard.extraAllowedUsers` | `[]` | Emergency usernames the guard also allows |
 | `ingress.enabled` / `gateway.enabled` | `false` | Ingress, or Gateway API `HTTPRoute`, for the dashboard; routes to `ingress.service` / `gateway.service` (default `ui`) ([Access the dashboard](../../docs/INSTALL.md#access-the-dashboard)) |
-| `kyverno.enabled` | `false` | Install the bundled Kyverno, which enforces plans. `false` uses a Kyverno you run, else plans only record |
+| `kyverno.enabled` | unset | Install the bundled Kyverno, which enforces plans. Unset, it follows `features.protectionPlans.enabled`. `false` uses a Kyverno you run, else plans only record ([Install](../../docs/INSTALL.md#a-cluster-that-already-runs-kyverno)) |
 | `kyverno.features.forceFailurePolicyIgnore.enabled` | `true` | Bundled Kyverno's webhooks fail open: enforcement is best-effort while it is down ([fail-open](../../docs/CONFIGURATION.md#policy-engine-fail-open)) |
 | `metrics-server.enabled` | `false` | Install metrics-server where the cluster serves no metrics API (HPAs, usage rules) |
 | `metrics-server.args` | `[]` | Flags after the subchart's `defaultArgs`. Add `--kubelet-insecure-tls` only for self-signed kubelet certificates ([kubelet TLS](../../docs/CONFIGURATION.md#metrics-server-kubelet-tls)) |
@@ -47,7 +47,7 @@ The values that matter. [VALUES.md](VALUES.md) is the generated index of every k
 | `app.name` | `telark` | Resource-name prefix |
 | `app.namespace` | `telark` | Must match the release namespace (`-n`), or Valkey splits from the services |
 | `app.image.registry` / `pullPolicy` | `ghcr.io/telark` / `Always` | Service images and their pull policy |
-| `app.image.kubectl` | `registry.k8s.io/kubectl:v1.37.1@sha256:…` | Image of the bundled Kyverno's uninstall hooks ([Uninstall](../../docs/INSTALL.md#uninstall)); mirror it air-gapped |
+| `app.image.kubectl` | `registry.k8s.io/kubectl:v1.37.1@sha256:…` | Image of the hooks that clean up after the bundled Kyverno, on uninstall ([Uninstall](../../docs/INSTALL.md#uninstall)) and when an upgrade turns it off; mirror it air-gapped |
 | `app.security.networkPolicy.enabled` | `true` | Default-deny ingress for Telark pods, egress rules for the registry reader; needs an enforcing CNI ([Network policies](../../docs/CONFIGURATION.md#network-policies)) |
 | `app.security.networkPolicy.privateRegistryCIDRs` | `[]` | Private registry and mirror ranges the scanner and registry reader may reach on their `egressPorts` ([Network policies](../../docs/CONFIGURATION.md#network-policies)) |
 | `app.security.exec.allowedUsers` | `[]` | The only usernames the always-on `<app.name>-pod-exec` policy lets exec, attach or debug in the release namespace ([Exec](../../docs/CONFIGURATION.md#exec-into-telark-pods)) |
@@ -76,8 +76,8 @@ Only `releases` is on by default ([Optional features](../../docs/CONFIGURATION.m
 | Key | Default | Description |
 |---|---|---|
 | `features.rbac.enabled` | `false` | `false`: one built-in `admin` with a generated password ([Single admin](../../docs/CONFIGURATION.md#single-admin)). `true`: users, groups, roles and the bootstrap account, and the `Group`, `Passkey` and `AuthRequest` CRDs. `RBAC_ENABLED` |
-| `features.protectionPlans.enabled` | `false` | `true` reconciles plans, renders their Kyverno policies and installs the `ProtectionPlan` CRD. Independent of `kyverno.enabled`. `PROTECTION_PLANS_ENABLED` |
-| `features.releases.enabled` | `true` | Record every change to the watched objects in a ledger on the exporter's claim. Needs one exporter replica. `RELEASES_ENABLED` ([Releases](../../docs/CONFIGURATION.md#releases)) |
+| `features.protectionPlans.enabled` | `false` | `true` reconciles plans, renders their Kyverno policies and installs the `ProtectionPlan` CRD and, unless `kyverno.enabled` is set, the bundled Kyverno. `PROTECTION_PLANS_ENABLED` |
+| `features.releases.enabled` | `false` | Record every change to the watched objects in a ledger on the exporter's claim. Needs one exporter replica. `RELEASES_ENABLED` ([Releases](../../docs/CONFIGURATION.md#releases)) |
 
 #### `features.rbac`
 
@@ -102,13 +102,20 @@ Read only with `features.releases.enabled` ([Releases](../../docs/CONFIGURATION.
 
 | Key | Default | Description |
 |---|---|---|
-| `releases.retentionDays` | `400` | Days the ledger keeps (at least 1). `RELEASES_RETENTION_DAYS` |
-| `releases.maxDiskMi` | `256` | Largest ledger in MiB; leave room in `app.persistence.size`. `RELEASES_MAX_DISK_MI` |
-| `releases.pairingPolicy.enabled` | `false` | Two audit-only admission policies that tie each audit event to the version it replaced; they never refuse a write |
-| `releases.audit.ingest.enabled` | `false` | The exporter's TLS listener (port 8444) and its Service `<fullname>-exporter-audit`. `RELEASES_AUDIT_INGEST_ENABLED` |
-| `releases.audit.ingest.tls.secretName` | `""` | Required when enabled: your Secret with `tls.crt`, `tls.key` and `ca.crt` |
-| `releases.audit.ingest.service.type` / `clusterIP` / `nodePort` | `ClusterIP` / `""` / `null` | `ClusterIP` (optionally a fixed address) or `NodePort` |
-| `releases.audit.ingest.allowedCIDRs` | `[]` | Sources the NetworkPolicy lets reach the listener; empty = none |
+| `features.releases.retentionDays` | `400` | Days the ledger keeps (at least 7): a full year plus time to export it; `maxDiskMi` can cut it short. `RELEASES_RETENTION_DAYS` |
+| `features.releases.maxDiskMi` | `256` | Largest ledger in MiB (at least 64); leave room in `app.persistence.size`. `RELEASES_MAX_DISK_MI` |
+| `features.releases.storeFieldValues` | `true` | Store old and new values, encrypted. `false` covers values only, field names stay, and affects new changes only. `RELEASES_STORE_FIELD_VALUES` ([Release values](../../docs/CONFIGURATION.md#release-values)) |
+| `features.releases.hiddenNames` | `[]` | Fields and keys whose value is never stored, on top of the built-in rules. `RELEASES_HIDDEN_NAMES` |
+| `features.releases.hiddenPatterns` | `[]` | Go regular expressions; a value one matches is never stored. `RELEASES_HIDDEN_PATTERNS` |
+| `features.releases.keys.value.existingSecret` | `""` | Your Secret with `current` and optional `previous`; `""` = `<fullname>-release-value-key`, filled once by the exporter ([Release keys](../../docs/CONFIGURATION.md#release-keys)) |
+| `features.releases.keys.fingerprint.existingSecret` | `""` | Your Secret with `current`; `""` = `<fullname>-release-fingerprint-key`, filled the same way |
+| `features.releases.pairingPolicy.enabled` | `false` | Two audit-only admission policies that tie each audit event to the version it replaced; they never refuse a write |
+| `features.releases.audit.ingest.enabled` | `false` | The exporter's TLS listener (port 8444) and its Service `<fullname>-exporter-audit`. `RELEASES_AUDIT_INGEST_ENABLED` |
+| `features.releases.audit.ingest.tls.secretName` | `""` | Required when enabled: your Secret with `tls.crt`, `tls.key` and `ca.crt` |
+| `features.releases.audit.ingest.webhookToken.existingSecret` | `""` | Your Secret with `token`, for the API server's audit webhook; `""` = `<fullname>-audit-webhook-token`, generated by the chart. Set it for [GitOps](../../docs/CONFIGURATION.md#releases) |
+| `features.releases.audit.ingest.importToken.existingSecret` | `""` | The same for `telark audit import`; `""` = `<fullname>-audit-import-token`. A different Secret from the webhook's |
+| `features.releases.audit.ingest.service.type` / `clusterIP` / `nodePort` | `ClusterIP` / `""` / `null` | `ClusterIP` (optionally a fixed address) or `NodePort` |
+| `features.releases.audit.ingest.allowedCIDRs` | `[]` | Sources the NetworkPolicy lets reach the listener; empty = none |
 
 ### `app.serviceDefaults`
 
@@ -159,6 +166,7 @@ Only operator settings are variables below; internal tuning is in code.
 - `SNAPSHOT_GC_INTERVAL_SEC` (`3600`): sweep of unreferenced snapshots and orphan reports older than 1 h; `0` = off.
 - `RBAC_ENABLED` / `PROTECTION_PLANS_ENABLED` (from `features.*.enabled`): read once at start; a missing or unparsable value stops the service.
 - `RELEASES_ENABLED` / `RELEASES_RETENTION_DAYS` / `RELEASES_MAX_DISK_MI` / `RELEASES_AUDIT_INGEST_ENABLED`: from `features.releases` and [`releases`](#releases).
+- `RELEASES_VALUE_KEY_SECRET_NAME` / `RELEASES_FINGERPRINT_KEY_SECRET_NAME` (tpl): the release key Secrets the exporter may fill; empty for your own Secret or with releases off.
 - `BOOTSTRAP_ADMIN` / `BOOTSTRAP_DEVICE_BOUND_ONLY` / `AUTH_REQUEST_WAIT_HOURS` (from `features.rbac`): a session can't give the bootstrap email to another user (403); a non-boolean device flag stops the exporter.
 - `SESSION_EXPIRY` (auth's value): upper bound of a bootstrap session, in hours; not a whole number ≥ 1 stops the exporter.
 - `AUTH_REQUEST_RETENTION_DAYS` (`30`): age at which `AuthRequest` objects are deleted.
@@ -168,7 +176,8 @@ Only operator settings are variables below; internal tuning is in code.
 #### `services.discovery.env`
 
 - `TELARK_SERVICE_CALLERS` (discovery, registry): callers it accepts: another replica's reset, the registry reader's routes.
-- `RELEASES_ENABLED` (from `features.releases.enabled`): record writes; `TELARK_FINGERPRINT_KEY` comes from the generated Secret `<fullname>-fingerprint-key`.
+- `RELEASES_ENABLED` (from `features.releases.enabled`): record writes. The keys are files under `/etc/telark/release-keys`, mounted from the [release key](../../docs/CONFIGURATION.md#release-keys) Secrets.
+- `RELEASES_STORE_FIELD_VALUES` / `RELEASES_HIDDEN_NAMES` / `RELEASES_HIDDEN_PATTERNS` (from [`releases`](#releases)): read once at start with releases on; an invalid one stops the service.
 - `DISCOVERY_K8S_CLIENT_QPS` / `BURST` (`100` / `200`): client limits for snapshot LIST fanout.
 - `PROTECTION_PLAN_REPORT_MAX_VIOLATIONS` (`5000`): report ledger bound; oldest rows over budget drop, flagged.
 - `PROTECTION_PLAN_REPORT_CHECKPOINT_SEC` (`900`): report checkpoints, held to 60–1800.

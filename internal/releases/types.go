@@ -1,11 +1,18 @@
 package releases
 
-import "time"
+import (
+	"reflect"
+	"regexp"
+	"time"
+)
 
 type Record struct {
+	Contract  uint64      `json:"cv"`
 	Kind      string      `json:"k"`
 	Producer  string      `json:"p"`
 	Seq       uint64      `json:"s"`
+	Epoch     uint64      `json:"ep,omitempty"`
+	HashKeyID string      `json:"hk,omitempty"`
 	At        time.Time   `json:"at"`
 	Group     string      `json:"g,omitempty"`
 	Resource  string      `json:"r,omitempty"`
@@ -65,18 +72,93 @@ type Manager struct {
 	Bumped      bool      `json:"b,omitempty"`
 }
 
+// Change names its values by hash, or says why one was not stored. Name is the value that holds the readable path.
 type Change struct {
-	Path string `json:"p"`
-	Op   string `json:"o"`
-	Old  string `json:"old,omitempty"`
-	New  string `json:"new,omitempty"`
+	Path   string `json:"p"`
+	Op     string `json:"o"`
+	Old    string `json:"old,omitempty"`
+	New    string `json:"new,omitempty"`
+	Name   string `json:"nm,omitempty"`
+	NoOld  string `json:"xold,omitempty"`
+	NoNew  string `json:"xnew,omitempty"`
+	NoName string `json:"xnm,omitempty"`
 }
 
-// Value travels beside the ledger entry and is stored apart from it, so it can be erased.
+// Value is always sealed. It travels beside the ledger entry and is stored apart from it, so it can be erased.
 type Value struct {
-	Hash string `json:"h"`
-	Key  []byte `json:"k"`
-	Data string `json:"d"`
+	Hash  string `json:"h"`
+	KeyID string `json:"kid"`
+	Data  string `json:"box"`
+}
+
+// Place is all a value is bound to: it opens nowhere else.
+type Place struct {
+	Contract  uint64 `json:"cv"`
+	Producer  string `json:"p"`
+	Seq       uint64 `json:"s"`
+	Epoch     uint64 `json:"ep,omitempty"`
+	Group     string `json:"g,omitempty"`
+	Resource  string `json:"r"`
+	Namespace string `json:"ns,omitempty"`
+	Name      string `json:"n"`
+	UID       string `json:"u"`
+	Version   string `json:"v"`
+	Path      string `json:"f"`
+	Side      string `json:"sd"`
+}
+
+// Sealed is what the value store keeps: a value with everything needed to open or erase it.
+type Sealed struct {
+	Place
+	Value
+}
+
+// Marker erases a field, or the whole object without a Path, from before Epoch. Without a UID it takes every object of
+// that name.
+type Marker struct {
+	Group     string `json:"g,omitempty"`
+	Resource  string `json:"r"`
+	Namespace string `json:"ns,omitempty"`
+	Name      string `json:"n"`
+	UID       string `json:"u,omitempty"`
+	Path      string `json:"f,omitempty"`
+	Epoch     uint64 `json:"ep"`
+}
+
+// Text is a value still in plain form. No other package can read it, and JSON does not see it.
+type Text struct {
+	change int
+	side   string
+	text   string
+}
+
+type Keys struct {
+	current string
+	byID    map[string][]byte
+}
+
+// Sealing without keys stores nothing. Off drops the values and still seals the names of hidden fields.
+type Sealing struct {
+	Keys *Keys
+	Off  bool
+}
+
+// Hiding is what a user hides on top of the built-in rules. Nil adds nothing.
+type Hiding struct {
+	names    []string
+	inside   *regexp.Regexp
+	patterns []*regexp.Regexp
+}
+
+// header holds the fields that stay the same in every version of the contract.
+type header struct {
+	Contract  uint64    `json:"cv"`
+	Producer  string    `json:"p"`
+	Seq       uint64    `json:"s"`
+	At        time.Time `json:"at"`
+	Group     string    `json:"g"`
+	Resource  string    `json:"r"`
+	Namespace string    `json:"ns"`
 }
 
 type Object struct {
@@ -95,8 +177,18 @@ type StreamPos struct {
 }
 
 type Differ struct {
+	hashKey []byte
+	hiding  *Hiding
 	secret  bool
 	changes []Change
-	values  []Value
+	texts   []Text
 	cut     bool
+}
+
+// spot is a field by the path that is recorded and by the one people know.
+type spot struct {
+	path   string
+	plain  string
+	hidden bool
+	kind   reflect.Type
 }

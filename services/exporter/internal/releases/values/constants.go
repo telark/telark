@@ -18,7 +18,6 @@ const (
 	sumBytes   = 9
 	newline    = '\n'
 	blank      = " "
-	noData     = ""
 )
 
 var (

@@ -10,7 +10,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/telark/telark/internal/releases/ingest"
 	"github.com/telark/telark/services/exporter/internal/releases/model"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 var (
@@ -48,6 +50,7 @@ func reduce(raw []byte) (model.Event, bool) {
 		ObjectUID:     clean(in.ObjectRef.UID, maxIDBytes),
 		ObjectVersion: clean(in.ObjectRef.ResourceVersion, maxVersionBytes),
 		Policy:        policy,
+		Truncated:     in.truncated(),
 		Received:      in.Received.UTC(),
 		Stage:         in.StageTimestamp.UTC(),
 	}
@@ -59,25 +62,37 @@ func reduce(raw []byte) (model.Event, bool) {
 }
 
 func entersPod(in *rawEvent) bool {
-	return in.ObjectRef.Group == emptyString && in.ObjectRef.Resource == podResource &&
+	return in.ObjectRef.Group == emptyString && in.ObjectRef.Resource == model.ResourcePods &&
 		(in.ObjectRef.Subresource == model.SubExec || in.ObjectRef.Subresource == model.SubAttach)
 }
 
-// The request URI holds the command, so nothing of it is kept, and its dryRun is no reason to skip: exec ignores it.
+// The request URI holds the command, so only the container is read from it. Its dryRun is no reason to skip: exec ignores it.
 func access(in *rawEvent) model.Event {
 	event := model.Event{
 		ID:          clean(in.AuditID, maxIDBytes),
 		Verb:        clean(in.Verb, maxNameBytes),
 		Code:        in.ResponseStatus.Code,
-		Resource:    podResource,
+		Resource:    model.ResourcePods,
 		Subresource: in.ObjectRef.Subresource,
 		Namespace:   clean(in.ObjectRef.Namespace, maxNameBytes),
 		Name:        clean(in.ObjectRef.Name, maxNameBytes),
+		Container:   containerOf(in.RequestURI),
+		Truncated:   in.truncated(),
 		Received:    in.Received.UTC(),
 		Stage:       in.StageTimestamp.UTC(),
 	}
 	event.User, event.Via = authorOf(in)
 	return event
+}
+
+// A session opens only in a container that exists, so anything but a container's name is not worth the risk of keeping it.
+func containerOf(uri string) string {
+	query, _ := queryOf(uri)
+	name := query.Get(queryTarget)
+	if len(validation.IsDNS1123Label(name)) > none {
+		return emptyString
+	}
+	return name
 }
 
 // A session that opened answers 101, and its last stage comes when it closes.
@@ -142,8 +157,12 @@ func present(body json.RawMessage) bool {
 }
 
 func (in *rawEvent) hasBodies(levels ...string) bool {
-	_, truncated := in.Annotations[truncatedKey]
-	return !truncated && slices.Contains(levels, in.Level)
+	return !in.truncated() && slices.Contains(levels, in.Level)
+}
+
+func (in *rawEvent) truncated() bool {
+	_, cut := in.Annotations[ingest.TruncatedKey]
+	return cut
 }
 
 func respond(event *model.Event, body json.RawMessage) bool {
@@ -171,6 +190,7 @@ func respond(event *model.Event, body json.RawMessage) bool {
 	event.Gone = !meta.DeletionTimestamp.IsZero() && len(meta.Finalizers) == none
 	if event.Name == emptyString {
 		event.Name = clean(meta.Name, maxNameBytes)
+		event.Generated = event.Name != emptyString
 	}
 	return true
 }

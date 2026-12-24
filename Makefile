@@ -13,7 +13,7 @@ GOLANGCI_CONFIG := $(CURDIR)/.golangci.yml
 RBAC_SET     := --set features.rbac.enabled=true --set features.rbac.adminEmail=test@example.com
 PLANS_SET    := --set features.protectionPlans.enabled=true
 
-.PHONY: help build cli test lint fmt vet helm-lint helm-template helm-validate deps values-docs models-docs changelog publish-charts check
+.PHONY: help build cli test lint fmt vet helm-lint helm-template helm-validate deps deps-published values-docs models-docs changelog publish-charts check
 
 help: ## List targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-14s %s\n", $$1, $$2}'
@@ -70,7 +70,14 @@ helm-lint: ## Lint both charts
 helm-template: ## Render the app chart with its defaults
 	helm template t $(CHART_DIR)
 
-deps: ## Fetch subchart dependencies into charts/*/charts (git-ignored; rebuilt on demand)
+# The published telark-crds of the pinned version can lack templates this checkout needs, so the local chart takes
+# its place. Releases use deps-published.
+CRDS_PIN = $(shell awk '/name: telark-crds/ { getline; gsub(/"/, "", $$2); print $$2 }' $(CHART_DIR)/Chart.yaml)
+
+deps: deps-published ## Fetch subchart dependencies into charts/*/charts, telark-crds from this checkout (git-ignored)
+	helm package $(CRDS_DIR) --version $(CRDS_PIN) --destination $(CHART_DIR)/charts
+
+deps-published: ## Fetch every subchart as published, as a release packages them
 	helm repo add valkey         https://valkey.io/valkey-helm/
 	helm repo add kyverno        https://kyverno.github.io/kyverno/
 	helm repo add otwld          https://helm.otwld.com/
@@ -83,9 +90,12 @@ deps: ## Fetch subchart dependencies into charts/*/charts (git-ignored; rebuilt 
 K8S_VERSIONS ?= 1.34.0 1.35.0 1.36.0 1.37.0
 
 # The optional components the defaults leave off, so the full render validates their templates too.
-OPTIONAL_SET := --set kyverno.enabled=true --set metrics-server.enabled=true --set ollama.enabled=true \
+OPTIONAL_SET := --set metrics-server.enabled=true --set ollama.enabled=true \
 	--set services.analyzer.enabled=true --set services.registry.enabled=true --set services.scanner.enabled=true \
-	--set services.registry.apiServerEndpoints={192.0.2.1:6443,[2001:db8::1]:6443} --set app.security.networkPolicy.privateRegistryCIDRs={10.20.0.0/16}
+	--set services.registry.apiServerEndpoints={192.0.2.1:6443,[2001:db8::1]:6443} --set app.security.networkPolicy.privateRegistryCIDRs={10.20.0.0/16} \
+	--set features.releases.enabled=true --set features.releases.pairingPolicy.enabled=true \
+	--set features.releases.audit.ingest.enabled=true --set features.releases.audit.ingest.tls.secretName=validate \
+	--set features.releases.audit.ingest.allowedCIDRs={192.0.2.1/32}
 
 helm-validate: deps ## Schema-validate the default, rbac, plans and full renders for every supported k8s version (kubeconform)
 	@mkdir -p /tmp/kubeconform-cache
@@ -117,7 +127,7 @@ changelog: ## Preview the next release's CHANGELOG.md section (git-cliff); the r
 	git cliff $(if $(GITHUB_TOKEN),,--offline) --unreleased
 
 # Signed like release-charts.yaml, so a manual publish never leaves an unsigned chart in the repo.
-publish-charts: deps ## Package, push and cosign-sign both charts (run `helm registry login ghcr.io` and `cosign login ghcr.io` first)
+publish-charts: deps-published ## Package, push and cosign-sign both charts (run `helm registry login ghcr.io` and `cosign login ghcr.io` first)
 	rm -rf .cr-release && mkdir -p .cr-release
 	helm package $(CRDS_DIR)  --destination .cr-release
 	helm package $(CHART_DIR) --destination .cr-release

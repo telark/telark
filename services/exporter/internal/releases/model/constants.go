@@ -15,11 +15,14 @@ const (
 	SubExec   = "exec"
 	SubAttach = "attach"
 
+	ResourcePods = "pods"
+
 	OldNone = "none"
 
 	EntryGenesis = "genesis"
 	EntryWrite   = "write"
 	EntryAudit   = "audit"
+	EntryAccess  = "access"
 	EntryVerdict = "verdict"
 	EntryAmend   = "amend"
 	EntryStream  = "stream"
@@ -30,6 +33,9 @@ const (
 	EntryCount   = "count"
 	EntryErase   = "erase"
 	EntryPrune   = "prune"
+	EntryPeriod  = "no-values"
+	// EntryRecovery notes a last record cut off by a crash. Its source still had it, so nothing is missing.
+	EntryRecovery = "recovery"
 
 	OutcomeProven      = "proven"
 	OutcomeApproximate = "approximate"
@@ -47,9 +53,9 @@ const (
 
 	NoteFailedRequest = "request-reported-failure"
 	NoteRewrite       = "storage-rewrite"
-	NoteCounted       = "one-of-several"
 	NoteUnwatched     = "while-not-watched"
 	NoteFirstList     = "seen-in-first-list"
+	NoteFinalizer     = "last-finalizer-removed"
 
 	CauseLate = "late-event"
 	CauseFile = "file-import"
@@ -60,10 +66,11 @@ const (
 	GapSequence   = "lost-records"
 	GapObject     = "changed-while-not-watched"
 	GapDowntime   = "exporter-down"
-	GapTorn       = "torn-write"
 	GapInput      = "audit-input-silent"
 	GapDuplicate  = "reused-audit-id"
 	GapLedgerFull = "ledger-full"
+	GapContract   = "other-contract-version"
+	GapDamaged    = "damaged-file"
 
 	PruneAge  = "age"
 	PruneDisk = "disk-limit"

@@ -1,0 +1,40 @@
+apiVersion: audit.k8s.io/v1
+kind: Policy
+# Telark reads only how a request ended.
+omitStages: [RequestReceived, ResponseStarted]
+rules:
+  # Who opened a session in a pod. Without verbs, because a session over WebSocket is a get.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: [pods/exec, pods/attach]
+  # Never above Metadata: their bodies hold values.
+  - level: Metadata
+    verbs: [create, update, patch, delete, deletecollection]
+    resources:
+      - group: ""
+        resources: [secrets, configmaps]
+  # The bodies prove which write made which version.
+  - level: RequestResponse
+    verbs: [create, update, patch, delete, deletecollection]
+    resources:
+      - group: ""
+        resources: [serviceaccounts, services, services/status, persistentvolumeclaims, persistentvolumeclaims/status]
+      - group: apps
+        resources:
+          - deployments
+          - deployments/status
+          - deployments/scale
+          - statefulsets
+          - statefulsets/status
+          - statefulsets/scale
+          - daemonsets
+          - daemonsets/status
+      - group: batch
+        resources: [jobs, jobs/status, cronjobs, cronjobs/status]
+      - group: networking.k8s.io
+        resources: [ingresses, ingresses/status, networkpolicies]
+      - group: autoscaling
+        resources: [horizontalpodautoscalers, horizontalpodautoscalers/status]
+      - group: autoscaling.k8s.io
+        resources: [verticalpodautoscalers, verticalpodautoscalers/status]

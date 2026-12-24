@@ -11,7 +11,7 @@ app:
   image:
     registry: "ghcr.io/telark"
     pullPolicy: "Always"
-    # The uninstall hooks run it: mirror it for air-gapped installs.
+    # The bundled Kyverno's cleanup hooks run it: mirror it for air-gapped installs.
     kubectl: registry.k8s.io/kubectl:v1.37.1@sha256:b7cab618e281b1ee7484e7b706a96e2135fbb6e072c2a573a7dab4e87d7f2385
 
   security:
@@ -116,7 +116,7 @@ app:
       seccompProfile:
         type: RuntimeDefault
 
-# Optional features; only releases is on by default.
+# Optional features, all off by default.
 features:
   # false: one built-in admin with a password. true: users, groups and roles, started by the bootstrap account below.
   rbac:
@@ -131,31 +131,42 @@ features:
       origin: ""            # the dashboard's URL, read in both modes: required with ingress/gateway
     oidc:
       existingSecret: ""    # GitOps: your Secret with key googleJwkJson; empty = chart-managed
-  # false: no plan is reconciled and no Kyverno policy is rendered. Independent of kyverno.enabled.
+  # false: no plan is reconciled and no Kyverno policy is rendered. true also installs the bundled Kyverno (kyverno below).
   protectionPlans:
     enabled: false
-  # Records every change to the watched objects; naming authors needs an audit input (releases below).
+  # Records every change to the watched objects; naming authors needs an audit input (audit below).
   releases:
-    enabled: true           # needs a single exporter replica
-
-# Read only with features.releases.enabled.
-releases:
-  retentionDays: 400
-  maxDiskMi: 256            # the ledger's share of app.persistence.size
-  # Two audit-only admission policies that tie each audit event to the version it replaced; they never refuse a write.
-  pairingPolicy:
-    enabled: false
-  audit:
-    # A TLS listener on the exporter for the API server's audit webhook and `telark audit import`.
-    ingest:
+    enabled: false            # needs a single exporter replica
+    retentionDays: 400        # a full year plus time to export it; maxDiskMi can cut it short
+    maxDiskMi: 256            # the ledger's share of app.persistence.size
+    storeFieldValues: true    # encrypted; false: new changes show the field name (encrypted too) and "changed" only
+    hiddenNames: []           # fields and keys whose value is never stored, on top of the built-in rules
+    hiddenPatterns: []        # Go regular expressions; a value one matches is never stored
+    # Empty: the exporter makes the key once, at its first start. Your own Secret (key current) is never written to.
+    keys:
+      value:
+        existingSecret: ""    # opens the stored values; an older key goes in previous
+      fingerprint:
+        existingSecret: ""    # hashes objects and hidden field names
+    # Two audit-only admission policies that tie each audit event to the version it replaced; they never refuse a write.
+    pairingPolicy:
       enabled: false
-      tls:
-        secretName: ""      # required when enabled: keys tls.crt, tls.key, ca.crt
-      service:
-        type: ClusterIP     # or NodePort
-        clusterIP: ""       # a fixed address the certificate can name; empty = assigned
-        nodePort: null
-      allowedCIDRs: []      # the API servers' addresses; empty opens the port to nobody
+    audit:
+      # A TLS listener on the exporter for the API server's audit webhook and `telark audit import`.
+      ingest:
+        enabled: false
+        tls:
+          secretName: ""      # required when enabled: keys tls.crt, tls.key, ca.crt
+        # Empty: the chart generates the token. GitOps: your own Secret (key token), a different one for each.
+        webhookToken:
+          existingSecret: ""  # the API server's audit webhook sends it
+        importToken:
+          existingSecret: ""  # `telark audit import` sends it
+        service:
+          type: ClusterIP     # or NodePort
+          clusterIP: ""       # a fixed address the certificate can name; empty = assigned
+          nodePort: null
+        allowedCIDRs: []      # the API servers' addresses; empty opens the port to nobody
 
 crds:
   enabled: true             # false when GitOps applies the CRDs; the guard works either way
@@ -306,10 +317,13 @@ services:
       INITIAL_ADMIN_SECRET_NAME: '{{ if not .Values.features.rbac.enabled }}{{ include "telark.initialAdminSecretName" . }}{{ end }}'
       RBAC_ENABLED: '{{ .Values.features.rbac.enabled }}'
       PROTECTION_PLANS_ENABLED: '{{ .Values.features.protectionPlans.enabled }}'
+      TELARK_VERSION: '{{ include "telark.exporterRelease" . }}'
       RELEASES_ENABLED: '{{ .Values.features.releases.enabled }}'
-      RELEASES_RETENTION_DAYS: '{{ .Values.releases.retentionDays }}'
-      RELEASES_MAX_DISK_MI: '{{ .Values.releases.maxDiskMi }}'
+      RELEASES_RETENTION_DAYS: '{{ .Values.features.releases.retentionDays | int64 }}'
+      RELEASES_MAX_DISK_MI: '{{ .Values.features.releases.maxDiskMi | int64 }}'
       RELEASES_AUDIT_INGEST_ENABLED: '{{ include "telark.auditIngestEnabled" . }}'
+      RELEASES_VALUE_KEY_SECRET_NAME: '{{ include "telark.ownReleaseKeySecretName" (dict "root" . "key" "value") }}'
+      RELEASES_FINGERPRINT_KEY_SECRET_NAME: '{{ include "telark.ownReleaseKeySecretName" (dict "root" . "key" "fingerprint") }}'
     volumes:
       - name: exporter-storage
         persistentVolumeClaim:
@@ -344,6 +358,10 @@ services:
       RBAC_ENABLED: '{{ .Values.features.rbac.enabled }}'
       PROTECTION_PLANS_ENABLED: '{{ .Values.features.protectionPlans.enabled }}'
       RELEASES_ENABLED: '{{ .Values.features.releases.enabled }}'
+      RELEASES_STORE_FIELD_VALUES: '{{ .Values.features.releases.storeFieldValues }}'
+      RELEASES_HIDDEN_NAMES: '{{ .Values.features.releases.hiddenNames | toJson }}'
+      # Kubernetes expands $(NAME) and $$ in an env value, so a pattern's $ travels as its JSON escape.
+      RELEASES_HIDDEN_PATTERNS: '{{ .Values.features.releases.hiddenPatterns | toJson | replace "$" "\\u0024" }}'
       DISCOVERY_REGISTRY_READER_SA: '{{ if .Values.services.registry.enabled }}{{ include "telark.serviceAccountName" (dict "root" . "serviceConfig" .Values.services.registry) }}{{ end }}'
       DISCOVERY_K8S_CLIENT_QPS: "100"
       DISCOVERY_K8S_CLIENT_BURST: "200"
@@ -480,9 +498,9 @@ valkey:
       auth:
         permissions: "resetchannels +@all -@admin -@dangerous ~auth:* ~health_check ~connectivity:service:*"
       discovery:
-        permissions: "resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~release:writes ~webhook:* ~health_check ~connectivity:service:*"
+        permissions: "resetchannels +@all -@admin -@dangerous ~lock:* ~ops:* ~operation:* ~dedup:* ~replica:* ~election:* ~prewarm:* ~reset:* ~cleanup:* ~incident:* ~coalesce:* ~history:* ~snap:* ~grace:* ~streams:discovery:* ~insights:* ~analyzer:* ~images:* ~apps:updates ~apps:applied:* ~notif:events ~release:writes %R~release:epoch ~webhook:* ~health_check ~connectivity:service:*"
       exporter:
-        permissions: "resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~release:writes ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"
+        permissions: "resetchannels +@all -@admin -@dangerous ~exporter:* ~notif:* ~release:writes ~release:epoch ~authz:* ~cache:* ~get:* ~list:* ~health_check ~connectivity:service:*"
       analyzer:
         permissions: "resetchannels +@all -@admin -@dangerous ~analyzer:* ~insights:jobs %R~images:*"
       scanner:
@@ -519,9 +537,14 @@ valkey:
       memory: 512Mi
       ephemeral-storage: 2Gi
 
-# Off: protection plans enforce through a Kyverno you already run, or only record without one.
+# The bundled Kyverno, which enforces protection plans.
 kyverno:
-  enabled: false
+  # Unset, it follows features.protectionPlans.enabled. false: plans use a Kyverno you already run, or only record.
+  # enabled: false
+  config:
+    # Tells these webhooks from another Kyverno's when an upgrade turns this one off.
+    webhookLabels:
+      telark.io/bundled-kyverno: "true"
   # true: admission never blocks while Kyverno is down, so enforce plans are best-effort.
   features:
     forceFailurePolicyIgnore:

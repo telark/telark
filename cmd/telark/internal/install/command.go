@@ -110,7 +110,7 @@ func (o *installOptions) settings() (map[string]any, check.Options, error) {
 		stringAt(vals, constants.KeyFeatures, constants.KeyRBAC, constants.KeyAdminEmail) == constants.EmptyString {
 		return nil, check.Options{}, errBootstrapAdmin
 	}
-	return vals, check.Options{Pre: true, Kyverno: isTrue(vals, constants.KeyKyverno, constants.KeyEnabled),
+	return vals, check.Options{Pre: true, Kyverno: bundlesKyverno(vals),
 		Ollama:       isTrue(vals, constants.KeyOllama, constants.KeyEnabled),
 		StorageClass: stringAt(vals, constants.KeyApp, constants.KeyPersistence, constants.KeyStorageClass)}, nil
 }

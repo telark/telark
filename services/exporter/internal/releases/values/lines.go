@@ -19,7 +19,7 @@ func keyOf(hash string) key {
 	return key(sum[:keyBytes])
 }
 
-func encode(v releases.Value) ([]byte, error) {
+func encode(v *releases.Sealed) ([]byte, error) {
 	body, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
@@ -28,8 +28,8 @@ func encode(v releases.Value) ([]byte, error) {
 	return append(append(line, body...), newline), nil
 }
 
-func decode(line []byte) (releases.Value, error) {
-	var v releases.Value
+func decode(line []byte) (releases.Sealed, error) {
+	var v releases.Sealed
 	if len(line) <= sumBytes {
 		return v, errLine
 	}
@@ -37,7 +37,11 @@ func decode(line []byte) (releases.Value, error) {
 	if string(line[:sumBytes]) != fmt.Sprintf(sumFormat, crc32.ChecksumIEEE(body)) {
 		return v, errLine
 	}
-	return v, json.Unmarshal(body, &v)
+	// The error of the decoder could quote the line.
+	if json.Unmarshal(body, &v) != nil {
+		return releases.Sealed{}, errLine
+	}
+	return v, nil
 }
 
 func erased(line []byte) bool {

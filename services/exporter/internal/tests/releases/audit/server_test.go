@@ -33,7 +33,7 @@ type sink struct {
 	err     error
 	entered chan struct{}
 	release chan struct{}
-	batches []batch
+	batches [][]model.Event
 }
 
 type header struct {
@@ -42,13 +42,7 @@ type header struct {
 
 var named = header{ingest.HeaderImporter, importer}
 
-type batch struct {
-	input   string
-	events  []model.Event
-	skipped int
-}
-
-func (s *sink) Accept(_ context.Context, input string, events []model.Event, skipped int) error {
+func (s *sink) Take(_ context.Context, events []model.Event) error {
 	if s.entered != nil {
 		s.entered <- struct{}{}
 		<-s.release
@@ -56,7 +50,7 @@ func (s *sink) Accept(_ context.Context, input string, events []model.Event, ski
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.err == nil {
-		s.batches = append(s.batches, batch{input, events, skipped})
+		s.batches = append(s.batches, events)
 	}
 	return s.err
 }
@@ -66,6 +60,7 @@ type listener struct {
 	addr   string
 	files  audit.Config
 	client *http.Client
+	server *audit.Server
 }
 
 func config(t *testing.T, ca *authority) audit.Config {
@@ -90,7 +85,7 @@ func start(t *testing.T, target audit.Sink, tune func(*http.Server)) listener {
 		t.Fatal(err)
 	}
 	if tune != nil {
-		tune(server)
+		tune(server.Server)
 	}
 	open, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -106,7 +101,7 @@ func start(t *testing.T, target audit.Sink, tune func(*http.Server)) listener {
 	})
 	client := &http.Client{Timeout: waitLimit, Transport: &http.Transport{TLSClientConfig: ca.trusted()}}
 	t.Cleanup(client.CloseIdleConnections)
-	return listener{url: "https://" + open.Addr().String(), addr: open.Addr().String(), files: cfg, client: client}
+	return listener{url: "https://" + open.Addr().String(), addr: open.Addr().String(), files: cfg, client: client, server: server}
 }
 
 func (l listener) post(t *testing.T, path, token, kind string, body io.Reader, headers ...header) (status int, answer string) {
@@ -153,11 +148,11 @@ func TestBothRoutesStoreTheirBatches(t *testing.T) {
 	if len(target.batches) != two {
 		t.Fatalf("batches: %+v", target.batches)
 	}
-	equal(t, "webhook input", target.batches[none].input, model.InputWebhook)
-	equal(t, "webhook importer", target.batches[none].events[0].Importer, "")
-	equal(t, "import input", target.batches[one].input, model.InputFile)
-	equal(t, "import importer", target.batches[one].events[1].Importer, importer)
-	equal(t, "import skipped", target.batches[one].skipped, one)
+	equal(t, "webhook input", target.batches[none][none].Input, model.InputWebhook)
+	equal(t, "webhook importer", target.batches[none][none].Importer, "")
+	equal(t, "import input", target.batches[one][none].Input, model.InputFile)
+	equal(t, "import importer", target.batches[one][one].Importer, importer)
+	equal(t, "skipped events", l.server.Skipped(), two)
 }
 
 func TestRefusedRequests(t *testing.T) {

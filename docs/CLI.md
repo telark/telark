@@ -66,7 +66,7 @@ Needs read access to workloads, pods and Telark resources in the namespace, and 
 - **Kubernetes**: 1.34 or newer.
 - **Permissions**: you may create every kind the chart installs, and the namespace.
 - **StorageClass**: a default class exists, or under `install` the one `app.persistence.storageClass` names (`-` passes).
-- **Kyverno**: `kyverno.enabled=true` with no other Kyverno, or another Kyverno with it off. ‼ neither: plans are recording only. × both.
+- **Kyverno**: the install brings the bundled one (`kyverno.enabled`, or `features.protectionPlans.enabled` when that is unset) and no other runs, or another runs and it brings none. ‼ neither: plans are recording only. × both: set `kyverno.enabled=false`.
 - **Earlier install**: Telark runs nowhere. ‼ on leftover CRDs or claims, whose data a reinstall keeps.
 - **Node capacity**: untainted Ready nodes fit the chart's requests (‼). `ollama.enabled=true` adds 0.25 CPU and 1.5 GiB.
 
@@ -211,6 +211,40 @@ telark auth status [-o table|json|yaml]
 ```
 
 Read-only: whether the bootstrap account is pinned, since when, and its newest request.
+
+## telark audit import
+
+```sh
+telark audit import <file>
+```
+
+Sends an API server audit log (one `audit.k8s.io/v1` event in JSON per line) to the exporter's [audit listener](CONFIGURATION.md#releases), so Telark can name the authors of recorded changes. For a rotated, compressed log: `gunzip -c audit.log.gz | telark audit import /dev/stdin`.
+
+- **Path:** a port-forward to the exporter's pod, TLS checked against `ca.crt` in the listener's Secret, the import token, your Kubernetes username stored as the importer.
+- **Rights in the namespace:** `get` on services, `list` on pods, `create` on `pods/portforward`, `get` on the listener's Secret and the import token's (`telark-audit-import-token`, or [your own](CONFIGURATION.md#releases)).
+- **Retries:** a batch the exporter couldn't store, or whose answer was lost, is sent again for about two minutes. Importing a file twice is safe: the exporter knows an event by its audit ID.
+- **Result:** counts of accepted events, skipped ones (reads, dry runs, failed requests), refused lines and events the API server had cut ([known limits](#known-limits-of-telark-audit)). Exits 1 when a line isn't an audit event (the others are still imported) or the import stopped early.
+
+## telark audit webhook-config
+
+```sh
+telark audit webhook-config [--address <host:port>]
+```
+
+Prints two YAML documents, separated by `---`: the audit policy rules to merge into the API server's policy, and the webhook kubeconfig with the flags that load it. Only prints: it writes no file and changes no policy.
+
+- **Never replace an existing audit policy with the output:** that can remove other audit logs, because an API server has one policy for all its audit outputs. If `--audit-policy-file` is set, copy the items under `rules:` to the top of that policy's rules, in the printed order: the first matching rule wins. They then set the level of the requests they match in your other audit logs too. Keep your own `omitStages`, without `ResponseComplete`. Save the output as a full policy only when the API server has none.
+- **One webhook per API server:** if `--audit-webhook-config-file` is already set, keep it and use `telark audit import`.
+- **The kubeconfig holds the webhook token:** keep the output out of logs and tickets, and the file `0600`, owned by root.
+- `--address`: where the API server reaches the listener, such as `<node address>:<nodePort>` (default: the Service's cluster IP, port 8444). The command fails when the certificate doesn't name that host.
+- **Policy:** opened `exec` and `attach` sessions, Secrets and ConfigMaps at `Metadata`, writes of the other watched kinds at `RequestResponse`, nothing else.
+- **Rights in the namespace:** `get` on services, `list` on pods, `get` on the listener's Secret and the webhook token's (`telark-audit-webhook-token`, or [your own](CONFIGURATION.md#releases)).
+
+### Known limits of telark audit
+
+- **Audit policy:** Telark never writes or replaces one. You merge the printed rules by hand, and replacing a policy can remove other audit logs.
+- **Events over the API server's size limit** (100 KiB by default for the webhook, with `--audit-webhook-truncate-enabled=true`): the API server cuts their request and response bodies. An event that is still too large after that is dropped by the API server and never reaches Telark. Any other cut event is still sent and counts as evidence: it proves an author only when the annotations of Telark's admission policy do, otherwise the author is approximate. `telark audit import` shows how many were cut.
+- **Names:** both commands expect the Service `telark-exporter-audit`, and read the names of the Secrets from the exporter's pod, so your own are found. An install with a custom `app.name` is not supported: the command stops and names the object it expected. It says so separately when you may not read the object.
 
 ## telark insights
 

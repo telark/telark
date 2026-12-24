@@ -146,7 +146,7 @@ The public routes `POST auth/bootstrap/requests/{id}/assert/start` and `.../fini
   - It scans only versions in discovery's inventory, and takes a pull token only for a repository a running scan asked for.
 - **Signing keys**, each known to its signers only. A service without its key fails its ceremonies or events rather than passing them.
   - `TELARK_AUTH_SIGNING_KEY` (Secret `telark-auth-signing-key`, auth alone): registration entries.
-  - `TELARK_EVENTS_SIGNING_KEY` (Secret `telark-events-signing-key`, exporter and discovery): webhook events, queued application updates and the recorded writes on `release:writes`.
+  - `TELARK_EVENTS_SIGNING_KEY` (Secret `telark-events-signing-key`, exporter and discovery): webhook events, queued application updates, the recorded writes on `release:writes` and the erase epoch in `release:epoch`.
   - A random key per exporter process, in no Secret: its grants cache.
 
 ## Authorization
@@ -343,8 +343,8 @@ Each service runs under its own ServiceAccount, such as `telark-discovery-servic
 
 | Service | Cluster-wide | In the release namespace |
 |---|---|---|
-| discovery | **read** core workloads, ConfigMaps, Secrets, PVCs, ServiceAccounts, events, namespaces, apps, batch, networking, HPAs, VPAs, pod metrics and `applications`; with plans on, create, list, update, patch and delete Kyverno `namespacedvalidatingpolicies`; create `tokenreviews` | create `serviceaccounts/token` for `telark-kubelet-reader-sa` only |
-| exporter | `system:auth-delegator`, to check tokens | full access to each `telark.io` resource, named without a wildcard; get, update and patch on the status of `applications`, `authrequests`, `protectionplans` and `telarkconfigs`, and, by name, on the OIDC trust Secret (RBAC on) or the admin credential Secrets (RBAC off); read PVCs |
+| discovery | **read** core workloads, ConfigMaps, Secrets, PVCs, ServiceAccounts, events, namespaces, apps, batch, networking, HPAs, VPAs, pod metrics and `applications`; with plans on, create, list, update, patch and delete Kyverno `namespacedvalidatingpolicies`; with the release pairing policies on, read those two and their bindings, by name; create `tokenreviews` | create `serviceaccounts/token` for `telark-kubelet-reader-sa` only |
+| exporter | `system:auth-delegator`, to check tokens | full access to each `telark.io` resource, named without a wildcard; get, update and patch on the status of `applications`, `authrequests`, `protectionplans` and `telarkconfigs`, and, by name, on the OIDC trust Secret (RBAC on) or the admin credential Secrets (RBAC off); with releases on, get and update on the release key Secrets the chart made, by name; read PVCs |
 | analyzer | get and list pods, events, services, apps workloads, PDBs, HPAs, NetworkPolicies | none |
 | auth, scanner, ui | none, and no Kubernetes API token mounted | none |
 | kubelet reader (no pod) | get `nodes/stats` and `nodes/metrics` | none |
@@ -358,7 +358,7 @@ No service can create RBAC objects, escalate, bind or impersonate. But discovery
 
 - **Plan policies** are created only by discovery and labeled `telark.io/protection-plan`. Their messages name the requester, so whoever reads Events in the target namespace sees who tried a refused change.
 - **`telark-inject-modifier`** stamps who last changed an object, outside the Telark and system namespaces. It fails open and skips Secrets ([settings](../CONFIGURATION.md#last-modified-annotations)).
-- **The uninstall hook** `telark-kyverno-webhook-cleanup`, with the bundled Kyverno, runs under a ServiceAccount that exists only during an uninstall. It may delete only Kyverno's own controllers and webhook configurations, by name.
+- **The uninstall hook** `telark-kyverno-webhook-cleanup`, with the bundled Kyverno, runs under a ServiceAccount that exists only during an uninstall. It may delete only Kyverno's own controllers and webhook configurations, by name. An upgrade that turns the bundled Kyverno off runs the same hook after Kyverno is removed: its ServiceAccount exists only for that Job, may read pods and Kyverno's two Services in the namespace, and may delete only those webhook configurations. It selects the ones labeled `telark.io/bundled-kyverno`.
 
 **CRD write guard** (`crds.guard`, on and enforcing by default, `enforce: false` only audits). It covers every `telark.io` resource and subresource in every namespace.
 
@@ -387,7 +387,7 @@ No service can create RBAC objects, escalate, bind or impersonate. But discovery
 - `telark-pod-exec` admits exec, attach and ephemeral containers only for `app.security.exec.allowedUsers`, empty by default, on every pod of the namespace ([settings](../CONFIGURATION.md#exec-into-telark-pods)).
 - **Not closed:** namespace `edit` can create a pod under a Telark ServiceAccount, also through `kubectl debug --copy-to`. Keep it an owner's right.
 
-**Release pairing policies** (`releases.pairingPolicy.enabled`, off by default). `pairing.telark.io` and `pairing-digits.telark.io` match creates, updates and deletes of the kinds discovery watches, in every namespace.
+**Release pairing policies** (`features.releases.pairingPolicy.enabled`, off by default). `pairing.telark.io` and `pairing-digits.telark.io` match creates, updates and deletes of the kinds discovery watches, in every namespace.
 
 - They only add audit annotations: the replaced version, the UID, whether the object changed, whether it was a dry run, and the digits of the replaced version, which expose a retried request. No object value is recorded.
 - They can't refuse a write: no validation, `failurePolicy: Ignore` and an `Audit` binding.
@@ -396,13 +396,26 @@ No service can create RBAC objects, escalate, bind or impersonate. But discovery
 **Network** (`app.security.networkPolicy.enabled`, on by default). **None of it applies without a CNI that enforces NetworkPolicy.**
 
 - Ingress is denied by default. The service APIs accept only Telark pods of the release, ui any source on its port, Ollama only analyzer pods, Valkey only its clients.
-- **Audit listener** (`releases.audit.ingest.enabled`, off by default): exporter port 8444, over TLS, open only to `releases.audit.ingest.allowedCIDRs`; an empty list opens it to nobody. Its callers hold a bearer token, `telark-audit-webhook-token` for the API server or `telark-audit-import-token` for file imports. The Secrets are mounted in the exporter, so its role gains nothing. Whoever reads the webhook token can send forged audit events and name a false author when the real event is missing.
+- **Audit listener** (`features.releases.audit.ingest.enabled`, off by default): exporter port 8444, over TLS, open only to `features.releases.audit.ingest.allowedCIDRs`; an empty list opens it to nobody. Its callers hold a bearer token, `telark-audit-webhook-token` for the API server or `telark-audit-import-token` for file imports, or the Secrets you name instead. The Secrets are mounted in the exporter, so its role gains nothing. Whoever reads the webhook token can send forged audit events and name a false author when the real event is missing.
 - **Registry reader egress**: DNS, discovery, the scanner, the API server's own addresses and port (the `kubernetes` EndpointSlice, looked up only on install and upgrade, so a changed control-plane address blocks its Secret read until the next `helm upgrade` or a pinned `services.registry.apiServerEndpoints`) and `services.registry.egressPorts` on internet addresses only.
 - **Scanner**: its own pod and policy (`scanner-networkpolicy`). Only discovery and the registry reader reach its port `8081`; it reaches DNS, Valkey and `services.scanner.egressPorts` (443) on internet addresses only, so a redirect Trivy follows from a public image reaches no cluster service and not the cloud metadata address on port 80. Its pod mounts no Kubernetes token, and its environment holds only its own Valkey user's password and `TELARK_SCANNER_SIGNING_KEY`: no service token, events key or webhooks secret. Trivy runs as a child process with an allowlisted environment, so it gets neither of those two.
 - **Ollama egress**: DNS, plus 443 on internet addresses only while `app.ollama.autoPull` is on.
 - **Internet addresses** are `0.0.0.0/0` minus `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `127.0.0.0/8`, `0.0.0.0/8`, `168.63.129.16/32` (Azure WireServer), `198.18.0.0/15`, `192.0.0.0/24` and `224.0.0.0/3`, and `::/0` minus `fc00::/7`, `fe80::/10`, `fec0::/10`, `::1/128`, `64:ff9b::/96`, `64:ff9b:1::/48`, `2002::/16`, `2001::/32` and `ff00::/8`, fixed in the chart. Pods, nodes or services on other addresses (EKS IPv6 pods, a public pod CIDR) are not excepted. Private registries are unreachable unless listed in `app.security.networkPolicy.privateRegistryCIDRs`, which the scanner and registry reader reach on their `egressPorts`, never Ollama; an entry wider than `/8` (IPv4) or `/32` (IPv6) fails the render.
 
 **Chart-generated secrets** are kept on uninstall. A render without cluster access (GitOps) generates new values each time, so set `app.security.signingKeys` and `valkey.auth.usersExistingSecret` there ([GitOps](../CONFIGURATION.md#gitops-cluster-less-renders)).
+
+### Release values
+
+With [releases](../CONFIGURATION.md#releases) on, discovery records what each write changed. **A secret Telark does not recognize is stored.** The built-in rules go by field names and by the shape of a value; a password under a neutral name such as `mode` passes them.
+
+- **Where it can be:** encrypted (AES-256-GCM) in the Valkey stream and its disk file, in the value store on the exporter's claim, and in every backup or snapshot of those volumes. The ledger holds only keyed hashes. Each value is bound to its object, version and field, so it opens in no other place.
+- **Who can open it:** whoever has that data and the value key. The key is in the Secret `telark-release-value-key`, mounted in discovery and the exporter and in no other service. Secret read or `pods/exec` in `telark` is enough to get it. The chart renders the Secret empty, so the key is not in Helm's release data. The exporter may read and update only this Secret and the fingerprint key's, and no Secret you name yourself.
+- **Never stored:** any value of a Secret object, values the rules recognize, and values your own [names and patterns](../CONFIGURATION.md#release-values) match. No fallback writes plain text: without a usable key the value is dropped.
+- **Still readable without the key:** object names, field managers, names in lists (containers, environment variables, ports, volumes), Kubernetes field names, and about how long a value is. Don't put a secret in a name.
+- **Turn it off** with `features.releases.storeFieldValues: false`. This covers values only, not the encrypted field names, and affects new changes only.
+- **Erase** a stored value with `telark releases erase`, a command that comes later in v0.4.0. It also removes the encrypted field name, and the record of who changed which object and when stays. It reaches neither the cluster object nor volume backups, so also rotate the secret itself. Removing an old value key makes every value encrypted with it unreadable, copies in backups included, unless the key was backed up too.
+
+[Keys and rotation](../CONFIGURATION.md#release-keys).
 
 ### Kubelet reads
 
@@ -432,8 +445,8 @@ The env vars keep their `REDIS_*` names.
   | User | Keys |
   |---|---|
   | `auth` | `auth:*` |
-  | `discovery` | its coordination, history and cleanup prefixes, `insights:*`, `analyzer:*`, `images:*`, `webhook:*`, the streams `apps:updates`, `notif:events` and `release:writes` |
-  | `exporter` | `exporter:*`, `notif:*`, `authz:*`, its response cache and the stream `release:writes`, which it reads and empties |
+  | `discovery` | its coordination, history and cleanup prefixes, `insights:*`, `analyzer:*`, `images:*`, `webhook:*`, the streams `apps:updates`, `notif:events` and `release:writes`, and read-only `release:epoch` |
+  | `exporter` | `exporter:*`, `notif:*`, `authz:*`, its response cache and the stream `release:writes`, which it reads and empties, and `release:epoch` |
   | `analyzer` | `analyzer:*`, `insights:jobs`, `images:*` read-only |
   | `scanner` | `images:scan`, `images:vuln`, `images:scanmeta`, and read-only its settings and the image inventory |
 

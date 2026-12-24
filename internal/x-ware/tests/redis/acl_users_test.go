@@ -74,6 +74,7 @@ func keyOwners(t *testing.T) map[string][]string {
 		"insights:notified-seeded":                     {userDiscover},
 		notifclient.EventsStream:                       {userDiscover, userExporter},
 		releases.Stream:                                {userDiscover, userExporter},
+		releases.EpochKey:                              {userDiscover, userExporter},
 		"notif:user:u-1:items":                         {userExporter},
 		"notif:changed":                                {userExporter},
 		"exporter:snapshot:gc":                         {userExporter},
@@ -255,10 +256,20 @@ func TestChartACLUsers_ScannerOnlyReadsTheInventory(t *testing.T) {
 	}
 }
 
+// Discovery stamps its records with the erase epoch: one it could write would let it get past an erase.
+func TestChartACLUsers_OnlyTheExporterWritesTheEraseEpoch(t *testing.T) {
+	for user, userRules := range loadACL(t) {
+		if got, want := allows(writeRules(userRules), releases.EpochKey), user == userExporter; got != want {
+			t.Errorf("user %s writes %s = %t, want %t", user, releases.EpochKey, got, want)
+		}
+	}
+}
+
 // Only discovery writes the image inventory: the analyzer's rule is the read-only form.
 func TestChartACLUsers_AnalyzerOnlyReadsImages(t *testing.T) {
 	readOnlyRules := map[string][]string{
-		userAnalyzer: {"%R~images:*"}, userScanner: {"%R~images:scanconf", "%R~images:repo:*", "%R~images:meta"},
+		userAnalyzer: {"%R~images:*"}, userDiscover: {readKeyRule + releases.EpochKey},
+		userScanner: {"%R~images:scanconf", "%R~images:repo:*", "%R~images:meta"},
 	}
 	rules := loadACL(t)
 	for _, key := range imageKeys() {

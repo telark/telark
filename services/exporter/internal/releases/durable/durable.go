@@ -1,6 +1,8 @@
 package durable
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
@@ -15,6 +17,9 @@ const (
 	DirMode  = 0o700
 
 	tempSuffix = ".tmp"
+	keptSuffix = ".damaged-"
+	keptBytes  = 8
+	noName     = ""
 )
 
 var ErrLocked = errors.New("the directory is in use by another process")
@@ -61,6 +66,39 @@ func Cut(f *os.File, size int64) error {
 		return err
 	}
 	return f.Sync()
+}
+
+// Keep gives a file a second name made of its content, under which it stays when the first one gets a new file.
+func Keep(path string) (string, error) {
+	f, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		return noName, err
+	}
+	sum := sha256.New()
+	_, err = io.Copy(sum, f)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return noName, err
+	}
+	kept := path + keptSuffix + hex.EncodeToString(sum.Sum(nil)[:keptBytes])
+	if err := os.Link(path, kept); err != nil && !errors.Is(err, fs.ErrExist) {
+		return noName, err
+	}
+	return filepath.Base(kept), SyncDir(filepath.Dir(path))
+}
+
+// Kept returns the size of every file below root that Keep set aside. One deleted meanwhile no longer counts.
+func Kept(root string) (map[string]int64, error) {
+	sizes := map[string]int64{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.Contains(d.Name(), keptSuffix) {
+			return err
+		}
+		if info, err := d.Info(); err == nil {
+			sizes[path] = info.Size()
+		}
+		return nil
+	})
+	return sizes, err
 }
 
 func Remove(path string) error {

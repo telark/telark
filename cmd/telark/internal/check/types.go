@@ -24,7 +24,7 @@ type Report struct {
 }
 
 // StorageClass, Kyverno and Ollama carry the install's values: app.persistence.storageClass,
-// kyverno.enabled=true and ollama.enabled=true.
+// whether they install the bundled Kyverno, and ollama.enabled=true.
 type Options struct {
 	Pre          bool
 	Wait         time.Duration

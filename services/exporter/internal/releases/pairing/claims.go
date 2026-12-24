@@ -48,8 +48,8 @@ func (d *decision) onCreate(w *write) []claim {
 	for _, in := range slices.Concat(d.index.version[w.row()], d.unnamed(w.uid)) {
 		if in.kind == kindCreate && in.Version != noText {
 			out = append(out, claim{event: in, level: levelExact, basis: model.BasisProduced})
-		} else if in.kind == kindCreate && !in.flagged && !in.failed() {
-			out = append(out, claim{event: in, level: levelExact, basis: model.BasisReplaced})
+		} else if in.kind == kindCreate {
+			out = append(out, claim{event: in, level: exactUnless(in.flagged || in.failed()), basis: model.BasisReplaced, note: failure(in)})
 		}
 	}
 	for _, in := range d.index.loose {
@@ -123,17 +123,20 @@ func (d *decision) onChange(w *write) []claim {
 func produced(w *write, in *event) (claim, bool) {
 	c := claim{event: in, level: levelKeyed, basis: model.BasisProduced}
 	switch {
-	case in.noop || in.kind == kindCreate || in.kind == kindBulk:
+	// A request that finished a deletion answers with the version before it, which is another one's.
+	case in.noop || in.Gone || in.kind == kindCreate || in.kind == kindBulk:
 		return c, false
 	case in.kind == kindDelete:
 		c.level = levelLoose
 		return c, w.terminating
 	case in.flagged:
 		return c, w.doubt || w.link.previous == noText || in.Policy.Old == model.OldNone || in.fits(w.link.previous)
-	case in.Policy != nil, in.pinned():
+	case in.Policy == nil && !in.pinned():
+		return c, true
+	default:
 		c.level = levelExact
+		return c, true
 	}
-	return c, true
 }
 
 // rewrites are requests that changed nothing, yet made the API server store the object again.
@@ -149,32 +152,37 @@ func (d *decision) rewrites(w *write) []claim {
 
 // replaced judges an event without a response body, by the version it replaced if the policy recorded one.
 func (d *decision) replaced(w *write, in *event) []claim {
-	c := claim{event: in, level: levelLoose, basis: model.BasisReplaced, note: failure(in)}
+	if in.Policy == nil {
+		return d.unjudged(w, in)
+	}
 	switch {
-	case in.Policy == nil && in.pinned():
-		if in.ObjectVersion != w.link.previous && !w.doubt {
-			return nil
-		}
-		return d.loose(w, in)
-	case in.Policy == nil:
-		return d.loose(w, in)
 	case in.uid != w.uid && in.Policy.Old != model.OldNone:
 		return nil
 	case in.flagged:
 		// What a retried request recorded first is what it did not replace.
-		if !w.doubt && w.link.previous != noText && (in.Policy.Old == w.link.previous || !in.fits(w.link.previous)) {
+		if w.link.previous != noText && !w.followed(in) {
 			return nil
 		}
 		return d.loose(w, in)
-	case in.Policy.Same:
-		return nil
 	case in.Policy.Old == w.link.previous && d.trusts(w, in):
-		c.level = exactUnless(in.failed())
-		return []claim{c}
+		doubt := in.failed() || in.kind == kindDelete
+		return []claim{{event: in, level: exactUnless(doubt), basis: model.BasisReplaced, note: failure(in)}}
 	case in.Policy.Old == w.link.previous, d.unknown(in.uid, in.Policy.Old) && !d.trusts(w, in):
 		return d.loose(w, in)
 	}
 	return nil
+}
+
+func (d *decision) unjudged(w *write, in *event) []claim {
+	if in.pinned() && in.ObjectVersion != w.link.previous && !w.doubt {
+		return nil
+	}
+	return d.loose(w, in)
+}
+
+// followed reports whether the last attempt of a retried request can have replaced the version before the write.
+func (w *write) followed(in *event) bool {
+	return w.doubt || in.Policy.Old != w.link.previous && in.fits(w.link.previous)
 }
 
 // trusts is false when a version is known to be missing where this write could have followed it.
@@ -199,32 +207,39 @@ func (d *decision) unknown(uid, version string) bool {
 func (d *decision) onDeleteStart(w *write) []claim {
 	var out []claim
 	for _, in := range d.index.uid[w.uid] {
-		c := claim{event: in, level: levelKeyed, basis: model.BasisUID}
-		switch {
-		case in.kind == kindBulk:
-		case in.kind != kindDelete:
-			continue
-		case in.failed(), in.flagged:
-			c.level, c.note = levelLoose, failure(in)
-		case in.Version != noText && in.Version != w.version:
-			continue
-		case in.Policy != nil && in.Policy.Old != w.link.previous:
-			// With a version nobody knows it may still be the one; with any other it found the deletion under way.
-			if !d.unknown(w.uid, in.Policy.Old) {
-				continue
-			}
-			c.level = levelLoose
-		case in.Policy != nil && (in.Version != noText || d.trusts(w, in)):
-			c.level, c.basis = levelExact, model.BasisReplaced
+		if c, ok := d.started(w, in); ok {
+			out = append(out, c)
 		}
-		out = append(out, c)
 	}
 	return append(out, d.unkeyedDeletes(w)...)
 }
 
+func (d *decision) started(w *write, in *event) (claim, bool) {
+	c := claim{event: in, level: levelKeyed, basis: model.BasisUID}
+	switch {
+	case in.kind != kindDelete:
+		return c, in.kind == kindBulk
+	case in.failed(), in.flagged:
+		c.level, c.note = levelLoose, failure(in)
+	case in.Version != noText && in.Version != w.version:
+		return c, false
+	case in.Policy == nil:
+		return c, true
+	case in.Policy.Old != w.link.previous:
+		// With a version nobody knows it may still be the one; with any other it found the deletion under way.
+		c.level = levelLoose
+		return c, d.unknown(w.uid, in.Policy.Old)
+	case in.Version == noText && !d.trusts(w, in):
+		return c, true
+	default:
+		c.level, c.basis = levelExact, model.BasisReplaced
+	}
+	return c, true
+}
+
 func (d *decision) onDelete(w *write) []claim {
 	var out []claim
-	finishes := w.terminating || w.marked
+	finishes := w.finishes()
 	for _, in := range d.index.uid[w.uid] {
 		c, ok := d.removal(w, in, finishes)
 		if ok {
@@ -261,18 +276,26 @@ func (d *decision) removal(w *write, in *event, finishes bool) (claim, bool) {
 		return c, true
 	case !finishes || in.kind == kindCreate:
 		return c, false
+	default:
+		return d.finished(w, in, c)
+	}
+}
+
+func (d *decision) finished(w *write, in *event, c claim) (claim, bool) {
+	switch {
 	case in.Gone:
 		c.level = levelKeyed
 		return c, true
 	case in.Version != noText || in.Policy == nil:
 		return c, false
 	case in.flagged:
-		return c, w.doubt || in.kind == kindDelete || in.Policy.Old != w.link.previous && in.fits(w.link.previous)
+		return c, in.kind == kindDelete || w.followed(in)
 	case in.kind == kindUpdate && in.Policy.Old == w.link.previous && !in.Policy.Same && d.trusts(w, in):
 		c.level, c.basis = levelKeyed, model.BasisReplaced
 		return c, true
+	default:
+		return c, in.kind == kindDelete || d.unknown(in.uid, in.Policy.Old)
 	}
-	return c, in.kind == kindDelete || d.unknown(in.uid, in.Policy.Old)
 }
 
 func (d *decision) unkeyedDeletes(w *write) []claim {

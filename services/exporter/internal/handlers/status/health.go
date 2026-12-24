@@ -12,6 +12,7 @@ import (
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
+	"github.com/telark/telark/services/exporter/internal/releases/runner"
 )
 
 var Liveness = server.NewProbeHandler(
@@ -23,8 +24,8 @@ var Liveness = server.NewProbeHandler(
 	},
 )
 
-// Only this replica's own dependencies gate the probe: Redis and the watch
-// cache. The apiserver fails cluster-wide, so a slow ServerVersion call is
+// Only this replica's own dependencies gate the probe: Redis, the watch
+// cache and the lock of the release ledger. The apiserver fails cluster-wide, so a slow ServerVersion call is
 // reported as degraded rather than emptying the Service.
 func Readiness(w http.ResponseWriter, r *http.Request) {
 	reasons := degradedReasons(r.Context())
@@ -48,6 +49,9 @@ func notReadyReasons(ctx context.Context) []string {
 	}
 	if !informers.ApplicationsSynced() {
 		reasons = append(reasons, constants.ReadinessReasonInformer)
+	}
+	if runner.Waiting() {
+		reasons = append(reasons, constants.ReadinessReasonRelease)
 	}
 	return reasons
 }

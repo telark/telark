@@ -2,10 +2,11 @@ package values
 
 import (
 	"bytes"
-	"encoding/base64"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/telark/telark/internal/releases"
 	"github.com/telark/telark/services/exporter/internal/releases/durable"
 	"github.com/telark/telark/services/exporter/internal/releases/values"
+	"github.com/telark/telark/services/exporter/internal/tests/releases/testutil"
 )
 
 const (
@@ -25,6 +27,16 @@ const (
 	maxValue  = 4 << 10
 	newline   = "\n"
 	firstFile = "2026-12-20.jsonl"
+	digit     = "3"
+	other     = "x"
+	stays     = "kept"
+	eraseText = "Erase = %d, %v"
+	halfLine  = 20
+	roomy     = 1 << 30
+
+	none = 0
+	one  = 1
+	two  = 2
 )
 
 var start = time.Date(2026, 12, 20, 23, 30, 0, 0, time.UTC)
@@ -51,11 +63,19 @@ func reopen(t *testing.T, s *values.Store, dir string) *values.Store {
 	return open(t, dir)
 }
 
-func put(t *testing.T, s *values.Store, at time.Time, data ...string) []releases.Value {
+// The store never looks into a value, so readable data stands in for a sealed one.
+func newValue(data string) releases.Sealed {
+	return releases.Sealed{
+		Place: releases.Place{Resource: "configmaps", Name: "cart", Path: "data.mode", Side: releases.SideNew},
+		Value: releases.Value{Hash: rand.Text(), KeyID: "key", Data: data},
+	}
+}
+
+func put(t *testing.T, s *values.Store, at time.Time, data ...string) []releases.Sealed {
 	t.Helper()
-	vals := make([]releases.Value, len(data))
+	vals := make([]releases.Sealed, len(data))
 	for i, d := range data {
-		vals[i] = releases.NewValue(d)
+		vals[i] = newValue(d)
 	}
 	if err := s.Put(at, vals); err != nil {
 		t.Fatal(err)
@@ -63,28 +83,28 @@ func put(t *testing.T, s *values.Store, at time.Time, data ...string) []releases
 	return vals
 }
 
-func wantKept(t *testing.T, s *values.Store, vals ...releases.Value) {
+func wantKept(t *testing.T, s *values.Store, vals ...releases.Sealed) {
 	t.Helper()
 	for _, v := range vals {
-		if got, ok, err := s.Get(v.Hash); err != nil || !ok || got != v.Data {
-			t.Errorf("Get = %q, %t, %v, want %q", got, ok, err, v.Data)
+		if got, ok, err := s.Get(v.Hash); err != nil || !ok || got != v {
+			t.Errorf("Get = %+v, %t, %v, want %+v", got, ok, err, v)
 		}
 	}
 }
 
-func wantGone(t *testing.T, s *values.Store, vals ...releases.Value) {
+func wantGone(t *testing.T, s *values.Store, vals ...releases.Sealed) {
 	t.Helper()
 	for _, v := range vals {
 		if got, ok, err := s.Get(v.Hash); err != nil || ok {
-			t.Errorf("Get of %q = %q, %t, %v, want none", v.Data, got, ok, err)
+			t.Errorf("Get of %q = %+v, %t, %v, want none", v.Data, got, ok, err)
 		}
 	}
 }
 
-func only(vals ...releases.Value) func(string) bool {
-	return func(hash string) bool {
+func only(vals ...releases.Sealed) func(*releases.Sealed) bool {
+	return func(found *releases.Sealed) bool {
 		for _, v := range vals {
-			if v.Hash == hash {
+			if v == *found {
 				return true
 			}
 		}
@@ -104,7 +124,7 @@ func readAll(t *testing.T, dir string) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		all.Write(raw)
+		_, _ = all.Write(raw)
 	}
 	return all.String()
 }
@@ -112,7 +132,7 @@ func readAll(t *testing.T, dir string) string {
 func TestValuesSurviveReopen(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "values")
 	s := open(t, dir)
-	a := put(t, s, start, "", "3", "with\nnewline and é", strings.Repeat("\x01", maxValue))
+	a := put(t, s, start, "", digit, "with\nnewline and é", strings.Repeat("\x01", maxValue))
 	b := put(t, s, start.Add(day), "next day")
 	late := put(t, s, start.Add(-day), "clock set back")
 	if err := s.Put(start, nil); err != nil {
@@ -122,11 +142,11 @@ func TestValuesSurviveReopen(t *testing.T) {
 	if int64(len(readAll(t, dir))) != size {
 		t.Errorf("Size = %d, files hold %d", size, len(readAll(t, dir)))
 	}
-	for range 2 {
+	for range two {
 		wantKept(t, s, a...)
 		wantKept(t, s, b...)
 		wantKept(t, s, late...)
-		wantGone(t, s, releases.NewValue("3"))
+		wantGone(t, s, newValue(digit))
 		s = reopen(t, s, dir)
 	}
 	if s.Size() != size {
@@ -137,36 +157,73 @@ func TestValuesSurviveReopen(t *testing.T) {
 func TestEraseRemovesValueAndKey(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
-	a := put(t, s, start, "3", "erase-me", "kept-1")
+	a := put(t, s, start, digit, "erase-me", "kept-1")
 	b := put(t, s, start.Add(day), "erase-me-too", "kept-2")
 	// The same delivery can arrive twice, on two days.
 	if err := s.Put(start.Add(day), a[:2]); err != nil {
 		t.Fatal(err)
 	}
-	gone := []releases.Value{a[0], a[1], b[0]}
-	if n, err := s.Erase(only(gone...)); err != nil || n != 5 {
-		t.Fatalf("Erase = %d, %v, want 5 copies", n, err)
+	const copies = 5
+	gone := []releases.Sealed{a[none], a[one], b[none]}
+	if n, err := s.Erase(only(gone...)); err != nil || n != copies {
+		t.Fatalf("Erase = %d, %v, want %d copies", n, err, copies)
 	}
 	onDisk := readAll(t, dir)
 	for _, v := range gone {
-		for _, trace := range []string{v.Hash, base64.StdEncoding.EncodeToString(v.Key)} {
-			if strings.Contains(onDisk, trace) {
-				t.Errorf("%q left %q on disk", v.Data, trace)
-			}
+		if strings.Contains(onDisk, v.Hash) {
+			t.Errorf("%q left %q on disk", v.Data, v.Hash)
 		}
 	}
 	if strings.Contains(onDisk, "erase-me") {
 		t.Error("an erased value is still on disk")
 	}
-	for range 2 {
+	for range two {
 		wantGone(t, s, gone...)
 		wantKept(t, s, a[2], b[1])
-		if n, err := s.Erase(only(gone...)); err != nil || n != 0 {
+		if n, err := s.Erase(only(gone...)); err != nil || n != none {
 			t.Errorf("second Erase = %d, %v, want 0", n, err)
 		}
 		s = reopen(t, s, dir)
 	}
 	wantKept(t, s, put(t, s, start, "written after an erase")...)
+}
+
+// A value written again after an erase has the hash of the erased copy, but a higher epoch.
+func TestEraseOfOneCopyKeepsTheOther(t *testing.T) {
+	for _, erased := range []int{none, one} {
+		dir := t.TempDir()
+		s := open(t, dir)
+		copies := []releases.Sealed{newValue(digit), {}}
+		copies[one] = copies[none]
+		copies[one].Epoch++
+		for _, v := range copies {
+			if err := s.Put(start, []releases.Sealed{v}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n, err := s.Erase(only(copies[erased])); err != nil || n != one {
+			t.Fatalf(eraseText, n, err)
+		}
+		wantKept(t, s, copies[one-erased])
+		wantKept(t, reopen(t, s, dir), copies[one-erased])
+	}
+}
+
+func TestEraseCutsWhatAFailedPutLeft(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	kept := put(t, s, start, stays)
+	raw := readAll(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, firstFile), []byte(raw+raw[:halfLine]), durable.FileMode); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Erase(only()); err != nil || n != none {
+		t.Errorf(eraseText, n, err)
+	}
+	if got := readAll(t, dir); got != raw {
+		t.Errorf("%q is left, want %q", got, raw)
+	}
+	wantKept(t, s, kept...)
 }
 
 func TestDropRemovesOlderDays(t *testing.T) {
@@ -184,7 +241,7 @@ func TestDropRemovesOlderDays(t *testing.T) {
 	if s.Size() >= before {
 		t.Errorf("Size = %d after a drop, was %d", s.Size(), before)
 	}
-	for range 2 {
+	for range two {
 		wantGone(t, s, a...)
 		wantKept(t, s, b...)
 		wantKept(t, s, c...)
@@ -222,21 +279,22 @@ func TestHalfErasedLineIsFinished(t *testing.T) {
 	s := open(t, src)
 	vals := put(t, s, start, "before", "half-erased-value", "after")
 	lines := strings.SplitAfter(readAll(t, src), newline)
-	size := len(lines[1]) - 1
-	for from := 0; from < size; from += 7 {
-		for _, through := range []int{from + 1, size} {
+	const stride = 7
+	size := len(lines[one]) - one
+	for from := none; from < size; from += stride {
+		for _, through := range []int{from + one, size} {
 			dir := t.TempDir()
-			half := lines[1][:from] + strings.Repeat(" ", through-from) + lines[1][through:]
-			if err := os.WriteFile(filepath.Join(dir, firstFile), []byte(lines[0]+half+lines[2]), durable.FileMode); err != nil {
+			half := lines[one][:from] + strings.Repeat(" ", through-from) + lines[one][through:]
+			if err := os.WriteFile(filepath.Join(dir, firstFile), []byte(lines[none]+half+lines[two]), durable.FileMode); err != nil {
 				t.Fatal(err)
 			}
-			if half == lines[1] {
+			if half == lines[one] {
 				continue
 			}
 			s := open(t, dir)
-			wantKept(t, s, vals[0], vals[2])
-			wantGone(t, s, vals[1])
-			if got := strings.SplitAfter(readAll(t, dir), newline)[1]; strings.TrimSpace(got) != "" {
+			wantKept(t, s, vals[none], vals[two])
+			wantGone(t, s, vals[one])
+			if got := strings.SplitAfter(readAll(t, dir), newline)[one]; strings.TrimSpace(got) != "" {
 				t.Fatalf("blanked %d to %d: %q is left", from, through, got)
 			}
 		}
@@ -246,20 +304,21 @@ func TestHalfErasedLineIsFinished(t *testing.T) {
 func TestDamageWhileOpen(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
-	vals := put(t, s, start, "damaged", "wanted", "kept")
+	vals := put(t, s, start, "damaged", "wanted", stays)
 	path := filepath.Join(dir, firstFile)
 	raw := []byte(readAll(t, dir))
 	raw[bytes.Index(raw, []byte("damaged"))] = 'X'
 	if err := os.WriteFile(path, raw, durable.FileMode); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok, err := s.Get(vals[0].Hash); err == nil || ok {
-		t.Errorf("Get of a damaged value = %q, %t", got, ok)
+	if got, ok, err := s.Get(vals[none].Hash); err == nil || ok {
+		t.Errorf("Get of a damaged value = %+v, %t", got, ok)
 	}
-	if n, err := s.Erase(only(vals[1])); err != nil || n != 1 {
+	if n, err := s.Erase(only(vals[one])); err != nil || n != one {
 		t.Errorf("Erase past a damaged line = %d, %v", n, err)
 	}
-	wantKept(t, s, vals[2])
+	wantGone(t, s, vals[none])
+	wantKept(t, s, vals[two])
 	if err := os.WriteFile(path, []byte(newline), durable.FileMode); err != nil {
 		t.Fatal(err)
 	}
@@ -275,19 +334,22 @@ func TestDamageWhileOpen(t *testing.T) {
 }
 
 func TestFailedPutKeepsTheRest(t *testing.T) {
+	if !testutil.InChild(t) {
+		return
+	}
 	dir := t.TempDir()
 	s := open(t, dir)
-	kept := put(t, s, start, "kept")
+	kept := put(t, s, start, stays)
 	size := s.Size()
-	limitFiles(t, size+20)
-	lost := releases.NewValue("does not fit")
-	if err := s.Put(start, []releases.Value{lost}); !errors.Is(err, syscall.EFBIG) {
+	limitFiles(t, uint64(len(readAll(t, dir)))+halfLine)
+	lost := newValue("does not fit")
+	if err := s.Put(start, []releases.Sealed{lost}); !errors.Is(err, syscall.EFBIG) {
 		t.Fatalf("Put on a full disk: %v", err)
 	}
-	if n, err := s.Erase(only(lost)); err != nil || n != 0 {
-		t.Errorf("Erase = %d, %v", n, err)
+	if n, err := s.Erase(only(lost)); err != nil || n != none {
+		t.Errorf(eraseText, n, err)
 	}
-	limitFiles(t, 1<<30)
+	limitFiles(t, roomy)
 	wantGone(t, s, lost)
 	if len(readAll(t, dir)) != int(size) || s.Size() != size {
 		t.Errorf("the failed write left %d bytes, want %d", len(readAll(t, dir)), size)
@@ -296,7 +358,7 @@ func TestFailedPutKeepsTheRest(t *testing.T) {
 }
 
 // The kernel then refuses a write halfway, as a full disk does.
-func limitFiles(t *testing.T, size int64) {
+func limitFiles(t *testing.T, size uint64) {
 	t.Helper()
 	signal.Ignore(syscall.SIGXFSZ)
 	var old syscall.Rlimit
@@ -304,7 +366,7 @@ func limitFiles(t *testing.T, size int64) {
 		t.Fatal(err)
 	}
 	limit := old
-	limit.Cur = uint64(size)
+	limit.Cur = size
 	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
 		t.Fatal(err)
 	}
@@ -319,13 +381,13 @@ func TestUnusableDayFile(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
 	path := filepath.Join(dir, firstFile)
-	if err := os.MkdirAll(filepath.Join(path, "x"), durable.DirMode); err != nil {
+	if err := os.MkdirAll(filepath.Join(path, other), durable.DirMode); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Put(start, []releases.Value{releases.NewValue("a")}); err == nil {
+	if err := s.Put(start, []releases.Sealed{newValue("a")}); err == nil {
 		t.Error("Put wrote into a folder")
 	}
-	if _, err := s.Erase(func(string) bool { return true }); err == nil {
+	if _, err := s.Erase(func(*releases.Sealed) bool { return true }); err == nil {
 		t.Error("Erase skipped a file it cannot open")
 	}
 	if err := s.Drop(start.Add(day)); err == nil {
@@ -351,11 +413,11 @@ func TestOpenRefusals(t *testing.T) {
 	if _, err := values.Open(file); err == nil {
 		t.Error("opened a file as a store")
 	}
-	if err := os.WriteFile(filepath.Join(dir, "notes.jsonl"), []byte("x"), durable.FileMode); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "notes.jsonl"), []byte(other), durable.FileMode); err != nil {
 		t.Fatal(err)
 	}
 	s := open(t, dir)
-	if s.Size() != 0 {
+	if s.Size() != none {
 		t.Error("counted a file that is not a day")
 	}
 	if _, err := values.Open(dir); !errors.Is(err, durable.ErrLocked) {
@@ -368,7 +430,7 @@ func TestClosedStoreRefuses(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	_, _, getErr := s.Get("x")
+	_, _, getErr := s.Get(other)
 	_, eraseErr := s.Erase(only())
 	for name, err := range map[string]error{
 		"Put": s.Put(start, nil), "Get": getErr, "Erase": eraseErr, "Drop": s.Drop(start),
@@ -383,17 +445,17 @@ func TestConcurrentUse(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
 	const writers, rounds = 4, 15
-	kept := make([][]releases.Value, writers)
+	kept := make([][]releases.Sealed, writers)
 	var wg sync.WaitGroup
 	for w := range writers {
 		wg.Go(func() {
 			for i := range rounds {
-				vals := []releases.Value{releases.NewValue(fmt.Sprint("keep", w, i)), releases.NewValue("drop")}
+				vals := []releases.Sealed{newValue(fmt.Sprint("keep", w, i)), newValue("drop")}
 				if err := s.Put(start.Add(time.Duration(i%3)*day), vals); err != nil {
 					t.Error(err)
 				}
-				if n, err := s.Erase(only(vals[1])); err != nil || n != 1 {
-					t.Errorf("Erase = %d, %v", n, err)
+				if n, err := s.Erase(only(vals[one])); err != nil || n != one {
+					t.Errorf(eraseText, n, err)
 				}
 				wantKept(t, s, vals[0])
 				kept[w] = append(kept[w], vals[0])
@@ -411,13 +473,32 @@ func TestConcurrentUse(t *testing.T) {
 	}
 }
 
+// The checksum matches, but what it covers is no value. No error may quote it.
+func TestLineThatIsNoValue(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	s := open(t, dir)
+	vals := put(t, s, start, stays)
+	body := []byte(`{"h":["quoted"]}`)
+	line := fmt.Appendf(nil, "%08x %s\n", crc32.ChecksumIEEE(body), body)
+	path := filepath.Join(dir, firstFile)
+	if err := os.WriteFile(path, append([]byte(readAll(t, dir)), line...), durable.FileMode); err != nil {
+		t.Fatal(err)
+	}
+	s = reopen(t, s, dir)
+	wantKept(t, s, vals...)
+	if text := readAll(t, dir); strings.Contains(text, "quoted") {
+		t.Errorf("the line is still there: %q", text)
+	}
+}
+
 func TestLineFormat(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
-	v := put(t, s, start, "a")[0]
-	var got releases.Value
+	v := put(t, s, start, "a")[none]
+	var got releases.Sealed
 	_, body, _ := strings.Cut(readAll(t, dir), " ")
-	if err := json.Unmarshal([]byte(body), &got); err != nil || got.Hash != releases.HashValue(got.Key, got.Data) || got.Hash != v.Hash {
+	if err := json.Unmarshal([]byte(body), &got); err != nil || got != v {
 		t.Errorf("stored %q, %v", body, err)
 	}
 }

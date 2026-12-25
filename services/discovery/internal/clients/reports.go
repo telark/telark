@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"net/http"
 
-	reportsclient "github.com/telark/telark/internal/rest/clients/reports"
-	"github.com/telark/telark/internal/rest/clients/shared"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/api/base"
+	reportsclient "github.com/telark/telark/internal/api/clients/reports"
+	"github.com/telark/telark/internal/api/clients/shared"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/validation"
 )
@@ -22,7 +23,7 @@ type ReportClient struct {
 
 func NewReportClient() *ReportClient {
 	cfg := &shared.ClientConfig{Timeout: constants.DefaultReportCaptureTimeout}
-	return &ReportClient{client: reportsclient.NewClientWithConfig(cfg)}
+	return &ReportClient{client: shared.NewTyped[reportsclient.Client](base.Exporter, cfg)}
 }
 
 func (c *ReportClient) HTTPClient() *http.Client {

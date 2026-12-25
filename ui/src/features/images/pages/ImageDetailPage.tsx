@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Empty, Tabs, Typography, type TabsProps } from 'antd';
 import {
   APP_ROUTES,
@@ -15,7 +15,7 @@ import FullPageLoader from '../../../components/display/views/FullPageLoader';
 import { DataViewError, PageContainer } from '../../../components/shared';
 import { IMAGE_DETAIL_TEXTS as T, IMAGES_CONFIG, IMAGES_TEXTS } from '../constants/images';
 import { useImageRepository } from '../hooks/useImageRepository';
-import type { ImageRepository } from '../models/images';
+import type { ImageDetailsState, ImageRepository } from '../models/images';
 import { pickedPair } from '../utils/compare';
 import { imageName } from '../utils/images';
 import ImageHistoryTable from '../components/ImageHistoryTable';
@@ -24,12 +24,17 @@ import VersionRows from '../components/detail/VersionRows';
 import ImageApplications from '../components/detail/ImageApplications';
 import ImageCompare from '../components/compare/ImageCompare';
 import ImageInspect from '../components/compare/ImageInspect';
+import VulnerabilitiesTab from '../components/scan/VulnerabilitiesTab';
+
+const scansOn = (r: ImageRepository): boolean =>
+  r.scanning?.available === true && r.scanning.enabled;
 
 const ImagesIcon = Icons.Container;
 
 const TAB_KEYS = {
   VERSIONS: 'versions',
   APPLICATIONS: 'applications',
+  VULNERABILITIES: 'vulnerabilities',
   INSPECT: 'inspect',
   COMPARE: 'compare',
   HISTORY: 'history',
@@ -49,6 +54,7 @@ const tabsOf = (
   repository: ImageRepository,
   picked: string[],
   onCompare: (digests: string[]) => void,
+  onRefresh: () => void,
 ): TabsProps['items'] => [
   {
     key: TAB_KEYS.VERSIONS,
@@ -57,8 +63,16 @@ const tabsOf = (
       <VersionRows
         versions={repository.versions}
         orderKnown={repository.orderKnown}
+        withScans={scansOn(repository)}
         onCompare={onCompare}
       />
+    ),
+  },
+  {
+    key: TAB_KEYS.VULNERABILITIES,
+    label: <TabLabel label={T.TABS.VULNERABILITIES} />,
+    children: (
+      <VulnerabilitiesTab repository={repository} onCompare={onCompare} onRefresh={onRefresh} />
     ),
   },
   {
@@ -87,6 +101,7 @@ const tabsOf = (
         repository={repository.repository}
         versions={repository.versions}
         orderKnown={repository.orderKnown}
+        scanning={scansOn(repository)}
         startPair={pickedPair(repository.versions, picked, repository.orderKnown)}
       />
     ),
@@ -102,7 +117,10 @@ const ImageDetailPage: React.FC = memo(() => {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const name = params.get(IMAGES_CONFIG.NAME_PARAM) ?? '';
-  const { repository, notFound, error, refresh } = useImageRepository(name);
+  const state = useLocation().state as ImageDetailsState | null;
+  const { repository, notFound, ambiguous, error, refresh } = useImageRepository(
+    state?.repository ?? name,
+  );
   const [activeTab, setActiveTab] = useState<string>(TAB_KEYS.VERSIONS);
   const [picked, setPicked] = useState<string[]>([]);
   const compare = useCallback((digests: string[]) => {
@@ -110,8 +128,8 @@ const ImageDetailPage: React.FC = memo(() => {
     setActiveTab(TAB_KEYS.COMPARE);
   }, []);
   const tabs = useMemo(
-    () => (repository ? tabsOf(repository, picked, compare) : []),
-    [repository, picked, compare],
+    () => (repository ? tabsOf(repository, picked, compare, refresh) : []),
+    [repository, picked, compare, refresh],
   );
 
   const breadcrumbs = useMemo(
@@ -129,7 +147,8 @@ const ImageDetailPage: React.FC = memo(() => {
       </div>
     );
   }
-  if (notFound) {
+  if (notFound || ambiguous) {
+    const text = ambiguous ? T.AMBIGUOUS : T.NOT_FOUND;
     return (
       <PageContainer breadcrumbs={breadcrumbs} gap={LIST_PAGE.CONTENT_GAP_PX}>
         <Empty
@@ -137,8 +156,8 @@ const ImageDetailPage: React.FC = memo(() => {
           image={<ImagesIcon size={32} />}
           description={
             <>
-              <Typography.Title level={2}>{T.NOT_FOUND.TITLE}</Typography.Title>
-              <Typography.Text>{T.NOT_FOUND.DESCRIPTION}</Typography.Text>
+              <Typography.Title level={2}>{text.TITLE}</Typography.Title>
+              <Typography.Text>{text.DESCRIPTION}</Typography.Text>
             </>
           }
         />

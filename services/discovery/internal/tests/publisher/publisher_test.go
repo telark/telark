@@ -1,108 +1,70 @@
 package publisher
 
 import (
+	"context"
 	"errors"
+	"net"
+	"strings"
 	"testing"
 	"testing/synctest"
 
-	natssrvtest "github.com/nats-io/nats-server/v2/test"
-	"github.com/nats-io/nats.go"
-	resourceshared "github.com/telark/telark/internal/data/resources/shared"
-	natscore "github.com/telark/telark/internal/x-ware/nats/core"
+	"github.com/redis/go-redis/v9"
+	"github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/circuitbreaker"
 	"github.com/telark/telark/services/discovery/internal/publisher"
 )
 
-// Asks the embedded NATS server for an ephemeral port.
-const randomPort = -1
+const (
+	signingKey    = "test-events-signing-key"
+	failurePrefix = "failed to publish to stream apps:updates: "
+	noRetries     = -1
+	refusingAddr  = "127.0.0.1:1" // an IP: resolving a name would leave the synctest bubble
+)
 
-const failurePrefix = "failed to publish to topic telark.applications.update: gave up after 10 attempts: "
+var (
+	errRefused = errors.New("connection refused")
+	event      = application.UpdateEvent{Name: "app-1", Spec: map[string]any{"name": "app-1"}}
+)
 
-var params = publisher.PublishUpdateParams{
-	Name:    "app-1",
-	Scope:   resourceshared.ApplicationSpecScope,
-	Group:   natscore.Applications,
-	Data:    map[string]any{"name": "app-1"},
-	ResType: resourceshared.Application,
+// The retries wait minutes in all, which synctest's clock skips.
+func TestPublishUpdateGivesUpWithTheCause(t *testing.T) {
+	t.Setenv(constants.EnvEventsSigningKey, signingKey)
+	circuitbreaker.GetManager().Reset(circuitbreaker.DependencyRedis)
+	t.Cleanup(func() { circuitbreaker.GetManager().Reset(circuitbreaker.DependencyRedis) })
+	synctest.Test(t, func(t *testing.T) {
+		rdb := redis.NewClient(&redis.Options{
+			Addr:       refusingAddr,
+			MaxRetries: noRetries,
+			Dialer:     func(context.Context, string, string) (net.Conn, error) { return nil, errRefused },
+		})
+		defer func() { _ = rdb.Close() }()
+		err := publisher.PublishUpdate(t.Context(), rdb, event)
+		if !errors.Is(err, errRefused) || !strings.HasPrefix(err.Error(), failurePrefix+"gave up after 10 attempts: ") {
+			t.Errorf("PublishUpdate = %v, want it to name the attempts and wrap %v", err, errRefused)
+		}
+	})
 }
 
-// The retries wait minutes in all, which synctest's clock skips. Each publish fails
-// before it reaches the network, since a bubble can't wait on another goroutine's I/O.
-func TestPublishUpdateFailureNamesTopicAttemptsAndCause(t *testing.T) {
+// Neither failure can heal, so neither reaches Redis: a nil client would panic.
+func TestPublishUpdateRefusesWhatItCannotSign(t *testing.T) {
 	cases := map[string]struct {
-		client *natscore.NATSClient
-		want   string
-		cause  error
+		key   string
+		event application.UpdateEvent
+		want  string
 	}{
-		"no client": {
-			want: failurePrefix + "nats client not connected",
-		},
-		"a JetStream context whose connection closed": {
-			client: staleJetStream(t),
-			want:   failurePrefix + nats.ErrConnectionClosed.Error(),
-			cause:  nats.ErrConnectionClosed,
-		},
-		"a publish that returns neither an ack nor an error": {
-			client: acklessJetStream(t),
-			want:   failurePrefix + nats.ErrInvalidJSAck.Error(),
-			cause:  nats.ErrInvalidJSAck,
+		"no signing key": {event: event, want: "no TELARK_EVENTS_SIGNING_KEY to sign the application update with"},
+		"no JSON encoding": {
+			key: signingKey, event: application.UpdateEvent{Spec: map[string]any{"bad": func() {}}}, want: "failed to marshal payload: ",
 		},
 	}
-	for name, tc := range cases {
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			circuitbreaker.GetManager().Reset(circuitbreaker.DependencyNATS)
-			synctest.Test(t, func(t *testing.T) {
-				err := publisher.PublishUpdate(params, tc.client)
-				if err == nil || err.Error() != tc.want {
-					t.Fatalf("PublishUpdate = %v, want %q", err, tc.want)
-				}
-				if tc.cause != nil && !errors.Is(err, tc.cause) {
-					t.Errorf("PublishUpdate = %v, want it to wrap %v", err, tc.cause)
-				}
-			})
+			t.Setenv(constants.EnvEventsSigningKey, c.key)
+			err := publisher.PublishUpdate(t.Context(), nil, c.event)
+			if err == nil || !strings.HasPrefix(err.Error(), failurePrefix+c.want) {
+				t.Errorf("PublishUpdate = %v, want %q", err, failurePrefix+c.want)
+			}
 		})
 	}
-}
-
-func staleJetStream(t *testing.T) *natscore.NATSClient {
-	t.Helper()
-	url := serverURL(t)
-	conn := connect(t, url)
-	closed := connect(t, url)
-	js, err := closed.JetStream()
-	if err != nil {
-		t.Fatalf("jetstream: %v", err)
-	}
-	closed.Close()
-	return &natscore.NATSClient{Conn: conn, JetStream: js}
-}
-
-type acklessContext struct{ nats.JetStreamContext }
-
-func (acklessContext) Publish(string, []byte, ...nats.PubOpt) (*nats.PubAck, error) {
-	return nil, nil
-}
-
-func acklessJetStream(t *testing.T) *natscore.NATSClient {
-	t.Helper()
-	return &natscore.NATSClient{Conn: connect(t, serverURL(t)), JetStream: acklessContext{}}
-}
-
-func serverURL(t *testing.T) string {
-	t.Helper()
-	opts := natssrvtest.DefaultTestOptions
-	opts.Port = randomPort
-	srv := natssrvtest.RunServer(&opts)
-	t.Cleanup(srv.Shutdown)
-	return srv.ClientURL()
-}
-
-func connect(t *testing.T, url string) *nats.Conn {
-	t.Helper()
-	conn, err := nats.Connect(url)
-	if err != nil {
-		t.Fatalf("nats connect: %v", err)
-	}
-	t.Cleanup(conn.Close)
-	return conn
 }

@@ -56,8 +56,8 @@ describeClients('protection plans', [
     service: 'discovery',
     endpoint: Endpoints.PROTECTION_PLANS.TEMPLATES,
     call: () => fetchProtectionPlanTemplates(),
-    response: { data: [{ id: 'template-1' }] },
-    expected: [{ id: 'template-1' }],
+    response: { data: { templates: [{ id: 'template-1' }], enforcementAvailable: false } },
+    expected: { templates: [{ id: 'template-1' }], enforcementAvailable: false },
   },
   {
     name: 'fetchPlanStatus',

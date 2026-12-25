@@ -1,8 +1,5 @@
-"""The analyzer's four read-only tools: one registry for schema, validation and dispatch.
-
-`invoke` never raises for a tool failure: every guard answers a ToolResult whose
-`error` the model reads back, so one API failure never ends the run.
-"""
+"""The analyzer's read-only tools: one registry for schema, validation and dispatch. `invoke` never raises for a tool
+failure: every guard answers a ToolResult whose `error` the model reads back, so one API failure never ends the run."""
 
 from __future__ import annotations
 
@@ -12,8 +9,8 @@ import json
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from core.config import ANALYZER_TOOL_RESULT_MAX_BYTES
 from core.constants import (
+    ANALYZER_TOOL_RESULT_MAX_BYTES,
     JSON_COMPACT_SEPARATORS,
     SUBJECT_TEMPLATE,
     TOOL_CAPS,

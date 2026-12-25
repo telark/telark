@@ -5,7 +5,8 @@ export type PlanPhase =
 export type ScopeType = 'applications' | 'namespaces';
 export type PlanMode = 'audit' | 'enforce';
 export type PlanTimeMode = 'permanent' | 'time_range' | 'repeating';
-export type PlanHealth = 'unknown' | 'healthy' | 'drifted' | 'degraded';
+// recording_only: an active plan with no policy engine to enforce it, so it has no policy rows.
+export type PlanHealth = 'unknown' | 'healthy' | 'drifted' | 'degraded' | 'recording_only';
 export type ViolationResult = 'pass' | 'fail' | 'warn' | 'error' | 'skip';
 export type PlanReportFormat = 'html' | 'md' | 'json' | 'csv';
 export type PlanReportTrigger = 'end' | 'cancel' | 'manual' | 'window';
@@ -75,7 +76,7 @@ export interface PlanViolation {
   result: ViolationResult;
   message: string;
   timestamp: string;
-  // The Kubernetes username of the admission request; absent on Events from before 0.2.0.
+  // The Kubernetes username of the admission request.
   requestedBy?: string;
 }
 
@@ -201,6 +202,12 @@ export interface PlanTemplate {
   params: ParamSpec[];
 }
 
+// The templates read: the catalog, and whether a policy engine is installed to enforce plans.
+export interface PlanTemplatesResponse {
+  templates: PlanTemplate[];
+  enforcementAvailable: boolean;
+}
+
 export type PlanPhaseQuickFilter = PlanPhase | 'all';
 
 // What Create leads to: waiting for an approver, a later start, or auditing or enforcing at once.
@@ -209,6 +216,8 @@ export type CreateOutcome = 'approval' | 'schedule' | 'audit' | 'enforce';
 export interface ProtectionPlansState {
   plans: ProtectionPlan[];
   templates: PlanTemplate[];
+  // False when the cluster has no policy engine: plans then record changes but block none.
+  enforcementAvailable: boolean;
   loading: boolean;
   // Set once the list has arrived: `loading` is false both before the first fetch and after it.
   loaded: boolean;

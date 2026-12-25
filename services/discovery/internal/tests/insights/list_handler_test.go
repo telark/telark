@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	insightsdata "github.com/telark/telark/internal/data/insights"
-	restconstants "github.com/telark/telark/internal/rest/constants"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	insightsdata "github.com/telark/telark/internal/api/insights"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/insightsindex"
 	"github.com/telark/telark/services/discovery/internal/handlers/insights"
@@ -46,7 +46,7 @@ func loadedIndex(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
 	idx := insightsindex.New(insightsindex.Settings{Refresh: time.Second, Resync: time.Second, StaleAfter: time.Hour})
-	if err := idx.Refresh(context.Background(), rdb); err != nil {
+	if err := idx.CatchUp(t.Context(), rdb, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	insights.InitIndex(idx)
@@ -86,7 +86,7 @@ func TestListIfNoneMatch304(t *testing.T) {
 	testutil.Equal(t, labelStatus, again.Code, http.StatusNotModified)
 	testutil.Equal(t, "empty body", again.Body.Len(), constants.DefaultInitValue)
 	testutil.Equal(t, "tag echoed", again.Header().Get(constants.HeaderETag), tag)
-	testutil.Equal(t, "strong form", list(listTarget, strings.TrimPrefix(tag, restconstants.WeakETagPrefix)).Code, http.StatusNotModified)
+	testutil.Equal(t, "strong form", list(listTarget, strings.TrimPrefix(tag, apiconstants.WeakETagPrefix)).Code, http.StatusNotModified)
 	testutil.Equal(t, "other query", list("/?severity=info", tag).Code, http.StatusOK)
 }
 

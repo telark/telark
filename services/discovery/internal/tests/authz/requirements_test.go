@@ -5,13 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/base"
-	clustereps "github.com/telark/telark/internal/rest/endpoints/cluster"
-	imageseps "github.com/telark/telark/internal/rest/endpoints/images"
-	insightseps "github.com/telark/telark/internal/rest/endpoints/insights"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	clustereps "github.com/telark/telark/internal/api/endpoints/cluster"
+	imageseps "github.com/telark/telark/internal/api/endpoints/images"
+	insightseps "github.com/telark/telark/internal/api/endpoints/insights"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -21,7 +21,7 @@ import (
 const routeKeySeparator = " "
 
 func TestRequirementsCoverEveryRoute(t *testing.T) {
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 
 	var missing []string
 	for _, route := range routes.Routes {
@@ -45,7 +45,7 @@ func TestNoRequirementWithoutRoute(t *testing.T) {
 		registered[route.Method+routeKeySeparator+route.Pattern] = true
 	}
 
-	for key := range authz.Requirements() {
+	for key := range authz.Requirements(true, true) {
 		if !registered[key] {
 			t.Errorf("requirement %q matches no registered route", key)
 		}
@@ -60,7 +60,7 @@ func TestOnlyProbesArePublic(t *testing.T) {
 		"GET /api/v1/status/ready": true,
 	}
 
-	for key, requirement := range authz.Requirements() {
+	for key, requirement := range authz.Requirements(true, true) {
 		if requirement.Access == xauthz.AccessPublic && !allowed[key] {
 			t.Errorf("route %q is public but is not a probe", key)
 		}
@@ -71,10 +71,10 @@ func TestOnlyProbesArePublic(t *testing.T) {
 // scope check. The namespaces handler checks its two scopes itself (NamespacesAllowed).
 func TestNoRouteSkipsScopeCheck(t *testing.T) {
 	handlerChecked := router.Key(base.Get, clustereps.GetAllNamespaces)
-	if got := authz.Requirements()[handlerChecked]; got != xauthz.Authenticated {
+	if got := authz.Requirements(true, true)[handlerChecked]; got != xauthz.Authenticated {
 		t.Errorf("route %q requirement = %+v, want session-only so an insights reader reaches the handler", handlerChecked, got)
 	}
-	for key, requirement := range authz.Requirements() {
+	for key, requirement := range authz.Requirements(true, true) {
 		if requirement.Access == xauthz.AccessAuthenticated && key != handlerChecked {
 			t.Errorf("route %q requires only a session and no scope", key)
 		}
@@ -82,7 +82,7 @@ func TestNoRouteSkipsScopeCheck(t *testing.T) {
 }
 
 func TestInsightsRoutesRequireInsightsRead(t *testing.T) {
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	for _, endpoint := range []base.Endpoint{insightseps.Applications, insightseps.List} {
 		key := router.Key(base.Get, endpoint)
 		want := xauthz.Read(roledata.ScopeInsights)
@@ -94,7 +94,7 @@ func TestInsightsRoutesRequireInsightsRead(t *testing.T) {
 
 // Criterion 14: the image inventory needs its own scope, so an insights or applications reader without it gets a 403.
 func TestImagesRoutesRequireImagesRead(t *testing.T) {
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	for _, endpoint := range []base.Endpoint{imageseps.List, imageseps.Repository, imageseps.Compare} {
 		key := router.Key(base.Get, endpoint)
 		want := xauthz.Read(roledata.ScopeImages)
@@ -136,7 +136,7 @@ func TestNamespacesAllowed(t *testing.T) {
 }
 
 func TestScopedRequirementsAreComplete(t *testing.T) {
-	for key, requirement := range authz.Requirements() {
+	for key, requirement := range authz.Requirements(true, true) {
 		if requirement.Access != xauthz.AccessScoped {
 			continue
 		}
@@ -152,13 +152,10 @@ func TestScopedRequirementsAreComplete(t *testing.T) {
 // The routes that mutate live cluster state must never be readable-level.
 func TestDestructiveRoutesRequireWriteAccess(t *testing.T) {
 	destructive := []string{
-		"POST /api/v1/applications/{name}/rollbacks",
-		"POST /api/v1/applications/{name}/rollbacks/{rollbackId}/abort",
-		"POST /api/v1/applications/{name}/sync",
 		"POST /api/v1/applications/{name}/reset",
 	}
 
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	for _, key := range destructive {
 		requirement, found := requirements[key]
 		if !found {
@@ -175,7 +172,7 @@ func TestDestructiveRoutesRequireWriteAccess(t *testing.T) {
 // Owner-only. Approve and reject share the route, so each decision's deny rule
 // is applied in the handler rather than on the route.
 func TestDecideRouteIsOwnerWithPerDecisionRules(t *testing.T) {
-	requirement, found := authz.Requirements()[router.Key(base.Post, planseps.DecideProtectionPlan)]
+	requirement, found := authz.Requirements(true, true)[router.Key(base.Post, planseps.DecideProtectionPlan)]
 	if !found {
 		t.Fatal("decide route has no requirement")
 	}
@@ -223,7 +220,7 @@ func TestPlanRuleKeysMatchDashboardVocabulary(t *testing.T) {
 		"DELETE /api/v1/protectionplans/{id}/clear":    "protection-plans.deleteprotectionplan.deny",
 	}
 
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	for key, rule := range want {
 		requirement, found := requirements[key]
 		if !found {
@@ -242,7 +239,7 @@ func TestEveryPlanRouteIsDenyable(t *testing.T) {
 	decideKey := router.Key(base.Post, planseps.DecideProtectionPlan)
 	prefix := roledata.ScopeProtectionPlans + "."
 
-	for key, requirement := range authz.Requirements() {
+	for key, requirement := range authz.Requirements(true, true) {
 		if requirement.Scope != roledata.ScopeProtectionPlans || key == decideKey {
 			continue
 		}
@@ -326,25 +323,23 @@ var wantRouteTable = map[string]xauthz.Requirement{
 	"GET /api/v1/cluster/namespaces/{namespace}/resources": xauthz.Read(roledata.ScopeApplications),
 
 	"GET /api/v1/discovery/status": xauthz.Read(roledata.ScopeApplications),
-	"POST /api/v1/applications/{name}/rollbacks": xauthz.Denyable(
-		xauthz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication),
-	"POST /api/v1/applications/{name}/rollbacks/{rollbackId}/abort": xauthz.Denyable(
-		xauthz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication),
-	"POST /api/v1/applications/{name}/sync": xauthz.Denyable(
-		xauthz.Write(roledata.ScopeApplications), roledata.ActionForceApplicationSync),
 	"POST /api/v1/applications/{name}/reset": xauthz.Denyable(
 		xauthz.Own(roledata.ScopeApplications), roledata.ActionDeleteApplication),
 
 	"GET /api/v1/insights/applications": xauthz.Read(roledata.ScopeInsights),
 	"GET /api/v1/insights":              xauthz.Read(roledata.ScopeInsights),
 
-	"GET /api/v1/images":                    xauthz.Read(roledata.ScopeImages),
-	"GET /api/v1/images/repository":         xauthz.Read(roledata.ScopeImages),
-	"GET /api/v1/images/application":        xauthz.Read(roledata.ScopeImages),
-	"GET /api/v1/images/registry":           xauthz.Read(roledata.ScopeSettings),
-	"GET /api/v1/images/registry/work":      xauthz.Internal,
-	"POST /api/v1/images/registry/results":  xauthz.Internal,
-	"GET /api/v1/images/repository/compare": xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/inventory":                    xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/inventory/repository":         xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/inventory/application":        xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/inventory/registry":           xauthz.Read(roledata.ScopeSettings),
+	"GET /api/v1/inventory/registry/work":      xauthz.Internal,
+	"GET /api/v1/inventory/registry/pulls":     xauthz.Internal,
+	"POST /api/v1/inventory/registry/results":  xauthz.Internal,
+	"GET /api/v1/inventory/repository/compare": xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/inventory/scan/findings":      xauthz.Read(roledata.ScopeImages),
+	"GET /api/v1/inventory/scan/diff":          xauthz.Read(roledata.ScopeImages),
+	"POST /api/v1/inventory/scan":              xauthz.Write(roledata.ScopeImages),
 
 	"GET /api/v1/policytemplates": xauthz.Denyable(
 		xauthz.Read(roledata.ScopeProtectionPlans), roledata.ActionViewProtectionPlans),
@@ -370,7 +365,7 @@ var wantRouteTable = map[string]xauthz.Requirement{
 }
 
 func TestRouteTableMatchesContract(t *testing.T) {
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	registered := map[string]bool{}
 	for _, route := range routes.Routes {
 		registered[route.Method+routeKeySeparator+route.Pattern] = true
@@ -403,6 +398,60 @@ func TestNoLegacyRoutePaths(t *testing.T) {
 		for _, fragment := range legacy {
 			if strings.Contains(route.Pattern, fragment) {
 				t.Errorf("route %s %s keeps the legacy fragment %q", route.Method, route.Pattern, fragment)
+			}
+		}
+	}
+}
+
+const planRouteCount = 11
+
+func TestPlanRoutesAreDisabledOnlyWhenPlansAreOff(t *testing.T) {
+	for enabled, wantCount := range map[bool]int{true: constants.DefaultInitValue, false: planRouteCount} {
+		count := constants.DefaultInitValue
+		for key, requirement := range authz.Requirements(true, enabled) {
+			want := constants.EmptyString
+			if !enabled && requirement.Scope == roledata.ScopeProtectionPlans {
+				want = xauthz.DisabledProtectionPlans
+			}
+			if requirement.Disabled != want {
+				t.Errorf("enabled=%t: %q disabled %q, want %q", enabled, key, requirement.Disabled, want)
+			}
+			if requirement.Disabled != constants.EmptyString {
+				count++
+			}
+		}
+		if count != wantCount {
+			t.Errorf("enabled=%t: %d routes disabled, want %d", enabled, count, wantCount)
+		}
+	}
+}
+
+// Single-admin mode turns off only the decide route (plans resolve to automatic approval); with plans
+// off as well, the plans code wins, and every other route keeps the plans-only marks.
+func TestDecideRouteIsDisabledInSingleAdminMode(t *testing.T) {
+	decide := router.Key(base.Post, planseps.DecideProtectionPlan)
+	cases := []struct {
+		rbac, plans bool
+		want        string
+	}{
+		{true, true, constants.EmptyString},
+		{false, true, xauthz.DisabledRBAC},
+		{true, false, xauthz.DisabledProtectionPlans},
+		{false, false, xauthz.DisabledProtectionPlans},
+	}
+	for _, c := range cases {
+		single := authz.Requirements(c.rbac, c.plans)
+		reference := authz.Requirements(true, c.plans)
+		if len(single) != len(reference) {
+			t.Fatalf("rbac=%t plans=%t: %d routes, want %d", c.rbac, c.plans, len(single), len(reference))
+		}
+		for key, requirement := range single {
+			want := reference[key]
+			if key == decide {
+				want.Disabled = c.want
+			}
+			if requirement != want {
+				t.Errorf("rbac=%t plans=%t: %q = %+v, want %+v", c.rbac, c.plans, key, requirement, want)
 			}
 		}
 	}

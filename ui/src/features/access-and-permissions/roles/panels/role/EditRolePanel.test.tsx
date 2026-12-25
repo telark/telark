@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { BUTTON_TEXTS, Endpoints } from '../../../../../constants';
+import { BUTTON_TEXTS, Endpoints, SLIDE_OUT } from '../../../../../constants';
 import {
   mockEndpoint,
   mockServerError,
@@ -16,7 +16,7 @@ import {
   renderRoles,
 } from '../../../../../test/helpers/accessPages';
 import { switchFor } from '../../../../../test/helpers/accessForms';
-import { findPanel } from '../../../../../test/helpers/panel';
+import { findPanel, panelWidth } from '../../../../../test/helpers/panel';
 import { ROLES_CONSTANTS as RC } from '../../constants';
 import type { Role } from '../../models';
 import EditRolePanel from './EditRolePanel';
@@ -57,6 +57,16 @@ describe('edit role panel', () => {
     expect(await screen.findByText(L.MESSAGES.UPDATED(target.name))).toBeInTheDocument();
     expect(patch.calls[0].body).toEqual({ description: 'new text' });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('widens and narrows on the expand button', async () => {
+    const { user, panel } = await setup(role());
+    const narrow = panelWidth(panel);
+
+    await user.click(within(panel).getByRole('button', { name: SLIDE_OUT.EXPAND_TOOLTIP }));
+    expect(panelWidth(panel)).not.toBe(narrow);
+    await user.click(within(panel).getByRole('button', { name: SLIDE_OUT.COLLAPSE_TOOLTIP }));
+    expect(panelWidth(panel)).toBe(narrow);
   });
 
   it('keeps the panel open when the server refuses the change', async () => {

@@ -1,26 +1,19 @@
 import { createSlice } from '@reduxjs/toolkit';
-import type { GroupsState } from '../../models';
+import type { Group, GroupsState } from '../../models';
 import {
   fetchAllGroupsThunk,
   fetchAllGroupsSilentThunk,
   fetchGroupDetailsThunk,
 } from '../thunks/fetchThunks';
 import { createGroupThunk, updateGroupThunk, deleteGroupThunk } from '../thunks/mutationThunks';
-import {
-  handleFetchGroupsPending,
-  handleFetchGroupsFulfilled,
-  handleFetchGroupsRejected,
-  handleFetchGroupDetailsPending,
-  handleFetchGroupDetailsFulfilled,
-  handleFetchGroupDetailsRejected,
-} from '../reducers/fetchReducers';
-import {
-  handleCreateGroupFulfilled,
-  handleUpdateGroupFulfilled,
-  handleDeleteGroupPending,
-  handleDeleteGroupFulfilled,
-  handleDeleteGroupRejected,
-} from '../reducers/mutationReducers';
+import { createEntityReducers } from '../../../shared/store/entityReducers';
+
+const reducers = createEntityReducers<Group, GroupsState>(
+  (state) => state.groups,
+  (state, items) => {
+    state.groups = items;
+  },
+);
 
 const initialState: GroupsState = {
   groups: [],
@@ -41,20 +34,20 @@ const groupSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchAllGroupsThunk.pending, handleFetchGroupsPending)
-      .addCase(fetchAllGroupsThunk.fulfilled, handleFetchGroupsFulfilled)
-      .addCase(fetchAllGroupsThunk.rejected, handleFetchGroupsRejected)
-      .addCase(fetchAllGroupsSilentThunk.pending, handleFetchGroupsPending)
-      .addCase(fetchAllGroupsSilentThunk.fulfilled, handleFetchGroupsFulfilled)
-      .addCase(fetchAllGroupsSilentThunk.rejected, handleFetchGroupsRejected)
-      .addCase(fetchGroupDetailsThunk.pending, handleFetchGroupDetailsPending)
-      .addCase(fetchGroupDetailsThunk.fulfilled, handleFetchGroupDetailsFulfilled)
-      .addCase(fetchGroupDetailsThunk.rejected, handleFetchGroupDetailsRejected)
-      .addCase(createGroupThunk.fulfilled, handleCreateGroupFulfilled)
-      .addCase(updateGroupThunk.fulfilled, handleUpdateGroupFulfilled)
-      .addCase(deleteGroupThunk.pending, handleDeleteGroupPending)
-      .addCase(deleteGroupThunk.fulfilled, handleDeleteGroupFulfilled)
-      .addCase(deleteGroupThunk.rejected, handleDeleteGroupRejected);
+      .addCase(fetchAllGroupsThunk.pending, reducers.fetchPending)
+      .addCase(fetchAllGroupsThunk.fulfilled, reducers.fetchFulfilled)
+      .addCase(fetchAllGroupsThunk.rejected, reducers.fetchRejected)
+      .addCase(fetchAllGroupsSilentThunk.pending, reducers.fetchPending)
+      .addCase(fetchAllGroupsSilentThunk.fulfilled, reducers.fetchFulfilled)
+      .addCase(fetchAllGroupsSilentThunk.rejected, reducers.fetchRejected)
+      .addCase(fetchGroupDetailsThunk.pending, reducers.detailsPending)
+      .addCase(fetchGroupDetailsThunk.fulfilled, reducers.detailsFulfilled)
+      .addCase(fetchGroupDetailsThunk.rejected, reducers.detailsRejected)
+      .addCase(createGroupThunk.fulfilled, reducers.createFulfilled)
+      .addCase(updateGroupThunk.fulfilled, reducers.updateFulfilled)
+      .addCase(deleteGroupThunk.pending, reducers.deletePending)
+      .addCase(deleteGroupThunk.fulfilled, reducers.deleteFulfilled)
+      .addCase(deleteGroupThunk.rejected, reducers.deleteRejected);
   },
 });
 

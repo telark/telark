@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { App as AntdApp } from 'antd';
 import SettingsCard from '../../components/SettingsCard';
 import {
@@ -8,6 +9,7 @@ import {
   SettingsStack,
 } from '../../components/SettingsFields';
 import SnapshotStorageBar from '../../../applications/components/snapshots/SnapshotStorageBar';
+import { volumePercentUsed } from '../../../applications/components/snapshots/snapshotStorageUtils';
 import type { SnapshotStorageMetric } from '../../../applications/models';
 import { fetchReportStorage } from '../../../plans/protection/clients';
 import type { ReportStorageInfos } from '../../../plans/protection/models';
@@ -16,6 +18,7 @@ import {
   ACTION_PERMISSIONS,
   usePermission,
 } from '../../../auth/hooks/permissions/permissionEngine';
+import { selectProtectionPlansEnabled } from '../../../auth/store/slices/authConfigSlice';
 
 const VIEW_REPORTS_PERMISSION = ACTION_PERMISSIONS.protectionPlans.viewReports;
 
@@ -24,11 +27,13 @@ const metricLine = (metric: SnapshotStorageMetric) =>
 
 // Read-only: reports are capped per plan, so the volume has no setting of its own.
 const ReportStorageSection: React.FC = memo(() => {
-  const canViewReportStorage = usePermission(
+  const plansEnabled = useSelector(selectProtectionPlansEnabled);
+  const mayViewReportStorage = usePermission(
     VIEW_REPORTS_PERMISSION.scope,
     VIEW_REPORTS_PERMISSION.level,
     VIEW_REPORTS_PERMISSION.deny,
   );
+  const canViewReportStorage = plansEnabled && mayViewReportStorage;
   const { message } = AntdApp.useApp();
   const [infos, setInfos] = useState<ReportStorageInfos | null>(null);
   const [loading, setLoading] = useState(false);
@@ -68,6 +73,7 @@ const ReportStorageSection: React.FC = memo(() => {
         <SettingsField label={C.LABELS.SNAPSHOT_STORAGE_USAGE_LABEL}>
           <SnapshotStorageBar
             percentUsed={infos.consumedSpace.percent ?? 0}
+            volumePercentUsed={volumePercentUsed(infos)}
             metricsLine={`${infos.consumedSpace.mb.toFixed(2)} MB / ${infos.totalPVCSpace.mb.toFixed(2)} MB`}
           />
         </SettingsField>
@@ -87,6 +93,8 @@ const ReportStorageSection: React.FC = memo(() => {
       </>
     );
   };
+
+  if (!plansEnabled) return null;
 
   return (
     <SettingsCard

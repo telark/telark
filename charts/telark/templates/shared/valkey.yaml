@@ -1,0 +1,132 @@
+{{- if .Values.app.shared.redis }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.app.name }}-redis-cm
+  namespace: {{ .Values.app.namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+data:
+{{- range $key, $value := .Values.app.shared.redis }}
+  {{ $key }}: {{ tpl ($value | toString) $ | quote }}
+{{- end }}
+{{- end }}
+---
+{{/* One password per Valkey ACL user, each looked up so an upgrade keeps what Valkey and its clients share. Rendered
+only while valkey.auth.usersExistingSecret names this chart-generated Secret; an operator's own is left alone. */}}
+{{- $secretName := include "telark.valkeyUsersSecretName" . -}}
+{{- if eq $secretName (printf "%s-valkey-users" .Release.Name) }}
+{{- $existing := (lookup "v1" "Secret" .Values.app.namespace $secretName).data | default dict }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secretName }}
+  namespace: {{ .Values.app.namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+{{- range $user := keys .Values.valkey.auth.aclUsers | sortAlpha }}
+  {{ $user }}: {{ get $existing $user | default (randAlphaNum 32 | b64enc) | quote }}
+{{- end }}
+{{- end }}
+---
+{{/* A pod pulls with its ServiceAccount's secrets too, which is how both forms of global.imagePullSecrets reach Valkey. */}}
+{{- if not .Values.valkey.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.valkey.serviceAccount.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+automountServiceAccountToken: false
+{{- with (include "telark.imagePullSecrets" .) }}
+{{ . }}
+{{- end }}
+{{- end }}
+---
+{{- $certManager := .Values.app.security.valkeyTLS.certManager -}}
+{{- if and .Values.valkey.tls.enabled $certManager.enabled }}
+{{- $name := printf "%s-valkey" .Release.Name -}}
+{{- $namespace := .Values.app.namespace -}}
+{{- $issuer := $certManager.issuerRef -}}
+{{- if not $issuer }}
+{{- $issuer = dict "name" (printf "%s-ca" $name) "kind" "Issuer" "group" "cert-manager.io" }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}-selfsigned
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}-ca
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+spec:
+  isCA: true
+  # Clients read the CA once, at start, so it outlives every server certificate it signs.
+  duration: 87600h
+  commonName: {{ $name }}-ca
+  secretName: {{ $name }}-ca
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: {{ $name }}-selfsigned
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}-ca
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+spec:
+  ca:
+    secretName: {{ $name }}-ca
+---
+{{- end }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+spec:
+  secretName: {{ tpl .Values.valkey.tls.existingSecret . }}
+  duration: {{ $certManager.duration }}
+  renewBefore: {{ $certManager.renewBefore }}
+  # Clients verify the name they dial (REDIS_HOST), and the pod's own probes dial localhost.
+  dnsNames:
+    - {{ $name }}
+    - {{ $name }}.{{ $namespace }}
+    - {{ $name }}.{{ $namespace }}.svc
+    - {{ $name }}.{{ $namespace }}.svc.{{ .Values.valkey.clusterDomain | default "cluster.local" }}
+    - localhost
+  ipAddresses:
+    - 127.0.0.1
+  privateKey:
+    rotationPolicy: Always
+  issuerRef:
+    {{- toYaml $issuer | nindent 4 }}
+{{- end }}

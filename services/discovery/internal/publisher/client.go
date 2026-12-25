@@ -1,104 +1,83 @@
 package publisher
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	stderrors "errors"
 	"fmt"
 	"math/big"
+	"os"
 	"sync"
 	"time"
 
-	"github.com/nats-io/nats.go"
-	"github.com/telark/telark/internal/data/errors"
-	natscore "github.com/telark/telark/internal/x-ware/nats/core"
-	natstreams "github.com/telark/telark/internal/x-ware/nats/streams"
+	"github.com/redis/go-redis/v9"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
+	xauthz "github.com/telark/telark/internal/x-ware/authz"
+	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/discovery/internal/circuitbreaker"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
 var (
-	mu                    sync.RWMutex
-	lg                    = constants.GetLogger(constants.LoggerPrefixEventPublisher)
-	errClientNotConnected = stderrors.New(string(errors.ErrNatsClientNotConnected))
+	// Held through the retries, so a newer update of the same application never lands before an older one.
+	mu          sync.Mutex
+	lg          = logger.GetLogger(constants.LoggerPrefixEventPublisher)
+	errUnsigned = stderrors.New(string(constants.ErrUpdateUnsigned))
 )
 
-func PublishEvent(natsClient *natscore.NATSClient, topic string, msg any) (*nats.PubAck, error) {
-	mu.Lock()
-	defer mu.Unlock()
-
-	data, err := json.Marshal(msg)
+func PublishUpdate(ctx context.Context, rdb *redis.Client, event application.UpdateEvent) error {
+	entry, err := signedUpdate(event)
+	if err == nil {
+		mu.Lock()
+		defer mu.Unlock()
+		err = circuitbreaker.ExecuteRedis(func() error { return attemptPublish(ctx, rdb, entry) })
+	}
 	if err != nil {
-		lg.Error(fmt.Sprintf(string(constants.ErrFailedMarshalPayload), err))
-		return nil, err
+		err = fmt.Errorf(string(constants.ErrUpdatePublish), application.UpdatesStream, err)
+		lg.Error(err.Error())
 	}
-
-	var ack *nats.PubAck
-	var publishErr error
-
-	circuitErr := circuitbreaker.ExecuteNATS(func() error {
-		ack, publishErr = attemptPublish(natsClient, topic, data)
-		return publishErr
-	})
-
-	if circuitErr != nil {
-		return nil, circuitErr
-	}
-
-	return ack, publishErr
+	return err
 }
 
-func attemptPublish(natsClient *natscore.NATSClient, topic string, data []byte) (*nats.PubAck, error) {
-	maxRetries := constants.NatsPublishMaxRetries
+// Redis is untrusted: the consumer applies only what verifies against the events key.
+func signedUpdate(event application.UpdateEvent) (string, error) {
+	payload, err := json.Marshal(event)
+	if err != nil {
+		return constants.EmptyString, fmt.Errorf(string(constants.ErrFailedMarshalPayload), err)
+	}
+	entry, ok := xauthz.SignRedisEntry(os.Getenv(apiconstants.EnvEventsSigningKey), application.UpdatesStream, string(payload))
+	if !ok {
+		return constants.EmptyString, errUnsigned
+	}
+	return entry, nil
+}
+
+func attemptPublish(ctx context.Context, rdb *redis.Client, entry string) error {
+	stream := xwareredis.NewStreamClient(rdb)
+	fields := map[string]any{application.UpdateField: entry}
 	var lastErr error
-	for i := range maxRetries {
-		if !isNatsClientHealthy(natsClient) {
-			lastErr = errClientNotConnected
-			lg.Error(lastErr.Error())
-			if i < maxRetries-constants.RetryBackoff {
-				time.Sleep(calculateNatsRetryDelay(i))
-			}
-			continue
+	for attempt := range constants.UpdatePublishMaxRetries {
+		_, lastErr = stream.PublishWithMaxLen(ctx, application.UpdatesStream, fields, application.UpdatesStreamMaxLen)
+		if lastErr == nil {
+			return nil
 		}
-
-		ack, err := publishWithTimeout(natsClient, topic, data)
-		if err == nil && ack != nil {
-			return ack, nil
-		}
-		if err == nil {
-			err = nats.ErrInvalidJSAck
-		}
-		lastErr = err
-
-		lg.Error(fmt.Sprintf(string(constants.ErrNatsPublishRetry), i+1, maxRetries, err))
-		if i < maxRetries-constants.RetryBackoff {
-			time.Sleep(calculateNatsRetryDelay(i))
+		lg.Error(fmt.Sprintf(string(constants.ErrUpdatePublishRetry), attempt+constants.DefaultAddValue, constants.UpdatePublishMaxRetries, lastErr))
+		if attempt < constants.UpdatePublishMaxRetries-constants.RetryBackoff {
+			time.Sleep(retryDelay(attempt))
 		}
 	}
-
-	return nil, fmt.Errorf(string(constants.ErrNatsTopicPublishAfterAttempts), maxRetries, lastErr)
+	return fmt.Errorf(string(constants.ErrUpdatePublishAfterAttempts), constants.UpdatePublishMaxRetries, lastErr)
 }
 
-func isNatsClientHealthy(natsClient *natscore.NATSClient) bool {
-	if natsClient == nil {
-		return false
-	}
-	if natsClient.Conn == nil {
-		return false
-	}
-	return natsClient.Conn.IsConnected()
-}
-
-func publishWithTimeout(natsClient *natscore.NATSClient, topic string, data []byte) (*nats.PubAck, error) {
-	return natstreams.PublishMessage(natsClient, topic, data)
-}
-
-func calculateNatsRetryDelay(attempt int) time.Duration {
-	base := constants.NatsPublishRetryDelay
+func retryDelay(attempt int) time.Duration {
+	base := constants.UpdatePublishRetryDelay
 	if attempt >= constants.TwoValue {
 		base *= constants.HighLoadBackoff
 	}
-	exp := min(time.Duration(1<<attempt)*base, constants.NatsPublishMaxRetryDelay)
+	exp := min(time.Duration(1<<attempt)*base, constants.UpdatePublishMaxRetryDelay)
 	var jitter time.Duration
 	if n, err := rand.Int(rand.Reader, big.NewInt(int64(base))); err == nil {
 		jitter = time.Duration(n.Int64())

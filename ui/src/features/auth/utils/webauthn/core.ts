@@ -98,7 +98,7 @@ const convertCredential = (credential: globalThis.PublicKeyCredential): PublicKe
   const response = credential.response;
 
   if (response instanceof globalThis.AuthenticatorAttestationResponse) {
-    const result: PublicKeyCredential = {
+    return {
       id: credential.id,
       rawId: arrayBufferToBase64Url(credential.rawId),
       type: LOGIN_CONSTANTS.WEBAUTHN.CREDENTIAL_TYPE,
@@ -107,15 +107,6 @@ const convertCredential = (credential: globalThis.PublicKeyCredential): PublicKe
         clientDataJSON: arrayBufferToBase64Url(response.clientDataJSON),
       },
     };
-
-    if (credential.getClientExtensionResults) {
-      result.getClientExtensionResults = credential.getClientExtensionResults() as Record<
-        string,
-        unknown
-      >;
-    }
-
-    return result;
   } else if (response instanceof globalThis.AuthenticatorAssertionResponse) {
     return {
       id: credential.id,

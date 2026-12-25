@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/health"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"

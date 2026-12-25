@@ -1,9 +1,5 @@
-"""Hand-written fakes (async Redis, the Ollama HTTP API) shared by the analyzer suites.
-
-Not collected (no test_ prefix). CI installs only requirements.txt + pytest +
-pytest-cov, so there is no fakeredis. TTLs are recorded, not enforced; there is
-no real clock: stream ids and idle times come from `clock_ms`, set by the test.
-"""
+"""Hand-written fakes (async Redis, the Ollama HTTP API) shared by the suites, not collected: CI has no fakeredis.
+TTLs are recorded, not enforced; stream ids and idle times come from `clock_ms`, set by the test."""
 
 import json
 import socket
@@ -151,6 +147,9 @@ class FakeRedis:
         target = self.hashes.get(name, {})
         return sum(target.pop(k, None) is not None for k in keys)
 
+    async def hmget(self, name, keys):
+        return [self.hashes.get(name, {}).get(k) for k in keys]
+
     async def hgetall(self, name):
         return dict(self.hashes.get(name, {}))
 
@@ -199,15 +198,11 @@ class FakePipeline:
         return [await getattr(self._redis, name)(*args, **kwargs) for name, args, kwargs in self.calls]
 
 
+# `overrides[path]` is an httpx.Response or an exception to raise. `details[model]` adds a size and a digest to its
+# /api/tags row, `licenses[model]` a license text to its /api/show answer.
 class FakeOllama:
     """httpx.MockTransport handler for /api/tags, /api/show, /api/chat, /api/pull and /api/delete; records every path.
-
-    `overrides[path]` (an httpx.Response or an exception to raise) replaces the default
-    answer; `hook(path)` runs before each answer. A pull installs the model only when
-    its scripted lines end with 'success'. /api/chat answers the fast narration with
-    `narration`, a list of (title, summary). `details[model]` adds a size and a digest to its
-    /api/tags row, `licenses[model]` a license text to its /api/show answer.
-    """
+    `overrides[path]` replaces a reply, `hook(path)` runs first, `narration` feeds /api/chat, a pull ends on success."""
 
     def __init__(self, models=("qwen3:4b",), capabilities=("completion", "tools")):
         self.models = set(models)
@@ -268,3 +263,10 @@ def dns_error():
             raise httpx.ConnectError("connect failed") from e
     except httpx.ConnectError as err:
         return err
+
+
+def drain(sub):
+    out = []
+    while not sub.queue.empty():
+        out.append(sub.queue.get_nowait())
+    return out

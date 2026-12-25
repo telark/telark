@@ -11,8 +11,8 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/messages"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/messages"
 	kimages "github.com/telark/telark/internal/kcore/images"
 	"github.com/telark/telark/internal/kcore/resources/workload"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -186,7 +186,8 @@ func indexPod(fresh map[types.NamespacedName]*podInfo, pod *corev1.Pod, flags ma
 	}
 	info := &podInfo{
 		uid: pod.UID, host: pod.Status.HostIP, hostNetwork: pod.Spec.HostNetwork, created: pod.CreationTimestamp.Time,
-		ready: readySince(pod), started: pod.Status.StartTime.Unix(), containers: map[string]*containerInfo{},
+		ready: readySince(pod), started: pod.Status.StartTime.Unix(), only: onlyContainer(&pod.Spec),
+		containers: map[string]*containerInfo{},
 	}
 	specs := make(map[string]*corev1.Container, len(pod.Spec.Containers))
 	for i := range pod.Spec.Containers {
@@ -211,6 +212,18 @@ func indexPod(fresh map[types.NamespacedName]*podInfo, pod *corev1.Pod, flags ma
 	if len(info.containers) > constants.DefaultInitValue {
 		fresh[types.NamespacedName{Namespace: pod.Namespace, Name: pod.Name}] = info
 	}
+}
+
+// onlyContainer names the container of a pod that runs a single one, and is empty for a pod with a sidecar or a
+// debug container. Other init containers end before it starts.
+func onlyContainer(spec *corev1.PodSpec) string {
+	sidecar := slices.ContainsFunc(spec.InitContainers, func(c corev1.Container) bool {
+		return c.RestartPolicy != nil && *c.RestartPolicy == corev1.ContainerRestartPolicyAlways
+	})
+	if sidecar || len(spec.Containers) != constants.DefaultAddValue || len(spec.EphemeralContainers) > constants.DefaultInitValue {
+		return constants.EmptyString
+	}
+	return spec.Containers[constants.DefaultInitValue].Name
 }
 
 func withResources(base Bucket, r *corev1.ResourceRequirements) Bucket {

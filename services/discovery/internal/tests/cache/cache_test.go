@@ -1,11 +1,12 @@
 package cache
 
 import (
-	"context"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
+	"github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/discovery/cache"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )
@@ -33,17 +34,30 @@ func newRedis(t *testing.T) (*miniredis.Miniredis, *redis.Client) {
 	return mr, rdb
 }
 
-func TestGetInsightsNilClientAndMiss(t *testing.T) {
-	ctx := context.Background()
-	if got, err := cache.GetInsights(ctx, nil, docNamespace, docApp); got != nil || err != nil {
-		t.Fatalf("nil client = %v, %v", got, err)
+func absent(got []*application.AppInsights) bool {
+	return len(got) == constants.DefaultAddValue && got[constants.DefaultInitValue] == nil
+}
+
+func TestGetInsightsNilClientMissAndDown(t *testing.T) {
+	ctx := t.Context()
+	key := cache.CacheKey(docNamespace, docApp)
+	if got := cache.GetInsights(ctx, nil, []string{key}); !absent(got) {
+		t.Fatalf("nil client = %v", got)
 	}
-	_, rdb := newRedis(t)
-	if got, err := cache.GetInsights(ctx, rdb, docNamespace, "missing"); got != nil || err != nil {
-		t.Fatalf("redis.Nil = %v, %v", got, err)
+	mr, rdb := newRedis(t)
+	if got := cache.GetInsights(ctx, rdb, nil); len(got) != constants.DefaultInitValue {
+		t.Fatalf("no keys = %v", got)
+	}
+	if got := cache.GetInsights(ctx, rdb, []string{cache.CacheKey(docNamespace, "missing")}); !absent(got) {
+		t.Fatalf("missing = %v", got)
+	}
+	mr.Close()
+	if got := cache.GetInsights(ctx, rdb, []string{key}); !absent(got) {
+		t.Fatalf("valkey down = %v", got)
 	}
 }
 
+// One read answers every key, each at its own index.
 func TestGetInsightsParsesDocument(t *testing.T) {
 	mr, rdb := newRedis(t)
 	doc := `{"version":3,"lastRun":{"status":"succeeded","trigger":"manual","runId":"r1","model":"qwen3:4b","steps":4},` +
@@ -52,9 +66,10 @@ func TestGetInsightsParsesDocument(t *testing.T) {
 	if err := mr.Set(cache.CacheKey(docNamespace, docApp), doc); err != nil {
 		t.Fatal(err)
 	}
-	got, err := cache.GetInsights(context.Background(), rdb, docNamespace, docApp)
-	if err != nil || got == nil {
-		t.Fatalf("hit = %v, %v", got, err)
+	found := cache.GetInsights(t.Context(), rdb, []string{cache.CacheKey(docNamespace, "missing"), cache.CacheKey(docNamespace, docApp)})
+	got := found[constants.DefaultAddValue]
+	if found[constants.DefaultInitValue] != nil || got == nil {
+		t.Fatalf("miss, hit = %v", found)
 	}
 	testutil.Equal(t, "version", got.Version, docVersion)
 	testutil.Equal(t, "status", got.LastRun.Status, "succeeded")
@@ -72,8 +87,7 @@ func TestGetInsightsLegacyDocumentIsNil(t *testing.T) {
 	if err := mr.Set(cache.CacheKey(docNamespace, docApp), legacy); err != nil {
 		t.Fatal(err)
 	}
-	got, err := cache.GetInsights(context.Background(), rdb, docNamespace, docApp)
-	if got != nil || err != nil {
-		t.Fatalf("legacy = %v, %v", got, err)
+	if got := cache.GetInsights(t.Context(), rdb, []string{cache.CacheKey(docNamespace, docApp)}); !absent(got) {
+		t.Fatalf("legacy = %v", got)
 	}
 }

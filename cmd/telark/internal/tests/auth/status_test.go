@@ -7,7 +7,7 @@ import (
 	"github.com/telark/telark/cmd/telark/internal/auth"
 	"github.com/telark/telark/cmd/telark/internal/constants"
 	"github.com/telark/telark/cmd/telark/internal/tests/testutil"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 )
 
 const (
@@ -23,12 +23,13 @@ func pinnedBootstrap(requests ...any) map[string]any {
 	return map[string]any{keyEmail: adminEmail, keyPinnedAt: pinnedAt, keyRequests: requests}
 }
 
-// Requests are stored newest first, and requests opened before 0.3.0 name no Kubernetes user.
+// Requests are stored newest first.
 func TestStatusPrintsThePinAndTheNewestRequest(t *testing.T) {
 	recovery := map[string]any{keyID: "req-2", keyKind: kindRecover, keyState: "pending", keyOpenedAt: openedAt, keyRequestedBy: testutil.DefaultUser}
 	older := map[string]any{keyID: "req-1", keyKind: kindRecover, keyState: stateCompleted, keyOpenedAt: olderOpen}
 	replacement := map[string]any{
 		keyID: "req-3", keyKind: "replace", keyTarget: "new@example.com", keyState: "canceled", keyReason: "denied", keyOpenedAt: openedAt,
+		keyRequestedBy: testutil.DefaultUser,
 	}
 	cases := []struct {
 		name      string
@@ -41,9 +42,10 @@ func TestStatusPrintsThePinAndTheNewestRequest(t *testing.T) {
 			want:      pinned + "Newest request: req-2, recover test@example.com, pending, opened 2026-11-23T10:00:00Z by ops-admin.\n",
 		},
 		{
-			name:      "a canceled replacement from before 0.3.0",
+			name:      "a canceled replacement",
 			bootstrap: pinnedBootstrap(replacement),
-			want:      pinned + "Newest request: req-3, make new@example.com the bootstrap account, canceled denied, opened 2026-11-23T10:00:00Z.\n",
+			want: pinned + "Newest request: req-3, make new@example.com the bootstrap account, canceled denied, " +
+				"opened 2026-11-23T10:00:00Z by ops-admin.\n",
 		},
 		{
 			name:      "not pinned",
@@ -86,25 +88,17 @@ func TestStatusAsJSONOrYAML(t *testing.T) {
 
 func TestStatusFails(t *testing.T) {
 	cases := []struct {
-		name    string
-		cluster testutil.Cluster
-		config  bool
-		stdout  bool
-		want    string
+		name   string
+		config bool
+		stdout bool
+		want   string
 	}{
-		{
-			name:    "a release older than 0.3.0",
-			cluster: testutil.Cluster{Missing: []string{authRequestsAt}},
-			config:  true,
-			want: "Error: this Telark serves no AuthRequest objects, so it is older than 0.3.0: run " +
-				"`kubectl exec -n telark deploy/telark-auth-service -- ./main break-glass --email <email>` instead\n",
-		},
 		{name: "no TelarkConfig", want: `Error: read TelarkConfig default: telarkconfigs.telark.io "default" not found`},
 		{name: "stdout fails", config: true, stdout: true, want: "Error: write failed\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			fake := testutil.StartCluster(t, c.cluster)
+			fake := testutil.StartCluster(t, testutil.Cluster{})
 			if c.config {
 				fake.Add(t, telarkConfig(pinnedBootstrap()))
 			}

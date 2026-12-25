@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSelector } from 'react-redux';
 import { Form, Select, Typography, type SelectProps } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 import {
@@ -19,6 +20,7 @@ import {
 } from '../../constants/protectionPlans';
 import { inputGuard } from '../../../../../utils/helpers/inputGuard';
 import type { PlanMode, PlanTemplate } from '../../models';
+import { selectPlanEnforcementAvailable } from '../../store';
 import Section from '../../../../../components/display/sections/Section';
 import { FieldError } from '../../../../../components/display/inputs';
 import { FancySpinner } from '../../../../../components/animation';
@@ -46,10 +48,13 @@ const MODE_NOTES: Record<PlanMode, string> = {
   enforce: FORM.ENFORCE_WARNING,
 };
 
-// Under the mode select, the line a field error takes, saying what the picked mode does.
+// Under the mode select, the line a field error takes, saying what the picked mode does. Without a
+// policy engine no mode blocks anything, so the note says the plan only records.
 const ModeNote: React.FC = () => {
   const mode = Form.useWatch('mode') as PlanMode | undefined;
-  return <FieldError warning message={mode && MODE_NOTES[mode]} />;
+  const enforcementAvailable = useSelector(selectPlanEnforcementAvailable);
+  const note = enforcementAvailable ? mode && MODE_NOTES[mode] : FORM.RECORDING_ONLY_WARNING;
+  return <FieldError warning message={note} />;
 };
 
 const PoliciesSection: React.FC<PoliciesSectionProps> = ({

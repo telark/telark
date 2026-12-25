@@ -6,8 +6,9 @@ import (
 	"errors"
 	"fmt"
 
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/logger"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"
@@ -16,7 +17,7 @@ import (
 )
 
 var (
-	lg        = constants.GetLogger(constants.PrefixBootstrap)
+	lg        = logger.GetLogger(constants.PrefixBootstrap)
 	errPruned = errors.New(string(constants.ErrBootstrapStatusPruned))
 	// Exported for the handler: five writers that kept winning is an answer (409), not a fault.
 	ErrContended = errors.New(string(constants.ErrBootstrapWriteContended))
@@ -79,7 +80,7 @@ func read() (*telarkconfig.BootstrapStatus, string, error) {
 }
 
 func get() (*unstructured.Unstructured, error) {
-	result := api.GetCustomResourceByName(constants.TelarkConfigResourceName, metadata.TelarkConfigMetadata)
+	result := api.GetCustomResourceByName(metadata.TelarkConfigSingleton, metadata.TelarkConfigMetadata)
 	if result.Error != nil {
 		return nil, fmt.Errorf(string(constants.ErrBootstrapStatusRead), result.Error)
 	}
@@ -109,7 +110,7 @@ func decode(config *unstructured.Unstructured) (*telarkconfig.BootstrapStatus, e
 // decides again from what it wrote. The API server answers 200 even when it drops a field its stored CRD lacks, so the
 // status that came back must be the one written.
 func write(status *telarkconfig.BootstrapStatus, resourceVersion string) error {
-	result := api.PatchCustomResourceStatusOnce(metadata.TelarkConfigMetadata, constants.TelarkConfigResourceName, map[string]any{
+	result := api.PatchCustomResourceStatusOnce(metadata.TelarkConfigMetadata, metadata.TelarkConfigSingleton, map[string]any{
 		constants.MetadataField: map[string]any{constants.ResourceVersionField: resourceVersion},
 		constants.FieldStatus:   map[string]any{telarkconfig.FieldBootstrap: status},
 	})

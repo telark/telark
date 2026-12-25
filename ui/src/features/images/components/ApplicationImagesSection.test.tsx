@@ -12,8 +12,14 @@ import {
   seedWithoutScope,
   setLayoutWidth,
 } from '../../../test';
-import { buildApplicationContainer, buildApplicationImages } from '../../../test/factories/images';
+import {
+  buildApplicationContainer,
+  buildApplicationImages,
+  buildScanSummary,
+  buildScanTotals,
+} from '../../../test/factories/images';
 import { APP_IMAGES_TEXTS as T, IMAGE_DETAIL_TEXTS } from '../constants/images';
+import { SCAN_TEXTS } from '../constants/scan';
 import { shortDigest } from '../utils/images';
 import ApplicationImagesSection from './ApplicationImagesSection';
 
@@ -57,9 +63,34 @@ describe('ApplicationImagesSection', () => {
 
     await user.click(within(app).getByRole('link', { name: '1.4.2' }));
 
-    expect(currentLocation()).toBe(
-      `/images/repository?name=${encodeURIComponent('registry.example.com/team/checkout')}`,
-    );
+    expect(currentLocation()).toBe('/inventory/repository?name=checkout');
+  });
+
+  it('adds the scan result of each container while scanning is on', async () => {
+    setLayoutWidth(1920);
+    const containers = [
+      buildApplicationContainer({
+        scan: buildScanSummary({ findings: buildScanTotals({ high: 3 }, { high: 1 }) }),
+      }),
+      buildApplicationContainer({ init: true }),
+    ];
+    mockEndpoint('discovery', Endpoints.IMAGES.APPLICATION, {
+      data: {
+        ...buildApplicationImages(containers),
+        scanning: { available: true, enabled: true },
+      } as never,
+    });
+    renderApp(<ApplicationImagesSection application="storefront" />);
+
+    const [scanned, pending] = await bodyRows();
+    expect(
+      screen.getByRole('columnheader', { name: T.COLUMNS.VULNERABILITIES }),
+    ).toBeInTheDocument();
+    expect(
+      within(scanned).getByText(SCAN_TEXTS.COUNT(3, SCAN_TEXTS.SEVERITY.HIGH)),
+    ).toBeInTheDocument();
+    expect(within(scanned).getByText(SCAN_TEXTS.TOTAL(3, 1))).toBeInTheDocument();
+    expect(within(pending).getByText(SCAN_TEXTS.PENDING)).toBeInTheDocument();
   });
 
   it('drops the digest and pods columns when the card is narrow', async () => {

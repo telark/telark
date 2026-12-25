@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	telarkconfigresource "github.com/telark/telark/internal/data/resources/telarkconfig"
-	userresource "github.com/telark/telark/internal/data/resources/user"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	telarkconfigresource "github.com/telark/telark/internal/api/resources/telarkconfig"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/auth/internal/constants"
 	oidchandler "github.com/telark/telark/services/auth/internal/handlers/oidc"
@@ -77,9 +77,11 @@ func writeTrust(t *testing.T, path, content string, step int) {
 func TestTrustJWKFollowsTheFile(t *testing.T) {
 	path := trustFile(t)
 	testutil.Equal(t, "missing file", oidc.TrustJWK(), constants.EmptyString)
+	testutil.Equal(t, "missing file reported", oidc.TrustFilePresent(), false)
 
 	writeTrust(t, path, "  "+kidOld+"\n", firstWrite)
 	testutil.Equal(t, "read and trimmed", oidc.TrustJWK(), kidOld)
+	testutil.Equal(t, "present file reported", oidc.TrustFilePresent(), true)
 
 	writeTrust(t, path, kidNew, secondWrite)
 	testutil.Equal(t, "re-read on mtime change", oidc.TrustJWK(), kidNew)

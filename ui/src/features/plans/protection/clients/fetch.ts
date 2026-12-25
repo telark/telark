@@ -2,7 +2,7 @@ import { Client, exporterApiClient, discoveryApiClient } from '../../../../api/i
 import { Endpoints, PROTECTION_PLAN_PATHS } from '../../../../constants';
 import type {
   ProtectionPlan,
-  PlanTemplate,
+  PlanTemplatesResponse,
   PlanStatusResponse,
   PlanViolationsResponse,
   ViolationResult,
@@ -29,12 +29,12 @@ export const fetchProtectionPlanById = async (id: string): Promise<ProtectionPla
   return res.data;
 };
 
-export const fetchProtectionPlanTemplates = async (): Promise<PlanTemplate[]> => {
-  const res = await Client<ApiResponse<PlanTemplate[]>>(
+export const fetchProtectionPlanTemplates = async (): Promise<PlanTemplatesResponse> => {
+  const res = await Client<ApiResponse<PlanTemplatesResponse>>(
     discoveryApiClient,
     Endpoints.PROTECTION_PLANS.TEMPLATES.path,
   );
-  return res.data ?? [];
+  return res.data;
 };
 
 export const fetchPlanStatus = async (planId: string): Promise<PlanStatusResponse> => {

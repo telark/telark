@@ -4,12 +4,11 @@ import (
 	"context"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	"github.com/telark/telark/internal/rest/response"
-	requestutils "github.com/telark/telark/internal/rest/utils/request"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	requestutils "github.com/telark/telark/internal/api/request"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/helpers/shared"
 )
@@ -46,7 +45,7 @@ func Clear(w http.ResponseWriter, r *http.Request) {
 		respondDomainError(w, err)
 		return
 	}
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

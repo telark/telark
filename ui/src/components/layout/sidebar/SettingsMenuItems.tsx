@@ -1,5 +1,7 @@
 import { memo, useCallback, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import { selectRbacEnabled } from '../../../features/auth/store/slices/authConfigSlice';
 import { HiChevronLeft } from 'react-icons/hi';
 import {
   AiOutlineUser,
@@ -45,7 +47,7 @@ const SETTINGS_ROUTES = {
   aiInsights: `${APP_ROUTES.SETTINGS}/insights`,
   discovery: `${APP_ROUTES.SETTINGS}/discovery`,
   storage: `${APP_ROUTES.SETTINGS}/storage`,
-  images: `${APP_ROUTES.SETTINGS}/images`,
+  images: `${APP_ROUTES.SETTINGS}/inventory`,
   identityProvider: APP_ROUTES.AUTHENTICATION,
   about: `${APP_ROUTES.SETTINGS}/about`,
 } as const;
@@ -116,6 +118,7 @@ const SettingsMenuItems = memo(({ isCollapsed, backPath }: SettingsMenuItemsProp
   const navigate = useNavigate();
   const location = useLocation();
   const pathname = location.pathname;
+  const rbacEnabled = useSelector(selectRbacEnabled);
 
   const handleBack = useCallback(() => {
     navigate(backPath);
@@ -140,20 +143,24 @@ const SettingsMenuItems = memo(({ isCollapsed, backPath }: SettingsMenuItemsProp
         route={SETTINGS_ROUTES.profile}
         isCollapsed={isCollapsed}
       />
-      <SidebarButton
-        text="My Permissions"
-        icon={SETTINGS_ICONS.myPermissions}
-        active={pathname === SETTINGS_ROUTES.myPermissions}
-        route={SETTINGS_ROUTES.myPermissions}
-        isCollapsed={isCollapsed}
-      />
-      <SidebarButton
-        text="Security"
-        icon={SETTINGS_ICONS.security}
-        active={pathname.startsWith(SETTINGS_ROUTES.security)}
-        route={SETTINGS_ROUTES.security}
-        isCollapsed={isCollapsed}
-      />
+      {rbacEnabled && (
+        <SidebarButton
+          text="My Permissions"
+          icon={SETTINGS_ICONS.myPermissions}
+          active={pathname === SETTINGS_ROUTES.myPermissions}
+          route={SETTINGS_ROUTES.myPermissions}
+          isCollapsed={isCollapsed}
+        />
+      )}
+      {rbacEnabled && (
+        <SidebarButton
+          text="Security"
+          icon={SETTINGS_ICONS.security}
+          active={pathname.startsWith(SETTINGS_ROUTES.security)}
+          route={SETTINGS_ROUTES.security}
+          isCollapsed={isCollapsed}
+        />
+      )}
       <SidebarButton
         text="Appearance"
         icon={SETTINGS_ICONS.appearance}
@@ -170,13 +177,15 @@ const SettingsMenuItems = memo(({ isCollapsed, backPath }: SettingsMenuItemsProp
       />
 
       <SidebarSectionLabel label="Platform" isCollapsed={isCollapsed} />
-      <SidebarButton
-        text="Authentication"
-        icon={SETTINGS_ICONS.identityProvider}
-        active={pathname === SETTINGS_ROUTES.identityProvider}
-        route={SETTINGS_ROUTES.identityProvider}
-        isCollapsed={isCollapsed}
-      />
+      {rbacEnabled && (
+        <SidebarButton
+          text="Authentication"
+          icon={SETTINGS_ICONS.identityProvider}
+          active={pathname === SETTINGS_ROUTES.identityProvider}
+          route={SETTINGS_ROUTES.identityProvider}
+          isCollapsed={isCollapsed}
+        />
+      )}
       <SidebarButton
         text="Insights"
         icon={SETTINGS_ICONS.aiInsights}

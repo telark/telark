@@ -1,28 +1,18 @@
 """Checks for the four read-only tools: validation, binding, caps, filtering, failures.
-
-The tools are the model's only window into the cluster, so every guard here is a
-trust boundary: arguments come from the model, results go back into its prompt.
-No test touches a real cluster: the API server is an httpx.MockTransport.
-
-Run: python -m pytest tests/test_tools_cov.py
-"""
+Arguments come from the model, results go to its prompt: every guard is a trust boundary; the API is a MockTransport."""
 
 import asyncio
 import json
-import os
-import sys
 from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-import tools  # noqa: E402
-from core.models import EventsArgs, Run  # noqa: E402
-from tools import SPECS, fit, invoke  # noqa: E402
-from tools import k8s_tools  # noqa: E402
-from tools.k8s_tools import K8s  # noqa: E402
+import tools
+from core.models import EventsArgs, Run
+from tools import SPECS, fit, invoke
+from tools import k8s_tools
+from tools.k8s_tools import K8s
 
 TOKEN = "token-v1"
 
@@ -150,10 +140,12 @@ def test_invoke_rejects_unknown_field():
     assert _invoke(run, "get_app_overview", "not json").error == "invalid_arguments"
     assert _invoke(run, "get_app_overview", ["a list"]).error == "invalid_arguments"
     assert _invoke(run, "delete_deployment", {}).error == "unknown_tool"
-    assert run.tool_calls == 0 and not run.calls, "rejected calls never reach a tool"
+    assert run.tool_calls == 0, "rejected calls never reach a tool"
+    assert not run.calls, "rejected calls never reach a tool"
 
     ok = _invoke(run, "get_change_history", json.dumps({"limit": 1}))
-    assert ok.error == "" and run.tool_calls == 1
+    assert ok.error == ""
+    assert run.tool_calls == 1
 
 
 def test_workload_binding():
@@ -195,7 +187,8 @@ def test_same_workload_in_two_namespaces_binds_by_namespace():
     # Events carry their namespace for the rules; the model's payload stays as it was.
     api = Api(events={n: [_event("Pod", "api-7d9f8b6c5-x2k9p")] for n in ("shop", "shop-db")})
     body = _content(_invoke(run, "get_recent_events", {}, api))
-    assert len(body["events"]) == 2 and all("namespace" not in e for e in body["events"])
+    assert len(body["events"]) == 2
+    assert all("namespace" not in e for e in body["events"])
     assert sorted(e["namespace"] for e in run.events_cache) == ["shop", "shop-db"]
 
 
@@ -207,7 +200,8 @@ def test_daemonset_counts_and_no_selector():
     api = Api(deployment=ds)
     body = _content(_invoke(run, "get_workload_status", {"kind": "daemonset", "name": "agent"}, api))
     assert (body["desired"], body["updated"], body["ready"]) == (3, 2, 1)
-    assert body["pods"] == [] and body["images"] == ["agent"]
+    assert body["pods"] == []
+    assert body["images"] == ["agent"]
     assert len(api.requests) == 1, "no matchLabels: never list every pod of the namespace"
 
 
@@ -324,7 +318,9 @@ def test_overview_and_history():
 
     empty = Run(namespace="n", name="n", app={}, excluded=[])
     body = _content(_invoke(empty, "get_app_overview", {}))
-    assert body["lastChange"] is None and body["workloads"] == [] and body["snapshotIds"] == []
+    assert body["lastChange"] is None
+    assert body["workloads"] == []
+    assert body["snapshotIds"] == []
 
 
 def test_excluded_namespaces():
@@ -374,14 +370,16 @@ def test_k8s_error_is_tool_error():
     assert _content(result) == {"error": "k8s_error", "detail": 404}
     assert "SECRET-BODY" not in result.content
     # A 404 is a deleted workload the Application still lists: gone, not a read that fell short.
-    assert run.truncated is False and run.gone == {("shop", "deployment/api")}
+    assert run.truncated is False
+    assert run.gone == {("shop", "deployment/api")}
 
     for code in (403, 500):
         run = _run()
         result = _invoke(run, "get_workload_status", {"kind": "deployment", "name": "api"},
                          lambda request, code=code: httpx.Response(code))
         assert _content(result) == {"error": "k8s_error", "detail": code}
-        assert run.truncated is True and run.gone == set()
+        assert run.truncated is True
+        assert run.gone == set()
 
     def refused(request):
         raise httpx.ConnectError("connection refused to 10.0.0.1 SECRET-TEXT")
@@ -434,7 +432,8 @@ def test_k8s_get_only_with_token(_token):
     api = Api()
     _invoke(run, "get_workload_status", {"kind": "deployment", "name": "api"}, api)
     _invoke(run, "get_recent_events", {}, api)
-    assert api.requests and {r.method for r in api.requests} == {"GET"}
+    assert api.requests
+    assert {r.method for r in api.requests} == {"GET"}
 
 
 def test_specs_are_strict_schemas():
@@ -460,7 +459,6 @@ def test_specs_are_strict_schemas():
     assert SPECS[1]["function"]["parameters"]["properties"]["limit"]["maximum"] == 10
 
 
-# ---- richer pod facts, caches for the review (S3) -------------------------------------------
 NOT_FOUND = ('Failed to pull image "registry.k8s.io/pause:does-not-exist": rpc error: code = NotFound desc = failed '
              'to pull and unpack image "registry.k8s.io/pause:does-not-exist": failed to resolve reference '
              '"registry.k8s.io/pause:does-not-exist": registry.k8s.io/pause:does-not-exist: not found')
@@ -483,7 +481,8 @@ def test_pod_summary_reports_waiting_init_container():
     summary = k8s_tools._pod_summary(pod)
     assert (summary["container"], summary["init"], summary["waitingReason"]) == ("init", True, "CrashLoopBackOff")
     assert summary["lastTerminated"] == {"reason": "Error", "exitCode": 1, "at": "t"}
-    assert summary["restarts"] == 3 and summary["waitingMessage"] == "back-off"
+    assert summary["restarts"] == 3
+    assert summary["waitingMessage"] == "back-off"
 
 
 def test_pod_summary_exit_code_matches_container():
@@ -494,7 +493,8 @@ def test_pod_summary_exit_code_matches_container():
                _container("app", 5, "CrashLoopBackOff", terminated="Error", code=127)]}}
     summary = k8s_tools._pod_summary(pod)
     assert (summary["container"], summary["init"]) == ("app", False)
-    assert summary["lastTerminated"]["exitCode"] == 127 and summary["restarts"] == 6
+    assert summary["lastTerminated"]["exitCode"] == 127
+    assert summary["restarts"] == 6
     # Nothing waits: the first container with a last termination is reported.
     pod["status"]["containerStatuses"][1] = _container("app", 5)
     summary = k8s_tools._pod_summary(pod)
@@ -508,8 +508,10 @@ def test_pod_summary_node():
                {"type": "Ready", "status": "True"},
                {"type": "DisruptionTarget", "status": "True", "reason": "PreemptionByScheduler"}]}}
     summary = k8s_tools._pod_summary(pod)
-    assert summary["node"] == "ip-10-0-1-5" and summary["disruption"] == "PreemptionByScheduler"
-    assert summary["container"] is None and summary["lastTerminated"] is None
+    assert summary["node"] == "ip-10-0-1-5"
+    assert summary["disruption"] == "PreemptionByScheduler"
+    assert summary["container"] is None
+    assert summary["lastTerminated"] is None
     assert k8s_tools._pod_summary({})["node"] is None
 
 
@@ -528,11 +530,14 @@ def test_workload_status_limits_and_caches():
     assert body["limits"] == {"api": "64Mi"}
     assert all("waitingMessage" not in p and "disruption" not in p for p in body["pods"]), "private facts stay out"
     cached = run.status_cache[("shop", "deployment/api")]
-    assert cached["pending"] == 2 and cached["fullImages"] == {"api": "registry.io/team/api:1.2.3", "side": "busybox"}
-    assert cached["paused"] is False and "paused" not in body
+    assert cached["pending"] == 2
+    assert cached["fullImages"] == {"api": "registry.io/team/api:1.2.3", "side": "busybox"}
+    assert cached["paused"] is False
+    assert "paused" not in body
     assert any(p["waitingMessage"] == "rpc error: pull access denied" for p in cached["pods"])
     spec = run.spec_cache[("shop", "deployment/api")]
-    assert spec is not None and spec["spec"]["replicas"] == 2
+    assert spec is not None
+    assert spec["spec"]["replicas"] == 2
     assert [p["metadata"]["name"] for p in run.pods_cache[("shop", "deployment/api")]] == [
         "api-7d9f8b6c5-ccccc", "api-7d9f8b6c5-ddddd"]
     # No matchLabels: the pods were not listed, which the review must not read as 'no pods'.
@@ -549,6 +554,9 @@ def test_events_cache_keeps_full_message():
     events = {"shop": [_event("Pod", "api-7d9f8b6c5-x2k9p", reason="Failed", message=NOT_FOUND)]}
     result = _invoke(run, "get_recent_events", {}, Api(events))
     (seen,) = _content(result)["events"]
-    assert len(NOT_FOUND) > 160 and "fullMessage" not in seen and not seen["message"].endswith("not found")
+    assert len(NOT_FOUND) > 160
+    assert "fullMessage" not in seen
+    assert not seen["message"].endswith("not found")
     (cached,) = run.events_cache
-    assert cached["fullMessage"] == NOT_FOUND and cached["message"] == seen["message"]
+    assert cached["fullMessage"] == NOT_FOUND
+    assert cached["message"] == seen["message"]

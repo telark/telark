@@ -1,8 +1,8 @@
 package constants
 
 import (
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 )
 
 // Input limits in characters (runes), checked before every write; the CRD schemas mirror them.

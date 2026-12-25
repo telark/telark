@@ -6,8 +6,8 @@ import (
 	"slices"
 
 	policiesv1 "github.com/kyverno/api/api/policies.kyverno.io/v1"
-	"github.com/telark/telark/internal/data/plans"
-	datapolicies "github.com/telark/telark/internal/data/policies"
+	"github.com/telark/telark/internal/api/plans"
+	datapolicies "github.com/telark/telark/internal/api/policies"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/shared"
 )
@@ -22,28 +22,34 @@ type DeployErrorMessages struct {
 	InternalErrorFormat  string
 }
 
+type ClusterDiff struct {
+	Plan         *plans.ProtectionPlan
+	DeployCombos []PolicyTargetCombo
+	RemoveCombos []PolicyTargetCombo
+	Resolved     map[string]datapolicies.ResolvedApp
+	NewMode      string
+	Messages     DeployErrorMessages
+}
+
 // Order is deploy → mode-patch. The removed names come back as stale, deleted only once the exporter
 // patch lands, so coverage never dips during the window and a refused patch leaves them live.
 func ApplyClusterDiff(
 	ctx context.Context,
 	applier *Applier,
 	logger DiffLogger,
-	plan *plans.ProtectionPlan,
-	deployCombos, removeCombos []PolicyTargetCombo,
-	resolved map[string]datapolicies.ResolvedApp,
-	newMode string,
-	msgs DeployErrorMessages,
+	diff ClusterDiff,
 ) (deployed, kept, stale []string, err error) {
+	plan := diff.Plan
 	if plan.Phase != plans.PhaseActive {
 		return nil, plan.RenderedPolicies, nil, nil
 	}
 
-	removeNames, err := computeRemovalNames(plan, removeCombos, resolved)
+	removeNames, err := computeRemovalNames(plan, diff.RemoveCombos, diff.Resolved)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 
-	rendered, err := renderCombos(plan, deployCombos, resolved, logger)
+	rendered, err := renderCombos(plan, diff.DeployCombos, diff.Resolved, logger)
 	if err != nil {
 		shared.LogDeployFailure(logger, plan, "update-render", err)
 		return nil, nil, nil, err
@@ -53,14 +59,14 @@ func ApplyClusterDiff(
 	if err != nil {
 		shared.LogDeployFailure(logger, plan, "update-deploy", err)
 		_ = applier.DeletePoliciesByNamespacedName(ctx, renderedPolicyRefs(rendered))
-		return nil, nil, nil, fmt.Errorf(msgs.InternalErrorFormat, msgs.GenericDeployFailure)
+		return nil, nil, nil, fmt.Errorf(diff.Messages.InternalErrorFormat, diff.Messages.GenericDeployFailure)
 	}
 
-	if newMode != plan.Mode {
-		if err := applier.PatchPoliciesMode(ctx, plan.ID, newMode); err != nil {
+	if diff.NewMode != plan.Mode {
+		if err := applier.PatchPoliciesMode(ctx, plan.ID, diff.NewMode); err != nil {
 			shared.LogDeployFailure(logger, plan, "update-mode-patch", err)
 			_ = applier.DeletePoliciesByNamespacedName(ctx, renderedPolicyRefs(rendered))
-			return nil, nil, nil, fmt.Errorf(msgs.InternalErrorFormat, msgs.GenericDeployFailure)
+			return nil, nil, nil, fmt.Errorf(diff.Messages.InternalErrorFormat, diff.Messages.GenericDeployFailure)
 		}
 	}
 

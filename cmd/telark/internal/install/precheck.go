@@ -10,9 +10,8 @@ import (
 	"github.com/Masterminds/semver/v3"
 	"github.com/telark/telark/cmd/telark/internal/check"
 	"github.com/telark/telark/cmd/telark/internal/constants"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/plans"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/plans"
 	releaseutil "helm.sh/helm/v4/pkg/release/v1/util"
 	"k8s.io/apiextensions-apiserver/pkg/apis/apiextensions"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -85,7 +84,7 @@ func telarkCRDs(manifest string) ([]apiextensionsv1.CustomResourceDefinition, er
 		if err := yaml.Unmarshal([]byte(document), &crd); err != nil {
 			return nil, err
 		}
-		if crd.Spec.Group == base.Group {
+		if crd.Spec.Group == v1alpha1.Group {
 			crds = append(crds, crd)
 		}
 	}
@@ -174,8 +173,11 @@ func examples(list []string) string {
 
 // The webhooks restart with Kyverno during an upgrade, which an enforcing plan should know about.
 func enforcePlans(ctx context.Context, core kubernetes.Interface, namespace string) check.Result {
-	path := fmt.Sprintf(constants.TelarkResourcePath, base.Group, base.V1Alpha1, namespace, v1alpha1.PluralProtectionPlans)
+	path := fmt.Sprintf(constants.TelarkResourcePath, v1alpha1.Group, v1alpha1.V1Alpha1, namespace, v1alpha1.PluralProtectionPlans)
 	raw, err := core.Discovery().RESTClient().Get().AbsPath(path).DoRaw(ctx)
+	if apierrors.IsNotFound(err) {
+		return check.Pass(constants.CheckEnforcePlans, constants.MsgNoEnforcePlans)
+	}
 	if err != nil {
 		return check.ReadFailed(constants.CheckEnforcePlans, constants.ReadProtectionPlans, err)
 	}

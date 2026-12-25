@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/telark/telark/internal/data/resources/authrequest"
+	"github.com/telark/telark/internal/api/resources/authrequest"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"

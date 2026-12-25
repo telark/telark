@@ -1,9 +1,13 @@
-import type { CompareConfidence, CompareMetric } from '../models/compare';
+import type { CompareConfidence, CompareMetric, SectionsView } from '../models/compare';
+import { SCAN_TEXTS } from './scan';
 
 export const COMPARE_CONFIG = {
   A_PARAM: 'a',
   B_PARAM: 'b',
   WORKLOAD_PARAM: 'workload',
+  COMPARE_VIEW_STORAGE_KEY: 'images.compareView',
+  INSPECT_VIEW_STORAGE_KEY: 'images.inspectView',
+  SECURITY_TAB: 'security',
   // A change smaller than this is "same", as the comparison engine rounds it.
   MIN_CHANGE_PCT: 10,
   // Before, the metric with its change, after: the middle column fits the longest label.
@@ -32,6 +36,12 @@ export const COMPARE_TEXTS = {
   BEFORE: 'Before',
   AFTER: 'After',
   WORKLOAD: 'Workload',
+  DISPLAY: 'Display',
+  SECURITY: SCAN_TEXTS.COMPARE.TITLE,
+  VIEWS: { flat: 'All on one page', tabs: 'One section per tab' } satisfies Record<
+    SectionsView,
+    string
+  >,
   MISSING: '—',
   NOT_REPORTED: 'Not reported',
   NOT_REPORTED_RUNTIME: 'Not reported by the runtime',

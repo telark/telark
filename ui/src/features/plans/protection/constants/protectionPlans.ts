@@ -26,11 +26,8 @@ export const PROTECTION_PLANS_CONSTANTS = {
       DEFAULT: 760,
       BULK: 760,
     },
-    // Natural width of the plans list row, from Geist advance widths calibrated
-    // against the applications row: count + 7 phase pills with counts (~740px)
-    // + filter + search + organize + create is ~1210px. Below this the pills
-    // fold into one control; the labeled buttons (measured ~500px with the pills
-    // folded) fall back to icons only below DEFAULT.
+    // Natural row width (count, 7 phase pills, filter, search, organize, create): ~1210px. Below it
+    // the pills fold into one control; below DEFAULT the buttons go icon-only.
     LIST_TOOLBAR_COMPACT_WIDTH: {
       QUICK_FILTER: 1230,
       DEFAULT: 520,
@@ -236,24 +233,27 @@ export const PROTECTION_PLANS_CONSTANTS = {
       DUPLICATE_SUCCESS: 'Plan duplicated.',
       DUPLICATE_ERROR: 'Failed to duplicate plan.',
       CANCEL_SUCCESS: (name: string) => `Plan "${name}" canceled.`,
-      CANCEL_ERROR: 'Failed to cancel plan.',
       DELETE_SUCCESS: (name: string) => `Plan "${name}" deleted.`,
-      DELETE_ERROR: 'Failed to delete plan.',
       CREATE_ERROR: 'Failed to create plan.',
       UPDATE_SUCCESS: (name: string) => `Plan "${name}" updated.`,
       UPDATE_ERROR: 'Failed to update plan.',
       REACTIVATE_SUCCESS: (name: string) => `Plan "${name}" reactivated.`,
-      REACTIVATE_ERROR: 'Failed to reactivate plan.',
+      ERRORS: {
+        cancel: 'Failed to cancel plan.',
+        reactivate: 'Failed to reactivate plan.',
+        delete: 'Failed to delete plan.',
+        approved: 'Failed to approve plan.',
+        rejected: 'Failed to reject plan.',
+      },
       APPROVE_SUCCESS: (name: string) => `Plan "${name}" approved.`,
-      APPROVE_ERROR: 'Failed to approve plan.',
       REJECT_SUCCESS: (name: string) => `Plan "${name}" rejected.`,
-      REJECT_ERROR: 'Failed to reject plan.',
     },
     HEALTH_LABELS: {
       unknown: 'Unknown',
       healthy: 'Healthy',
       drifted: 'Drifted',
       degraded: 'Degraded',
+      recording_only: 'Recording only',
     } as Record<PlanHealth, string>,
     VIOLATION_RESULT_LABELS: {
       pass: 'Allowed',
@@ -308,6 +308,8 @@ export const PROTECTION_PLANS_CONSTANTS = {
       MODE_IN_CLUSTER: 'Mode in cluster',
       LOAD_ERROR: 'Failed to load health status.',
       EMPTY: 'No policy details available.',
+      RECORDING_ONLY:
+        'No policy engine is installed, so this plan records changes but does not block them.',
       ALL_IN_FORCE: (total: number) =>
         total === 1 ? 'The protection is in force.' : `All ${total} protections are in force.`,
       NOT_IN_FORCE: (count: number, total: number) =>
@@ -447,6 +449,8 @@ export const PROTECTION_PLANS_CONSTANTS = {
       POLICIES_LABEL: 'Policies to apply',
       AUDIT_WARNING: 'Audit only records matching changes. Nothing is blocked.',
       ENFORCE_WARNING: 'Enforce blocks matching changes while the plan is active.',
+      RECORDING_ONLY_WARNING:
+        'No policy engine is installed, so this plan will record changes but not block them.',
       SCOPE_TYPE_LABEL: 'Scope type',
       APPLICATIONS_LABEL: 'Applications',
       APPLICATIONS_PLACEHOLDER: 'Select applications',
@@ -566,7 +570,7 @@ export const PLAN_CARD_MAX_TAGS = 2;
 // Health states that earn a filled pill on a running plan; the rest are a dot and muted text.
 export const PLAN_LOUD_HEALTH: readonly PlanHealth[] = ['drifted', 'degraded'];
 
-// mirrors internal/data constants.CategoryIDEnvProduction
+// mirrors internal/api constants.CategoryIDEnvProduction
 export const PLAN_APPROVAL = {
   PRODUCTION_ENVIRONMENT_ID: 'cat-00002-0001-0001',
 } as const;
@@ -583,7 +587,6 @@ export const REPORT_FILE_NAME = (planName: string, reportId: string, format: str
 
 export const REPORT_GENERATE_TIMEOUT_MS = 35_000;
 export const REPORT_DOWNLOAD_TIMEOUT_MS = 60_000;
-export const OBJECT_URL_REVOKE_DELAY_MS = 1_000;
 export const REPORT_BUSY_STATUS = 429;
 export const REPORT_SYSTEM_USER_ID = 'system';
 // Between a report row's download and delete buttons, in the Reports tab and on the plan page.
@@ -614,16 +617,13 @@ export const REPORTS_LIST = {
 
 export { CARD_LAYOUT } from '../../../../constants';
 
-/**
- * Chip text per template: the card names the operation a plan refuses, so
- * "Storage" alone never leaves the reader guessing which change is blocked.
- */
 // Per policy param key: the backend's templates take image patterns and tags.
 export const POLICY_PARAM_LIMITS: Record<string, { MAX: number; ITEMS: number }> = {
   imagePatterns: INPUT_LIMITS.IMAGE_PATTERN,
   tags: INPUT_LIMITS.POLICY_TAG,
 };
 
+// Chip text per template: names the operation a plan refuses, never a bare "Storage".
 export const POLICY_CHIP_LABEL: Record<string, string> = {
   'block-create': 'Creating any resource',
   'block-update': 'Updating any resource',

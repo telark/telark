@@ -30,6 +30,7 @@ import DigestText from '../DigestText';
 import { ApplicationPills, TagMovedPill } from '../ImagesTable';
 import { buildFittedColumns, fittingColumns, TABLE_CONTAINER_STYLE } from '../plainColumn';
 import type { ColumnSpec } from '../plainColumn';
+import { ScanCell } from '../scan/ScanCells';
 import { BehindPill } from '../RepositoryParts';
 import UsageMeter from './UsageMeter';
 
@@ -220,6 +221,7 @@ const SPECS: ColumnSpec<ImageVersion, ColumnKey>[] = [
   { key: 'BUILT', label: C.BUILT, render: (v) => <BuiltCell version={v} /> },
   { key: 'TRAILS', label: C.TRAILS, render: (v) => <BehindPill behind={v.behind} quietNewest /> },
   { key: 'RUNNING_IN', label: C.RUNNING_IN, render: (v) => <RunningInCell version={v} /> },
+  { key: 'VULNERABILITIES', label: C.VULNERABILITIES, render: (v) => <ScanCell scan={v.scan} /> },
   { key: 'CPU', label: C.CPU, render: (v) => usageCell(v, 'cpu') },
   { key: 'MEMORY', label: C.MEMORY, render: (v) => usageCell(v, 'memory') },
   {
@@ -237,8 +239,13 @@ const SPECS: ColumnSpec<ImageVersion, ColumnKey>[] = [
 const REQUIRED_COLUMNS: ColumnKey[] = ['TAG', 'BUILT', 'RUNNING_IN'];
 // Most important first; the last ones drop out first when the table runs out of room. Trails
 // says nothing when the order is unknown.
-const optionalColumns = (orderKnown: boolean): ColumnKey[] =>
-  orderKnown ? ['TRAILS', 'MEMORY', 'CPU', 'RESTARTS'] : ['MEMORY', 'CPU', 'RESTARTS'];
+const optionalColumns = (orderKnown: boolean, withScans: boolean): ColumnKey[] => [
+  ...(orderKnown ? (['TRAILS'] as const) : []),
+  ...(withScans ? (['VULNERABILITIES'] as const) : []),
+  'MEMORY',
+  'CPU',
+  'RESTARTS',
+];
 
 // The two newest versions start picked, as the Compare tab would pick them.
 const initialPicks = (versions: ImageVersion[], orderKnown: boolean): string[] => {
@@ -257,6 +264,7 @@ const nextPicks = (previous: string[], keys: React.Key[]): string[] => {
 export interface VersionRowsProps {
   versions: ImageVersion[];
   orderKnown: boolean;
+  withScans?: boolean;
   // The two picked digests, in the table's order.
   onCompare: (digests: string[]) => void;
 }
@@ -264,78 +272,80 @@ export interface VersionRowsProps {
 // Each version on one row, in the order discovery sent (newest first when the order is known),
 // with two picked for Compare. With fewer than two there is nothing to compare, so neither the
 // picks nor the button render.
-const VersionRows: React.FC<VersionRowsProps> = memo(({ versions, orderKnown, onCompare }) => {
-  const { ref, width } = useElementWidth<HTMLDivElement>();
-  const [picks, setPicks] = useState(() => initialPicks(versions, orderKnown));
-  const comparable = versions.length >= PICKS;
-  const picked = versions.filter((v) => picks.includes(v.digest)).map((v) => v.digest);
-  const ready = picked.length === PICKS;
-  const columns = useMemo(
-    () =>
-      buildFittedColumns(
-        SPECS,
-        fittingColumns(
-          width - (comparable ? LIST_PAGE.TABLE_SELECTION_COLUMN_WIDTH_PX : 0),
+const VersionRows: React.FC<VersionRowsProps> = memo(
+  ({ versions, orderKnown, withScans = false, onCompare }) => {
+    const { ref, width } = useElementWidth<HTMLDivElement>();
+    const [picks, setPicks] = useState(() => initialPicks(versions, orderKnown));
+    const comparable = versions.length >= PICKS;
+    const picked = versions.filter((v) => picks.includes(v.digest)).map((v) => v.digest);
+    const ready = picked.length === PICKS;
+    const columns = useMemo(
+      () =>
+        buildFittedColumns(
+          SPECS,
+          fittingColumns(
+            width - (comparable ? LIST_PAGE.TABLE_SELECTION_COLUMN_WIDTH_PX : 0),
+            W,
+            REQUIRED_COLUMNS,
+            optionalColumns(orderKnown, withScans),
+          ),
           W,
-          REQUIRED_COLUMNS,
-          optionalColumns(orderKnown),
+          'RUNNING_IN',
         ),
-        W,
-        'RUNNING_IN',
-      ),
-    [width, orderKnown, comparable],
-  );
-  const tableProps = useMemo<TableProps<ImageVersion>>(
-    () =>
-      comparable
-        ? {
-            rowSelection: {
-              selectedRowKeys: picks,
-              hideSelectAll: true,
-              onChange: (keys) => setPicks((previous) => nextPicks(previous, keys)),
-              getCheckboxProps: (version) => ({
-                'aria-label': T.PICK_LABEL(versionLabel(version)),
-              }),
-            },
-          }
-        : {},
-    [picks, comparable],
-  );
+      [width, orderKnown, comparable, withScans],
+    );
+    const tableProps = useMemo<TableProps<ImageVersion>>(
+      () =>
+        comparable
+          ? {
+              rowSelection: {
+                selectedRowKeys: picks,
+                hideSelectAll: true,
+                onChange: (keys) => setPicks((previous) => nextPicks(previous, keys)),
+                getCheckboxProps: (version) => ({
+                  'aria-label': T.PICK_LABEL(versionLabel(version)),
+                }),
+              },
+            }
+          : {},
+      [picks, comparable],
+    );
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: SPACING.MD }}>
-      {orderKnown && !comparable ? null : (
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: SPACING.LG }}>
-          {orderKnown ? null : <p style={noteStyle}>{T.ORDER_UNKNOWN}</p>}
-          {comparable ? (
-            <Tooltip title={ready ? undefined : T.COMPARE_PICK_HINT}>
-              <Button
-                icon={<SwapOutlined />}
-                disabled={!ready}
-                onClick={() => onCompare(picked)}
-                style={{ marginLeft: 'auto' }}
-              >
-                {T.COMPARE_PICKED}
-              </Button>
-            </Tooltip>
-          ) : null}
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: SPACING.MD }}>
+        {orderKnown && !comparable ? null : (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: SPACING.LG }}>
+            {orderKnown ? null : <p style={noteStyle}>{T.ORDER_UNKNOWN}</p>}
+            {comparable ? (
+              <Tooltip title={ready ? undefined : T.COMPARE_PICK_HINT}>
+                <Button
+                  icon={<SwapOutlined />}
+                  disabled={!ready}
+                  onClick={() => onCompare(picked)}
+                  style={{ marginLeft: 'auto' }}
+                >
+                  {T.COMPARE_PICKED}
+                </Button>
+              </Tooltip>
+            ) : null}
+          </div>
+        )}
+        <div ref={ref}>
+          <DataTable<ImageVersion>
+            columns={columns}
+            data={versions}
+            rowKey={rowKey}
+            className="app-table"
+            empty={EMPTY}
+            containerStyle={TABLE_CONTAINER_STYLE}
+            tableProps={tableProps}
+          />
         </div>
-      )}
-      <div ref={ref}>
-        <DataTable<ImageVersion>
-          columns={columns}
-          data={versions}
-          rowKey={rowKey}
-          className="app-table"
-          empty={EMPTY}
-          containerStyle={TABLE_CONTAINER_STYLE}
-          tableProps={tableProps}
-        />
+        {versions.length > 0 ? <p style={noteStyle}>{T.USAGE_LEGEND}</p> : null}
       </div>
-      {versions.length > 0 ? <p style={noteStyle}>{T.USAGE_LEGEND}</p> : null}
-    </div>
-  );
-});
+    );
+  },
+);
 
 VersionRows.displayName = 'VersionRows';
 

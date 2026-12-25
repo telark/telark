@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { BUTTON_TEXTS, Endpoints, LIST_TOOLBAR } from '../../constants';
+import { BUTTON_TEXTS, Endpoints, LIST_TOOLBAR, SLIDE_OUT } from '../../constants';
 import {
   mockEmptyEndpoint,
   mockEndpoint,
@@ -13,7 +13,7 @@ import {
 import { clickAction, pickMenuItem, pressIn } from '../helpers/accessForms';
 import { findPanel } from '../helpers/panel';
 import { renderApp } from '../render';
-import { permissionsSeed } from '../store';
+import { permissionsSeed, type StoreSeed } from '../store';
 import { describeListPage } from './listPage';
 import { inOrder } from '../antd';
 
@@ -110,6 +110,8 @@ interface AccessPageContract<TItem extends { id: string }> {
   /** The endpoint that lists the records. */
   listRoute: EndpointRef;
   emptyTitle: string;
+  /** Set when the view panel's toolbar edit button opens the record's edit form. */
+  editFromView?: boolean;
   /** The endpoint that removes a record. */
   deleteRoute: { service: ServiceName; endpoint: (id: string) => EndpointRef };
   rowDelete: {
@@ -142,11 +144,38 @@ export const describeAccessPage = <TItem extends { id: string }>(
 
   const { rowDelete, bulkDelete, deleteRoute } = contract;
   const routeOf = (item: TItem) => deleteRoute.endpoint(item.id);
-  const renderPage = (items: TItem[]) => {
+  const renderPage = (items: TItem[], seed?: StoreSeed) => {
     mockPermissionsRefresh();
     contract.mockPage(items);
-    return renderApp(contract.page);
+    return renderApp(contract.page, { seed });
   };
+
+  if (contract.editFromView) {
+    describe(`${contract.feature} view panel`, () => {
+      const openView = async (seed?: StoreSeed) => {
+        const item = contract.build();
+        const { user } = renderPage([item], seed);
+        await user.click(await findRow(contract.label(item)));
+        return { item, user, panel: await findPanel() };
+      };
+
+      it('hands off from the view panel to the edit panel', async () => {
+        const { item, user, panel } = await openView();
+
+        await user.click(within(panel).getByLabelText(SLIDE_OUT.TOOLBAR_EDIT_LABEL));
+
+        expect(await screen.findByDisplayValue(contract.label(item))).toBeInTheDocument();
+      });
+
+      it('offers no edit without the permission', async () => {
+        const { panel } = await openView(permissionsSeed('ReadOnly'));
+
+        expect(
+          within(panel).queryByLabelText(SLIDE_OUT.TOOLBAR_EDIT_LABEL),
+        ).not.toBeInTheDocument();
+      });
+    });
+  }
 
   describe(`${contract.feature} delete`, () => {
     /** Two records on the page, with the delete of the first waiting for its confirmation. */

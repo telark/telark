@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	expsnap "github.com/telark/telark/services/exporter/internal/exporters/snapshot"
@@ -76,7 +76,7 @@ func TestReadSnapshotRedactsSecretsForSessions(t *testing.T) {
 	expsnap.ReadSnapshot(session, testAppID, constants.SnapshotsAppsSubdir, testNamespace, testGeneration, true)
 	assertBody(t, session, true, "get")
 
-	// The stored file keeps the real value, so a rollback still restores it.
+	// The stored file keeps the real value.
 	internal := httptest.NewRecorder()
 	expsnap.ReadSnapshot(internal, testAppID, constants.SnapshotsAppsSubdir, testNamespace, testGeneration, false)
 	assertBody(t, internal, false, "get")

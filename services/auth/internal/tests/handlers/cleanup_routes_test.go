@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/base"
-	restconstants "github.com/telark/telark/internal/rest/constants"
-	autheps "github.com/telark/telark/internal/rest/endpoints/auth"
-	restresponse "github.com/telark/telark/internal/rest/response"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	autheps "github.com/telark/telark/internal/api/endpoints/auth"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	restresponse "github.com/telark/telark/internal/api/response"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/auth/internal/constants"
 	cleanuphandler "github.com/telark/telark/services/auth/internal/handlers/cleanup"
@@ -29,7 +29,7 @@ func TestDeleteUserCleanupReadsIDFromRoute(t *testing.T) {
 		router.CreateRoute(base.Delete, endpoint, cleanuphandler.DeleteUser),
 	})
 
-	path := strings.Replace(router.Pattern(endpoint), restconstants.IDParam, "u-1", constants.DefaultIncrementValue)
+	path := strings.Replace(router.Pattern(endpoint), apiconstants.IDParam, "u-1", constants.DefaultIncrementValue)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodDelete, path, nil))
 
@@ -67,7 +67,7 @@ func deleteRoleCleanup(t *testing.T, exporterStatus int, exporterBody string) (i
 	mux := router.NewRouter([]router.Route{
 		router.CreateRoute(base.Delete, endpoint, cleanuphandler.DeleteAccessRole),
 	})
-	path := strings.Replace(router.Pattern(endpoint), restconstants.IDParam, "r-1", constants.DefaultIncrementValue)
+	path := strings.Replace(router.Pattern(endpoint), apiconstants.IDParam, "r-1", constants.DefaultIncrementValue)
 	rec := httptest.NewRecorder()
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, path, nil)
 	mux.ServeHTTP(rec, asDeleter(r))

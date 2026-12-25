@@ -4,12 +4,37 @@ import type { AuthConfigData } from '../../features/auth/models';
 import type { ResolvedRole } from '../../features/auth/models/permissions';
 import { BOOTSTRAP_CONSTANTS } from '../../features/bootstrap/constants/bootstrap';
 import { mockEndpoint } from '../api';
+import { permissionsSeed } from '../store';
+import type { StoreSeed } from '../store';
 
-/** The public sign-in settings the login and register pages read. Self-registration is on. */
+/** The public sign-in settings the login and register pages read. Self-registration and RBAC are on. */
 export const mockAuthConfig = (config: Partial<AuthConfigData> = {}) =>
   mockEndpoint('auth', Endpoints.AUTH.CONFIG.GET, {
-    data: { selfRegistrationEnabled: true, oidcEnabled: false, ...config },
+    data: {
+      selfRegistrationEnabled: true,
+      oidcEnabled: false,
+      capabilities: { rbac: true },
+      ...config,
+    },
   });
+
+/** A loaded auth config for the signed-in app, whose plan routes, menu and calls follow `protectionPlans`, and access screens `rbac`. */
+export const capabilitiesSeed = (protectionPlans: boolean, rbac = true): StoreSeed => ({
+  authConfig: {
+    initialized: true,
+    data: {
+      selfRegistrationEnabled: true,
+      oidcEnabled: false,
+      capabilities: { protectionPlans, rbac },
+    },
+  },
+});
+
+/** `capabilitiesSeed` plus the default Owner permissions. */
+export const ownerCapabilitiesSeed = (protectionPlans: boolean, rbac = true): StoreSeed => ({
+  ...permissionsSeed(),
+  ...capabilitiesSeed(protectionPlans, rbac),
+});
 
 /** The signed-in user's resolved permissions. */
 export const mockMyPermissions = (userID = 'user-1', roles: ResolvedRole[] = []) =>

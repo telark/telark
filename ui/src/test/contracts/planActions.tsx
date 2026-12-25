@@ -61,6 +61,15 @@ const PLAN_ACTION_CASES: readonly PlanActionCase[] = [
     success: (plan) => A.APPROVE_SUCCESS(plan.name),
   },
   {
+    name: 'approve without an approval record',
+    plan: { phase: 'pending_approval', approvalMode: 'required' },
+    action: D.APPROVE,
+    confirm: D.APPROVE_MODAL_OK,
+    endpoint: Endpoints.PROTECTION_PLANS.DECIDE,
+    body: { decision: 'approved', requestedAt: '' },
+    success: (plan) => A.APPROVE_SUCCESS(plan.name),
+  },
+  {
     name: 'reject',
     plan: AWAITING_DECISION,
     action: D.REJECT,

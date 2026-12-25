@@ -1,9 +1,5 @@
-"""Fast mode's detector: deterministic candidate insights from the gathered tool results.
-
-Pure: reads the overview and history payloads, run.status_cache and run.events_cache
-(exactly what the tools returned) and never calls anything. Code decides kind,
-severity, confidence and evidence; the narration may only rephrase title/summary.
-"""
+"""Fast mode's detector: deterministic candidate insights from the gathered tool results (the overview and history
+payloads and status/events caches), calling nothing. Code decides kind, severity, confidence and evidence."""
 
 from __future__ import annotations
 
@@ -96,12 +92,8 @@ def _text(event: dict) -> str:
     return (event.get(KEY_FULL_MESSAGE) or event["message"]).lower()
 
 
-def _first_pod(pods: list[dict], test) -> dict | None:
-    return next((p for p in pods if test(p)), None)
-
-
 def _oom(status: dict | None, pods: list[dict], events: list[dict]) -> Match:
-    pod = _first_pod(pods, lambda p: (p.get("lastTerminated") or {}).get("reason") == REASON_OOM_KILLED)
+    pod = messages.first(pods, lambda p: (p.get("lastTerminated") or {}).get("reason") == REASON_OOM_KILLED)
     evs = [e for e in events if e["reason"] in OOM_EVENT_REASONS]
     if not (pod or evs):
         return None
@@ -109,7 +101,7 @@ def _oom(status: dict | None, pods: list[dict], events: list[dict]) -> Match:
 
 
 def _image_pull(status: dict | None, pods: list[dict], events: list[dict]) -> Match:
-    pod = _first_pod(pods, lambda p: p.get("waitingReason") in IMAGE_PULL_WAITING_REASONS)
+    pod = messages.first(pods, lambda p: p.get("waitingReason") in IMAGE_PULL_WAITING_REASONS)
     evs = [e for e in events if e["reason"] in (REASON_FAILED, REASON_BACKOFF)
            and any(m in _text(e) for m in IMAGE_PULL_MARKERS)]
     if not (pod or evs):
@@ -119,7 +111,7 @@ def _image_pull(status: dict | None, pods: list[dict], events: list[dict]) -> Ma
 
 def _crashloop(status: dict | None, pods: list[dict], events: list[dict]) -> Match:
     """A restart loop; a liveness or startup probe that restarted a container is one too (crashloop.probe_kill)."""
-    pod = _first_pod(pods, lambda p: p.get("waitingReason") == REASON_CRASHLOOP)
+    pod = messages.first(pods, lambda p: p.get("waitingReason") == REASON_CRASHLOOP)
     evs = [e for e in events if e["reason"] == REASON_BACKOFF and CRASHLOOP_MARKER in _text(e)]
     restarted = any((p.get("restarts") or 0) > 0 for p in pods)
     probe_evs = [e for e in events if e["reason"] == REASON_UNHEALTHY and messages.probe_of(e) in RESTARTING_PROBES]
@@ -150,7 +142,7 @@ def _probe_failure(status: dict | None, pods: list[dict], events: list[dict]) ->
 def _resource_pressure(status: dict | None, pods: list[dict], events: list[dict]) -> Match:
     # The scheduler's Preempted event is type Normal (unseen by warningsOnly reads): the pod condition shows it.
     evs = [e for e in events if e["reason"] in (REASON_EVICTED, REASON_PREEMPTED) or EVICTION_MARKER in _text(e)]
-    preempted = _first_pod(pods, lambda p: p.get(KEY_DISRUPTION) == REASON_PREEMPTION_BY_SCHEDULER)
+    preempted = messages.first(pods, lambda p: p.get(KEY_DISRUPTION) == REASON_PREEMPTION_BY_SCHEDULER)
     if not (evs or preempted):
         return None
     return INSIGHT_KIND_RESOURCE_PRESSURE, INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH, evs
@@ -167,7 +159,7 @@ def _rollout_stuck(status: dict | None, pods: list[dict], events: list[dict]) ->
     # Pods that cannot create their container or mount a volume name the cause: the 'other' path reports it,
     # even once the rollout passes its progress deadline.
     creating = (REASON_CREATE_CONTAINER_CONFIG_ERROR, *CREATE_CONTAINER_ERROR_REASONS)
-    if _first_pod(pods, lambda p: p.get("waitingReason") in creating) or any(
+    if messages.first(pods, lambda p: p.get("waitingReason") in creating) or any(
             e["reason"] in VOLUME_EVENT_REASONS for e in events):
         return None
     stalled = next((c for c in status["conditions"]
@@ -191,9 +183,8 @@ def _outage_generation(entries: list[dict]) -> float:
 
 
 def _recent_change(entry: dict, now: datetime, min_generation: int, max_generation: float) -> dict | None:
-    """The entry when it is an incident or a rollout/config/resources change inside the window, not older than
-    min_generation (the change that triggered the job) and not newer than max_generation (the incident entry of
-    an outage no recovery closed yet): {generation, at, field, change, detail}."""
+    """The entry when it is an incident or a rollout/config/resources change inside the window and its generation lies
+    between min_generation (the triggering change) and max_generation (the incident entry of an unrecovered outage)."""
     if not min_generation <= (entry.get("generation") or 0) <= max_generation:
         return None
     if not (entry.get("isIncident") or entry.get("changeClass") in CORRELATED_CHANGE_CLASSES):
@@ -262,6 +253,22 @@ def _candidate(run: Run, key: tuple[str, str], status: dict | None, evs: list[di
                      title=title, summary=summary, facts=facts, reason=reason, params=params)
 
 
+def _degraded(run: Run, status: dict | None, app_degraded: bool) -> bool:
+    # Without its status only a lone workload can be the one the app's health is about. A paused rollout
+    # waits on purpose: only a symptom of its pods makes it an incident.
+    if status:
+        return status["ready"] < status["desired"] and not status.get(KEY_PAUSED)
+    return app_degraded and len(run.workloads) == 1
+
+
+def _fallback_matches(degraded: bool, change: dict | None, evs: list[dict]) -> list:
+    if degraded and change:
+        return [(INSIGHT_KIND_CONFIG_CHANGE_REGRESSION, INSIGHT_SEVERITY_WARNING, CONFIDENCE_MEDIUM, [])]
+    if degraded or evs:
+        return [(INSIGHT_KIND_OTHER, INSIGHT_SEVERITY_WARNING, CONFIDENCE_LOW, evs)]
+    return []
+
+
 def evaluate(run: Run, overview: dict, history: dict, statuses: dict[str, dict], events: list[dict],
              now: datetime) -> list[Candidate]:
     """At most MAX_INSIGHTS_PER_RUN candidates, one per workload, most severe first."""
@@ -276,19 +283,11 @@ def evaluate(run: Run, overview: dict, history: dict, statuses: dict[str, dict],
         matchers = workload_matchers(kind, name)
         items = run.pods_cache.get(key)
         evs = [e for e in events if owned_event(e, namespace, matchers) and not stale_pod_event(status, items, e, now)]
-        # Without its status only a lone workload can be the one the app's health is about. A paused rollout
-        # waits on purpose: only a symptom of its pods makes it an incident.
-        if status:
-            degraded = status["ready"] < status["desired"] and not status.get(KEY_PAUSED)
-        else:
-            degraded = app_degraded and len(run.workloads) == 1
         matches = [m for rule in _SYMPTOM_RULES if (m := rule(status, status[KEY_PODS] if status else [], evs))]
         started = _started(matches, now)
         change = _cause(changes, started)
-        if not matches and degraded and change:
-            matches = [(INSIGHT_KIND_CONFIG_CHANGE_REGRESSION, INSIGHT_SEVERITY_WARNING, CONFIDENCE_MEDIUM, [])]
-        if not matches and (degraded or evs):
-            matches = [(INSIGHT_KIND_OTHER, INSIGHT_SEVERITY_WARNING, CONFIDENCE_LOW, evs)]
+        if not matches:
+            matches = _fallback_matches(_degraded(run, status, app_degraded), change, evs)
         if matches:
             out.append(_candidate(run, key, status, evs, matches, change, started))
     out.sort(key=lambda c: SEVERITY_RANK[c.severity], reverse=True)

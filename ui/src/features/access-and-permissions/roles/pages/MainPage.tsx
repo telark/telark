@@ -5,7 +5,6 @@ import {
   useRoleListState,
   useRoleListPageConfig,
   useRoleFilters,
-  useBulkDeleteRoles,
 } from '../hooks';
 import { usePermission, ACTION_PERMISSIONS } from '../../../auth/hooks';
 import { useCategories } from '../../categories/hooks';
@@ -14,12 +13,20 @@ import { deduplicateCategoriesByName } from '../../categories/utils/helpers';
 import { applyRoleFilters } from '../../groups/utils';
 import { SLIDE_OUT } from '../../../../constants';
 import { noop } from '../../../../utils/helpers/noop';
-import { CreateRolePanel } from '../panels';
+import { EntityListPage } from '../../shared/components/list-page/EntityListPage';
+import { buildAttachRoleFilterFields } from '../../groups/config/attachRoleFilterConfig';
+import { useRoleCategoryOptions } from '../../groups/hooks/categories/useRoleCategoryOptions';
+import { CreateRolePanel, EditRolePanel, ViewRolePanel } from '../panels';
+import { AddCategoryPanel } from '../../categories/panels';
+import type { AppDispatch } from '../../../../store';
+import { useBulkDelete } from '../../shared/hooks/useBulkDelete';
+import { deleteRoleThunk } from '../store';
 import { ROLES_CONSTANTS as RPC } from '../constants';
 import type { Role, RoleFormValues } from '../models';
 import type { FormInstance } from 'antd';
 import RolesEmptyPage from './RolesEmptyPage';
-import RolesListPage from './RolesListPage';
+
+const deleteRole = (dispatch: AppDispatch, id: string) => dispatch(deleteRoleThunk(id)).unwrap();
 
 const MainPage: React.FC = () => {
   const { roles, loaded, error, refetch } = useRoles();
@@ -81,21 +88,26 @@ const MainPage: React.FC = () => {
   const {
     sortKey,
     sortOrder,
-    selectedRoles,
-    setSelectedRoles,
+    selected: selectedRoles,
+    setSelected: setSelectedRoles,
     currentPage,
     pageSize,
     setCurrentPage,
     setPageSize,
     handleSort,
-    sortedRoles,
-    paginatedRoles,
+    sorted: sortedRoles,
+    paginated: paginatedRoles,
     bulkMode,
     toggleBulkMode,
   } = useRoleListState(filteredRoles);
 
   const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
-  const { isDeleting, handleBulkDelete } = useBulkDeleteRoles({ selectedRoles, setSelectedRoles });
+  const { isDeleting, handleBulkDelete } = useBulkDelete({
+    selected: selectedRoles,
+    setSelected: setSelectedRoles,
+    deleteOne: deleteRole,
+    texts: RPC.LABELS.ACTIONS,
+  });
   const handleConfirmBulkDelete = useCallback(async () => {
     await handleBulkDelete();
     setBulkDeleteModalOpen(false);
@@ -162,6 +174,12 @@ const MainPage: React.FC = () => {
     />
   ) : null;
 
+  const { categoryOptions: roleCategoryOptions } = useRoleCategoryOptions();
+  const filterFields = useMemo(
+    () => buildAttachRoleFilterFields(roleCategoryOptions),
+    [roleCategoryOptions],
+  );
+
   if (shouldShowEmpty) {
     return (
       <>
@@ -172,32 +190,53 @@ const MainPage: React.FC = () => {
   }
 
   return (
-    <RolesListPage
+    <EntityListPage
       pageConfig={augmentedPageConfig}
-      createPanelOpen={createPanelOpen}
-      editPanelOpen={editPanelOpen}
-      viewPanelOpen={viewPanelOpen}
-      viewingRole={viewingRole}
-      editingRole={editingRole}
-      createForm={createForm}
-      filterPanelOpen={filterPanelOpen}
-      addCategoryPanelOpen={addCategoryPanelOpen}
-      onCloseCreatePanel={closeCreatePanel}
-      onCloseEditPanel={closeEditPanel}
-      onCloseViewPanel={closeViewPanel}
-      appliedFilters={appliedFilters}
-      onCloseFilterPanel={closeFilterPanel}
-      onCloseAddCategoryPanel={() => setAddCategoryPanelOpen(false)}
-      handleFilterChange={handleFilterChange}
-      handleFilterApply={handleFilterApply}
-      handleFilterReset={handleFilterReset}
-      onViewPanelEdit={canEditRole ? handleViewPanelEdit : undefined}
-      bulkDeleteModalOpen={bulkDeleteModalOpen}
-      bulkDeleteSelectedCount={selectedRoles.length}
-      bulkDeleteIsDeleting={isDeleting}
-      onCloseBulkDeleteModal={() => setBulkDeleteModalOpen(false)}
-      onConfirmBulkDelete={handleConfirmBulkDelete}
-    />
+      filter={{
+        open: filterPanelOpen,
+        onClose: closeFilterPanel,
+        fields: filterFields,
+        value: appliedFilters,
+        onFilterChange: handleFilterChange,
+        onApply: handleFilterApply,
+        onReset: handleFilterReset,
+      }}
+      bulkDelete={{
+        open: bulkDeleteModalOpen,
+        onClose: () => setBulkDeleteModalOpen(false),
+        onConfirm: handleConfirmBulkDelete,
+        title: RPC.LABELS.ACTIONS.BULK_DELETE_MODAL_TITLE,
+        resourceName: RPC.LABELS.ACTIONS.BULK_DELETE_RESOURCE(selectedRoles.length),
+        note: RPC.LABELS.ACTIONS.BULK_DELETE_NOTE,
+        confirmText: RPC.LABELS.DELETE_MODAL_OK,
+        cancelText: RPC.LABELS.ACTIONS.CANCEL,
+        loading: isDeleting,
+      }}
+      afterFilter={
+        addCategoryPanelOpen && (
+          <AddCategoryPanel
+            open={addCategoryPanelOpen}
+            onClose={() => setAddCategoryPanelOpen(false)}
+            scope={CATEGORIES_CONSTANTS.SCOPES.ROLES}
+          />
+        )
+      }
+    >
+      {createPanelOpen && (
+        <CreateRolePanel open={createPanelOpen} onClose={closeCreatePanel} form={createForm} />
+      )}
+      {editPanelOpen && editingRole && (
+        <EditRolePanel open={editPanelOpen} onClose={closeEditPanel} editingRole={editingRole} />
+      )}
+      {viewPanelOpen && viewingRole && (
+        <ViewRolePanel
+          open={viewPanelOpen}
+          onClose={closeViewPanel}
+          role={viewingRole}
+          onEdit={canEditRole ? handleViewPanelEdit : undefined}
+        />
+      )}
+    </EntityListPage>
   );
 };
 

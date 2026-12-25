@@ -1,8 +1,8 @@
 import { Client, discoveryApiClient, exporterApiClient } from '../../../../api/index';
 import type { ExtendedAxiosError } from '../../../../api/client/normalize';
 import { Endpoints } from '../../../../constants';
+import { saveBlobAs } from '../../../../utils/helpers/download';
 import {
-  OBJECT_URL_REVOKE_DELAY_MS,
   REPORT_BUSY_STATUS,
   REPORT_DOWNLOAD_TIMEOUT_MS,
   REPORT_GENERATE_TIMEOUT_MS,
@@ -94,13 +94,5 @@ export const downloadPlanReport = async (
     `${Endpoints.REPORTS.PLANS.DOWNLOAD(planId).path}?${qs}`,
     { method: 'GET', responseType: 'blob', timeout: REPORT_DOWNLOAD_TIMEOUT_MS },
   );
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // revoke on a later tick: a synchronous revoke can cancel the download in Firefox/Safari
-  window.setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_REVOKE_DELAY_MS);
+  saveBlobAs(blob, filename);
 };

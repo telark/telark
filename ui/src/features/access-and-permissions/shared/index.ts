@@ -1,6 +1,7 @@
 export {
   AssignedItemsList,
   AssignedItemCard,
+  AssignmentPanel,
   AssignmentPanelBody,
   DeassignButton,
 } from './components';
@@ -17,7 +18,9 @@ export {
   useFilterPanelState,
   useGrantConfirm,
   useListFilters,
+  useLocalAssignedIds,
 } from './hooks';
+export { ASSIGNMENT_PANEL_WIDTH } from './constants/assignmentPanel';
 export { applySelectionChange } from './utils/assignment';
 export { formatList } from './utils/grants';
 export { manageItemLabel } from './utils/menuLabel';

@@ -2,6 +2,8 @@ package install
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -99,14 +101,14 @@ func TestUpgradeForcesTheProbeOfAClientSideRelease(t *testing.T) {
 }
 
 func TestUpgradeKeepsTheValuesUnlessReset(t *testing.T) {
-	cluster, kubeconfig := released(t, previous, modeFlag, "minimal")
+	cluster, kubeconfig := released(t, previous, setFlag, "app.tier=team")
 	testutil.Equal(t, codeLabel, upgrade(t, kubeconfig, current).Code, passed)
-	testutil.Equal(t, "kept mode", data(cluster, keyMode), "minimal")
+	testutil.Equal(t, "kept tier", data(cluster, keyTier), "team")
 	testutil.Equal(t, "kept admin", data(cluster, "admin"), adminEmail)
-	result := upgrade(t, kubeconfig, current, resetFlag, setFlag, "app.auth.bootstrap.admin="+adminEmail)
+	result := upgrade(t, kubeconfig, current, resetFlag, setFlag, "features.rbac.adminEmail="+adminEmail)
 	testutil.Contains(t, stdoutLabel, result.Stdout, "✔ 1.2.1 is the release already installed\n")
 	testutil.Equal(t, codeLabel, result.Code, passed)
-	testutil.Equal(t, "reset mode", data(cluster, keyMode), "standard")
+	testutil.Equal(t, "reset tier", data(cluster, keyTier), "free")
 }
 
 func TestUpgradeRemovesWhatTheChartDrops(t *testing.T) {
@@ -165,6 +167,24 @@ func TestUpgradeStep(t *testing.T) {
 			testutil.Equal(t, codeLabel, result.Code, c.code)
 		})
 	}
+}
+
+// A chart directory pulls nothing, so listing the releases is the first call that meets the stale login.
+func TestUpgradeListsReleasesPastAStaleLogin(t *testing.T) {
+	_, kubeconfig := released(t, previous)
+	directory := t.TempDir()
+	if err := os.CopyFS(directory, os.DirFS(chartDirectory)); err != nil {
+		t.Fatal(err)
+	}
+	metadata := "apiVersion: v2\nname: telark\nversion: " + current + "\n"
+	if err := os.WriteFile(filepath.Join(directory, "Chart.yaml"), []byte(metadata), readable); err != nil {
+		t.Fatal(err)
+	}
+	savedLogin(t)
+	registry.RequireToken(t, http.StatusForbidden, http.StatusOK)
+	result := testutil.Run(t, upgradeCommand, kubeconfigFlag, kubeconfig, directoryFlag, directory, dryRunFlag)
+	testutil.Contains(t, stdoutLabel, result.Stdout, "✔ 1.2.0 → 1.2.1 is the next release\n")
+	testutil.Equal(t, codeLabel, result.Code, passed)
 }
 
 func TestUpgradeRefusals(t *testing.T) {

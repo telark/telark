@@ -3,15 +3,14 @@ package passkey
 import (
 	"net/http"
 
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
 func ValidateLastPasskeyDeletion(w http.ResponseWriter, userID string) bool {
 	passkeys, err := FindPasskeysByUserID(userID)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -23,7 +22,7 @@ func ValidateLastPasskeyDeletion(w http.ResponseWriter, userID string) bool {
 	}
 
 	if len(passkeys) <= constants.DefaultLastPasskeyCount {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,

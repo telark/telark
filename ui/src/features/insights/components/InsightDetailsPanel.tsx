@@ -211,7 +211,7 @@ const TRIAGE_ACTION_LABELS: Record<TriageAction, string> = {
   reopen: T.REOPEN,
 };
 
-// Like the snapshot row's view/rollback actions: borderless, muted, square.
+// Like the snapshot row's view action: borderless, muted, square.
 const triageButtonStyle: React.CSSProperties = {
   width: ROW_ICON_BUTTON_SIZE,
   height: ROW_ICON_BUTTON_SIZE,
@@ -443,6 +443,8 @@ interface FindingBodyProps {
   insight?: Insight;
   // The document failed to load, so the insight is unknown rather than gone.
   failed: boolean;
+  // The chart has no analyzer, so the read can't succeed: say that instead of a failure.
+  notInstalled: boolean;
   row?: InsightRow;
   namespace: string;
   app: string;
@@ -453,6 +455,7 @@ interface FindingBodyProps {
 const FindingBody: React.FC<FindingBodyProps> = ({
   insight,
   failed,
+  notInstalled,
   row,
   namespace,
   app,
@@ -477,6 +480,9 @@ const FindingBody: React.FC<FindingBodyProps> = ({
       </>
     );
   }
+  if (failed && notInstalled) {
+    return <Alert type="info" showIcon title={T.PAGE.ANALYZER_NOT_INSTALLED_TITLE} />;
+  }
   if (failed) return <Alert type="error" showIcon title={P.LOAD_FAILED} />;
   return <Alert type="info" showIcon title={row ? `${row.title}: ${P.NOT_FOUND}` : P.NOT_FOUND} />;
 };
@@ -488,6 +494,7 @@ const PanelBody: React.FC<BodyProps> = ({ namespace, app, id, row, onSelect, onC
     runtime,
     isLoading,
     loadFailed,
+    installed,
     error,
     analyze,
     triage,
@@ -594,6 +601,7 @@ const PanelBody: React.FC<BodyProps> = ({ namespace, app, id, row, onSelect, onC
       <FindingBody
         insight={insight}
         failed={!doc && loadFailed}
+        notInstalled={installed === false}
         row={row}
         namespace={namespace}
         app={app}

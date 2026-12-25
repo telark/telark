@@ -14,7 +14,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	telarkconfigresource "github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/logger"
+	telarkconfigresource "github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
 
@@ -54,7 +55,7 @@ var (
 	storeMu sync.Mutex
 )
 
-var lg = constants.GetLogger(constants.LoggerPrefixOIDC)
+var lg = logger.GetLogger(constants.LoggerPrefixOIDC)
 
 func (s *keyStore) stop() {
 	s.stopOnce.Do(func() { close(s.stopRefresh) })

@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/registry"
 	"k8s.io/client-go/kubernetes/fake"
 )
@@ -86,7 +86,7 @@ func TestRunCyclesUntilCanceled(t *testing.T) {
 
 func TestHealthAnswersOnlyTheProbes(t *testing.T) {
 	for path, want := range map[string]int{
-		"/api/v1/status/live": http.StatusOK, "/api/v1/status/ready": http.StatusOK, "/api/v1/images": http.StatusNotFound,
+		"/api/v1/status/live": http.StatusOK, "/api/v1/status/ready": http.StatusOK, "/api/v1/inventory": http.StatusNotFound,
 	} {
 		rec := httptest.NewRecorder()
 		registry.Health().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody))

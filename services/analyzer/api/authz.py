@@ -1,10 +1,5 @@
-"""Session and scope checks for analyzer-service endpoints.
-
-The Go services share a middleware for this. This service is Python, so it
-cannot use it, and reimplementing grant resolution here would put the rules
-that decide what a role grants in two places. Instead it asks auth-service to
-resolve the caller, which is the same resolution every other service performs.
-"""
+"""Session and scope checks for analyzer endpoints. It asks auth-service to resolve the caller: the Go middleware
+is unusable from Python, and reimplementing grant resolution here would put the role rules in two places."""
 
 from __future__ import annotations
 
@@ -82,10 +77,8 @@ async def _resolve(session_token: str) -> tuple[str, list[dict]]:
 
 
 def require_any(*requirements: tuple[str, str, str | None]):
-    """Reject a request unless the caller's session meets one of the (scope, min_level, action) requirements:
-    grants scope at min_level and no role denies action.
-
-    The dependency's value is the caller's userID (the triage route records it)."""
+    """Reject unless the caller's session meets one of the (scope, min_level, action) requirements: grants scope at
+    min_level and no role denies action. The dependency's value is the caller's userID (the triage route records it)."""
 
     async def dependency(
         session_token: str | None = Header(default=None, alias=HEADER_SESSION_TOKEN),
@@ -97,7 +90,8 @@ def require_any(*requirements: tuple[str, str, str | None]):
             user_id, roles = await _resolve(session_token.strip())
         except HTTPException:
             raise
-        except Exception as exc:  # noqa: BLE001 - any failure must deny, not allow
+        # Any failure must deny, not allow.
+        except Exception as exc:  # noqa: BLE001
             logger.warning(LOG_AUTHZ_RESOLVE_FAILED, type(exc).__name__)
             raise HTTPException(
                 status.HTTP_503_SERVICE_UNAVAILABLE, MSG_AUTHZ_UNAVAILABLE

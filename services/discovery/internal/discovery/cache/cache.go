@@ -3,12 +3,12 @@ package cache
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/redis/go-redis/v9"
-	insightsdata "github.com/telark/telark/internal/data/insights"
-	"github.com/telark/telark/internal/data/resources/application"
+	insightsdata "github.com/telark/telark/internal/api/insights"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
@@ -16,27 +16,33 @@ func CacheKey(namespace, name string) string {
 	return insightsdata.DocumentKey(namespace, name)
 }
 
-func GetInsights(ctx context.Context, rdb *redis.Client, namespace, name string) (*application.AppInsights, error) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+// One MGET for every key; an entry is nil when absent, undecodable, or when Valkey is unreachable.
+func GetInsights(ctx context.Context, rdb *redis.Client, keys []string) []*application.AppInsights {
+	out := make([]*application.AppInsights, len(keys))
+	if len(keys) == constants.DefaultInitValue {
+		return out
+	}
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	if rdb == nil {
 		lg.Warn(MsgRedisClientNil)
-		return nil, nil
+		return out
 	}
-	key := CacheKey(namespace, name)
-	raw, err := rdb.Get(ctx, key).Result()
+	values, err := rdb.MGet(ctx, keys...).Result()
 	if err != nil {
-		if errors.Is(err, redis.Nil) {
-			return nil, nil
-		}
-		lg.Warn(fmt.Sprintf(MsgCacheGetFailed, key, err))
-		return nil, err
+		lg.Warn(fmt.Sprintf(MsgCacheGetFailed, len(keys), err))
+		return out
 	}
-	return Decode(key, raw), nil
+	for i, v := range values {
+		if raw, ok := v.(string); ok {
+			out[i] = Decode(keys[i], raw)
+		}
+	}
+	return out
 }
 
 // Nil for an undecodable or legacy-shaped document: callers treat both as absent.
 func Decode(key, raw string) *application.AppInsights {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	var doc application.AppInsights
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		lg.Warn(fmt.Sprintf(MsgCacheDeserializeFailed, key, err, len(raw)))

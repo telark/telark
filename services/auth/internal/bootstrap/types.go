@@ -1,6 +1,6 @@
 package bootstrap
 
-import authdata "github.com/telark/telark/internal/data/auth"
+import authdata "github.com/telark/telark/internal/api/auth"
 
 type waitError string
 

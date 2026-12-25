@@ -1,7 +1,6 @@
 import type {
   Application,
   ApplicationChangeLogEntry,
-  ApplicationRollbackEntry,
   ApplicationSnapshot,
   ApplicationWorkloadUsage,
   DiscoveryCycleStatus,
@@ -21,18 +20,6 @@ export const buildApplicationSnapshot = createFactory<ApplicationSnapshot>((sequ
   id: `snapshot-${sequence}`,
   namespace: NAMESPACE,
   path: `/snapshots/${NAMESPACE}/${sequence}.yaml`,
-}));
-
-export const buildApplicationRollback = createFactory<ApplicationRollbackEntry>((sequence) => ({
-  id: `rollback-${sequence}`,
-  targetSnapshotId: `snapshot-${sequence}`,
-  targetGeneration: sequence,
-  targetPath: `/snapshots/${NAMESPACE}/${sequence}.yaml`,
-  triggeredBy: 'user-under-test',
-  triggeredAt: CREATED_AT,
-  completedAt: UPDATED_AT,
-  status: 'success',
-  namespace: NAMESPACE,
 }));
 
 export const buildChangeLogEntry = createFactory<ApplicationChangeLogEntry>((sequence) => ({
@@ -103,7 +90,6 @@ export const buildApplication = createFactory<Application>((sequence) => ({
   ports: [8080],
   envVarKeys: ['LOG_LEVEL'],
   snapshots: [],
-  rollbacks: [],
   metrics: {
     derived: {
       totalChanges: 3,

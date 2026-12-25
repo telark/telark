@@ -7,16 +7,16 @@ const (
 	MainPort           = "8080"
 	DefaultReadTimeout = 90 * time.Second
 	HTTPScheme         = "http"
-	// Must exceed long-running handlers (e.g. Application Force Sync ~3 minutes).
+	// Must exceed long-running handlers.
 	DefaultWriteTimeout             = 4 * time.Minute
 	DefaultReadHeaderTimeout        = 30 * time.Second
 	DefaultIdleTimeout              = 120 * time.Second
 	PanicRecoveryDelay              = 5 * time.Second
 	HighLoadBackoff                 = 2
 	RetryBackoff                    = 1
-	NatsPublishMaxRetries           = 10
-	NatsPublishRetryDelay           = 500 * time.Millisecond
-	NatsPublishMaxRetryDelay        = 30 * time.Second
+	UpdatePublishMaxRetries         = 10
+	UpdatePublishRetryDelay         = 500 * time.Millisecond
+	UpdatePublishMaxRetryDelay      = 30 * time.Second
 	ClusterVersionPatchMaxAttempts  = 5
 	ClusterVersionPatchRetryBackoff = 5 * time.Second
 	TelarkConfigReadyRetryBackoff   = 5 * time.Second
@@ -45,7 +45,6 @@ const (
 
 	// optimization constants.
 	StringBuilderSize = 64
-	BufferSize        = 512
 	SimpleConcatLimit = 2
 
 	// Parsing / numeric constants for linters.
@@ -92,13 +91,14 @@ const (
 	MinSnapshotsMaxVersions       = 1
 	DefaultSnapshotScopeDirectory = "apps"
 	ApplicationResetMessage       = "application reset triggered"
+	ResetProxyPathFormat          = "/api/v1/applications/%s/reset"
 
 	// Common.
-	IDPathParam         = "id"
-	RollbackIDPathParam = "rollbackId"
+	IDPathParam = "id"
 
 	// Plan deploy and lifecycle handlers run detached from the request context: a destructive
 	// K8s + exporter sequence must finish even if the HTTP caller disconnects mid-flight.
+	ProtectionPlanTickInterval     = 31 * time.Second
 	ProtectionPlanDeployTimeout    = 30 * time.Second
 	ProtectionPlanLifecycleTimeout = 30 * time.Second
 	AppResetHandlerTimeout         = 30 * time.Second
@@ -106,8 +106,11 @@ const (
 	PlanLockTTL               = 2 * ProtectionPlanDeployTimeout
 	PlanLockHeartbeatInterval = ProtectionPlanDeployTimeout / 3
 	CategoryReadTimeout       = 10 * time.Second
-	// Plan and rollback bodies are small JSON documents; anything larger is refused.
+	// Plan bodies are small JSON documents; anything larger is refused.
 	MaxRequestBodyBytes = 1 << 20
+	// The reports client's own budget, sized like the shared one, so informer and prewarm traffic never queue its calls.
+	ReportsK8sClientQPS   = 100
+	ReportsK8sClientBurst = 200
 	// The forward runs inside AppResetHandlerTimeout; this bounds the leader's own answer.
 	AppResetForwardTimeout = 20 * time.Second
 	// A handful of Redis GETs for one page of apps.
@@ -116,7 +119,7 @@ const (
 	InsightsTriggerTimeout = 2 * time.Second
 	// The UI reads one app per call; the cap only bounds hand-built requests.
 	InsightsReadMaxApps = 100
-	// The publish is async through NATS and the notifier: the job waits, off the
+	// The publish is async through the update stream: the job waits, off the
 	// publish path, until the exporter serves the entry's generation.
 	InsightsEnqueueStoreWaitAttempts = 10
 	InsightsEnqueueStorePollInterval = 500 * time.Millisecond
@@ -124,13 +127,10 @@ const (
 
 // Insights row index: a per-replica read cache behind the cluster-wide insights list.
 const (
-	EnvInsightsIndexRefreshSec     = "INSIGHTS_INDEX_REFRESH_SEC"
-	EnvInsightsIndexResyncSec      = "INSIGHTS_INDEX_RESYNC_SEC"
-	EnvInsightsStaleAfterSec       = "INSIGHTS_STALE_AFTER_SEC"
-	DefaultInsightsIndexRefreshSec = 15
-	DefaultInsightsIndexResyncSec  = 300
-	DefaultInsightsStaleAfterSec   = 86400
-	InsightsIndexBatchSize         = 200
+	InsightsIndexRefreshSec = 15
+	InsightsIndexResyncSec  = 300
+	InsightsStaleAfterSec   = 86400
+	InsightsIndexBatchSize  = 200
 	// Deltas re-read this far behind the newest score seen, absorbing writes that land out of order.
 	InsightsIndexOverlapMs      = 5000
 	InsightsIndexSyncTimeout    = 30 * time.Second
@@ -148,25 +148,35 @@ const (
 	DefaultSelfMonitoringEnabled = false
 )
 
+// Required, with no default: the chart's features.protectionPlans.enabled decides it.
+const (
+	EnvProtectionPlansEnabled = "PROTECTION_PLANS_ENABLED"
+	EnvRBACEnabled            = "RBAC_ENABLED"
+	EnvReleasesEnabled        = "RELEASES_ENABLED"
+)
+
+const (
+	EnvReleasesStoreValues    = "RELEASES_STORE_FIELD_VALUES"
+	EnvReleasesHiddenNames    = "RELEASES_HIDDEN_NAMES"
+	EnvReleasesHiddenPatterns = "RELEASES_HIDDEN_PATTERNS"
+)
+
+const ReleaseKeysInterval = 30 * time.Second
+
 // Logger prefixes.
 const (
-	LoggerPrefixDiscoveryManager   = "DiscoveryManager: "
-	LoggerPrefixRegistryReader     = "RegistryReader: "
-	LoggerPrefixEventPublisher     = "EventPublisher: "
-	LoggerPrefixRollbackController = "RollbackController: "
-	LoggerCircuitBreaker           = "CircuitBreaker: "
-	LoggerPrefixRedis              = "Redis: "
+	LoggerPrefixDiscoveryManager = "DiscoveryManager: "
+	LoggerPrefixRegistryReader   = "RegistryReader: "
+	LoggerPrefixEventPublisher   = "EventPublisher: "
+	LoggerCircuitBreaker         = "CircuitBreaker: "
+	LoggerPrefixRedis            = "Redis: "
 )
 
 // Redis constants.
 const (
-	EnvRedisRetryIntervalSec       = "REDIS_RETRY_INTERVAL_SEC"
-	EnvRedisMaxWaitSec             = "REDIS_MAX_WAIT_SEC"
-	EnvRedisPingTimeoutSec         = "REDIS_PING_TIMEOUT_SEC"
-	DefaultRedisRetryIntervalSec   = 5
-	DefaultRedisMaxWaitSec         = 300
-	DefaultRedisPingTimeoutSec     = 3
-	RedisDialMaxWaitForeverSeconds = 0
+	RedisRetryIntervalSec = 5
+	RedisMaxWaitSec       = 180
+	RedisPingTimeoutSec   = 2
 )
 
 // Status endpoints.
@@ -182,8 +192,6 @@ const (
 	CircuitBreakerDefaultTimeout          = 60 * time.Second
 	CircuitBreakerRedisFailureThreshold   = 3
 	CircuitBreakerRedisTimeout            = 30 * time.Second
-	CircuitBreakerNatsFailureThreshold    = 5
-	CircuitBreakerNatsTimeout             = 45 * time.Second
 	CircuitBreakerRestFailureThreshold    = 5
 	CircuitBreakerRestSuccessThreshold    = 2
 	CircuitBreakerRestTimeout             = 30 * time.Second
@@ -212,3 +220,8 @@ var AcronymMap = map[string]string{
 	"oauth": "OAuth", "saml": "SAML", "ldap": "LDAP", "dns": "DNS",
 	"cpu": "CPU", "gpu": "GPU",
 }
+
+const (
+	// How long a Kyverno presence answer holds before discovery asks the API server again.
+	KyvernoPresenceRecheck = time.Minute
+)

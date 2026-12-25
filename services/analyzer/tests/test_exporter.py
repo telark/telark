@@ -1,23 +1,14 @@
 """Checks for the exporter client: the TelarkConfig AI read and the application GET.
-
-This decides whether the analyzer runs at all and which model it asks, so a
-parse slip silently disables it or points it at the wrong model.
-
-Run: python -m pytest tests/test_exporter.py
-"""
+A parse slip silently disables the analyzer or points it at the wrong model."""
 
 import asyncio
-import os
-import sys
 
 import httpx
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from core import exporter  # noqa: E402
-from core.constants import DEFAULT_ANALYZER_MODEL, HEADER_SERVICE_TOKEN  # noqa: E402
-from core.models import AnalyzerConfig  # noqa: E402
+from core import exporter
+from core.constants import DEFAULT_ANALYZER_MODEL, HEADER_SERVICE_TOKEN
+from core.models import AnalyzerConfig
 
 
 def _envelope(data):
@@ -59,7 +50,8 @@ def test_empty_model_uses_default():
     assert cfg.model == DEFAULT_ANALYZER_MODEL
     cfg = _call(_config_handler({"ai": {"enabled": True}}), exporter.fetch_config)
     assert cfg.model == DEFAULT_ANALYZER_MODEL
-    assert cfg.autoAnalyze is False and cfg.excludedNamespaces == []
+    assert cfg.autoAnalyze is False
+    assert cfg.excludedNamespaces == []
 
 
 def test_failed_refresh_keeps_last_good():
@@ -154,7 +146,6 @@ def test_get_application_unavailable():
         _call(down, lambda client: exporter.get_application(client, "api"))
 
 
-# ---- review lists: apps (summary view), plans, plan environments (S7) ----------------------------
 def _list_handler(seen, items_by_path):
     def handler(request):
         seen.append((request.url.path, dict(request.url.params), request.headers.get(HEADER_SERVICE_TOKEN)))
@@ -206,7 +197,8 @@ def test_plans_snapshot_cached_for_tick(monkeypatch):
     handler = _list_handler(seen, items)
     first = _call(handler, lambda c: exporter.plans_snapshot(c, 1000.0))
     again = _call(handler, lambda c: exporter.plans_snapshot(c, 1000.0 + exporter.ANALYZER_REVIEW_TICK_SEC - 1))
-    assert first == again == ([{"id": "p1"}], {"e1": "prod"}) and len(seen) == 2
+    assert first == again == ([{"id": "p1"}], {"e1": "prod"})
+    assert len(seen) == 2
     later = 1000.0 + exporter.ANALYZER_REVIEW_TICK_SEC
     _call(handler, lambda c: exporter.plans_snapshot(c, later))
     assert len(seen) == 4

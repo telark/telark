@@ -3,8 +3,8 @@
 import json
 
 from analysis import messages
-from core.config import ANALYZER_MAX_TOOL_CALLS
 from core.constants import (
+    ANALYZER_MAX_TOOL_CALLS,
     CONFIDENCE_HIGH,
     CONFIDENCE_LOW,
     CONFIDENCE_MEDIUM,

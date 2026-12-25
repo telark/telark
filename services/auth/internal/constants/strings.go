@@ -1,6 +1,8 @@
 package constants
 
 const (
+	// The account single-admin mode seeds, the exporter's AdminUserName.
+	AdminUserName                 = "admin"
 	JSONKeyError                  = "error"
 	JSONKeySuccess                = "success"
 	JSONKeyMessage                = "message"
@@ -9,6 +11,7 @@ const (
 	JSONKeySelfRegEnabled         = "selfRegistrationEnabled"
 	JSONKeyOIDCEnabled            = "oidcEnabled"
 	JSONKeyGoogleClientID         = "googleClientID"
+	JSONKeyCapabilities           = "capabilities"
 	ConfigMessage                 = "auth bootstrap config"
 	HealthMessageHealthy          = "Service is healthy"
 	HealthMessageNotReady         = "Service is not ready"

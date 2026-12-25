@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	requestutils "github.com/telark/telark/internal/rest/utils/request"
+	requestutils "github.com/telark/telark/internal/api/request"
 	"github.com/telark/telark/services/auth/internal/constants"
 	"github.com/telark/telark/services/auth/internal/helpers/shared"
 )

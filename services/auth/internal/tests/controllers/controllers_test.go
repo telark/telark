@@ -11,8 +11,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	"github.com/telark/telark/internal/data/resources/finalizers"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/services/auth/internal/constants"
 	cleanupctrl "github.com/telark/telark/services/auth/internal/controllers/cleanup"
 	redishelper "github.com/telark/telark/services/auth/internal/helpers/redis"
@@ -106,7 +106,7 @@ func TestUserPurgeDeletesPasskeys(t *testing.T) {
 		}
 	}))
 
-	purge := cleanupctrl.DefaultTargets()[finalizers.ResourceTypeUsers].Purge
+	purge := cleanupctrl.DefaultTargets()[v1alpha1.PluralUsers].Purge
 	if err := purge("u-1"); err != nil {
 		t.Fatalf("purge = %v", err)
 	}
@@ -128,7 +128,7 @@ func TestUserPurgeDropsLinkAndNotifications(t *testing.T) {
 			t.Fatalf("seed %s: %v", key, err)
 		}
 	}
-	target := cleanupctrl.DefaultTargets()[finalizers.ResourceTypeUsers]
+	target := cleanupctrl.DefaultTargets()[v1alpha1.PluralUsers]
 
 	if err := target.Purge(deletedUserID); err != nil {
 		t.Fatalf("purge = %v", err)

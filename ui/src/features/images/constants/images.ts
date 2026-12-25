@@ -3,9 +3,14 @@ import { pluralize } from '../../../utils/helpers/format';
 import type { RequiredPermission } from '../../../interfaces/shared';
 
 // Here until the permission engine lists it with the other ACTION_PERMISSIONS.
-export const IMAGES_PERMISSIONS: { VIEW: RequiredPermission } = {
+export const IMAGES_PERMISSIONS: { VIEW: RequiredPermission; SCAN: RequiredPermission } = {
   VIEW: { scope: 'images', level: 'ReadOnly' },
+  SCAN: { scope: 'images', level: 'Contributor' },
 };
+
+const ageInDays = (days: number) => (days < 1 ? 'less than a day' : pluralize(days, 'day'));
+
+const limitText = (limit?: string) => (limit ? `${limit} limit` : 'no limit');
 
 export const IMAGES_CONFIG = {
   // Discovery collects every 5 minutes by default; a minute keeps a new pass under a minute old.
@@ -35,6 +40,7 @@ export const IMAGES_CONFIG = {
     BUILT: 160,
     TRAILS: 104,
     RUNNING_IN: 200,
+    VULNERABILITIES: 176,
     CPU: 152,
     MEMORY: 152,
     RESTARTS: 88,
@@ -63,6 +69,7 @@ export const IMAGES_CONFIG = {
     REPOSITORY: 200,
     VERSIONS: 140,
     APPLICATIONS: 224,
+    VULNERABILITIES: 176,
     MEMORY: 150,
     OLDEST_TRAILS: 120,
     PULL_SECRET: 160,
@@ -87,6 +94,7 @@ export const IMAGES_CONFIG = {
 export const IMAGE_FILTER_KEYS = {
   NAMESPACE: 'namespace',
   APPLICATION: 'application',
+  SEVERITY: 'severity',
   TAG_MOVED: 'tagMoved',
 } as const;
 
@@ -99,6 +107,7 @@ export const IMAGE_SORT_KEYS = {
   VERSIONS: 'running',
   OLDEST_TRAILS: 'behind',
   PODS: 'pods',
+  VULNERABILITIES: 'vulnerabilities',
 } as const;
 
 export const IMAGES_TEXTS = {
@@ -113,6 +122,7 @@ export const IMAGES_TEXTS = {
     VERSIONS: 'Versions',
     OLDEST_TRAILS: 'Oldest trails',
     APPLICATIONS: 'Applications',
+    VULNERABILITIES: 'Vulnerabilities',
     PODS: 'Pods',
     MEMORY: 'Memory of request',
     PULL_SECRET: 'Pull secret',
@@ -121,6 +131,7 @@ export const IMAGES_TEXTS = {
   FILTER: {
     BY_NAMESPACE: 'Filter by namespace',
     BY_APPLICATION: 'Filter by application',
+    BY_SEVERITY: 'Filter by severity',
     BY_TAG_MOVED: 'Filter by tag',
     ANY,
     MOVED: 'Tag moved',
@@ -150,13 +161,13 @@ export const IMAGES_TEXTS = {
   RUNNING: (running: number, oldestDays?: number) =>
     oldestDays === undefined
       ? `${running} running`
-      : `${running} running, oldest ${oldestDays < 1 ? 'less than a day' : pluralize(oldestDays, 'day')}`,
+      : `${running} running, oldest ${ageInDays(oldestDays)}`,
   NOT_RUNNING: 'Not running',
   PUBLIC: 'Public',
   PUBLIC_HINT: 'No pod names a pull secret for it.',
   OF_REQUEST: 'of request',
   MEMORY_TITLE: (used: string, request: string, limit?: string) =>
-    `${used} used, ${request} request, ${limit ? `${limit} limit` : 'no limit'}`,
+    `${used} used, ${request} request, ${limitText(limit)}`,
   HEALTH_LABEL: (score: number) => `Health score ${score} of 100`,
 } as const;
 
@@ -178,12 +189,19 @@ export const IMAGE_DETAIL_TEXTS = {
     TO: 'To',
     TAG_MOVED: 'Tag moved',
   },
-  HISTORY_EMPTY: 'No digest change recorded yet.',
+  HISTORY_EMPTY: {
+    TITLE: 'No history yet',
+    DESCRIPTION: 'No digest change recorded yet.',
+  },
   VERSIONS_EMPTY: 'No version is recorded for this repository.',
   NOT_FOUND: {
     TITLE: 'Repository not found',
     DESCRIPTION:
       'It is not in the inventory: no running pod uses it any more, or its record expired.',
+  },
+  AMBIGUOUS: {
+    TITLE: 'Several images have this name',
+    DESCRIPTION: 'They come from different repositories. Open the one you want from the inventory.',
   },
   LOAD_FAILED: "Couldn't load this repository",
   COPY_LABEL: (digest: string) => `Copy digest ${digest}`,
@@ -193,6 +211,7 @@ export const IMAGE_DETAIL_TEXTS = {
   TABS: {
     VERSIONS: 'Versions',
     APPLICATIONS: 'Applications',
+    VULNERABILITIES: 'Vulnerabilities',
     INSPECT: 'Inspect',
     COMPARE: 'Compare',
     HISTORY: 'History',
@@ -213,13 +232,14 @@ export const IMAGE_DETAIL_TEXTS = {
   OPEN_REGISTRY: 'Open in registry',
   NEWEST: 'Newest',
   BEHIND: (count: number) => `${count} behind`,
-  AGE: (days: number) => (days < 1 ? 'less than a day' : pluralize(days, 'day')),
+  AGE: ageInDays,
   BUILT_AGE: (age: string, size?: string) => [`${age} old`, size].filter(Boolean).join(', '),
   VERSION_COLUMNS: {
     TAG: 'Tag',
     BUILT: 'Built',
     TRAILS: 'Trails',
     RUNNING_IN: 'Running in',
+    VULNERABILITIES: 'Vulnerabilities',
     CPU: 'CPU, millicores',
     MEMORY: 'Memory, MiB',
     RESTARTS: 'Restarts',
@@ -279,6 +299,7 @@ export const APP_IMAGES_TEXTS = {
     CONTAINER: 'Container',
     TAG: 'Tag',
     DIGEST: 'Digest',
+    VULNERABILITIES: 'Vulnerabilities',
     PODS: 'Pods',
   },
   INIT: 'Init',
@@ -293,6 +314,7 @@ export const APP_IMAGES_COLUMN_WIDTHS = {
   CONTAINER: 160,
   TAG: 160,
   DIGEST: 160,
+  VULNERABILITIES: 200,
   PODS: 80,
 } as const;
 
@@ -311,7 +333,8 @@ export const REGISTRY_TEXTS = {
   SAVED: 'Registry secret saved',
   CLEARED: 'Registry secret cleared',
   SAVE_FAILED: "Couldn't save the registry secret",
-  READ_ONLY: 'Only a Settings Owner or an Admin can change it.',
+  READ_ONLY:
+    'Changing it needs Settings Owner or Admin, with no rule that denies Edit Image Settings.',
   ACCESS_LABEL: 'Access',
   STATES: {
     off: 'The registry reader is disabled.',

@@ -1,108 +1,60 @@
 # Architecture
 
-Telark is a protection gate for Kubernetes applications. It discovers applications, binds protection plans (policy templates, a scope and a time window) to them, decides at admission what may change them, verifies the result against the live cluster, and records every change with rollback. This page is the one-page overview: [Concepts](concepts.md) explains the product ideas and [Components and flows](architecture/README.md) has the cross-service detail.
+Telark groups workloads into applications, binds protection plans to them, decides at admission what may change, and records every change with a snapshot. [Concepts](concepts.md) explains the ideas, [Components and flows](architecture/README.md) the cross-service detail.
 
 ## System
 
 ```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif","fontSize":"13px","lineColor":"#94a3b8","primaryColor":"#eef2ff","primaryBorderColor":"#6366f1","primaryTextColor":"#312e81","edgeLabelBackground":"#ffffff","clusterBkg":"#f8fafc","clusterBorder":"#e2e8f0"},"flowchart":{"curve":"basis","htmlLabels":true,"nodeSpacing":48,"rankSpacing":64,"padding":12}}}%%
 flowchart LR
-  UI(["ui / operator"])
+  UI(["ui"])
 
   subgraph services["Services"]
     AUTH(auth)
     DISC(discovery)
     EXP(exporter)
     ANL(analyzer)
-    NTF(notifier)
+    SCAN("scanner (optional)")
   end
 
-  subgraph infra["Infrastructure"]
-    REDIS[("Valkey")]
-    NATS[("NATS JetStream")]
-    KYV(kyverno admission)
-  end
+  VK[("Valkey")]
+  KYV(Kyverno)
+  K8S[("Kubernetes API<br/>Telark CRDs")]
+  PVC[("Snapshots and<br/>reports volume")]
+  LLM{{"Ollama (optional)"}}
 
-  subgraph cluster["Cluster"]
-    K8S[("Kubernetes API<br/>Telark CRDs")]
-    PVC[("Snapshots PVC")]
-    RPVC[("Reports PVC")]
-  end
-
-  LLM{{"Ollama<br/>local model (optional)"}}
-
-  UI -->|login| AUTH
-  UI -->|REST API| DISC
-  UI -->|insights SSE| ANL
-  UI -->|REST API| EXP
-
-  AUTH -->|CRDs| EXP
-  AUTH --> REDIS
-
-  DISC -->|watch| K8S
-  DISC -->|read + store| EXP
-  DISC -->|publish| NATS --> NTF -->|persist CR| EXP
-  DISC -->|XADD insights:jobs| REDIS
-  DISC <-->|coordinate| REDIS
-  DISC -->|plans| KYV
-  KYV -->|admit / reject| K8S
-
-  ANL -->|jobs · insights| REDIS
-  ANL -->|TelarkConfig| EXP
+  UI --> AUTH & DISC & EXP & ANL
+  AUTH & DISC & ANL --> EXP
   ANL -->|permissions| AUTH
+  AUTH & DISC & EXP & ANL & SCAN <--> VK
+  DISC -->|watch| K8S
+  DISC -->|plan policies| KYV
+  KYV -->|admit or refuse| K8S
+  ANL -->|read| K8S
   ANL --> LLM
-  ANL -->|GET workloads · events| K8S
-
   EXP -->|CRDs| K8S
-  EXP -->|snapshots| PVC
-  EXP -->|reports| RPVC
-
-  classDef svc fill:#eef2ff,stroke:#6366f1,stroke-width:1.5px,color:#312e81;
-  classDef infra fill:#ecfdf5,stroke:#10b981,stroke-width:1.5px,color:#065f46;
-  classDef store fill:#fff7ed,stroke:#f59e0b,stroke-width:1.5px,color:#92400e;
-  classDef peer fill:#f1f5f9,stroke:#94a3b8,stroke-width:1.5px,color:#334155;
-  classDef ext fill:#faf5ff,stroke:#a855f7,stroke-width:1.5px,color:#6b21a8;
-  class AUTH,DISC,EXP,ANL,NTF svc;
-  class NATS,KYV infra;
-  class REDIS,K8S,PVC,RPVC store;
-  class UI peer;
-  class LLM ext;
+  EXP --> PVC
 ```
-
-Each service's own README carries a focused diagram of its internals: [auth](../services/auth/README.md) · [discovery](../services/discovery/README.md) · [exporter](../services/exporter/README.md) · [analyzer](../services/analyzer/README.md) · [notifier](../services/notifier/README.md).
 
 ## Services
 
 | Service | Language | Responsibility |
 |---|---|---|
-| `exporter` | Go | Owns the CRDs and storage; seeds built-in resources; stores workload snapshots and plan reports on its volumes. The only stateful service. |
-| `discovery` | Go | Groups workloads into applications; runs the leader-elected reconcile loop; drives protection-plan lifecycle, approvals and reports. |
-| `analyzer` | Python / FastAPI | Insights: explains incidents and reviews each app's setup with deterministic rules over read-only cluster reads; a local model rewrites incident wording; writes findings to Valkey and streams updates to the UI (SSE). |
-| `auth` | Go | Passkey (WebAuthn) + Google OIDC login; session and role reconciliation. |
-| `notifier` | Go | Consumes discovery's application events from NATS and upserts the `Application` CRs through `exporter`. Also delivers signed webhooks to the targets in `app.webhooks`. |
-| `ui` | React / TypeScript | Dashboard SPA in [`ui/`](../ui/); the chart references its image. |
+| [`exporter`](../services/exporter/README.md) | Go | Writes every Telark custom resource, and stores snapshots, reports and notifications |
+| [`discovery`](../services/discovery/README.md) | Go | Groups workloads into applications, records changes, runs protection plans, delivers webhooks. Its registry reader reads image metadata |
+| [`auth`](../services/auth/README.md) | Go | Passkey and Google sign-in, and cleanup of deleted users, groups and roles |
+| [`analyzer`](../services/analyzer/README.md) | Python | Insights: rules decide each finding, and a local model rewords incident cards |
+| [`scanner`](../services/discovery/cmd/scanner/README.md) | Go | Scans running images for vulnerabilities with Trivy, off by default |
+| [`ui`](../ui/) | TypeScript | The dashboard |
 
-## Shared infrastructure (subcharts)
+Subcharts: `valkey`, `kyverno`, `metrics-server` and `ollama`, each off by default (`kyverno` comes with `features.protectionPlans.enabled`; with `kyverno.enabled=false`, Telark uses a Kyverno you already run).
 
-`valkey` (coordination, queues, dedup), `nats` (messaging), `kyverno` (admission policy engine, on by default; `kyverno.enabled=false` uses one you already run), `metrics-server` (HPAs / `kubectl top`), `vpa` (optional, `vpa.enabled`), `ollama` (the analyzer's model runtime, off by default; `ollama.enabled=true` installs it).
+## Data flow
 
-## Data flow (high level)
+1. `discovery` watches workloads, groups them and queues each change on Valkey. Its workers then store the `Application` through `exporter`.
+2. An incident or recovery queues an analysis job. `analyzer`, when enabled, writes its findings to Valkey, and the UI reads them through `discovery`.
+3. While a plan is [active](concepts.md#lifecycle), `discovery` deploys its Kyverno policies and checks them against the live cluster.
+4. `auth` signs people in. Every service checks the caller's role and deny rules on each route ([security model](security/README.md#authorization)).
 
-1. `discovery` watches workloads, groups them into applications and publishes each change as `telark.applications.update` on NATS; `notifier` upserts the `Application` through `exporter`, which writes every Telark custom resource.
-2. When a change is an incident or a recovery, `discovery` appends an analysis job to the Valkey stream `insights:jobs`.
-3. `analyzer` (when enabled) consumes the job, reads the app with read-only tools, applies its detection rules and has the local model reword the cards, writes the findings to Valkey and streams updates to the UI; the UI reads the insights through `discovery`.
-4. `discovery` runs the protection-plan [lifecycle](concepts.md#lifecycle): while a plan is active, it deploys admission policies for the scope minus its exclusions and verifies their health against the live cluster. It renders plan reports and `exporter` stores them on the reports volume.
-5. `auth` authenticates operators (passkey/OIDC) and reconciles role custom resources. Each route is gated by the caller's role on its scope and deny rules ([security model](security/README.md#authorization)).
+Custom resources, labels and finalizers use the fixed group `telark.io`. `app.name` only prefixes object names ([CRD reference](CRDS.md)).
 
-## Identity
-
-Every Telark CRD is in the constant API group `telark.io` (version `v1alpha1`), and labels, annotations and finalizers use the `telark.io/` domain; `app.name` only prefixes object names. See the [CRD reference](CRDS.md) and [ADR 0003](adr/0003-constant-api-group-telark-io.md).
-
-## Deeper references
-
-- [Components and flows](architecture/README.md): call graph, Valkey and NATS usage, startup, flows
-- [Protection plans](architecture/protection-plans.md): lifecycle, policies, violations, reports
-- [Security model](security/README.md): authentication, authorization, RBAC, invariants
-- [Testing and validation](testing/README.md)
-- [Analyzer architecture](../services/analyzer/ARCHITECTURE.md)
-- [OIDC / SSO architecture](../services/auth/OIDC.md)
+More: [protection plans](architecture/protection-plans.md), [security model](security/README.md), [testing](testing/README.md), [analyzer internals](../services/analyzer/ARCHITECTURE.md), [SSO](../services/auth/OIDC.md).

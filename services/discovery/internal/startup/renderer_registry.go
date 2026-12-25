@@ -3,9 +3,9 @@ package startup
 import (
 	"fmt"
 
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/policies"
-	_ "github.com/telark/telark/internal/data/policies/templates" // registers all TemplateRenderers via init()
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/policies"
+	_ "github.com/telark/telark/internal/api/policies/templates" // registers all TemplateRenderers via init()
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 

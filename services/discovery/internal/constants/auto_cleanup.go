@@ -3,19 +3,17 @@ package constants
 import "time"
 
 const (
-	EnvAutoCleanupEnabled             = "DISCOVERY_AUTO_CLEANUP_ENABLED"
-	EnvAutoCleanupDeleteEnabled       = "DISCOVERY_AUTO_CLEANUP_DELETE_ENABLED"
-	EnvAutoCleanupCycleIntervalSec    = "DISCOVERY_AUTO_CLEANUP_CYCLE_INTERVAL_SEC"
-	EnvAutoCleanupEmptyCyclesRequired = "DISCOVERY_AUTO_CLEANUP_EMPTY_CYCLES_REQUIRED"
-	EnvAutoCleanupGracePeriodSec      = "DISCOVERY_AUTO_CLEANUP_GRACE_PERIOD_SEC"
+	EnvAutoCleanupEnabled          = "DISCOVERY_AUTO_CLEANUP_ENABLED"
+	EnvAutoCleanupDeleteEnabled    = "DISCOVERY_AUTO_CLEANUP_DELETE_ENABLED"
+	EnvAutoCleanupCycleIntervalSec = "DISCOVERY_AUTO_CLEANUP_CYCLE_INTERVAL_SEC"
 )
 
 const (
-	DefaultAutoCleanupEnabled             = false
-	DefaultAutoCleanupDeleteEnabled       = false
-	DefaultAutoCleanupCycleInterval       = 5 * time.Minute
-	DefaultAutoCleanupEmptyCyclesRequired = 3
-	DefaultAutoCleanupGracePeriod         = 15 * time.Minute
+	DefaultAutoCleanupEnabled       = false
+	DefaultAutoCleanupDeleteEnabled = false
+	DefaultAutoCleanupCycleInterval = 5 * time.Minute
+	AutoCleanupEmptyCyclesRequired  = 2
+	AutoCleanupGracePeriod          = 0
 )
 
 const (
@@ -27,8 +25,7 @@ const (
 	RailResourcesEmpty     = "resources_empty"
 	RailNamespaceExists    = "namespace_exists"
 	RailNamespaceIncluded  = "namespace_included"
-	RailNoActiveRollback   = "no_active_rollback"
-	RailNoForceSync        = "no_force_sync"
+	RailNoAppLock          = "no_app_lock"
 	RailNoCoalesceBuffer   = "no_coalesce_buffer"
 	RailNoGenerationLock   = "no_generation_lock"
 	RailNoAnalyzerInflight = "no_analyzer_inflight"

@@ -3,8 +3,8 @@ package constants
 import (
 	"time"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
 )
 
 // Image usage: the leader samples PodMetrics into hourly and daily rollups; a sample interval of 0 turns it off.
@@ -202,7 +202,6 @@ const (
 	WarnImagesUsageSeriesIgnored messages.Message = "[images] usage series cap of %d reached, new series are not sampled"
 	WarnImagesUsageKubelet       messages.Message = "[images] usage sample without the kubelet readings of %d of %d nodes: %v"
 	WarnImagesUsageEvents        messages.Message = "[images] usage events not read: %v"
-	WarnImagesUsageHealth        messages.Message = "[images] usage health scores not written: %v"
 	WarnImagesKubeletClient      messages.Message = "[images] kubelet reads off, client init failed: %v"
 	WarnImagesKubeletNoAccount   messages.Message = "[images] kubelet reads off: DISCOVERY_KUBELET_READER_SA is not set"
 	WarnImagesKubeletInsecure    messages.Message = "[images] kubelet serving certificates are not verified (DISCOVERY_KUBELET_INSECURE_TLS=true)"

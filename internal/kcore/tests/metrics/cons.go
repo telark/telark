@@ -41,10 +41,10 @@ const (
 	ExpectedFormatMemoryReturnedEmptyString       = "FormatMemory(%d) returned empty string"
 	ExpectedParseCPUReturned                      = "ParseCPU(%q) = %d, want %d"
 	ExpectedParseMemoryReturned                   = "ParseMemory(%q) = %d, want %d"
-	ExpectedInitMetricsClientReturnedError        = "InitMetricsClient returned error: %v"
-	ExpectedClientOrErrorAfterReset               = "InitMetricsClient returned no client and no error after ResetClient"
 	ExpectedInClusterConfigError                  = "InitMetricsClient outside a cluster = %v, want %q wrapping rest.ErrNotInCluster"
 	ExpectedConvertToPodMetrics                   = "ConvertToPodMetrics = %+v, want pod %q in namespace %q with no containers"
 )
 
 const TestSelector = TestSelectorKey + "=" + TestSelectorValue
+
+const InitMetricsClientCalls = 2

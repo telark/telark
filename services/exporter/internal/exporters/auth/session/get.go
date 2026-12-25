@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
+	"github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sessionutils "github.com/telark/telark/services/exporter/internal/utils/auth/session"
@@ -22,6 +22,10 @@ func GetSessionByToken(w http.ResponseWriter, token string) {
 	session, err := sessionutils.ValidateSessionExpiration(resource)
 	if err != nil {
 		sharedutils.HandleValidationError(w, err)
+		return
+	}
+	if !sessionutils.ServedInMode(session.UserID) {
+		sharedutils.LogDebugAndSend(w, http.StatusNotFound, response.OperationNotFound, string(constants.ErrSessionNotFound), nil, authz.ErrNotFound)
 		return
 	}
 
@@ -40,7 +44,7 @@ func GetSessionByToken(w http.ResponseWriter, token string) {
 	sessionMap[constants.MetadataField] = map[string]any{constants.FieldName: resource.GetName()}
 
 	msg := fmt.Sprintf(string(messages.SuccessGetRes), resource.GetName(), resource.GetKind())
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

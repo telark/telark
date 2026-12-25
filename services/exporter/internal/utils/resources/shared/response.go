@@ -5,10 +5,9 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -19,7 +18,7 @@ func SendFilteredResourcesResponse(w http.ResponseWriter, resources []*unstructu
 	for _, r := range resources {
 		f, err := sharedutils.FilterData(r)
 		if err != nil {
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w,
 				http.StatusInternalServerError,
 				response.OperationError,
@@ -32,7 +31,7 @@ func SendFilteredResourcesResponse(w http.ResponseWriter, resources []*unstructu
 		filtered = append(filtered, f)
 	}
 
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,
@@ -53,7 +52,7 @@ func SendFilteredResourceResponse(w http.ResponseWriter, resource *unstructured.
 func sendFilteredResource(w http.ResponseWriter, resource *unstructured.Unstructured, success messages.Message) {
 	filtered, err := sharedutils.FilterData(resource)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -65,7 +64,7 @@ func sendFilteredResource(w http.ResponseWriter, resource *unstructured.Unstruct
 	}
 
 	msg := fmt.Sprintf(string(success), resource.GetName(), resource.GetKind())
-	responseutils.SendResponse(w, http.StatusOK, response.OperationSuccess, msg, filtered)
+	response.SendResponse(w, http.StatusOK, response.OperationSuccess, msg, filtered)
 }
 
 // No CRD requires spec, so a record without one decodes to nil. It answers as one
@@ -80,7 +79,7 @@ func DecodeOrRespond[T any](
 		err = stderrors.New(string(constants.ErrSpecFieldNotFound))
 	}
 	if err != nil {
-		responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError,
+		response.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError,
 			fmt.Sprintf(string(errors.ErrRestUnmarshalResourceToJSON), err), nil, err)
 		return nil, false
 	}

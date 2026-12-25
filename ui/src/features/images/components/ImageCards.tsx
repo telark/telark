@@ -17,6 +17,7 @@ import { useElementWidth } from '../../../hooks/layout';
 import { IMAGES_CONFIG, IMAGES_TEXTS as T } from '../constants/images';
 import type { RepositorySummary } from '../models/images';
 import { behindOf, oldestDays, splitRepository } from '../utils/images';
+import { RollupCell } from './scan/ScanCells';
 import HealthChip from './HealthChip';
 import { ApplicationPills } from './ImagesTable';
 import { BehindPill, MemoryOfRequest, PullSecretLine, RegistryHost } from './RepositoryParts';
@@ -61,7 +62,8 @@ const RunningLine: React.FC<{ row: RepositorySummary; style: React.CSSProperties
 const RepositoryCard: React.FC<{
   row: RepositorySummary;
   onOpen: (row: RepositorySummary) => void;
-}> = memo(({ row, onOpen }) => {
+  withScans: boolean;
+}> = memo(({ row, onOpen, withScans }) => {
   const [hovered, setHovered] = useState(false);
   const { host, path } = splitRepository(row.repository);
   return (
@@ -105,6 +107,7 @@ const RepositoryCard: React.FC<{
       ) : (
         <span style={SUBLINE_STYLE}>{T.NO_APPLICATION}</span>
       )}
+      {withScans ? <RollupCell rollup={row.scan} /> : null}
       <div style={{ ...ROW_STYLE, marginTop: 'auto', alignItems: 'flex-end', gap: SPACING.MD }}>
         <MemoryOfRequest usage={row.usage} width={IMAGES_CONFIG.REQUEST_BAR.CARD_PX} />
         <PullSecretLine secrets={row.pullSecrets} />
@@ -121,7 +124,8 @@ const NO_MATCH = <Empty description={T.NO_MATCH} />;
 const ImageCards: React.FC<{
   rows: RepositorySummary[];
   onOpen: (row: RepositorySummary) => void;
-}> = memo(({ rows, onOpen }) => {
+  withScans: boolean;
+}> = memo(({ rows, onOpen, withScans }) => {
   const { ref, width } = useElementWidth<HTMLDivElement>();
   if (rows.length === 0) return NO_MATCH;
   return (
@@ -137,7 +141,7 @@ const ImageCards: React.FC<{
       }}
     >
       {rows.map((row) => (
-        <RepositoryCard key={row.repository} row={row} onOpen={onOpen} />
+        <RepositoryCard key={row.repository} row={row} onOpen={onOpen} withScans={withScans} />
       ))}
     </div>
   );

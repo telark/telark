@@ -16,7 +16,7 @@ import (
 	"github.com/fxamacker/cbor/v2"
 	"github.com/go-webauthn/webauthn/protocol"
 
-	authdata "github.com/telark/telark/internal/data/auth"
+	authdata "github.com/telark/telark/internal/api/auth"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
 	webauthnhelper "github.com/telark/telark/services/auth/internal/helpers/webauthn"
@@ -159,17 +159,6 @@ func TestFinishRegistrationRefuses(t *testing.T) {
 	}
 }
 
-// Before the key was split from the extension outputs, the whole authData tail was stored.
-func withTrailingExtensions(t *testing.T, passkey *authdata.Passkey) *authdata.Passkey {
-	t.Helper()
-	key, err := base64.StdEncoding.DecodeString(passkey.PublicKey)
-	if err != nil {
-		t.Fatalf("stored key: %v", err)
-	}
-	passkey.PublicKey = base64.StdEncoding.EncodeToString(append(key, extensionOutputs(t)...))
-	return passkey
-}
-
 func assertionRequest(t *testing.T, priv *ecdsa.PrivateKey, flags byte, chal string, userHandle []byte) *http.Request {
 	t.Helper()
 	rpIDHash := sha256.Sum256([]byte(testRPID))
@@ -198,19 +187,16 @@ func assertionRequest(t *testing.T, priv *ecdsa.PrivateKey, flags byte, chal str
 }
 
 // A passkey the library registered must sign in: device-bound, synced (backup
-// eligible), one whose authenticator data carried extension outputs after the key,
-// and a record stored with those outputs before they were split off.
+// eligible), and one whose authenticator data carried extension outputs after the key.
 func TestRegisteredPasskeySignsIn(t *testing.T) {
 	cases := []struct {
 		name       string
 		regFlags   byte
 		loginFlags byte
-		legacy     bool
 	}{
-		{"device-bound", flagUP | flagUV | flagAT, flagUP | flagUV, false},
-		{"synced", flagUP | flagUV | flagBE | flagBS | flagAT, flagUP | flagUV | flagBE | flagBS, false},
-		{"extension outputs after the key", flagUP | flagUV | flagAT | flagED, flagUP | flagUV, false},
-		{"record stored with extension outputs", flagUP | flagUV | flagAT, flagUP | flagUV, true},
+		{"device-bound", flagUP | flagUV | flagAT, flagUP | flagUV},
+		{"synced", flagUP | flagUV | flagBE | flagBS | flagAT, flagUP | flagUV | flagBE | flagBS},
+		{"extension outputs after the key", flagUP | flagUV | flagAT | flagED, flagUP | flagUV},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -218,9 +204,6 @@ func TestRegisteredPasskeySignsIn(t *testing.T) {
 			passkey, err := finish(t, roundTripUser, validRegistration(t, priv, c.regFlags))
 			if err != nil {
 				t.Fatalf(finishFailed, err)
-			}
-			if c.legacy {
-				passkey = withTrailingExtensions(t, passkey)
 			}
 			passkeys := []*authdata.Passkey{passkey}
 			credentials := webauthnhelper.ConvertPasskeysToCredentials(passkeys)

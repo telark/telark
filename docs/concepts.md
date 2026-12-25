@@ -1,145 +1,119 @@
 # Concepts
 
-The ideas behind Telark: applications, protection plans, change history, Insights and access control. For step-by-step use, start with [Getting started](getting-started.md). For how the services implement them, see [Architecture](architecture.md) and the links at the end of each section.
+New here? Start with [Getting started](getting-started.md). For the implementation, see [Architecture](architecture.md).
 
 ## Applications
 
-Telark works on applications, not on individual Kubernetes objects. The discovery service watches the cluster and groups workloads into applications by their labels, in this order:
+Telark groups Kubernetes objects into applications, across namespaces, by the first of these labels it finds:
 
 1. `app.kubernetes.io/name`
 2. `app.kubernetes.io/part-of`
 3. `app.kubernetes.io/instance`, when `app.kubernetes.io/component` is also set
 4. `app`
 
-Objects with the same value form one application, across namespaces. When a Deployment, its Service, its ConfigMaps and its autoscaler all carry `app.kubernetes.io/name: checkout`, they make up one `checkout` application, so you protect and inspect `checkout` instead of each object.
-
-Each application is stored as an `Application` resource (`applications.telark.io`) with its health, namespaces, workloads, images and change history. Namespaces excluded in **Settings** (system namespaces by default) are not discovered. An application whose objects are all gone is removed automatically.
-
-Depth: [discovery service](../services/discovery/README.md).
+Namespaces excluded in **Settings** (system namespaces by default) are skipped, and an application whose objects are all gone is removed. Details: [discovery](../services/discovery/README.md).
 
 ## Protection plans
 
-A protection plan blocks chosen changes to a scope for a time window. It is Telark's answer to "nobody touches checkout between 22:00 and 02:00 tonight".
+A protection plan blocks chosen changes to a scope for a time window, such as `checkout` between 22:00 and 02:00 tonight.
 
 ### What a plan contains
 
 | Part | Choices |
 |---|---|
-| Scope | **Applications** (one or more applications, in every namespace they run in) or **Namespaces** |
-| Exclusions | Kinds to leave unprotected (any scope), or named resources of the selected applications (applications scope only) |
+| Scope | **Applications**, in every namespace they run in, or **Namespaces** |
+| Exclusions | Kinds, or named resources (applications scope only) |
 | Policies | One or more templates, listed below |
-| Mode | **Audit**: record what would be blocked, block nothing. **Enforce**: refuse the change at admission |
-| Schedule | **Time range** (start and end), **Repeating** (weekly windows, for example every Sunday 02:00 to 04:00, on the wall clock of a time zone you choose, daylight saving included) or **Permanent** |
-| Execution | **Automatic**: deploys when the window starts. **Requires approval**: nothing deploys until an approver confirms |
-| Classification | Optional kind (QA, Testing, Release, Maintenance window, or one an admin adds), environment and tags, used to filter plans. The Production environment always requires approval |
-
-The nine policy templates:
+| Mode | **Audit** records what would be blocked. **Enforce** refuses the change |
+| Schedule | **Time range**, **Repeating** (weekly windows in a time zone you choose) or **Permanent** |
+| Execution | **Automatic**, or **Requires approval** before anything deploys. The Production environment always requires it |
+| Classification | Optional kind, environment and tags, to filter plans |
 
 | Template | Blocks |
 |---|---|
-| Creating any resource | Creating any resource in the scope |
-| Updating any resource | Updating any resource in the scope |
-| Deleting any resource | Deleting any resource in the scope |
-| Images matching blocked patterns | Container images matching registry or name patterns you list |
-| Images with blocked tags | Container images with tags you list |
-| Changing replica counts | Changing the replica count of Deployments and StatefulSets (applications scope only) |
-| Creating, deleting or editing storage | Creating, changing or deleting PVCs and workload volume definitions |
-| Updating or deleting ConfigMaps & Secrets | Updating or deleting ConfigMaps and Secrets |
-| Changing config mounts & env sources | Changing volume mounts and ConfigMap or Secret sources on workloads |
+| Creating, updating or deleting any resource (three templates) | That operation, on anything in the scope |
+| Images matching blocked patterns, images with blocked tags | Images by registry, name or tag |
+| Changing replica counts | Scaling Deployments and StatefulSets (applications scope only) |
+| Creating, deleting or editing storage | Changes to PVCs and workload volumes |
+| Updating or deleting ConfigMaps & Secrets | Those two operations |
+| Changing config mounts & env sources | Where workloads mount or read config from |
 
 ### How a plan is enforced
 
-While a plan is active, Telark renders each template into a namespaced Kyverno policy (`NamespacedValidatingPolicy`) in every namespace of the scope, minus the exclusions. Kyverno (bundled with the chart by default, or one you already run) checks each request at admission. In audit mode the request goes through and Kyverno records a violation; in enforce mode the request is refused with a message naming the plan.
+While a plan is active, Telark deploys each template as a Kyverno policy in every namespace of the scope, and Kyverno checks each request at admission. In enforce mode, the refusal names the plan.
 
-Telark checks the live cluster every 31 seconds by default and shows the result as the plan's health. A missing or not-ready policy marks the plan **Degraded**; a policy whose content differs from what the plan expects marks it **Drifted** and is redeployed.
+Telark checks those policies about every 30 seconds. One that isn't ready makes the plan **Degraded**. A missing or altered one makes it **Drifted** and is redeployed.
 
-By default the bundled Kyverno fails open: if its admission webhook is down, requests are admitted even for enforcing plans. To make enforcement fail closed, see [Policy engine fail-open](INSTALL.md#policy-engine-fail-open).
+The bundled Kyverno fails open by default: while its webhook is down, requests pass, enforcing plans included ([how to change it](CONFIGURATION.md#policy-engine-fail-open)).
 
 ### Lifecycle
 
 | Phase | Meaning |
 |---|---|
-| `pending_approval` | Waiting for an approver. The person who requested it cannot approve it |
-| `scheduled` | Approved or automatic, waiting for the window to start (a repeating plan, between windows) |
+| `pending_approval` | Waiting for an approver, who can't be the person who requested it |
+| `scheduled` | Waiting for its window, or between windows |
 | `active` | Policies deployed and checked |
-| `terminated` | The time range ended, or passed while Telark was down; policies removed. Time never ends a repeating plan |
-| `canceled` | Canceled by a user, or rejected by an approver; policies removed |
-| `failed` | Activation failed (scope, render or deploy error) |
-| `draft` | Defined in the API, not used today |
+| `terminated` | The time range ended, policies removed |
+| `canceled` | Canceled, or rejected by an approver, policies removed |
+| `failed` | Activation failed |
 
-A canceled, terminated or failed plan can be reactivated, and any plan can be duplicated.
+Canceled, terminated or failed plans can be reactivated, and any plan duplicated.
 
-A repeating plan is active during each window and scheduled between them, and one approval covers every window. A window that lies in the hour a daylight-saving change skips (02:00 to 03:00 in Paris on the spring-forward day) does not run that day. When it requires approval, a change to its scope, policies, schedule or mode waits until an open window ends, and between windows it sends the plan back for approval.
+One approval covers every window of a repeating plan. A change to its scope, policies, schedule or mode waits for an open window to end and needs a new approval.
 
 ### Violations and reports
 
-Violations come from the Kubernetes Events Kyverno writes, which the API server keeps for about an hour. Telark copies them into a per-plan ledger every 15 minutes, so a report covers the whole window. When a plan ends or is canceled, Telark captures a final report automatically, and each window of a repeating plan gets a report of its own (the newest 100 are kept); you can also generate one on demand, as HTML, Markdown, JSON or CSV. A plan's page lists every admission decision since the plan (or its window) started, from that ledger, so an ended plan keeps its list. Deleting a plan deletes its reports unless you choose to keep them, and kept reports stay under **Reports** until someone deletes them. Whoever may delete plans may also delete any single report, from the plan's page or from **Reports**.
+A plan's page lists every admission decision since the plan, or its current window, started. Telark captures a report when a plan ends or is canceled and after each window of a repeating plan, and you can generate one at any time as HTML, Markdown, JSON or CSV. Deleting a plan deletes its reports unless you choose to keep them.
 
-Depth: [protection plans](architecture/protection-plans.md).
+Details: [protection plans](architecture/protection-plans.md).
 
-## Change history and rollback
+## Change history and snapshots
 
-When an application changes, discovery records the change field by field (an image, a replica count, an environment variable, a deleted object) and stores a sanitized snapshot of the manifests as they were before the change. The history and snapshots appear on the application's page.
+For each change, Telark records which fields changed and keeps a sanitized snapshot of the manifests from before it. You can download a snapshot and restore from it yourself ([restore from a snapshot](restore-from-snapshot.md)).
 
-A rollback applies a chosen snapshot back to the cluster: missing objects are created and changed ones replaced. A rollback is recorded as a change of its own, so it can be rolled back too, and an in-progress rollback can be aborted.
-
-History names who made a change for most kinds, from annotations a chart-installed Kyverno policy adds. Secrets are not annotated, so a Secret change shows no author ([Last-modified annotations](INSTALL.md#last-modified-annotations)).
-
-Depth: [discovery rollback](../services/discovery/README.md#rollback).
+History names who made a change for most kinds, but not for Secrets ([last-modified annotations](CONFIGURATION.md#last-modified-annotations)).
 
 ## Insights
 
-Insights helps you understand why an application is unhealthy and what to improve in its setup. It is decision support: it suggests causes and fixes, and never changes the cluster.
+Insights explains why an application is unhealthy and what to improve in its setup. It never changes the cluster. Turn it off in **Settings**.
 
 ### Incident cards
 
-When an application degrades, the analyzer reads its overview, recent change history, warning events and the status of the affected workloads, then writes one card per affected workload. Each card names the likely cause: out of memory, image pull failure, crash loop, scheduling, failing probes, resource pressure, a stuck rollout, or a regression that started right after a config or resource change. It lists the evidence it used and the change it followed, and it resolves on its own when the workload recovers.
+When an application degrades, the analyzer writes a card per affected workload (at most three per run). It names the likely cause, such as out of memory, an image pull failure or a recent config change, with its evidence.
 
-Analysis runs when you select **Analyze**, or automatically on incidents and recoveries when you turn that on in **Settings**.
+Analysis runs when you select **Analyze**, or on every incident and recovery once you turn that on in **Settings**.
 
 ### Setup review
 
-The analyzer also reviews each application against setup rules in 10 categories: reliability, resources, scaling, security, images, config, networking, change risk, protection and consistency. It lists what to fix as recommendation cards, such as a single replica with no disruption budget in production. Reviews run after every analysis and every 2 hours by default, and never use the model.
+Every 2 hours by default, and after each analysis, the analyzer checks each application against setup rules such as reliability, scaling, security and networking. Each recommendation card says what to fix.
 
-An application counts as production when a namespace, or the environment of a protection plan covering it, matches a naming pattern (by default names containing `prod`, `production` or `prd`). Production raises the severity of some rules.
+Some rules are stricter in production, meaning a namespace or plan environment named with `prod`, `production` or `prd` by default.
 
 ### How findings are produced
 
-Deterministic rules decide every finding: its cause, its evidence and its severity. A small open-weight model (by default `granite4:350m-h`) then rewrites the title and summary of incident cards to read more naturally. Telark discards any rewrite that drops a fact from the rule's text or adds one, and keeps the rule's text instead. Recommendation cards are never rewritten.
-
-The model runs in your cluster through Ollama, which the chart installs on request (`ollama.enabled=true`, off by default); without it the cards keep the rule text. No data leaves the cluster, no API key is needed, and it works air-gapped once the model is loaded.
+Deterministic rules decide each finding's cause, evidence and severity. With the optional Ollama runtime, a small local model rewords incident cards, and Telark discards any rewording that drops or adds a fact. Nothing leaves the cluster.
 
 ### Limits
 
-- A card is a starting point. It can be wrong or incomplete, so check the evidence it cites.
-- A run writes at most three incident cards.
-- On the default CPU sizing, the model's rewrite takes several seconds per card. If the model is missing or slow, the cards keep the rule text.
-- Usage rules need metrics-server data collected over at least 12 hours.
-- Insights is on by default and optional: turn it off in **Settings** and the rest of Telark works as before.
+- Cards can be wrong: check the evidence.
+- Usage rules need at least 12 hours of metrics-server data.
+- Without the model, cards keep the rule text.
 
-Depth: [how the analyzer works](../services/analyzer/ARCHITECTURE.md), [analyzer service](../services/analyzer/README.md).
+Details: [how the analyzer works](../services/analyzer/ARCHITECTURE.md).
 
 ## Access control
 
-### Signing in
+By default one built-in `admin` signs in with a password ([single admin](CONFIGURATION.md#single-admin)). With `features.rbac.enabled`, people sign in with a passkey or Google SSO, the roles below apply. The bootstrap admin enrolls with a one-time link from `telark auth enroll`, and admins send everyone else theirs. Google SSO and self-registration are off until the bootstrap admin turns them on, and both create ReadOnly accounts ([first admin](INSTALL.md#2-first-admin), [SSO](../services/auth/OIDC.md)).
 
-People sign in with a passkey or with Google SSO; there are no passwords. The bootstrap admin enrolls with a one-time link from `telark auth enroll`. Admins create other accounts on **Members** and send each owner a one-time enrollment link. Once the bootstrap admin turns them on in **Settings**, Google SSO and passkey self-registration let people create their own ReadOnly account. Admins then grant roles. See [First admin](INSTALL.md#2-first-admin) and [Login and SSO](../services/auth/OIDC.md).
-
-### Roles, levels and deny rules
-
-Permissions are managed under **Administration**, with users, groups and roles.
-
-A role grants a level on one or more areas, such as `applications`, `protection-plans`, `insights`, `images`, `users` or `settings`, or on `ALL` areas. The levels, from lowest to highest:
+A role grants a level on areas such as `applications` or `protection-plans`, or on `ALL`:
 
 | Level | Typical use |
 |---|---|
 | ReadOnly | View |
-| Contributor | Create and edit, for example create plans or run an analysis |
-| Owner | Manage, for example approve plans, enforce a plan on whole namespaces, manage users |
-| Admin | Everything, including sign-in settings |
+| Contributor | Create and edit, such as creating plans or running an analysis |
+| Owner | Manage, such as approving plans, enforcing on whole namespaces or managing users |
+| Admin | Everything, sign-in settings included |
 
-A user's permissions combine their own roles and the roles of their groups. Only active users and active, unexpired roles count.
+Permissions combine a user's own roles and their groups' roles. A deny rule for one action wins over any level: grant Owner on plans and still deny approving them. Nobody can grant a role above their own level.
 
-A role can also carry deny rules for single actions. A deny rule wins over any level, so you can grant Owner on protection plans and still deny approving them. Nobody can grant a role above their own level or change their own roles.
-
-Depth: [security model](security/README.md).
+Details: [security model](security/README.md).

@@ -1,6 +1,6 @@
 apiVersion: v2
 name: telark
-description: Change freezes your Kubernetes cluster actually enforces. Block the changes you name, for the window you set, at admission. Audit mode first.
+description: Change freezes for Kubernetes applications. Record every change in the window you set, or block it at admission with Kyverno.
 type: application
 version: 0.3.0
 appVersion: "0.3.0"
@@ -32,28 +32,20 @@ dependencies:
   - name: valkey
     version: 1.0.0
     repository: https://valkey.io/valkey-helm/
-  - name: nats
-    version: 2.15.3
-    repository: https://nats-io.github.io/k8s/helm/charts/
   - name: kyverno
     version: 3.10.0
     repository: https://kyverno.github.io/kyverno/
-    # The first path set wins: the pre-0.2.0 key (unset by default) still applies until a later release drops it.
-    condition: app.kyverno.enabled,kyverno.enabled
+    condition: kyverno.enabled,features.protectionPlans.enabled
   - name: metrics-server
     version: 3.12.2
     repository: https://kubernetes-sigs.github.io/metrics-server/
     condition: metrics-server.enabled
-  - name: vpa
-    version: 5.1.0
-    repository: https://charts.fairwinds.com/stable
-    condition: vpa.enabled
   - name: ollama
     version: 1.96.0
     repository: https://helm.otwld.com/
-    condition: app.ollama.enabled,ollama.enabled
+    condition: ollama.enabled
 annotations:
-  artifacthub.io/license: Elastic-2.0
+  artifacthub.io/license: Apache-2.0
   artifacthub.io/prerelease: "false"
   artifacthub.io/operator: "false"
   artifacthub.io/links: |

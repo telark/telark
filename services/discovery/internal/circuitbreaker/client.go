@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
@@ -12,7 +13,7 @@ var (
 	once     sync.Once
 
 	restDependencies = []DependencyType{
-		DependencyExporter, DependencyAuth, DependencyNotifier,
+		DependencyExporter, DependencyAuth,
 	}
 )
 
@@ -35,14 +36,6 @@ func (m *Manager) initialize() {
 		OnStateChange:    m.createStateChangeHandler(DependencyRedis),
 	})
 
-	m.breakers[DependencyNATS] = New(Config{
-		Name:             string(DependencyNATS),
-		FailureThreshold: constants.CircuitBreakerNatsFailureThreshold,
-		SuccessThreshold: constants.CircuitBreakerDefaultSuccessThreshold,
-		Timeout:          constants.CircuitBreakerNatsTimeout,
-		OnStateChange:    m.createStateChangeHandler(DependencyNATS),
-	})
-
 	for _, dep := range restDependencies {
 		m.breakers[dep] = New(Config{
 			Name:             string(dep),
@@ -54,9 +47,9 @@ func (m *Manager) initialize() {
 	}
 }
 
-func (m *Manager) createStateChangeHandler(depType DependencyType) func(from, to State) {
+func (*Manager) createStateChangeHandler(depType DependencyType) func(from, to State) {
 	return func(from, to State) {
-		logger := m.getLoggerForDependency(depType)
+		logger := logger.GetLogger(constants.LoggerCircuitBreaker)
 
 		switch to {
 		case StateOpen:
@@ -78,19 +71,6 @@ func (m *Manager) createStateChangeHandler(depType DependencyType) func(from, to
 			string(constants.InfoCircuitBreakerStateChange),
 			string(depType), string(from), string(to),
 		))
-	}
-}
-
-func (*Manager) getLoggerForDependency(depType DependencyType) interface {
-	Info(string)
-	Warn(string)
-	Error(string)
-} {
-	switch depType {
-	case DependencyNATS:
-		return constants.GetLogger(constants.LoggerPrefixEventPublisher)
-	default:
-		return constants.GetLogger(constants.LoggerCircuitBreaker)
 	}
 }
 
@@ -130,10 +110,6 @@ func (m *Manager) Reset(depType DependencyType) {
 
 func ExecuteRedis(operation func() error) error {
 	return GetManager().Execute(DependencyRedis, operation)
-}
-
-func ExecuteNATS(operation func() error) error {
-	return GetManager().Execute(DependencyNATS, operation)
 }
 
 func ExecuteExporter(operation func() error) error {

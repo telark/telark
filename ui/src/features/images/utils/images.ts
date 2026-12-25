@@ -9,8 +9,11 @@ import {
   IMAGES_TEXTS,
   SECRET_NAME_MAX,
 } from '../constants/images';
+import { SCAN_TEXTS, SEVERITIES, SEVERITY_KEYS } from '../constants/scan';
+import type { ScanRollup } from '../models/scan';
 import type {
   ImageAppRef,
+  ImageDetailsState,
   ImageVersion,
   RepositorySummary,
   WorkloadPull,
@@ -41,6 +44,14 @@ export const workloadLabel = (ref: Pick<WorkloadRef, 'namespace' | 'kind' | 'nam
 
 const asList = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
 
+// A row shows its worst scanned version, so that is the one the filter reads. A repository without a
+// scan matches no severity.
+const hasSeverity = (rollup: ScanRollup | undefined, wanted: ReadonlySet<string>): boolean =>
+  wanted.size === 0 ||
+  SEVERITIES.some(
+    (s) => wanted.has(SCAN_TEXTS.SEVERITY[s]) && (rollup?.worst?.counts[SEVERITY_KEYS[s]] ?? 0) > 0,
+  );
+
 export const filterRepositories = (
   rows: RepositorySummary[],
   filters: Record<string, unknown>,
@@ -49,12 +60,14 @@ export const filterRepositories = (
   const query = search.trim().toLowerCase();
   const namespaces = new Set(asList(filters[IMAGE_FILTER_KEYS.NAMESPACE]));
   const apps = new Set(asList(filters[IMAGE_FILTER_KEYS.APPLICATION]));
+  const severities = new Set(asList(filters[IMAGE_FILTER_KEYS.SEVERITY]));
   const moved = filters[IMAGE_FILTER_KEYS.TAG_MOVED];
   return rows.filter(
     (row) =>
       (!query || row.repository.toLowerCase().includes(query)) &&
       (namespaces.size === 0 || row.namespaces.some((ns) => namespaces.has(ns))) &&
       (apps.size === 0 || (row.applications ?? []).some((app) => apps.has(app.name))) &&
+      hasSeverity(row.scan, severities) &&
       (!moved ||
         moved === IMAGES_TEXTS.FILTER.ANY ||
         row.tagMoved === (moved === IMAGES_TEXTS.FILTER.MOVED)),
@@ -65,9 +78,6 @@ export const namespacesOf = (rows: RepositorySummary[]): string[] =>
   [...new Set(rows.flatMap((row) => row.namespaces))].sort((a, b) => a.localeCompare(b));
 
 export const appLabel = (app: ImageAppRef): string => app.displayName || app.name;
-
-export const imageDetailsRoute = (repository: string): string =>
-  `${APP_ROUTES.IMAGE_DETAILS}?${new URLSearchParams({ [IMAGES_CONFIG.NAME_PARAM]: repository }).toString()}`;
 
 export const applicationRoute = (name: string): string =>
   APP_ROUTES.APPLICATION_DETAILS.replace(':name', name);
@@ -92,6 +102,12 @@ export const splitRepository = (repository: string): { host: string; path: strin
 // The image's own name, the reference's last path segment: "ghcr.io/team/app" → "app".
 export const imageName = (repository: string): string =>
   repository.slice(repository.lastIndexOf('/') + 1);
+
+export const imageDetailsRoute = (repository: string): string =>
+  `${APP_ROUTES.IMAGE_DETAILS}?${new URLSearchParams({ [IMAGES_CONFIG.NAME_PARAM]: imageName(repository) }).toString()}`;
+
+// Two registries can hold the same image name, so a link also carries the repository it means.
+export const imageDetailsState = (repository: string): ImageDetailsState => ({ repository });
 
 // How many newer versions the oldest running one trails; undefined when the order is unknown.
 export const behindOf = (row: Pick<RepositorySummary, 'lineup'>): number | undefined =>

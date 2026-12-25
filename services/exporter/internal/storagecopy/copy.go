@@ -4,11 +4,12 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/utils/artifact"
 )
 
-var lg = constants.GetLogger(constants.PrefixCopyTree)
+var lg = logger.GetLogger(constants.PrefixCopyTree)
 
 // Run copies each <from> <to> pair of directory trees and returns the process's exit code.
 func Run(pairs []string) int {

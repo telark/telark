@@ -11,15 +11,15 @@ import (
 	"sync"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/resources/authrequest"
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	telarkconfigresource "github.com/telark/telark/internal/data/resources/telarkconfig"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	notificationsclient "github.com/telark/telark/internal/rest/clients/notifications"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	authdata "github.com/telark/telark/internal/api/auth"
+	notificationsclient "github.com/telark/telark/internal/api/clients/notifications"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/resources/authrequest"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	telarkconfigresource "github.com/telark/telark/internal/api/resources/telarkconfig"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
 
@@ -312,7 +312,7 @@ func (f *FakeExporter) issueSession(w http.ResponseWriter, r *http.Request) {
 
 func (f *FakeExporter) recordStamp(write string, r *http.Request) {
 	f.stamps = append(f.stamps, StampedWrite{Write: write, Stamp: authdata.Stamp{
-		Generation: r.Header.Get(dataconstants.HeaderAuthGeneration), Link: r.Header.Get(dataconstants.HeaderAuthLink),
+		Generation: r.Header.Get(apiconstants.HeaderAuthGeneration), Link: r.Header.Get(apiconstants.HeaderAuthLink),
 	}})
 }
 

@@ -7,8 +7,8 @@ import (
 	"maps"
 
 	policiesv1 "github.com/kyverno/api/api/policies.kyverno.io/v1"
-	datapolicies "github.com/telark/telark/internal/data/policies"
-	kcoreapply "github.com/telark/telark/internal/kcore/ops/apply"
+	datapolicies "github.com/telark/telark/internal/api/policies"
+	"github.com/telark/telark/internal/kcore/manifest"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"golang.org/x/sync/errgroup"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -45,12 +45,12 @@ func (a *Applier) Deploy(ctx context.Context, rendered []policiesv1.NamespacedVa
 		names = append(names, rendered[i].Name)
 	}
 
-	err := kcoreapply.ApplyUnstructuredServerSide(
+	err := manifest.ApplyUnstructuredServerSide(
 		ctx,
 		a.dyn,
 		a.mapper,
 		resources,
-		kcoreapply.ServerSideApplyOptions{
+		manifest.ServerSideApplyOptions{
 			FieldManager: FieldManager,
 			Force:        true,
 			DryRun:       false,

@@ -4,7 +4,7 @@ const (
 	AuthUse   = "auth"
 	AuthShort = "Enroll, recover or reset the bootstrap admin through an AuthRequest"
 	AuthLong  = "telark auth works with AuthRequest objects in the release namespace, which needs the telark-auth role " +
-		"(app.auth.request.subjects). It needs no Telark login."
+		"(features.rbac.enrollSubjects). It needs no Telark login."
 	EnrollUse   = "enroll"
 	EnrollShort = "Enroll the bootstrap admin, or recover it, and print its enrollment link"
 	EnrollLong  = "telark auth enroll creates an AuthRequest with your Kubernetes username and a one-time key, and " +
@@ -21,7 +21,7 @@ const (
 	AuthStatusUse   = "status"
 	AuthStatusShort = "Show the bootstrap account's pin and its newest request"
 	FlagEmail       = "email"
-	FlagEmailUsage  = "The bootstrap admin's email (app.auth.bootstrap.admin)"
+	FlagEmailUsage  = "The bootstrap admin's email (features.rbac.adminEmail)"
 )
 
 const (
@@ -30,9 +30,6 @@ const (
 	KeyStatus            = "status"
 	DashboardPlaceholder = "<dashboard-url>"
 	SealedKeyBytes       = 32
-	// The command a release older than 0.3.0 runs instead, in the auth pod.
-	OldEnrollCommand = "kubectl exec -n %s deploy/telark-auth-service -- ./main break-glass --email %s --enroll"
-	OldStatusCommand = "kubectl exec -n %s deploy/telark-auth-service -- ./main break-glass --email " + PlaceholderEmail
 )
 
 const (
@@ -50,13 +47,10 @@ const (
 	MsgWaitingPasskey  = "Waiting for the passkey\n"
 	MsgStatusPinned    = "The bootstrap account is %s, pinned since %s.\n"
 	MsgStatusUnpinned  = "The bootstrap account isn't pinned yet: run `telark auth enroll --email " + PlaceholderEmail + "`.\n"
-	MsgStatusRequest   = "Newest request: %s, %s, %s, opened %s.\n"
-	MsgStatusRequestBy = "Newest request: %s, %s, %s, opened %s by %s.\n"
+	MsgStatusRequest   = "Newest request: %s, %s, %s, opened %s by %s.\n"
 	MsgStatusNoRequest = "No request has been opened.\n"
 	MsgKindRecover     = "recover %s"
 	MsgKindReplace     = "make %s the bootstrap account"
-	ErrNoAuthRequests  = "this Telark serves no AuthRequest objects, so it is older than 0.3.0: run `%s` instead"
-	ErrReadAPI         = "read the telark.io API: %w"
 	ErrWhoAmI          = "read your Kubernetes username: %w"
 	ErrCreateRequest   = "create the AuthRequest: %w"
 	ErrReadStatus      = "read TelarkConfig default: %w"

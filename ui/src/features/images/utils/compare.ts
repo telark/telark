@@ -498,13 +498,18 @@ const SIZING: RowSpec[] = [
   },
 ];
 
+// The compute group's medians come from the charts, so they share its tab.
+export const CHARTS_GROUP = 'compute';
+
 const GROUPS: { key: string; label: string; specs: RowSpec[] }[] = [
-  { key: 'compute', label: CT.GROUPS.COMPUTE, specs: COMPUTE },
+  { key: CHARTS_GROUP, label: CT.GROUPS.COMPUTE, specs: COMPUTE },
   { key: 'network', label: CT.GROUPS.NETWORK, specs: NETWORK },
   { key: 'storage', label: CT.GROUPS.STORAGE, specs: STORAGE },
   { key: 'startup', label: CT.GROUPS.STARTUP, specs: STARTUP },
   { key: 'sizing', label: CT.GROUPS.SIZING, specs: SIZING },
 ];
+
+export const COMPARE_GROUPS = GROUPS.map(({ key, label }) => ({ key, label }));
 
 export const mirrorGroups = ({ sides }: ImageComparison): MirrorGroup[] =>
   GROUPS.map(({ key, label, specs }) => ({

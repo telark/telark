@@ -4,12 +4,13 @@ import (
 	"errors"
 	"time"
 
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
 var (
-	lg               = constants.GetLogger(constants.PrefixMain)
+	lg               = logger.GetLogger(constants.PrefixMain)
 	ErrBadFormat     = errors.New(string(constants.ErrReportBadFormat))
 	ErrBadID         = errors.New(string(constants.ErrReportBadID))
 	ErrInvalidLedger = errors.New(string(constants.ErrReportInvalidLedger))

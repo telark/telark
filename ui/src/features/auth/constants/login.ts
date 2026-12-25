@@ -73,6 +73,15 @@ export const LOGIN_CONSTANTS = {
       CONSTRAINT_VALIDATION_FAILED: 'Constraint validation failed',
     },
   },
+  PASSWORD: {
+    SUBTITLE: 'Sign in as the admin with the password from the install notes',
+    PLACEHOLDER: 'Admin password',
+    REQUIRED: 'Enter the admin password',
+    SUBMIT: 'Sign in',
+    INVALID: 'Wrong password',
+    RATE_LIMITED: 'Too many attempts. Wait a minute, then try again.',
+    FAILED: 'Sign-in failed. Please try again.',
+  },
   SESSION: {
     SET_FAILED: 'Could not keep you signed in. Allow this site to store data, then try again.',
   },

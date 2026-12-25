@@ -1,9 +1,17 @@
 import React, { memo, useCallback, useEffect, useState } from 'react';
-import { SIDEBAR_LAYOUT, Z_INDEX } from '../../../constants';
+import { SIDEBAR_LAYOUT, SPACING, Z_INDEX } from '../../../constants';
 
 interface SidebarResizeHandleProps {
   onResize: (width: number) => void;
 }
+
+// The separator fills the drag strip, with the user-agent rule's margin and border undone.
+const SEPARATOR_RESET: React.CSSProperties = {
+  width: '100%',
+  height: '100%',
+  margin: SPACING.NONE,
+  border: 'none',
+};
 
 const SidebarResizeHandle: React.FC<SidebarResizeHandleProps> = memo(({ onResize }) => {
   const [dragging, setDragging] = useState(false);
@@ -42,9 +50,7 @@ const SidebarResizeHandle: React.FC<SidebarResizeHandleProps> = memo(({ onResize
 
   return (
     <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={handle.ARIA_LABEL}
+      role="none"
       onMouseDown={handleMouseDown}
       style={{
         position: 'absolute',
@@ -55,7 +61,9 @@ const SidebarResizeHandle: React.FC<SidebarResizeHandleProps> = memo(({ onResize
         cursor: handle.CURSOR,
         zIndex: Z_INDEX.SIDEBAR_RESIZE,
       }}
-    />
+    >
+      <hr aria-orientation="vertical" aria-label={handle.ARIA_LABEL} style={SEPARATOR_RESET} />
+    </div>
   );
 });
 

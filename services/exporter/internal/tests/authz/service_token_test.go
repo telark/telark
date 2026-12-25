@@ -5,9 +5,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	globalshared "github.com/telark/telark/internal/data/shared"
-	authendpoints "github.com/telark/telark/internal/rest/endpoints/auth"
+	"github.com/telark/telark/internal/api/constants"
+	authendpoints "github.com/telark/telark/internal/api/endpoints/auth"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -32,10 +32,10 @@ const (
 
 // What the API server answers a TokenReview for each token: one it does not know is not authenticated.
 var tokenVerdicts = map[string]authenticationv1.TokenReviewStatus{
-	testServiceToken:    reviewed(authAccount, dataconstants.ServiceTokenAudience),
+	testServiceToken:    reviewed(authAccount, constants.ServiceTokenAudience),
 	tokenWrongAudience:  reviewed(authAccount, apiAudience),
-	tokenUnknownAccount: reviewed(uiAccount, dataconstants.ServiceTokenAudience),
-	tokenOfDiscovery:    reviewed(discoveryAccount, dataconstants.ServiceTokenAudience),
+	tokenUnknownAccount: reviewed(uiAccount, constants.ServiceTokenAudience),
+	tokenOfDiscovery:    reviewed(discoveryAccount, constants.ServiceTokenAudience),
 }
 
 func reviewed(account, audience string) authenticationv1.TokenReviewStatus {
@@ -49,7 +49,7 @@ func reviewed(account, audience string) authenticationv1.TokenReviewStatus {
 func serviceVerifier(t *testing.T) xauthz.ServiceVerifier {
 	t.Helper()
 	t.Setenv(globalshared.EnvPodNamespace, releaseNamespace)
-	t.Setenv(dataconstants.EnvServiceCallers, serviceCallers)
+	t.Setenv(constants.EnvServiceCallers, serviceCallers)
 
 	client := fake.NewClientset()
 	client.PrependReactor("create", "tokenreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
@@ -89,8 +89,8 @@ func TestInternalRouteTakesOnlyListedServiceAccounts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
 				pathFor(authendpoints.GetAllInternalPasskeysByUser), nil)
-			request.Header.Set(dataconstants.HeaderServiceToken, tc.token)
-			request.Header.Set(dataconstants.HeaderUserID, subjectUserID)
+			request.Header.Set(constants.HeaderServiceToken, tc.token)
+			request.Header.Set(constants.HeaderUserID, subjectUserID)
 
 			recorder := httptest.NewRecorder()
 			handler.ServeHTTP(recorder, request)

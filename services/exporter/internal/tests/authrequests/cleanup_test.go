@@ -6,7 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/telark/telark/internal/data/resources/authrequest"
+	"github.com/telark/telark/internal/api/resources/authrequest"
 	"github.com/telark/telark/services/exporter/internal/authrequests"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"

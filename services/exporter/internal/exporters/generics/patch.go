@@ -4,17 +4,16 @@ import (
 	"fmt"
 	"net/http"
 
-	globalerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	metadata "github.com/telark/telark/internal/data/metadata/base"
+	globalerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )
 
-func GenericPatchCustomResource(w http.ResponseWriter, md metadata.Metadata, name string, patchData map[string]any) {
+func GenericPatchCustomResource(w http.ResponseWriter, md v1alpha1.Metadata, name string, patchData map[string]any) {
 	if len(patchData) == constants.DefaultInitValue {
 		sendInvalidPatchBodyResponse(w)
 		return
@@ -39,7 +38,7 @@ func GenericPatchCustomResource(w http.ResponseWriter, md metadata.Metadata, nam
 		filterAndRespond(w, result.Data, name, md.Kind, messages.SuccessUpdateRes)
 	} else {
 		errorMsg := fmt.Sprintf(string(globalerrors.ErrUpdateRes), name, "resource not found")
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusNotFound,
 			response.OperationNotFound,
@@ -51,7 +50,7 @@ func GenericPatchCustomResource(w http.ResponseWriter, md metadata.Metadata, nam
 }
 
 func sendInvalidPatchBodyResponse(w http.ResponseWriter) {
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusBadRequest,
 		response.OperationUnprocessed,

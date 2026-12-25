@@ -1,8 +1,8 @@
 package constants
 
 import (
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
 )
 
 const (
@@ -21,19 +21,6 @@ const (
 	ErrSeedTelarkConfigFail  errors.Error     = "[startup] failed to create the default TelarkConfig: %v"
 	ErrSeedExistsCheckFailed errors.Error     = "[startup] failed to check whether %s exists: %v"
 	ErrSeedSpecEncodeFailed  errors.Error     = "[startup] failed to encode %s spec: %v"
-
-	// Startup migrations.
-	InfMigrationStepApplied   messages.Message = "[startup] applied migration step %d: %s"
-	InfMigrationsCurrent      messages.Message = "[startup] stored data is at migration step %d"
-	ErrMigrationRecordRead    errors.Error     = "[startup] failed to read the migration record in TelarkConfig: %w"
-	ErrMigrationRecordWrite   errors.Error     = "[startup] failed to record migration step %d in TelarkConfig: %w"
-	ErrMigrationStepFailed    errors.Error     = "[startup] migration step %d (%s) failed, the exporter retries it on its next start: %w"
-	ErrMigrationRecordDropped errors.Error     = "[startup] TelarkConfig did not keep its migration record (status.lastMigration, " +
-		"status.rollbackMigration), so its CRD is older than this exporter: upgrade telark-crds before the app"
-	ErrMigrationDataNewer errors.Error = "[startup] refusing to start: the stored data is at migration step %d, more than one release " +
-		"newer than this exporter's last step %d (starting needs step %d). Run a newer release, or restore the backup taken before the upgrade"
-	WarnMigrationRecordLowered messages.Message = "[startup] the stored data is at migration step %d, one release newer than this " +
-		"exporter: lowered the record to step %d, so the next upgrade runs the newer steps again"
 
 	// Membership mirroring.
 	ErrMembershipMirrorFailed    errors.Error     = "membership of %s could not be updated, retry the request: %v"
@@ -60,7 +47,6 @@ const (
 	ErrOptimizerResponseSizeLimitExceeded errors.Error     = "❌ [RESPONSE SIZE_LIMIT_EXC] Response size limit exceeded (%d bytes), not caching"
 	ErrOptimizerRenderBusy                errors.Error     = "list render capacity exhausted, retry later"
 	WarnOptimizerRenderRefused            messages.Message = "⚠️ [RENDER REFUSED] RequestID: %s, Cache Key: %s"
-	InfListRenderConcurrencyConfigured    messages.Message = "EXPORTER_LIST_RENDER_CONCURRENCY configured: %d"
 	// Informers.
 	InfApplicationInformerSynced       messages.Message = "application informer synced: %d applications in %s"
 	WarnApplicationInformerNotSynced   messages.Message = "application informer not synced after %s: lists fall back to the apiserver"
@@ -132,7 +118,7 @@ const (
 	ErrRoleCategoryLocked               errors.Error = "the role category is locked by protection flags"
 	ErrRolePriorityExceedsLimit         errors.Error = "role priority must be less than the built-in role priority boost"
 	ErrRoleDenyRuleUnknown              errors.Error = "deny rule %q is not a known rule of scope %q: " +
-		"expected <scope>.<rule>.deny, such as applications.rollbackapplication.deny"
+		"expected <scope>.<rule>.deny, such as applications.editapplication.deny"
 
 	// Category.
 	ErrCategoryNotFound            errors.Error = "category not found"
@@ -293,15 +279,8 @@ const (
 	// Storage copy.
 	InfCopyTreeCopied messages.Message = "copied %d file(s) from %s to %s"
 	ErrCopyTreeFailed errors.Error     = "copy from %s to %s failed: %v"
+	ErrCopyTreeNotDir errors.Error     = "%s is not a directory, refusing to write through it"
 	ErrCopyTreeUsage  errors.Error     = "usage: copy-tree <from> <to> [<from> <to>...]"
-
-	// Key copy.
-	InfCopyKeysCopied   messages.Message = "copied %d key(s) from %s to %s"
-	ErrCopyKeysFailed   errors.Error     = "copy from %s to %s failed: %v"
-	ErrCopyKeysUsage    errors.Error     = "usage: copy-keys <source host:port> <target host:port>, with the source's password in REDIS_PASSWORD"
-	ErrCopyKeysDatabase errors.Error     = "database %d: %w"
-	ErrCopyKeysKey      errors.Error     = "key %q: %w"
-	ErrCopyKeysType     errors.Error     = "type %q is not one this copy knows"
 
 	// Notifications.
 	WarnNotifStreamReadFailed   messages.Message = "notification change stream read failed, open streams refetch once it recovers: %v"

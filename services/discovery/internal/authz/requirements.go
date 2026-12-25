@@ -3,19 +3,19 @@ package authz
 import (
 	"context"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/base"
-	applicationeps "github.com/telark/telark/internal/rest/endpoints/applications"
-	clustereps "github.com/telark/telark/internal/rest/endpoints/cluster"
-	imageseps "github.com/telark/telark/internal/rest/endpoints/images"
-	insightseps "github.com/telark/telark/internal/rest/endpoints/insights"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	applicationeps "github.com/telark/telark/internal/api/endpoints/applications"
+	clustereps "github.com/telark/telark/internal/api/endpoints/cluster"
+	imageseps "github.com/telark/telark/internal/api/endpoints/images"
+	insightseps "github.com/telark/telark/internal/api/endpoints/insights"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
-func Requirements() map[string]authz.Requirement {
+func Requirements(rbacEnabled, protectionPlansEnabled bool) map[string]authz.Requirement {
 	requirements := map[string]authz.Requirement{}
 
 	addStatus(requirements)
@@ -23,7 +23,20 @@ func Requirements() map[string]authz.Requirement {
 	addApplications(requirements)
 	addInsights(requirements)
 	addImages(requirements)
-	addPlans(requirements)
+	plans := map[string]authz.Requirement{}
+	addPlans(plans)
+	for key, requirement := range plans {
+		if !protectionPlansEnabled {
+			requirement.Disabled = authz.DisabledProtectionPlans
+		}
+		requirements[key] = requirement
+	}
+	// One account cannot be its own second reviewer: plans resolve to automatic approval instead.
+	decide := router.Key(base.Post, planseps.DecideProtectionPlan)
+	if requirement := requirements[decide]; !rbacEnabled && requirement.Disabled == constants.EmptyString {
+		requirement.Disabled = authz.DisabledRBAC
+		requirements[decide] = requirement
+	}
 
 	return requirements
 }
@@ -43,16 +56,8 @@ func addCluster(r map[string]authz.Requirement) {
 	r[router.Key(base.Get, clustereps.GetAllNamespaces)] = authz.Authenticated
 }
 
-// Rollback, sync and reset mutate live workloads through this service's
-// cluster-wide write access, so they are the most consequential routes here.
 func addApplications(r map[string]authz.Requirement) {
 	r[router.Key(base.Get, applicationeps.DiscoveryStatus)] = authz.Read(roledata.ScopeApplications)
-	r[router.Key(base.Post, applicationeps.TriggerRollback)] = authz.Denyable(
-		authz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication)
-	r[router.Key(base.Post, applicationeps.AbortRollback)] = authz.Denyable(
-		authz.Write(roledata.ScopeApplications), roledata.ActionRollbackApplication)
-	r[router.Key(base.Post, applicationeps.SyncApplication)] = authz.Denyable(
-		authz.Write(roledata.ScopeApplications), roledata.ActionForceApplicationSync)
 	r[router.Key(base.Post, applicationeps.ResetApplication)] = authz.Denyable(
 		authz.Own(roledata.ScopeApplications), roledata.ActionDeleteApplication)
 }
@@ -66,11 +71,15 @@ func addImages(r map[string]authz.Requirement) {
 	r[router.Key(base.Get, imageseps.List)] = authz.Read(roledata.ScopeImages)
 	r[router.Key(base.Get, imageseps.Repository)] = authz.Read(roledata.ScopeImages)
 	r[router.Key(base.Get, imageseps.Compare)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Get, imageseps.ScanFindings)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Get, imageseps.ScanDiff)] = authz.Read(roledata.ScopeImages)
+	r[router.Key(base.Post, imageseps.Scan)] = authz.Write(roledata.ScopeImages)
 	r[router.Key(base.Get, imageseps.Application)] = authz.Read(roledata.ScopeImages)
 	// It names the Secret the reader signs in with, so it reads like the setting that holds the reference.
 	r[router.Key(base.Get, imageseps.RegistryAccess)] = authz.Read(roledata.ScopeSettings)
 	r[router.Key(base.Get, imageseps.RegistryWork)] = authz.Internal
 	r[router.Key(base.Post, imageseps.RegistryResults)] = authz.Internal
+	r[router.Key(base.Get, imageseps.RegistryPulls)] = authz.Internal
 }
 
 func addPlans(r map[string]authz.Requirement) {

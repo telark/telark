@@ -1,8 +1,8 @@
 package protection
 
 import (
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/plans"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/plans"
 )
 
 const (

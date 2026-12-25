@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	userresource "github.com/telark/telark/internal/data/resources/user"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/constants"
 	passkeyhandler "github.com/telark/telark/services/auth/internal/handlers/passkey"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"

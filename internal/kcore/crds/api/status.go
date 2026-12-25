@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/data/metadata/base"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/constants"
-	kretry "github.com/telark/telark/internal/kcore/resilience/retry"
+	"github.com/telark/telark/internal/kcore/resilience"
 	"github.com/telark/telark/internal/kcore/shared"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -18,7 +18,7 @@ import (
 	"k8s.io/client-go/dynamic"
 )
 
-func PatchCustomResourceStatus(metadata base.Metadata, name string, payload map[string]any) shared.KubernetesAPIData {
+func PatchCustomResourceStatus(metadata v1alpha1.Metadata, name string, payload map[string]any) shared.KubernetesAPIData {
 	patchBytes, err := json.Marshal(payload)
 	if err != nil {
 		return errorEnvelopeNoName(errors.ErrRestMarshalPayload, err)
@@ -27,7 +27,7 @@ func PatchCustomResourceStatus(metadata base.Metadata, name string, payload map[
 }
 
 // One attempt, no retry on a conflict: a compare-and-swap caller re-reads and decides again itself.
-func PatchCustomResourceStatusOnce(metadata base.Metadata, name string, payload map[string]any) shared.KubernetesAPIData {
+func PatchCustomResourceStatusOnce(metadata v1alpha1.Metadata, name string, payload map[string]any) shared.KubernetesAPIData {
 	patchBytes, err := json.Marshal(payload)
 	if err != nil {
 		return errorEnvelopeNoName(errors.ErrRestMarshalPayload, err)
@@ -36,24 +36,9 @@ func PatchCustomResourceStatusOnce(metadata base.Metadata, name string, payload 
 		statusPatchFn(name, patchBytes))
 }
 
-func UpdateCustomResourceStatus(
-	name string,
-	metadata base.Metadata,
-	template *unstructured.Unstructured,
-) shared.KubernetesAPIData {
-	return performRetryingWrite(name, metadata,
-		func(ctx context.Context, client dynamic.ResourceInterface) (*unstructured.Unstructured, error) {
-			if current, getErr := client.Get(ctx, name, k8smetav1.GetOptions{}); getErr == nil {
-				template.SetResourceVersion(current.GetResourceVersion())
-			}
-			return client.UpdateStatus(ctx, template, k8smetav1.UpdateOptions{})
-		},
-	)
-}
-
 // The API server drops .status on create when the CRD has a status subresource,
 // so a kind with projected status fields needs a second write.
-func CreateCustomResourceWithStatus(template *unstructured.Unstructured, metadata base.Metadata) shared.KubernetesAPIData {
+func CreateCustomResourceWithStatus(template *unstructured.Unstructured, metadata v1alpha1.Metadata) shared.KubernetesAPIData {
 	status, hasStatus := template.Object[constants.CrdStatusField].(map[string]any)
 	if len(metadata.StatusFields) == constants.ZeroValue || !hasStatus || len(status) == constants.ZeroValue {
 		return CreateCustomResource(template, metadata)
@@ -83,11 +68,11 @@ func statusPatchFn(name string, patchBytes []byte) writeFn {
 }
 
 func statusCreateBackoff() wait.Backoff {
-	b := kretry.DefaultTransient()
+	b := resilience.DefaultTransient()
 	return wait.Backoff{Steps: b.Steps, Duration: b.Duration, Factor: b.Factor, Jitter: b.Jitter, Cap: b.Cap}
 }
 
 // A read-after-create can briefly miss the object behind a lagging cache.
 func isStatusAfterCreateRetriable(err error) bool {
-	return k8serrors.IsConflict(err) || k8serrors.IsNotFound(err) || kretry.IsTransientK8sError(err)
+	return k8serrors.IsConflict(err) || k8serrors.IsNotFound(err) || resilience.IsTransientK8sError(err)
 }

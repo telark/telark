@@ -12,6 +12,12 @@ import type {
   WorkloadPull,
   WorkloadRef,
 } from '../../features/images/models/images';
+import type {
+  ScanCounts,
+  ScanFinding,
+  ScanSummary,
+  ScanTotals,
+} from '../../features/images/models/scan';
 import { createFactory } from '../factory';
 
 // 2026-01-15T10:00:00Z in unix seconds.
@@ -154,3 +160,39 @@ export const buildRegistryAccess = (overrides: Partial<RegistryAccess> = {}): Re
   serviceAccount: 'telark-registry-reader',
   ...overrides,
 });
+
+export const buildScanCounts = (overrides: Partial<ScanCounts> = {}): ScanCounts => ({
+  critical: 0,
+  high: 0,
+  medium: 0,
+  low: 0,
+  unknown: 0,
+  ...overrides,
+});
+
+export const buildScanTotals = (
+  counts: Partial<ScanCounts> = {},
+  fixable: Partial<ScanCounts> = {},
+): ScanTotals => ({
+  total: Object.values(counts).reduce((sum, count) => sum + count, 0),
+  counts: buildScanCounts(counts),
+  fixable: buildScanCounts(fixable),
+  new: buildScanCounts(),
+});
+
+export const buildScanSummary = (overrides: Partial<ScanSummary> = {}): ScanSummary => ({
+  repository: 'registry.example.com/team/checkout',
+  state: 'scanned',
+  firstScannedAt: IMAGES_NOW_S - 86_400,
+  scannedAt: IMAGES_NOW_S,
+  findings: buildScanTotals({ critical: 1, high: 2 }, { critical: 1 }),
+  ...overrides,
+});
+
+export const buildScanFinding = createFactory<ScanFinding>((sequence) => ({
+  id: `CVE-2026-${1000 + sequence}`,
+  package: `lib-${sequence}`,
+  version: '1.0.0',
+  severity: 'HIGH',
+  firstSeenAt: IMAGES_NOW_S - 86_400,
+}));

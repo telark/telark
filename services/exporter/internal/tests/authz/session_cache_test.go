@@ -8,9 +8,9 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	authendpoints "github.com/telark/telark/internal/rest/endpoints/auth"
-	"github.com/telark/telark/internal/rest/router"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	authendpoints "github.com/telark/telark/internal/api/endpoints/auth"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/cache"
@@ -35,7 +35,7 @@ func TestSessionListIsNotServedFromCacheToAnotherUser(t *testing.T) {
 
 	middleware, err := xauthz.New(xauthz.Config{
 		Resolver:     stubResolver{},
-		Requirements: authz.Requirements(),
+		Requirements: authz.Requirements(true, true),
 		RouteKey:     router.KeyFromRequest,
 	})
 	if err != nil {
@@ -45,7 +45,7 @@ func TestSessionListIsNotServedFromCacheToAnotherUser(t *testing.T) {
 	rt.Use(middleware)
 
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
-	request.Header.Set(dataconstants.HeaderSessionToken, sessionOfOutsider)
+	request.Header.Set(apiconstants.HeaderSessionToken, sessionOfOutsider)
 	recorder := httptest.NewRecorder()
 	rt.ServeHTTP(recorder, request)
 

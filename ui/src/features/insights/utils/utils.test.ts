@@ -32,7 +32,7 @@ describe('guidance', () => {
     expect(resolveInsightGuidance(buildInsight({ reason: undefined }))).toBeNull();
   });
 
-  it('adds the rollback step to an incident that followed a change', () => {
+  it('adds the restore step to an incident that followed a change', () => {
     const guidance = resolveInsightGuidance(
       buildInsight({ reason: 'crashloop.exit_1', params: { generation: '7' } }),
     );
@@ -88,6 +88,37 @@ describe('guidance', () => {
         level: 'medium',
       },
       ['100Mi', '16.67% less'],
+    ],
+    [
+      'images.critical_vulnerabilities',
+      { containers: 'api', image: 'registry.io/api:1.4', critical: '3' },
+      ['registry.io/api:1.4', '3 critical'],
+    ],
+    [
+      'images.version_adds_vulnerabilities',
+      {
+        containers: 'api',
+        from: 'aaaaaaaaaaaa',
+        to: 'bbbbbbbbbbbb',
+        criticalBefore: '1',
+        highBefore: '2',
+        critical: '4',
+        high: '9',
+      },
+      ['4 critical and 9 high', '1 critical and 2 high in aaaaaaaaaaaa'],
+    ],
+    [
+      'images.safer_version_in_cluster',
+      {
+        containers: 'api',
+        version: '1.4',
+        critical: '5',
+        high: '7',
+        saferVersion: '1.6',
+        saferCritical: '0',
+        saferHigh: '2',
+      },
+      ['1.4 with 5 critical and 7 high', '1.6 of the same image', '0 critical and 2 high'],
     ],
   ])('fills the %s guidance from its params', (reason, params, expected) => {
     const guidance = resolveInsightGuidance(

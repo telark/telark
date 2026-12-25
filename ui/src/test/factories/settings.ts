@@ -14,7 +14,7 @@ export const buildSnapshotStorage = (
 ): SnapshotStorageInfos => ({
   totalPVCSpace: metric(1000, 100),
   consumedSpace: metric(250, 25),
-  availableSpace: metric(750, 75),
+  availableSpace: metric(700, 70),
   totalSnapshots: 12,
   ...overrides,
 });
@@ -22,9 +22,9 @@ export const buildSnapshotStorage = (
 export const buildReportStorage = (
   overrides: Partial<ReportStorageInfos> = {},
 ): ReportStorageInfos => ({
-  totalPVCSpace: metric(500, 100),
-  consumedSpace: metric(50, 10),
-  availableSpace: metric(450, 90),
+  totalPVCSpace: metric(1000, 100),
+  consumedSpace: metric(50, 5),
+  availableSpace: metric(700, 70),
   totalReports: 3,
   ...overrides,
 });

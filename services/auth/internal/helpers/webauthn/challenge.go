@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	authdata "github.com/telark/telark/internal/data/auth"
+	authdata "github.com/telark/telark/internal/api/auth"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
 	redishelper "github.com/telark/telark/services/auth/internal/helpers/redis"
@@ -129,8 +129,8 @@ func DropCeremonies(userID string) error {
 func scanKeys(ctx context.Context, rdb *redis.Client, prefix string) ([]string, error) {
 	var keys []string
 	iter := rdb.Scan(ctx, constants.DefaultInitValue, prefix+constants.RedisMatchAll, constants.RedisScanCount).Iterator()
-	for iter.Next(ctx) {
-		keys = append(keys, iter.Val())
+	for key := range iter.Vals(ctx) {
+		keys = append(keys, key)
 	}
 	if err := iter.Err(); err != nil {
 		return nil, fmt.Errorf(string(constants.ErrFailedGetChallenge), err.Error())

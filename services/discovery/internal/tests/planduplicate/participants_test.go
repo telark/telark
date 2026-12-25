@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
@@ -55,10 +55,16 @@ func TestDuplicateKeepsKnownParticipantsAndTrimsTheName(t *testing.T) {
 			creates := stubExporter(t, source)
 			dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
 			notifier := &protection.ApprovalNotifier{ListUsers: func() ([]*userresource.User, error) { return c.users, c.listErr }}
-			svc := protection.NewService(
-				protpolicies.NewApplier(dyn, nil), resolveOnlyLiveApp, clients.NewProtectionPlanClient(), dyn, nil, nil,
-				nopLogger{}, notifier,
-			)
+			svc := protection.NewService(protection.ServiceDeps{
+				Applier:        protpolicies.NewApplier(dyn, nil),
+				ResolveApps:    resolveOnlyLiveApp,
+				Exporter:       clients.NewProtectionPlanClient(),
+				Dyn:            dyn,
+				ListNamespaces: nil,
+				Reports:        nil,
+				Logger:         nopLogger{},
+				Notifier:       notifier,
+			})
 
 			got, err := svc.Duplicate(context.Background(), requesterID, sourceID,
 				planseps.DuplicateProtectionPlanRequest{Name: strptr("  " + copyName + " ")})

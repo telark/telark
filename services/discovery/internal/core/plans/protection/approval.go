@@ -6,10 +6,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/plans"
-	globalshared "github.com/telark/telark/internal/data/shared"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/validation"
 )
@@ -23,7 +23,11 @@ var (
 
 // The gate must not be one the requester can lower: Production always requires approval, and a
 // client-sent mode weaker than the derived one counts only from an Owner.
-func ResolveApprovalMode(req *string, environmentRef string, callerOwner bool) string {
+// Single-admin mode has no second reviewer and no decide route, so a required approval could never be given.
+func ResolveApprovalMode(req *string, environmentRef string, callerOwner, singleAdmin bool) string {
+	if singleAdmin {
+		return plans.ApprovalModeAutomatic
+	}
 	derived := DerivedApprovalMode(environmentRef)
 	if derived == plans.ApprovalModeRequired || req == nil {
 		return derived
@@ -35,7 +39,7 @@ func ResolveApprovalMode(req *string, environmentRef string, callerOwner bool) s
 }
 
 func DerivedApprovalMode(environmentRef string) string {
-	if environmentRef == dataconstants.CategoryIDEnvProduction {
+	if environmentRef == apiconstants.CategoryIDEnvProduction {
 		return plans.ApprovalModeRequired
 	}
 	return plans.ApprovalModeAutomatic
@@ -128,8 +132,16 @@ func BuildApprovePatch(
 	now string,
 ) map[string]any {
 	patch := reactivateShape(targetPhase, plan.RenderedPolicies, approver, now)
+	keepRecording(patch, plan)
 	patch[FieldApproval] = decidedApproval(plan.Approval, plans.ApprovalStateApproved, approver, comment, now)
 	return patch
+}
+
+// A plan deployed without Kyverno is stored as recording, the health it reads until Kyverno is back.
+func keepRecording(patch map[string]any, plan *plans.ProtectionPlan) {
+	if plan.Health == plans.HealthRecordingOnly {
+		patch[FieldHealth] = plans.HealthRecordingOnly
+	}
 }
 
 func BuildRejectPatch(plan *plans.ProtectionPlan, approver, comment, now string) map[string]any {

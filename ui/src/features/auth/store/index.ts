@@ -5,12 +5,10 @@ export { clearPermissions } from './slices/permissionsSlice';
 
 export { default as authConfigReducer } from './slices/authConfigSlice';
 export {
-  fetchAuthConfigThunk,
   ensureAuthConfigThunk,
   selectAuthConfigState,
   selectSelfRegistrationEnabled,
   selectGoogleClientID,
-  setAuthConfig,
 } from './slices/authConfigSlice';
 
 export {
@@ -25,12 +23,7 @@ export {
   deletePasskeyThunk,
 } from './thunks/mutationThunks';
 
-export {
-  selectPasskeyState,
-  selectPasskeys,
-  selectPasskeyLoading,
-  selectPasskeyError,
-} from './selectors/passkeySelectors';
+export { selectPasskeys, selectPasskeyError } from './selectors/passkeySelectors';
 
 export {
   selectPermissionsState,

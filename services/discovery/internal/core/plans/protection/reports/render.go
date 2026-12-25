@@ -12,9 +12,9 @@ import (
 	texttemplate "text/template"
 	"time"
 
-	globalshared "github.com/telark/telark/internal/data/shared"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 

@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	restsnapshot "github.com/telark/telark/internal/rest/clients/snapshots"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	restsnapshot "github.com/telark/telark/internal/api/clients/snapshots"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	"github.com/telark/telark/services/exporter/internal/utils/artifact"
@@ -20,12 +20,12 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-var lg = constants.GetLogger(constants.PrefixMain)
+var lg = logger.GetLogger(constants.PrefixMain)
 
 func CreateSnapshot(w http.ResponseWriter, body map[string]any) {
 	snap, err := snaputil.ParseCreateSnapshotRequest(body)
 	if err != nil {
-		responseutils.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil, nil)
+		response.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil, nil)
 		return
 	}
 	namespaced, valid := validateCreateScope(w, snap)
@@ -39,7 +39,7 @@ func CreateSnapshot(w http.ResponseWriter, body map[string]any) {
 	}
 
 	if err := snaputil.WriteSnapshotJSON(path, snap.ID, body); err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -65,7 +65,7 @@ func CreateSnapshot(w http.ResponseWriter, body map[string]any) {
 			retErr))
 	}
 
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,
@@ -78,7 +78,7 @@ func CreateSnapshot(w http.ResponseWriter, body map[string]any) {
 func validateCreateScope(w http.ResponseWriter, snap *restsnapshot.CreateSnapshotPayload) (namespaced bool, ok bool) {
 	scopes := envmanager.GetSnapshotScopes()
 	if !envmanager.IsScopeValid(scopes, snap.Scope) {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -90,7 +90,7 @@ func validateCreateScope(w http.ResponseWriter, snap *restsnapshot.CreateSnapsho
 	}
 	namespaced = envmanager.IsScopeNamespaced(scopes, snap.Scope)
 	if namespaced && strings.TrimSpace(snap.Namespace) == constants.EmptyString {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusBadRequest,
 			response.OperationError,
@@ -107,7 +107,7 @@ func validateCreateScope(w http.ResponseWriter, snap *restsnapshot.CreateSnapsho
 func prepareSnapshotPath(w http.ResponseWriter, snap *restsnapshot.CreateSnapshotPayload, namespaced bool) (string, bool) {
 	dir := snaputil.BuildSnapshotDir(envmanager.GetSnapshotsPath(), snap.Scope, snap.ID, snap.Namespace, namespaced)
 	if err := os.MkdirAll(dir, constants.SnapshotDirPerm); err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -170,7 +170,7 @@ func ReadSnapshot(w http.ResponseWriter, id string, scope string, namespace stri
 		constants.FieldManifest:   manifest,
 	}
 
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,
@@ -220,7 +220,7 @@ func requireExplicitGeneration(w http.ResponseWriter, generation string) bool {
 	if strings.TrimSpace(generation) != constants.EmptyString {
 		return true
 	}
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusBadRequest,
 		response.OperationUnprocessed,
@@ -238,7 +238,7 @@ func ensureWithinSnapshotsBase(w http.ResponseWriter, id string, path string) bo
 		return true
 	}
 	lg.Error(fmt.Sprintf(string(constants.ErrSnapshotPathOutsideBaseContext), id, path, base))
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusBadRequest,
 		response.OperationUnprocessed,
@@ -255,7 +255,7 @@ func removeSnapshotFile(w http.ResponseWriter, id string, path string) bool {
 		return true
 	}
 	if errors.Is(err, os.ErrNotExist) {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusNotFound,
 			response.OperationNotFound,
@@ -266,7 +266,7 @@ func removeSnapshotFile(w http.ResponseWriter, id string, path string) bool {
 		return false
 	}
 	lg.Error(fmt.Sprintf(string(constants.ErrSnapshotDeleteContext), id, path, err))
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusInternalServerError,
 		response.OperationError,
@@ -278,7 +278,7 @@ func removeSnapshotFile(w http.ResponseWriter, id string, path string) bool {
 }
 
 func sendSnapshotDeleted(w http.ResponseWriter, id string, scope string, target *snaputil.SnapshotTarget) {
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,
@@ -337,7 +337,7 @@ func ReadSnapshotManifestWithAccept(
 	w.Header().Set(constants.HeaderContentType, constants.ContentTypeJSON)
 	w.Header().Set(
 		constants.HeaderContentDisposition,
-		snaputil.ContentDispositionFilename(id, target.Generation, constants.SnapshotRollbackFilenameSuffix),
+		snaputil.ContentDispositionFilename(id, target.Generation, constants.SnapshotFilenameSuffix),
 	)
 	w.WriteHeader(http.StatusOK)
 
@@ -377,7 +377,7 @@ func writeYAMLManifest(w http.ResponseWriter, id string, generation int, items [
 	w.Header().Set(constants.HeaderContentType, "application/yaml")
 	w.Header().Set(
 		constants.HeaderContentDisposition,
-		snaputil.ContentDispositionFilename(id, generation, constants.SnapshotRollbackYAMLFilenameSuffix),
+		snaputil.ContentDispositionFilename(id, generation, constants.SnapshotYAMLFilenameSuffix),
 	)
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(buf.Bytes()); err != nil {
@@ -398,11 +398,11 @@ func readSnapshotData(w http.ResponseWriter, id string, path string) (map[string
 	data, err := snaputil.LoadSnapshotData(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			responseutils.LogAndSendResponse(w, http.StatusNotFound, response.OperationNotFound, string(constants.ErrSnapshotNotFound), nil, nil)
+			response.LogAndSendResponse(w, http.StatusNotFound, response.OperationNotFound, string(constants.ErrSnapshotNotFound), nil, nil)
 			return nil, false
 		}
 		lg.Error(fmt.Sprintf(string(constants.ErrSnapshotReadContext), id, path, err))
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -460,7 +460,7 @@ func readSnapshotDataForManifest(w http.ResponseWriter, id string, scope string,
 }
 
 func sendManifestError(w http.ResponseWriter, status int, operation string, message string, err error) {
-	responseutils.LogAndSendResponse(w, status, response.OperationStatus(operation), message, nil, err)
+	response.LogAndSendResponse(w, status, response.OperationStatus(operation), message, nil, err)
 }
 
 func handleSnapshotResolveError(
@@ -472,7 +472,7 @@ func handleSnapshotResolveError(
 	err error,
 ) {
 	if errors.Is(err, snaputil.ErrLatestNotFound) {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusNotFound,
 			response.OperationNotFound,
@@ -482,7 +482,7 @@ func handleSnapshotResolveError(
 		)
 		return
 	}
-	responseutils.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil, nil)
+	response.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil, nil)
 }
 
 func handleManifestResolveError(
@@ -533,7 +533,7 @@ func ReadSnapshotInfos(w http.ResponseWriter) {
 		constants.FieldPVCName:        envmanager.GetSnapshotsPVCName(),
 		constants.FieldPVCNamespace:   envmanager.GetSnapshotsPVCNamespace(),
 	}
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

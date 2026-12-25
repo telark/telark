@@ -1,7 +1,5 @@
-// The one definition every interactive control sizes from: antd buttons, inputs,
-// selects and pickers via the tokens in App.tsx, and the app's own unstyled
-// buttons via TOOLBAR_CONTROL. Border stays surface-aware (dark page vs white
-// panel) in antd.css, so it is not part of this shared box style.
+// Every control sizes from these: antd via the App.tsx tokens, our buttons via TOOLBAR_CONTROL.
+// Borders stay surface-aware in antd.css.
 export const CONTROL_HEIGHT = 30;
 export const CONTROL_RADIUS = 8;
 export const CONTROL_FONT_SIZE = 14;
@@ -23,6 +21,9 @@ export const ROW_ICON_BUTTON_SIZE = 28;
 
 // Keyboard focus ring for the list row action buttons, which reset every style inline (index.css).
 export const ROW_ACTION_CLASS = 'tk-row-action';
+
+// An icon-only Segmented outlined like the page's Selects (antd.css).
+export const VIEW_SWITCH_CLASS = 'tk-view-switch';
 
 // A Tooltip opens on hover alone by default, so a keyboard user who focuses its trigger sees nothing.
 export const KEYBOARD_TOOLTIP_TRIGGER: ('hover' | 'focus')[] = ['hover', 'focus'];

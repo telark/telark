@@ -28,7 +28,6 @@ body:
         - exporter
         - discovery
         - auth
-        - notifier
         - analyzer
         - CLI
         - ui

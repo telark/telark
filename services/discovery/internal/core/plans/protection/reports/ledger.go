@@ -11,9 +11,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/telark/telark/internal/data/plans"
-	globalshared "github.com/telark/telark/internal/data/shared"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/applications"

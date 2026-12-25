@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -28,12 +28,9 @@ func expectForbidden(t *testing.T, w *httptest.ResponseRecorder, allowed bool, w
 	}
 }
 
-// The escalation seen live: a rollback-denied user forged spec.rollbacks and
-// the controller executed it.
 func TestGuardApplicationPatchSessionLimitedToUserFields(t *testing.T) {
 	owner := levels(roledata.ScopeApplications, roledata.PermissionLevelOwner)
 	forged := map[string]map[string]any{
-		"rollbacks": {constants.FieldRollbacks: []any{map[string]any{"status": "pending"}}},
 		"name":      {constants.FieldName: "renamed"},
 		"health":    {"health": map[string]any{"status": "healthy"}},
 		"snapshots": {constants.FieldSnapshots: []any{}},
@@ -55,7 +52,7 @@ func TestGuardApplicationPatchSessionLimitedToUserFields(t *testing.T) {
 	if !authz.GuardApplicationPatch(w, requestAs(owner), wrapped, edit) {
 		t.Fatalf("UI edit denied: %d %s", w.Code, w.Body.String())
 	}
-	if !authz.GuardApplicationPatch(w, requestAs(internalIdentity), forged["rollbacks"], forged["rollbacks"]) {
+	if !authz.GuardApplicationPatch(w, requestAs(internalIdentity), forged["snapshots"], forged["snapshots"]) {
 		t.Fatal("internal caller denied")
 	}
 }

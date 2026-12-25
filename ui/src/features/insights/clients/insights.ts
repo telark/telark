@@ -1,6 +1,7 @@
 import { Client, analyzerApiClient, discoveryApiClient } from '../../../api';
 import { Endpoints, HTTP_HEADERS, HTTP_STATUS } from '../../../constants';
-import { CLUSTER_INSIGHTS } from '../constants/insights';
+import { CLUSTER_INSIGHTS, INSIGHT_ERROR_CODES } from '../constants/insights';
+import type { ExtendedAxiosError } from '../../../api/client/normalize';
 import type { ResourceDetailsResponse } from '../../../interfaces/http';
 import type {
   AnalyzeResponse,
@@ -53,6 +54,17 @@ export const fetchAnalyzerRuntime = async (): Promise<AnalyzerRuntime> => {
     method,
   });
   return res.data;
+};
+
+// The gateway's answer when the analyzer isn't installed, apart from a plain 502 or 504 (installed
+// but down).
+export const isAnalyzerNotInstalled = (error: unknown): boolean => {
+  const response = (error as ExtendedAxiosError | null)?.response;
+  return (
+    response?.status === HTTP_STATUS.SERVICE_UNAVAILABLE &&
+    (response.data as { error?: string } | undefined)?.error ===
+      INSIGHT_ERROR_CODES.ANALYZER_NOT_INSTALLED
+  );
 };
 
 export const fetchAnalyzerModels = async (): Promise<AnalyzerModels> => {

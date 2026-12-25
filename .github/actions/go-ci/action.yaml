@@ -36,37 +36,27 @@ runs:
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: ${{ inputs.working-directory }}/go.mod
-        # Explicit cache below (with restore-keys) instead of setup-go's
-        # exact-match cache, so a changed go.sum still reuses the prior build.
+        # The cache below has restore-keys, which setup-go's lacks.
         cache: false
 
-    # restore/save split, not plain actions/cache: its post step is skipped when
-    # the job fails, so a run that times out never seeds the cache and the next
-    # run is cold again. The explicit save below runs with if: always().
+    # Not actions/cache, whose save is skipped when the job fails.
     - name: Restore Go build and module cache
       id: go-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        # ~/.cache/golangci-lint is left to golangci-lint-action's own cache.
         path: |
           ~/.cache/go-build
           ~/go/pkg/mod
-        # Keyed on all that changes what Go builds (toolchain, deps, test flags): an exact hit on a stale
-        # cache rebuilds everything and skips the save, so every run stayed cold after a Go bump.
-        key: ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-${{ inputs.cache-key }}-${{ hashFiles(format('{0}/go.sum', inputs.working-directory), '.golangci.yml', '.github/scripts/go-ci-test.sh') }}
+        # Holds all that changes what Go builds: an exact hit is never saved again.
+        key: ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-${{ inputs.cache-key }}-${{ hashFiles(format('{0}/go.sum', inputs.working-directory), '.golangci.yml', '.github/scripts/ci/go-test.sh') }}
         restore-keys: |
           ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-${{ inputs.cache-key }}-
 
-    # A restore-keys hit carries every stale build forward, so the cache only ever
-    # grew (discovery 0.9 -> 2.4 GB). Backdate every entry: go re-stamps the ones it
-    # reads, and the trim before save drops the rest.
+    # Go re-stamps the entries it reads, and the trim below drops the rest.
     - name: Backdate restored build cache
       if: ${{ steps.go-cache.outputs.cache-matched-key != '' }}
       shell: bash
       run: find ~/.cache/go-build -type f -exec touch -m -d 2000-01-01 {} +
-
-    # No separate `go build ./...`: both Test (`go test ./...`) and Lint compile
-    # every package, so a standalone build step is a third redundant compile.
 
     - name: Test
       if: ${{ inputs.test == 'true' }}
@@ -75,17 +65,14 @@ runs:
       env:
         COVERAGE_THRESHOLD: ${{ inputs.coverage-threshold }}
         PACKAGES: ${{ inputs.packages }}
-        # action_path is absolute, so this still resolves from working-directory.
-        # .github/actions/<name> -> up two -> .github -> scripts.
-        SCRIPT_DIR: ${{ github.action_path }}/../../scripts
-      run: bash "$SCRIPT_DIR/go-ci-test.sh"
+        SCRIPT_DIR: ${{ github.action_path }}/../../scripts/ci
+      run: bash "$SCRIPT_DIR/go-test.sh"
 
     - name: Lint
       if: ${{ inputs.lint == 'true' }}
-      uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
       with:
-        # Pinned, not `latest`: a linter release can add rules overnight and
-        # break an unrelated PR. Bump deliberately, after running it locally.
+        # Pinned: a new linter release can break unrelated PRs.
         version: v2.14.0
         working-directory: ${{ inputs.working-directory }}
         args: --config=${{ github.workspace }}/${{ inputs.config-file }} ${{ inputs.packages }}

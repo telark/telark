@@ -37,6 +37,8 @@ export const STATUS_COLORS = {
     healthy: SUCCESS,
     drifted: WARNING,
     degraded: WARNING,
+    // No policy engine: the plan records but cannot enforce, which is informational, not a fault.
+    recording_only: NEUTRAL,
   },
   // An audit plan only records what it would refuse, so it stays neutral: red is a refusal.
   PLAN_MODE: {
@@ -82,14 +84,6 @@ export const STATUS_COLORS = {
     upcoming: TEXT_MUTED,
     // Neutral, like auditing: the warning icon alone marks it (user, 2026-10-22).
     none: TEXT_SECONDARY,
-  },
-  ROLLBACK: {
-    success: SUCCESS,
-    failed: DANGER,
-    inProgress: NEUTRAL,
-    pending: WARNING,
-    aborted: undefined,
-    unknown: undefined,
   },
   SNAPSHOT_DIFF: {
     add: SUCCESS,

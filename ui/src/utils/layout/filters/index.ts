@@ -25,10 +25,7 @@ const dateRangeChip = (key: string, range: DateRangeFilter): FilterChip => {
   return { key, value: label, label };
 };
 
-/**
- * One chip per applied value. `defaults` names the value each single-choice
- * filter starts at (e.g. an "all" option), which is not worth a chip.
- */
+/** One chip per applied value, except a single-choice filter's `defaults` value. */
 export const buildFilterChips = (
   filters: Record<string, unknown>,
   defaults: Record<string, unknown> = {},

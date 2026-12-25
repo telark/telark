@@ -7,11 +7,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/finalizers"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/finalizers"
+	"github.com/telark/telark/internal/api/response"
 	kubeshared "github.com/telark/telark/internal/kcore/shared"
-	"github.com/telark/telark/internal/rest/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/exporters/application"
@@ -28,7 +27,7 @@ import (
 const (
 	verbGet          = "get"
 	verbDelete       = "delete"
-	cleanupUsersPath = "/api/v1/cleanup/" + finalizers.ResourceTypeUsers
+	cleanupUsersPath = "/api/v1/cleanup/" + v1alpha1.PluralUsers
 	finalizerSuffix  = "/finalizer"
 	finalizerBody    = `{"name":"` + finalizers.UserCleanup + `"}`
 
@@ -60,7 +59,7 @@ func expectMessage(t *testing.T, name string, w *httptest.ResponseRecorder, stat
 	}
 }
 
-func specless(md base.Metadata, name string) seed {
+func specless(md v1alpha1.Metadata, name string) seed {
 	obj := object(md, name, nil, nil)
 	delete(obj.Object, keySpec)
 	return crSeed(md, obj)

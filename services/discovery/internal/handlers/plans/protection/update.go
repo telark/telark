@@ -4,10 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/telark/telark/internal/data/messages"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/update"
@@ -48,7 +47,7 @@ func Update(w http.ResponseWriter, r *http.Request) {
 		respondDomainError(w, err)
 		return
 	}
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,
@@ -74,5 +73,6 @@ func buildUpdateDeps(svc *protection.Service) update.Deps {
 		Activate:        svc.Activate,
 		CaptureRun:      svc.Reports().CaptureAsync,
 		Checkpoint:      svc.Reports().Checkpoint,
+		SingleAdmin:     svc.SingleAdmin(),
 	}
 }

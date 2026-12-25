@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	userdata "github.com/telark/telark/internal/data/resources/user"
-	"github.com/telark/telark/internal/rest/base"
+	"github.com/telark/telark/internal/api/base"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"

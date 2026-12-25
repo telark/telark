@@ -17,7 +17,6 @@ import type { AppDispatch } from '../../../../store';
 import { ApplicationCard, ApplicationsToolbar, DiscoveryStatusBar } from '../../components';
 import ApplicationResetModal from '../../components/reset/ApplicationResetModal';
 import { resetApplicationThunk } from '../../store';
-import { forceSyncApplication } from '../../utils/management/sync';
 import { loadApplicationsSilent } from '../../utils/management/state';
 import { APPLICATIONS_UI } from '../../constants';
 import { DataViewError, PageContainer } from '../../../../components/shared';
@@ -49,7 +48,6 @@ interface ApplicationsSuccessProps {
   onToggleSelect: (name: string, checked: boolean) => void;
   onToggleSelectAllPage: (checked: boolean) => void;
   allPageSelected: boolean;
-  anySelectedSyncing: boolean;
   onClearSelection: () => void;
   healthQuickFilter: 'all' | 'healthy' | 'degraded' | 'unhealthy' | 'unknown';
   healthCounts: Record<ApplicationHealthQuickFilter, number>;
@@ -80,7 +78,6 @@ const ApplicationsSuccess: React.FC<ApplicationsSuccessProps> = memo(
     onToggleSelect,
     onToggleSelectAllPage,
     allPageSelected,
-    anySelectedSyncing,
     onClearSelection,
     healthQuickFilter,
     healthCounts,
@@ -136,12 +133,6 @@ const ApplicationsSuccess: React.FC<ApplicationsSuccessProps> = memo(
       gridColumns,
       selectedSet,
     ]);
-
-    const handleBulkForceSync = React.useCallback(async () => {
-      const errors = await Promise.all(selectedNames.map((name) => forceSyncApplication(name)));
-      const firstError = errors.find(Boolean);
-      if (firstError) message.error(firstError);
-    }, [message, selectedNames]);
 
     const handleConfirmBulkReset = React.useCallback(async () => {
       setBulkResetLoading(true);
@@ -233,9 +224,7 @@ const ApplicationsSuccess: React.FC<ApplicationsSuccessProps> = memo(
           pageCount={applications.length}
           allPageSelected={allPageSelected}
           onToggleSelectAllPage={onToggleSelectAllPage}
-          onBulkForceSync={handleBulkForceSync}
           onBulkReset={() => setBulkResetOpen(true)}
-          bulkForceSyncDisabled={anySelectedSyncing}
           healthQuickFilter={healthQuickFilter}
           healthCounts={healthCounts}
           onHealthQuickFilterChange={onHealthQuickFilterChange}

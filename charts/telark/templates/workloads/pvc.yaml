@@ -1,11 +1,9 @@
-{{- $service := "exporter" -}}
-{{- $values := include "telark.modeValues" $ | fromYaml -}}
-{{- $serviceConfig := index $values.services $service -}}
-{{- if and $serviceConfig.enabled $values.app.persistence.enabled }}
-{{- $storage := include "telark.exporterStorage" $ | fromYaml }}
-{{- range $storage.claims }}
-{{- /* A moving claim's old claim stays in this manifest once, so it carries keep before Helm drops it. */}}
-{{- range compact (list .from .) }}
+{{- $values := include "telark.values" $ | fromYaml -}}
+{{- $exporter := $values.services.exporter -}}
+{{- if and $exporter.enabled $values.app.persistence.enabled }}
+{{- $claim := include "telark.exporterStorage" $ | fromYaml }}
+{{- /* The claim the data leaves stays in this manifest once, so it carries keep before Helm drops it. */}}
+{{- range compact (list $claim.from $claim) }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -14,19 +12,18 @@ metadata:
   namespace: {{ $values.app.namespace }}
   labels:
     {{- include "telark.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: {{ $serviceConfig.name }}
+    app.kubernetes.io/component: {{ $exporter.name }}
   annotations:
-    # Snapshots and reports outlive the release, like the Redis, NATS and Ollama volumes.
+    # Snapshots and reports outlive the release, like the Valkey and Ollama volumes.
     helm.sh/resource-policy: keep
 spec:
   accessModes:
     {{- toYaml .accessModes | nindent 4 }}
   resources:
     requests:
-      storage: {{ .size }}
+      storage: {{ .size | quote }}
   {{- if hasKey . "storageClassName" }}
   storageClassName: {{ .storageClassName | quote }}
   {{- end }}
-{{- end }}
 {{- end }}
 {{- end }}

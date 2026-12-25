@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -30,7 +30,7 @@ func GetTelarkConfig() (*unstructured.Unstructured, bool) {
 	if !TelarkConfigSynced() {
 		return nil, false
 	}
-	key := fmt.Sprintf(constants.InformerKeyFormat, metadata.TelarkConfigMetadata.Namespace, constants.TelarkConfigResourceName)
+	key := fmt.Sprintf(constants.InformerKeyFormat, metadata.TelarkConfigMetadata.Namespace, metadata.TelarkConfigSingleton)
 	obj, exists, err := telarkConfig.Load().Store.GetByKey(key)
 	if err != nil || !exists {
 		return nil, false

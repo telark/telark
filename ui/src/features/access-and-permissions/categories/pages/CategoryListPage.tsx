@@ -24,10 +24,16 @@ const EMPTY_ICON = (
 interface CategoryListPageProps {
   scope: CategoryScope;
   scopeLabel: string;
+  subtitle: string;
   tabs: React.ReactNode;
 }
 
-const CategoryListPage: React.FC<CategoryListPageProps> = ({ scope, scopeLabel, tabs }) => {
+const CategoryListPage: React.FC<CategoryListPageProps> = ({
+  scope,
+  scopeLabel,
+  subtitle,
+  tabs,
+}) => {
   const L = labelsFor(scope);
 
   const [addPanelOpen, setAddPanelOpen] = useState(false);
@@ -63,7 +69,7 @@ const CategoryListPage: React.FC<CategoryListPageProps> = ({ scope, scopeLabel, 
   const config: PageLayoutConfig<Category> = useMemo(
     () => ({
       title: MENU_LABELS.CATEGORIES,
-      subtitle: CC.PAGE.SUBTITLE,
+      subtitle,
       tabs,
       listToolbar: {
         totalCount: sortedCategories.length,
@@ -118,6 +124,7 @@ const CategoryListPage: React.FC<CategoryListPageProps> = ({ scope, scopeLabel, 
     }),
     [
       L,
+      subtitle,
       tabs,
       scope,
       scopeLabel,

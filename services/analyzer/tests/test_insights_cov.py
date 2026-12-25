@@ -1,23 +1,21 @@
 """Checks for the insight store's Redis calls: the document, inflight, cooldowns, job ACKs.
-
-Discovery reads the same document key, so the key format, the TTL and the legacy
-rule must match the Go side (insights.DocumentKey, discovery cache.go).
-
-Run: python -m pytest tests/test_insights_cov.py
-"""
+The key format and the TTL must match the Go side (insights.DocumentKey, discovery cache.go)."""
 
 import asyncio
 import json
-import os
-import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from analysis.insights import InsightStore  # noqa: E402
-from core.config import ANALYZER_AUTO_COOLDOWN_SEC, ANALYZER_MANUAL_COOLDOWN_SEC  # noqa: E402
-from core.constants import CONSUMER_GROUP, DOCUMENT_TTL_S, INFLIGHT_TTL_S, RUN_STATUS_DONE, STREAM_JOBS  # noqa: E402
-from core.models import AppInsights, Insight, LastRun  # noqa: E402
-from fakes import FakeRedis  # noqa: E402
+from analysis.insights import InsightStore
+from core.constants import (
+    ANALYZER_AUTO_COOLDOWN_SEC,
+    ANALYZER_MANUAL_COOLDOWN_SEC,
+    CONSUMER_GROUP,
+    DOCUMENT_TTL_S,
+    INFLIGHT_TTL_S,
+    RUN_STATUS_DONE,
+    STREAM_JOBS,
+)
+from core.models import AppInsights, Insight, LastRun
+from fakes import FakeRedis
 
 KEY = "analyzer:shop:api"
 
@@ -118,7 +116,8 @@ def test_rebuilt_document_version_never_goes_back(monkeypatch):
         assert rebuilt.version == 1_790_000_000_001 > before
         # An unchanged read of a missing document writes nothing.
         await store.delete("shop", "api")
-        assert (await store.update("shop", "api", lambda d: False))[1] is False and KEY not in fake.store
+        assert (await store.update("shop", "api", lambda d: False))[1] is False
+        assert KEY not in fake.store
 
     asyncio.run(go())
 
@@ -209,7 +208,8 @@ def test_put_updates_index_and_delete_removes(monkeypatch):
     monkeypatch.setattr(fake, "delete", delete)
     monkeypatch.setattr(fake, "zrem", zrem)
     asyncio.run(store.delete("shop", "api"))
-    assert KEY not in fake.store and fake.zsets["analyzer:index"] == {}
+    assert KEY not in fake.store
+    assert fake.zsets["analyzer:index"] == {}
     # Removal: the document first, then the member (a reader never follows a member to a missing document it
     # would cache as current).
     assert calls == ["set", "zadd", "del", "zrem"]

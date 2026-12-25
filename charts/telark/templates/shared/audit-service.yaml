@@ -1,0 +1,26 @@
+{{- if and .Values.services.exporter.enabled (eq (include "telark.auditIngestEnabled" .) "true") }}
+{{- $service := .Values.features.releases.audit.ingest.service -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "telark.fullname" . }}-exporter-audit
+  namespace: {{ .Values.app.namespace }}
+  labels:
+    {{- include "telark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ .Values.services.exporter.name }}
+spec:
+  selector:
+    {{- include "telark.selectorLabels" (dict "root" . "component" .Values.services.exporter.name) | nindent 4 }}
+  type: {{ $service.type }}
+  {{- with $service.clusterIP }}
+  clusterIP: {{ . | quote }}
+  {{- end }}
+  ports:
+    - name: audit
+      port: 8444
+      protocol: TCP
+      targetPort: audit
+      {{- if and (eq $service.type "NodePort") $service.nodePort }}
+      nodePort: {{ $service.nodePort }}
+      {{- end }}
+{{- end }}

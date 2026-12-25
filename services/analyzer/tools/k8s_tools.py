@@ -1,8 +1,5 @@
-"""Tools answered from the in-cluster API: GET only, with the pod's service-account token.
-
-The per-run caps bound traffic to 16 GETs per run (3 x 2 + 2 x 5), one run at a
-time, so there is no client-side rate limiter.
-"""
+"""Tools answered from the in-cluster API: GET only, with the pod's service-account token. Per-run caps bound traffic
+to 16 GETs per run (3 x 2 + 2 x 5), one run at a time, so there is no client-side rate limiter."""
 
 from __future__ import annotations
 
@@ -126,22 +123,30 @@ def _public(pod: dict) -> dict:
     return {k: v for k, v in pod.items() if k not in _PRIVATE_POD_KEYS}
 
 
-async def get_workload_status(run: Run, args: WorkloadArgs, k8s: K8s) -> tuple[dict, str]:
-    key = run.bind(SUBJECT_TEMPLATE.format(kind=args.kind, name=args.name), args.namespace)
+async def _read_workload(run: Run, key: tuple[str, str], k8s: K8s) -> dict:
     kind, name, namespace = run.workloads[key]
     resource = WORKLOAD_KINDS[kind][1]
     try:
-        obj = await k8s.get(K8S_WORKLOAD_PATH.format(namespace=namespace, resource=resource, name=name))
+        return await k8s.get(K8S_WORKLOAD_PATH.format(namespace=namespace, resource=resource, name=name))
     except K8sError as e:
         if e.status == httpx.codes.NOT_FOUND:
             run.gone.add(key)
         raise
-    spec, status = obj.get("spec") or {}, obj.get("status") or {}
+
+
+def _replica_counts(kind: str, spec: dict, status: dict) -> tuple[int, int, int]:
     if kind == WORKLOAD_DAEMONSET:
-        counts = (status.get("desiredNumberScheduled", 0), status.get("updatedNumberScheduled", 0),
-                  status.get("numberReady", 0))
-    else:
-        counts = (spec.get("replicas", 0), status.get("updatedReplicas", 0), status.get("readyReplicas", 0))
+        return (status.get("desiredNumberScheduled", 0), status.get("updatedNumberScheduled", 0),
+                status.get("numberReady", 0))
+    return spec.get("replicas", 0), status.get("updatedReplicas", 0), status.get("readyReplicas", 0)
+
+
+async def get_workload_status(run: Run, args: WorkloadArgs, k8s: K8s) -> tuple[dict, str]:
+    key = run.bind(SUBJECT_TEMPLATE.format(kind=args.kind, name=args.name), args.namespace)
+    kind, name, namespace = run.workloads[key]
+    obj = await _read_workload(run, key, k8s)
+    spec, status = obj.get("spec") or {}, obj.get("status") or {}
+    counts = _replica_counts(kind, spec, status)
 
     labels = (spec.get("selector") or {}).get("matchLabels") or {}
     items: list[dict] = []
@@ -202,12 +207,22 @@ def owned_event(event: dict, namespace: str, matchers: list[tuple[str, re.Patter
     return event.get(KEY_NAMESPACE) == namespace and any(kind == k and pattern.match(name) for k, pattern in matchers)
 
 
+def _recovered(pod: dict, event: dict, now: datetime) -> bool:
+    pod_status = pod.get("status") or {}
+    ready = next((c for c in pod_status.get("conditions") or [] if c.get("type") == CONDITION_READY), {})
+    # Both sides are RFC3339 UTC timestamps of the same width: string order is time order.
+    if not (ready.get("status") == CONDITION_TRUE and event["last"] < (ready.get("lastTransitionTime") or "")):
+        return False
+    started = [_parse(((c.get("state") or {}).get("running") or {}).get("startedAt"))
+               for c in pod_status.get("containerStatuses") or [] if c.get("restartCount")]
+    return not any(s and (now - s).total_seconds() < RECOVERED_MIN_UPTIME_S for s in started)
+
+
+# RECOVERED_MIN_UPTIME_S exists because a crash loop's container is Ready for the seconds it runs between two
+# back-offs.
 def stale_pod_event(status: dict | None, items: list[dict] | None, event: dict, now: datetime) -> bool:
-    """A pod event that is history rather than a symptom. Whatever the workload's readiness: any event whose pod no
-    longer exists (a replaced pod's leftover, for example the BackOff of the pod a fix or a re-break rolled away),
-    and a FailedScheduling event whose pod has a node since. For a fully ready workload, also an event whose pod
-    became Ready after the event last occurred (a start-up blip) and no restarted container of it is younger than
-    RECOVERED_MIN_UPTIME_S (a crash loop's container is Ready for the seconds it runs between two back-offs)."""
+    """History, not a symptom: a pod event whose pod is gone, or FailedScheduling once it has a node. On a fully ready
+    workload also one its pod became Ready after, unless a restarted container began within RECOVERED_MIN_UPTIME_S."""
     if status is None or items is None:
         return False
     kind, _, name = event["object"].partition(SUBJECT_SEPARATOR)
@@ -220,14 +235,7 @@ def stale_pod_event(status: dict | None, items: list[dict] | None, event: dict, 
         return bool((pod.get("spec") or {}).get("nodeName"))
     if status["ready"] < status["desired"]:
         return False
-    pod_status = pod.get("status") or {}
-    ready = next((c for c in pod_status.get("conditions") or [] if c.get("type") == CONDITION_READY), {})
-    # Both sides are RFC3339 UTC timestamps of the same width: string order is time order.
-    if not (ready.get("status") == CONDITION_TRUE and event["last"] < (ready.get("lastTransitionTime") or "")):
-        return False
-    started = [_parse(((c.get("state") or {}).get("running") or {}).get("startedAt"))
-               for c in pod_status.get("containerStatuses") or [] if c.get("restartCount")]
-    return not any(s and (now - s).total_seconds() < RECOVERED_MIN_UPTIME_S for s in started)
+    return _recovered(pod, event, now)
 
 
 def _matchers(run: Run, namespace: str) -> list[tuple[str, re.Pattern]]:
@@ -248,6 +256,31 @@ def _last_seen(event: dict) -> datetime | None:
     return max((s for s in seen if s), default=None)
 
 
+def _merge_event(merged: dict[tuple, dict], event: dict, namespace: str, matchers: list[tuple[str, re.Pattern]],
+                 since: datetime) -> None:
+    obj = event.get("involvedObject") or {}
+    kind, name = obj.get("kind"), obj.get("name") or ""
+    if not any(kind == k and pattern.match(name) for k, pattern in matchers):
+        return
+    last = _last_seen(event)
+    if last is None or last < since:
+        return
+    first = _parse(event.get("firstTimestamp") or event.get("eventTime")) or last
+    count = event.get("count") or (event.get("series") or {}).get("count") or 1
+    message = event.get("message") or ""
+    key = (event.get("reason"), SUBJECT_TEMPLATE.format(kind=kind, name=name), message[:EVENT_DEDUPE_CHARS],
+           namespace)
+    if key in merged:
+        seen = merged[key]
+        seen["count"] += count
+        seen["first"] = min(seen["first"], first)
+        seen["last"] = max(seen["last"], last)
+        return
+    merged[key] = {"reason": key[0], "object": key[1], "message": message[:EVENT_MESSAGE_MAX],
+                   "count": count, "first": first, "last": last, KEY_FULL_MESSAGE: message,
+                   KEY_NAMESPACE: namespace}
+
+
 async def get_recent_events(run: Run, args: EventsArgs, k8s: K8s) -> tuple[dict, str]:
     namespaces = [args.namespace] if args.namespace else app_namespaces(run)[:EVENT_NAMESPACES_MAX]
     since = datetime.now(UTC) - timedelta(minutes=args.sinceMinutes)
@@ -260,27 +293,7 @@ async def get_recent_events(run: Run, args: EventsArgs, k8s: K8s) -> tuple[dict,
         matchers = _matchers(run, namespace)
         body = await k8s.get(K8S_EVENTS_PATH.format(namespace=namespace), params)
         for event in body.get("items") or []:
-            obj = event.get("involvedObject") or {}
-            kind, name = obj.get("kind"), obj.get("name") or ""
-            if not any(kind == k and pattern.match(name) for k, pattern in matchers):
-                continue
-            last = _last_seen(event)
-            if last is None or last < since:
-                continue
-            first = _parse(event.get("firstTimestamp") or event.get("eventTime")) or last
-            count = event.get("count") or (event.get("series") or {}).get("count") or 1
-            message = event.get("message") or ""
-            key = (event.get("reason"), SUBJECT_TEMPLATE.format(kind=kind, name=name), message[:EVENT_DEDUPE_CHARS],
-                   namespace)
-            if key in merged:
-                seen = merged[key]
-                seen["count"] += count
-                seen["first"] = min(seen["first"], first)
-                seen["last"] = max(seen["last"], last)
-                continue
-            merged[key] = {"reason": key[0], "object": key[1], "message": message[:EVENT_MESSAGE_MAX],
-                           "count": count, "first": first, "last": last, KEY_FULL_MESSAGE: message,
-                           KEY_NAMESPACE: namespace}
+            _merge_event(merged, event, namespace, matchers, since)
 
     events = sorted(merged.values(), key=lambda e: e["last"], reverse=True)[:EVENTS_KEEP_MAX]
     for event in events:

@@ -1,7 +1,7 @@
 package metrics
 
 import (
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/changes"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/utils"

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/resources/authrequest"
+	"github.com/telark/telark/internal/api/resources/authrequest"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	dynamicfake "k8s.io/client-go/dynamic/fake"

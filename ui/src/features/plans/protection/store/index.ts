@@ -16,5 +16,6 @@ export {
   selectProtectionPlansLoaded,
   selectProtectionPlansError,
   selectProtectionPlanTemplates,
+  selectPlanEnforcementAvailable,
   selectProtectionPlanTemplatesLoading,
 } from './selectors/protectionPlansSelectors';

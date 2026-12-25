@@ -10,12 +10,12 @@ import (
 	"strings"
 
 	"github.com/redis/go-redis/v9"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	insightsdata "github.com/telark/telark/internal/data/insights"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	insightsdata "github.com/telark/telark/internal/api/insights"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/response"
 	kcorek8s "github.com/telark/telark/internal/kcore/k8sclient"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -32,14 +32,14 @@ func ResetApplication(w http.ResponseWriter, r *http.Request) {
 	}
 	name = strings.TrimSpace(name)
 	if name == constants.EmptyString {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w, http.StatusBadRequest, response.OperationError, string(constants.ErrAppNameRequired), nil, nil,
 		)
 		return
 	}
 
 	if app, getErr := clients.NewExporterClient().GetApplicationByNameFresh(name); getErr != nil || app == nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w, http.StatusNotFound, response.OperationNotFound, string(constants.MsgApplicationNotFound), nil, getErr,
 		)
 		return
@@ -60,7 +60,7 @@ func ResetApplication(w http.ResponseWriter, r *http.Request) {
 
 	if err := RunReset(ctx, rdb, name); err != nil {
 		clearResetCooldown(ctx, rdb, name)
-		responseutils.LogAndSendResponse(w, http.StatusBadGateway, response.OperationError, err.Error(), nil, err)
+		response.LogAndSendResponse(w, http.StatusBadGateway, response.OperationError, err.Error(), nil, err)
 		return
 	}
 	sendResetResponse(w, name)
@@ -69,7 +69,7 @@ func ResetApplication(w http.ResponseWriter, r *http.Request) {
 // Loop-guard and leader-forward are NOT performed here — callers (HTTP handler / detector loop)
 // own that gating. Safe to call from any leader-side context.
 func RunReset(ctx context.Context, rdb *redis.Client, name string) error {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	lg.Info(fmt.Sprintf(string(constants.LogAppResetStarted), name))
 	if rdb != nil {
 		deleteRedisByPatterns(ctx, rdb, name)
@@ -98,10 +98,10 @@ func forwardResetToLeaderIfNeeded(ctx context.Context, rdb *redis.Client, w http
 	if leaderID == constants.EmptyString || leaderID == replicaID {
 		return false
 	}
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	lg.Info(fmt.Sprintf(string(constants.LogAppResetForwarding), name, leaderID))
 	if err := proxyResetRequestToLeader(ctx, rdb, w, r, name, leaderID); err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w, http.StatusBadGateway, response.OperationError, err.Error(), nil, err,
 		)
 	}
@@ -171,7 +171,7 @@ func BuildLeaderResetRequest(ctx context.Context, r *http.Request, targetURL str
 		return nil, err
 	}
 	if token := restshared.ServiceToken(); token != constants.EmptyString {
-		req.Header.Set(dataconstants.HeaderServiceToken, token)
+		req.Header.Set(apiconstants.HeaderServiceToken, token)
 	}
 	if identity, ok := xauthz.FromContext(r.Context()); ok && identity.UserID != constants.EmptyString {
 		req.Header.Set(constants.HeaderUserID, identity.UserID)
@@ -202,7 +202,7 @@ func shouldSkipReset(ctx context.Context, rdb *redis.Client, name string) bool {
 		return false
 	}
 	if count == constants.ResetLoopGuardLogAt {
-		lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+		lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 		lg.Error(fmt.Sprintf(string(constants.LogAppResetLoopGuard), count, name))
 	}
 	return true
@@ -219,7 +219,7 @@ func clearResetCooldown(ctx context.Context, rdb *redis.Client, name string) {
 }
 
 func sendResetResponse(w http.ResponseWriter, name string) {
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,
@@ -232,7 +232,6 @@ func sendResetResponse(w http.ResponseWriter, name string) {
 func deleteRedisByPatterns(ctx context.Context, rdb *redis.Client, appName string) {
 	// Exact keys or delimited prefixes only: `<app>*` also matched an app named `<app>-2`.
 	patterns := []string{
-		constants.ForceSyncStateKeyPrefix + appName,
 		constants.KeyPrefixLockApp + appName,
 		constants.KeyPrefixDedup + appName + constants.ColonSeparator + constants.Wildcard,
 		constants.KeyPrefixGraceScale + appName,
@@ -246,9 +245,6 @@ func deleteRedisByPatterns(ctx context.Context, rdb *redis.Client, appName strin
 		constants.KeyPrefixHistoryDeferred + appName,
 		constants.KeyPrefixSnapshotPending + appName,
 		constants.KeyPrefixLockGen + appName + constants.ColonSeparator + constants.Wildcard,
-		constants.ForceSyncDedupKeyPrefix + appName,
-		constants.KeyPrefixRollbackApplying + appName,
-		constants.KeyPrefixLockRollback + appName,
 		// The analyzer's document, cooldowns and run lease, in any namespace: the stored app may list none.
 		insightsdata.DocumentKeyPrefix + constants.Wildcard + constants.ColonSeparator + appName,
 	}
@@ -281,7 +277,7 @@ func scannedNames(
 	for {
 		pairs, next, err := scan(ctx, key, cursor, match, constants.DefaultQueueSize).Result()
 		if err != nil {
-			constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Error(
+			logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Error(
 				fmt.Sprintf(string(constants.ErrAppResetRedisScanFailed), key, err))
 			return out
 		}
@@ -297,14 +293,14 @@ func scannedNames(
 
 func logDeleteError(err error, key string) {
 	if err != nil {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Error(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Error(
 			fmt.Sprintf(string(constants.ErrAppResetRedisDeleteFailed), key, err))
 	}
 }
 
 func deletePattern(ctx context.Context, rdb *redis.Client, pattern string) {
 	var cursor uint64
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	for {
 		keys, nextCursor, err := rdb.Scan(ctx, cursor, pattern, constants.DefaultQueueSize).Result()
 		if err != nil {

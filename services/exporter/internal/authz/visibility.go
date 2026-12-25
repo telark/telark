@@ -6,13 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	userdata "github.com/telark/telark/internal/api/resources/user"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	pin "github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/cache"
@@ -151,7 +150,7 @@ func GuardHiddenUser(w http.ResponseWriter, r *http.Request, user *userdata.User
 	if !Restricted(r) || !HiddenUsers()(user) {
 		return true
 	}
-	responseutils.LogAndSendResponse(w, http.StatusNotFound, response.OperationNotFound, string(constants.ErrUserNotFound), nil, nil)
+	response.LogAndSendResponse(w, http.StatusNotFound, response.OperationNotFound, string(constants.ErrUserNotFound), nil, nil)
 	return false
 }
 
@@ -230,13 +229,13 @@ func GuardBootstrapMarker(w http.ResponseWriter, target *userdata.User, body map
 	}
 	status, err := pin.Status()
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w, http.StatusServiceUnavailable, response.OperationUnavailable, string(constants.ErrResourceLookupFailed), nil, err,
 		)
 		return false
 	}
 	if status.Pinned() && pin.Marks(body) != (target != nil && target.ID == status.UserID) {
-		responseutils.SendResponse(w, http.StatusConflict, response.OperationError, string(constants.ErrBootstrapPinned), nil)
+		response.SendResponse(w, http.StatusConflict, response.OperationError, string(constants.ErrBootstrapPinned), nil)
 		return false
 	}
 	return true
@@ -292,7 +291,7 @@ func GuardUserPatchLastAdmin(w http.ResponseWriter, existing *userdata.User, bod
 	}
 	patched, err := sharedutils.ExtractStructFromBody[userdata.User](body)
 	if err != nil {
-		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
+		response.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
 		return false
 	}
 	after := *existing
@@ -376,7 +375,7 @@ func replacing(userID string, after *userdata.User) func(*userdata.User) *userda
 func guardLastAdmin(w http.ResponseWriter, edit func(*userdata.User) *userdata.User, group *groupdata.Group, role *roledata.AccessRole) bool {
 	users, err := listUsers()
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w, http.StatusServiceUnavailable, response.OperationUnavailable, string(constants.ErrResourceLookupFailed), nil, err,
 		)
 		return false
@@ -394,7 +393,7 @@ func guardLastAdmin(w http.ResponseWriter, edit func(*userdata.User) *userdata.U
 		!slices.ContainsFunc(users, func(user *userdata.User) bool { return activeAdmin(before, user) }) {
 		return true
 	}
-	responseutils.LogAndSendResponse(w, http.StatusConflict, response.OperationError, constants.ErrAuthzLastAdmin, nil, nil)
+	response.LogAndSendResponse(w, http.StatusConflict, response.OperationError, constants.ErrAuthzLastAdmin, nil, nil)
 	return false
 }
 

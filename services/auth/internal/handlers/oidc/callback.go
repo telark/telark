@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"net/http"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	telarkconfigresource "github.com/telark/telark/internal/data/resources/telarkconfig"
-	userresource "github.com/telark/telark/internal/data/resources/user"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/logger"
+	telarkconfigresource "github.com/telark/telark/internal/api/resources/telarkconfig"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
@@ -15,7 +16,7 @@ import (
 	"github.com/telark/telark/services/auth/internal/helpers/shared"
 )
 
-var lg = constants.GetLogger(constants.LoggerPrefixOIDC)
+var lg = logger.GetLogger(constants.LoggerPrefixOIDC)
 
 func GoogleCallback(w http.ResponseWriter, r *http.Request) {
 	oidcCfg, err := oidchelper.LoadConfig()

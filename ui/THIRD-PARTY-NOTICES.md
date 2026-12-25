@@ -1,6 +1,6 @@
 # Third-party notices
 
-The dashboard's own code is licensed under the [Elastic License 2.0](LICENSE.md). The `ghcr.io/telark/ui` image also contains third-party software, and each component stays under its own license. Nothing in the Elastic License 2.0 limits the rights those licenses give you.
+The dashboard's own code is licensed under the [Apache License 2.0](LICENSE.md). The `ghcr.io/telark/ui` image also contains third-party software, and each component stays under its own license. Nothing in the Apache License 2.0 limits the rights those licenses give you.
 
 - **Bundled JavaScript.** The app bundles npm packages and the icons and avatar artwork they carry. On every build, [`scripts/generate-licenses.mjs`](scripts/generate-licenses.mjs) writes their license, notice and credit files to `public/THIRD-PARTY-NOTICES.txt`. The dashboard serves that file at `/THIRD-PARTY-NOTICES.txt` and links it from Settings > About. The license of each `@dicebear` avatar style names its designer, source and license: several are CC BY 4.0, and Avataaars and Bottts by Pablo Stanley are "free for personal and commercial use".
 - **nginx** (BSD-2-Clause): `/usr/share/licenses/nginx/COPYRIGHT` in the image.

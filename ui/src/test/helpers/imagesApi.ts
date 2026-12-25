@@ -3,7 +3,7 @@ import { DISCOVERY_API, Endpoints } from '../../constants';
 import type { ApplicationImages } from '../../features/images/models/images';
 import { server } from '../server';
 
-/** Answers `images/application` per `name`: a body, or a failure status. Returns the names read. */
+/** Answers `inventory/application` per `name`: a body, or a failure status. Returns the names read. */
 export const mockApplicationImages = (
   answers: Record<string, ApplicationImages | number>,
 ): string[] => {

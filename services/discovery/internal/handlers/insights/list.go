@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/telark/telark/internal/rest/response"
-	"github.com/telark/telark/internal/rest/utils/request"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/request"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/insightsindex"
 	redishelper "github.com/telark/telark/services/discovery/internal/helpers/redis"
@@ -28,7 +28,7 @@ func ListInsights(w http.ResponseWriter, r *http.Request) {
 	arrived := time.Now()
 	q, err := insightsindex.ParseQuery(r.URL.Query())
 	if err != nil {
-		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
+		response.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
 		return
 	}
 	idx := index.Load()
@@ -55,7 +55,7 @@ func ListInsights(w http.ResponseWriter, r *http.Request) {
 	}
 	page, etag := idx.Query(&q, excluded, now)
 	w.Header().Set(constants.HeaderETag, etag)
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess,
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess,
 		string(constants.InfoInsightsListed), page, nil)
 }
 
@@ -66,7 +66,7 @@ func catchUp(ctx context.Context, idx *insightsindex.Index, arrived time.Time) {
 		return
 	}
 	if err := idx.CatchUp(ctx, rdb, arrived); err != nil {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 			fmt.Sprintf(string(constants.WarnInsightsIndexCatchUpFailed), err),
 		)
 	}
@@ -74,6 +74,6 @@ func catchUp(ctx context.Context, idx *insightsindex.Index, arrived time.Time) {
 
 func notReady(w http.ResponseWriter) {
 	w.Header().Set(constants.HeaderRetryAfter, strconv.Itoa(constants.InsightsIndexRetryAfterSec))
-	responseutils.SendResponse(w, http.StatusServiceUnavailable, response.OperationError,
+	response.SendResponse(w, http.StatusServiceUnavailable, response.OperationError,
 		string(constants.InfoInsightsListNotReady), nil)
 }

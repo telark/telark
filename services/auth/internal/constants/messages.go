@@ -1,10 +1,11 @@
 package constants
 
-import "github.com/telark/telark/internal/data/messages"
+import "github.com/telark/telark/internal/api/messages"
 
 const (
 	// Authentication Success Messages.
-	SuccessLogoutCompleted messages.Message = "session invalidated"
+	SuccessLogoutCompleted      messages.Message = "session invalidated"
+	SuccessAdminPasswordChanged messages.Message = "admin password changed"
 
 	// Server Messages.
 	SuccessServiceStarted      messages.Message = "auth service started on port %s"
@@ -47,6 +48,8 @@ const (
 	// Redis Messages.
 	SuccessRedisConnected messages.Message = "Redis connected successfully"
 
+	InfOIDCTrustFileMissing messages.Message = "OIDC trust file %q not found: Google sign-in stays off until it is configured"
+
 	// Passkey Log Messages.
 	LogRegistrationVerifiedSuccessfully messages.Message = "registration verified: identityHash=%s"
 
@@ -63,7 +66,6 @@ const (
 	LogCleanupFinalizerRestored   messages.Message = "[cleanup] finalizer restored: type=%s id=%s"
 	LogCleanupManagerStarted      messages.Message = "[cleanup] manager started: workersPerType=%d"
 	LogCleanupManagerStopped      messages.Message = "[cleanup] manager stopped"
-	LogCleanupEnvInvalid          messages.Message = "[cleanup] %s must be a positive integer, using the default %d"
 	LogEnvInvalid                 messages.Message = "%s must be a positive integer, using the default %d"
 	LogEnvInvalidHops             messages.Message = "%s must be zero or a positive integer, using the default %d"
 	WarnRateLimitGlobalReached    messages.Message = "rate limit: %s reached its cap of %d starts for this minute"

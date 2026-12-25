@@ -5,15 +5,16 @@ import (
 	"encoding/hex"
 	"time"
 
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	"github.com/telark/telark/internal/api/logger"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
-var lg = constants.GetLogger(constants.LoggerPrefixAuthz)
+var lg = logger.GetLogger(constants.LoggerPrefixAuthz)
 
 func (s clientSource) User(userID string) (*userdata.User, error) {
 	return s.client.GetUserByID(userID)

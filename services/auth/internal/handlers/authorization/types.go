@@ -1,6 +1,6 @@
 package authorization
 
-import roleresource "github.com/telark/telark/internal/data/resources/role"
+import roleresource "github.com/telark/telark/internal/api/resources/role"
 
 type RoleSource struct {
 	Kind      string `json:"kind"`              // "direct" or "inherited"

@@ -1,11 +1,5 @@
 """Checks for review.py: the read budget, completeness per family, run-cache reuse, the wall, usage samples.
-
-The review may only resolve what it saw completely, so every failed, truncated,
-timed-out or skipped read must leave its family incomplete. The API server is an
-httpx.MockTransport; Redis is tests/fakes.FakeRedis; the exporter is monkeypatched.
-
-Run: python -m pytest tests/test_review_cov.py
-"""
+It resolves only what it saw completely: a failed, truncated, timed-out or skipped read leaves its family incomplete."""
 
 import asyncio
 import base64
@@ -19,15 +13,13 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from analysis import insights, recommendations, review  # noqa: E402
-from core import exporter  # noqa: E402
-from core.models import AppInsights, Insight, Run  # noqa: E402
-from fakes import FakeRedis  # noqa: E402
-from redis import RedisError  # noqa: E402
-from tools import k8s_tools  # noqa: E402
-from tools.k8s_tools import K8s  # noqa: E402
+from analysis import insights, recommendations, review
+from core import exporter
+from core.models import AppInsights, Insight, Run
+from fakes import FakeRedis
+from redis import RedisError
+from tools import k8s_tools
+from tools.k8s_tools import K8s
 
 HERE = os.path.dirname(__file__)
 
@@ -114,7 +106,8 @@ def test_gather_reads_budget():
     # 4 lists x 2 namespaces (infra is excluded) + (GET + pods) x 2 workloads + 1 selector Service.
     assert inputs.gets == 4 * 2 + 2 * 2 + 1 == len(api.requests)
     assert inputs.complete == {"W", "S", "P", "H", "N", "A", "D", "X"}
-    assert inputs.namespaces == ["shop", "shop-db"] and not any("/infra/" in p for p in api.paths())
+    assert inputs.namespaces == ["shop", "shop-db"]
+    assert not any("/infra/" in p for p in api.paths())
     assert inputs.excluded == ["infra"], "the rules resolve the cards of a namespace excluded later"
     assert set(inputs.workloads) == {("shop", "deployment/api"), ("shop-db", "statefulset/db")}
     pods = [r for r in api.requests if r.url.path.endswith("/pods")]
@@ -132,24 +125,30 @@ def test_gather_reads_budget():
     run.spec_cache[("shop-db", "statefulset/db")] = _workload("db")
     run.pods_cache[("shop-db", "statefulset/db")] = [{"metadata": {"name": "q"}}]
     inputs, api = _gather(run=run)
-    assert inputs.gets == 4 * 2 + 1 and not any("/apis/apps/" in p for p in api.paths())
+    assert inputs.gets == 4 * 2 + 1
+    assert not any("/apis/apps/" in p for p in api.paths())
     assert inputs.workloads[("shop", "deployment/api")].pods == [{"metadata": {"name": "p"}}]
 
     # Namespace lists are shared across the apps of one sweep tick.
     cache: dict = {}
     first, _ = _gather(ns_cache=cache)
     second, api = _gather(ns_cache=cache)
-    assert first.gets == 13 and second.gets == 5 and "S" in second.complete
+    assert first.gets == 13
+    assert second.gets == 5
+    assert "S" in second.complete
 
 
 def test_gather_403_marks_family_incomplete():
     inputs, _ = _gather(Api(fail={"poddisruptionbudgets": 403}))
-    assert "P" not in inputs.complete and {"S", "H", "N", "W"} <= inputs.complete
+    assert "P" not in inputs.complete
+    assert {"S", "H", "N", "W"} <= inputs.complete
     assert inputs.items("P", "shop") is None
     inputs, _ = _gather(Api(fail={"/statefulsets/": 403}))
-    assert "W" not in inputs.complete and ("shop", "deployment/api") in inputs.workloads
+    assert "W" not in inputs.complete
+    assert ("shop", "deployment/api") in inputs.workloads
     inputs, _ = _gather(Api(fail={"/pods": 500}))
-    assert "W" not in inputs.complete and inputs.selector_pods == {("shop", "api"): None}
+    assert "W" not in inputs.complete
+    assert inputs.selector_pods == {("shop", "api"): None}
 
 
 def _pdb_card(namespace):
@@ -170,45 +169,55 @@ def test_gather_404_workload_is_gone():
     both = _app(workloads=(("shop", "Deployment", "api"), ("shop-db", "Deployment", "api")))
     doc = AppInsights(insights=[_pdb_card("shop"), _pdb_card("shop-db")])
     inputs, stats, _ = _review(Api(fail={"shop-db/deployments/api": 404}), both, doc)
-    assert "W" in inputs.complete and inputs.gone == {("shop-db", "deployment", "api")}
+    assert "W" in inputs.complete
+    assert inputs.gone == {("shop-db", "deployment", "api")}
     assert set(inputs.workloads) == {("shop", "deployment/api")}
     # Only the deleted copy resolves: the same workload in the other namespace still has no PDB.
-    assert stats.resolved == [doc.insights[1].id] and doc.insights[1].status == "resolved"
+    assert stats.resolved == [doc.insights[1].id]
+    assert doc.insights[1].status == "resolved"
 
     # The app's last workload deleted: nothing left to read, and the review is complete.
     doc = AppInsights(insights=[_pdb_card("shop")])
     inputs, stats, _ = _review(Api(fail={"/deployments/api": 404}), _app(workloads=(("shop", "Deployment", "api"),)),
                                doc)
-    assert "W" in inputs.complete and inputs.workloads == {} and stats.resolved == [doc.insights[0].id]
+    assert "W" in inputs.complete
+    assert inputs.workloads == {}
+    assert stats.resolved == [doc.insights[0].id]
 
     # Any other failure is no verdict: the family stays incomplete and nothing resolves.
     for code in (403, 500):
         doc = AppInsights(insights=[_pdb_card("shop-db")])
         inputs, stats, _ = _review(Api(fail={"shop-db/deployments/api": code}), both, doc)
-        assert "W" not in inputs.complete and inputs.gone == set() and stats.resolved == []
+        assert "W" not in inputs.complete
+        assert inputs.gone == set()
+        assert stats.resolved == []
 
     # This run's status read already answered 404: no second GET.
     run = Run("shop", "shop", both, ["infra"])
     run.gone.add(("shop-db", "deployment/api"))
     inputs, _, api = _review(None, both, AppInsights(), run)
-    assert inputs.gone == {("shop-db", "deployment", "api")} and "W" in inputs.complete
+    assert inputs.gone == {("shop-db", "deployment", "api")}
+    assert "W" in inputs.complete
     assert not any(p.endswith("shop-db/deployments/api") for p in api.paths())
 
 
 def test_gather_continue_token_incomplete():
     inputs, _ = _gather(Api(cont=("networkpolicies",)))
-    assert "N" not in inputs.complete and "S" in inputs.complete
+    assert "N" not in inputs.complete
+    assert "S" in inputs.complete
 
 
 def test_gather_timeout_and_wall(monkeypatch):
     monkeypatch.setattr(review, "TOOL_TIMEOUT_S", 0.05)
     inputs, _ = _gather(Api(slow=("horizontalpodautoscalers",)))
-    assert "H" not in inputs.complete and {"S", "P", "N", "W"} <= inputs.complete
+    assert "H" not in inputs.complete
+    assert {"S", "P", "N", "W"} <= inputs.complete
 
     # The wall: after the first reads the clock is past it, every later family is incomplete.
     ticks = iter([0.0] * 3 + [10_000.0] * 100)
     inputs, api = _gather(clock=lambda: next(ticks))
-    assert "S" in inputs.complete and not ({"P", "H", "N", "W"} & inputs.complete)
+    assert "S" in inputs.complete
+    assert not ({"P", "H", "N", "W"} & inputs.complete)
     assert inputs.gets == 2 == len(api.requests)
 
 
@@ -226,7 +235,8 @@ def test_events_family_only_in_run():
     assert "E" not in _gather(run=run, in_run=True)[0].complete, "events never read by this run"
     run.calls["get_recent_events"] = 1
     inputs, _ = _gather(run=run, in_run=True)
-    assert "E" in inputs.complete and inputs.events == [{"reason": "Unhealthy"}]
+    assert "E" in inputs.complete
+    assert inputs.events == [{"reason": "Unhealthy"}]
     assert "E" not in _gather(run=run)[0].complete, "a sweep review has no events"
     run.truncated = True
     assert "E" not in _gather(run=run, in_run=True)[0].complete
@@ -238,7 +248,8 @@ def test_workload_cap_prefers_incident_workloads(monkeypatch):
                                 Insight(id="r", subject="deployment/api", status="open", kind="reliability",
                                         category="recommendation")])
     inputs, _ = _gather(doc=doc)
-    assert set(inputs.workloads) == {("shop-db", "statefulset/db")} and inputs.capped
+    assert set(inputs.workloads) == {("shop-db", "statefulset/db")}
+    assert inputs.capped
     assert "W" in inputs.complete, "the cap is not a failed read"
     inputs, _ = _gather()
     assert set(inputs.workloads) == {("shop", "deployment/api")}
@@ -358,7 +369,8 @@ def test_selector_string_and_service_probe_skips():
                                                         {"key": "c", "operator": "Bogus"}]}) == "a notin (x),b"
     # A selector-less (or unknown) Service is never probed.
     inputs, api = _gather(Api(services=[{"metadata": {"name": "api"}, "spec": {}}]))
-    assert inputs.selector_pods == {} and inputs.gets == 12
+    assert inputs.selector_pods == {}
+    assert inputs.gets == 12
     inputs, _ = _gather(app=_app(services=(("infra", "x"), ("shop", "gone"))))
     assert inputs.selector_pods == {}
 
@@ -399,11 +411,99 @@ def test_gather_leaves_images_incomplete_on_a_bad_meta_or_a_redis_error():
     assert "W" in inputs.complete
 
 
+NGINX = "docker.io/library/nginx"
+
+
+def _summary(critical=1, high=2, fixable=1, **over):
+    findings = {"total": critical + high, "counts": {"critical": critical, "high": high},
+                "fixable": {"critical": fixable, "high": 0}}
+    # The scanner's own repository for the digest, in a namespace nobody may see.
+    return json.dumps({"repository": "hidden.example.com/secret", "state": "scanned", "dbUpdatedAt": 500,
+                       "findings": findings, **over})
+
+
+def _version(digest, *namespaces):
+    return json.dumps({"digest": digest, "tags": ["1.29"], "workloads": [{"namespace": n} for n in namespaces]})
+
+
+def _scans_redis(checked_ago=10, conf=None, summaries=None, versions=None):
+    redis = _usage_redis()
+    if checked_ago is not None:
+        redis.hashes["images:scanmeta"] = {"dbCheckedAt": str(int(time.time()) - checked_ago)}
+    if conf is not None:
+        redis.store["images:scanconf"] = conf
+    redis.hashes["images:vuln"] = summaries or {}
+    redis.hashes[f"images:repo:{NGINX}"] = versions or {}
+    return redis
+
+
+def test_scans_are_read_for_each_version_and_never_carry_the_scanners_repository():
+    redis = _scans_redis(conf='{"enabled": true}', summaries={
+        "sha256:new": _summary(), "sha256:old": _summary(osEndOfLife=True), "sha256:other": _summary(0, 0, 0),
+        "sha256:hidden": _summary(0, 0, 0), "sha256:unrelated": _summary()},
+        versions={"a": _version("sha256:other", "kube-x", "shop"), "b": _version("sha256:hidden", "infra"),
+                  "c": _version("sha256:gone"), "d": _version(7, "shop"), "e": '{"digest": "sha256:x"}', "f": "{"})
+    inputs, _ = _gather(redis=redis)
+    assert "V" in inputs.complete
+    assert inputs.scans == {"sha256:new": review.Scan(1, 2, 1, 500, False), "sha256:old": review.Scan(1, 2, 1, 500, True),
+                            "sha256:other": review.Scan(0, 0, 0, 500, False)}
+    assert [v["digest"] for v in inputs.versions[NGINX]] == ["sha256:other"]
+    assert "hidden.example.com" not in repr(inputs)
+
+
+@pytest.mark.parametrize("raw", [
+    None,
+    "{",
+    _summary(state="failed", reason="timeout"),
+    _summary(state="unsupported"),
+    _summary(state="failed", findings=None),
+    _summary(findings=None),
+    _summary(findings={"counts": {}}),
+    _summary(critical=0, high=0, dbUpdatedAt="500"),
+])
+def test_a_version_without_a_usable_scan_has_no_counts(raw):
+    inputs, _ = _gather(redis=_scans_redis(summaries={} if raw is None else {"sha256:new": raw}))
+    assert "V" in inputs.complete
+    assert inputs.scans == {}
+
+
+class _FailingSummaries(FakeRedis):
+    async def hmget(self, name, keys):
+        raise RedisError("NOPERM")
+
+
+def _failing_summaries():
+    redis, healthy = _FailingSummaries(), _scans_redis()
+    redis.hashes = healthy.hashes
+    return redis
+
+
+@pytest.mark.parametrize("redis", [
+    _scans_redis(checked_ago=None),  # the scanner never ran
+    _scans_redis(checked_ago=8 * 86400 + 60),  # it was removed
+    _scans_redis(conf='{"enabled": false}'),
+    _failing_summaries(),
+], ids=["missing", "stale", "off", "redis error"])
+def test_scans_stay_incomplete_without_a_live_scanner(redis):
+    inputs, _ = _gather(redis=redis)
+    assert "V" not in inputs.complete
+    assert "I" in inputs.complete
+    assert inputs.scans == {}
+
+
+def test_scans_of_workloads_without_records_read_no_summary():
+    redis = _failing_summaries()
+    redis.hashes["images:wc:shop/deployment/api"] = {}
+    inputs, _ = _gather(redis=redis)
+    assert "V" in inputs.complete
+
+
 def test_invalid_production_pattern_fails_import():
     env = {**os.environ, "ANALYZER_PRODUCTION_PATTERN": "(unclosed"}
     code = "import core.config"
     proc = subprocess.run([sys.executable, "-c", code], cwd=os.path.join(HERE, ".."), env=env, capture_output=True)
-    assert proc.returncode != 0 and b"ANALYZER_PRODUCTION_PATTERN" not in proc.stdout
+    assert proc.returncode != 0
+    assert b"ANALYZER_PRODUCTION_PATTERN" not in proc.stdout
     ok = subprocess.run([sys.executable, "-c", code], cwd=os.path.join(HERE, ".."),
                         env={**os.environ, "ANALYZER_PRODUCTION_PATTERN": "^live$"}, capture_output=True)
     assert ok.returncode == 0

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
+	apiconstants "github.com/telark/telark/internal/api/constants"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
@@ -15,7 +15,7 @@ import (
 // its expiry: a planted, edited, moved or replayed value then reads like no entry at all.
 func SignEntry(key, value string, ttl time.Duration) (string, error) {
 	expiresAt := time.Now().UTC().Add(ttl).Format(constants.TimeFormatRFC3339)
-	entry, ok := xauthz.SignRedisEntry(os.Getenv(dataconstants.EnvAuthSigningKey), key, expiresAt+constants.DotSeparator+value)
+	entry, ok := xauthz.SignRedisEntry(os.Getenv(apiconstants.EnvAuthSigningKey), key, expiresAt+constants.DotSeparator+value)
 	if !ok {
 		return constants.EmptyString, errors.New(string(constants.ErrRedisEntryUnsigned))
 	}
@@ -23,7 +23,7 @@ func SignEntry(key, value string, ttl time.Duration) (string, error) {
 }
 
 func VerifyEntry(key, entry string) (string, bool) {
-	payload, ok := xauthz.VerifyRedisEntry(os.Getenv(dataconstants.EnvAuthSigningKey), key, entry)
+	payload, ok := xauthz.VerifyRedisEntry(os.Getenv(apiconstants.EnvAuthSigningKey), key, entry)
 	if !ok {
 		return constants.EmptyString, false
 	}

@@ -9,7 +9,6 @@ export { default as EnrollLinkModal } from './modals/EnrollLinkModal';
 
 export { default as PasskeyCard } from './passkeys/list/PasskeyCard';
 export { sortPasskeys } from './passkeys/list/utils';
-export type { PasskeysSortKey } from './passkeys/list/utils';
 
 export { default as PasskeyPanel } from './passkeys/panel/PasskeyPanel';
 

@@ -1,24 +1,22 @@
 import type { JsonBodyType } from 'msw';
 import { describe, expect, it } from 'vitest';
+import { captureDownloads } from '../../../test/helpers/downloads';
 import { Endpoints, EMPTY_VALUE, HEADER_VALUES, HTTP_HEADERS } from '../../../constants';
 import { describeClients, EMPTY_LIST_BODY, mockEndpoint, mockList } from '../../../test';
 import { buildApplicationSnapshot } from '../../../test/factories/applications';
 import {
-  abortApplicationRollback,
   fetchApplicationDetails,
   fetchApplications,
   fetchDiscoveryStatus,
   getApplicationSnapshotSummaries,
   getSnapshotInfos,
   getSnapshotManifest,
+  downloadSnapshotManifest,
   resetApplication,
-  triggerApplicationRollback,
-  triggerApplicationSync,
   updateApplication,
 } from '.';
 
 const NAME = 'orders';
-const ROLLBACK_ID = 'rollback-1';
 const SNAPSHOT_ID = 'snapshot-1';
 const SNAPSHOT_PARAMS = { namespace: 'payments', generation: 4 };
 
@@ -49,26 +47,6 @@ describeClients('applications', [
     service: 'discovery',
     endpoint: Endpoints.APPLICATIONS.RESET(NAME),
     call: () => resetApplication(NAME),
-  },
-  {
-    name: 'triggerApplicationRollback',
-    service: 'discovery',
-    endpoint: Endpoints.APPLICATIONS.TRIGGER_ROLLBACK(NAME),
-    call: () => triggerApplicationRollback(NAME, { snapshotGeneration: 2, triggeredBy: 'user-1' }),
-    body: { snapshotGeneration: 2, triggeredBy: 'user-1' },
-  },
-  {
-    name: 'abortApplicationRollback',
-    service: 'discovery',
-    endpoint: Endpoints.APPLICATIONS.ABORT_ROLLBACK(NAME, ROLLBACK_ID),
-    call: () => abortApplicationRollback(NAME, ROLLBACK_ID),
-  },
-  {
-    name: 'triggerApplicationSync',
-    service: 'discovery',
-    endpoint: Endpoints.SYNC.APPLICATION(NAME),
-    call: () => triggerApplicationSync(NAME),
-    response: { data: { jobId: 'job-1' } },
   },
   {
     name: 'fetchDiscoveryStatus',
@@ -106,6 +84,45 @@ describe('getSnapshotManifest', () => {
     const params = manifest.calls[0].url.searchParams;
     expect(params.get('namespace')).toBe(SNAPSHOT_PARAMS.namespace);
     expect(params.get('generation')).toBe(String(SNAPSHOT_PARAMS.generation));
+  });
+});
+
+describe('downloadSnapshotManifest', () => {
+  const MANIFEST = Endpoints.SNAPSHOTS.GET_MANIFEST(SNAPSHOT_ID);
+
+  it.each([
+    ['json', 'application/json'],
+    ['yaml', 'application/yaml'],
+  ] as const)(
+    'asks for %s and saves the file named in Content-Disposition',
+    async (format, accept) => {
+      const downloads = captureDownloads();
+      const manifest = mockEndpoint(
+        'exporter',
+        MANIFEST,
+        {},
+        {
+          headers: { 'Content-Disposition': `attachment; filename="server-G4-snapshot.${format}"` },
+        },
+      );
+
+      await downloadSnapshotManifest(SNAPSHOT_ID, SNAPSHOT_PARAMS, format);
+
+      expect(manifest.calls[0].headers.get(HTTP_HEADERS.STANDARD.ACCEPT)).toBe(accept);
+      expect(manifest.calls[0].url.searchParams.get('generation')).toBe(
+        String(SNAPSHOT_PARAMS.generation),
+      );
+      expect(downloads).toEqual([`server-G4-snapshot.${format}`]);
+    },
+  );
+
+  it('names the file itself when the header is not readable', async () => {
+    const downloads = captureDownloads();
+    mockEndpoint('exporter', MANIFEST, {});
+
+    await downloadSnapshotManifest(SNAPSHOT_ID, SNAPSHOT_PARAMS, 'yaml');
+
+    expect(downloads).toEqual(['snapshot-1-G4-snapshot.yaml']);
   });
 });
 

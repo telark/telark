@@ -1,38 +1,22 @@
 """Checks for the model runtime state: probes, runtime.changed on every change, pulls and validate.
-
-Ollama is tests/fakes.FakeOllama behind an httpx.MockTransport; the throttle clock
-is injected, so no test waits.
-
-Run: python -m pytest tests/test_runtime_cov.py
-"""
+Ollama is tests/fakes.FakeOllama behind an httpx.MockTransport; the throttle clock is injected."""
 
 import asyncio
-import os
-import sys
 
 import httpx
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from core.catalog import CATALOG  # noqa: E402
-from core.events import Broadcaster  # noqa: E402
-from core.models import InstalledModel  # noqa: E402
-from fakes import FakeOllama, dns_error  # noqa: E402
-from providers import runtime as R  # noqa: E402
+from core.catalog import CATALOG
+from core.events import Broadcaster
+from core.models import InstalledModel
+from fakes import FakeOllama, dns_error, drain
+from providers import runtime as R
 
 MODEL = "qwen3:4b"
 # The default model.
 GRANITE = "granite4:350m-h"
 GRANITE_DIGEST = "7145075ed3d6da48bd41cafd8bed8171936abe0ece819aa1e516fd98881aa6a4"
 GRANITE_SIZE = 366_000_000
-
-
-def _drain(sub):
-    out = []
-    while not sub.queue.empty():
-        out.append(sub.queue.get_nowait())
-    return out
 
 
 def _run(fake, scenario, clock=None, mode="deep"):
@@ -49,7 +33,7 @@ def _run(fake, scenario, clock=None, mode="deep"):
             return result, rt
 
     result, rt = asyncio.run(go())
-    return result, rt, _drain(sub)
+    return result, rt, drain(sub)
 
 
 def test_each_transition_publishes_once(monkeypatch):
@@ -112,7 +96,8 @@ def test_pull_progress_is_throttled():
     async def scenario(rt):
         await rt.check(MODEL)
         rt.start_pull(MODEL)
-        assert rt.pulling and rt.status.state == "pulling"
+        assert rt.pulling
+        assert rt.status.state == "pulling"
         # While the pull runs, check reports pulling without probing.
         assert await rt.check(MODEL) == "pulling"
         return None
@@ -125,8 +110,10 @@ def test_pull_progress_is_throttled():
     assert pulls[0]["model"] == MODEL
     changed = [data["state"] for name, data in events if name == "runtime.changed"]
     assert changed == ["model_missing", "pulling", "ready"]
-    assert fake.paths.count("/api/pull") == 1 and fake.paths.count("/api/show") == 2
-    assert rt.status.pull is None and not rt.pulling
+    assert fake.paths.count("/api/pull") == 1
+    assert fake.paths.count("/api/show") == 2
+    assert rt.status.pull is None
+    assert not rt.pulling
 
 
 def test_pull_error_sets_reason_until_the_next_pull():
@@ -262,26 +249,18 @@ def test_validate():
     assert (ok.ok, ok.reason, ok.license, ok.warning, ok.model) == (True, "", "Apache-2.0", "", MODEL)
     assert ok.capabilities == ["completion", "tools"]
     # validate reports; it never changes the runtime state.
-    assert events == [] and rt.status.state == "unreachable"
+    assert events == []
+    assert rt.status.state == "unreachable"
 
 
-# ---- modes ------------------------------------------------------------------------------
-def test_fast_mode_ignores_tools_capability():
+@pytest.mark.parametrize(("mode", "state"), [("fast", "ready"), ("deep", "unsupported")])
+def test_only_deep_mode_requires_tools(mode, state):
     fake = FakeOllama(capabilities=("completion",))
 
     async def scenario(rt):
         return await rt.check(MODEL)
 
-    assert _run(fake, scenario, mode="fast")[0] == "ready"
-
-
-def test_deep_mode_requires_tools():
-    fake = FakeOllama(capabilities=("completion",))
-
-    async def scenario(rt):
-        return await rt.check(MODEL)
-
-    assert _run(fake, scenario, mode="deep")[0] == "unsupported"
+    assert _run(fake, scenario, mode=mode)[0] == state
 
 
 def test_status_carries_mode_and_autopull(monkeypatch):
@@ -456,7 +435,8 @@ def test_pull_deletes_nothing_on_a_users_own_runtime(monkeypatch):
         rt.start_pull(MODEL)
 
     _run(fake, scenario)
-    assert fake.count("/api/delete") == 0 and fake.models == {"qwen2.5:7b", MODEL}
+    assert fake.count("/api/delete") == 0
+    assert fake.models == {"qwen2.5:7b", MODEL}
 
 
 def test_prune_waits_until_no_run_uses_a_model(monkeypatch):
@@ -473,7 +453,8 @@ def test_prune_waits_until_no_run_uses_a_model(monkeypatch):
 
     deleted_while_in_use, rt, _ = _run(fake, scenario)
     assert deleted_while_in_use == 0
-    assert fake.models == {MODEL} and rt.status.state == "ready"
+    assert fake.models == {MODEL}
+    assert rt.status.state == "ready"
 
 
 def test_prune_404_counts_as_deleted_and_a_failure_ends_the_pull(monkeypatch):
@@ -491,7 +472,8 @@ def test_prune_404_counts_as_deleted_and_a_failure_ends_the_pull(monkeypatch):
         return ready
 
     ready, rt, _ = _run(fake, scenario)
-    assert ready == "ready" and fake.count("/api/pull") == 1, "the failed delete skips the pull; the poll retries it"
+    assert ready == "ready", "the failed delete skips the pull; the poll retries it"
+    assert fake.count("/api/pull") == 1, "the failed delete skips the pull; the poll retries it"
     assert (rt.status.state, rt.status.reason) == ("model_missing", "pull_failed")
 
 
@@ -542,7 +524,8 @@ def test_prune_idle_failure_logs_once_per_streak(monkeypatch):
         await rt.prune_idle("granite4:350m")
 
     _run(fake, scenario, mode="fast")
-    assert len(warnings) == 1 and fake.models == {"granite4:350m"}
+    assert len(warnings) == 1
+    assert fake.models == {"granite4:350m"}
 
 
 GIB = 1024 ** 3

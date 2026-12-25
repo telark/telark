@@ -23,6 +23,7 @@ import {
   mockInsightsApi,
   pushInsightEvent,
 } from '../../../test/helpers/insightsApi';
+import { mockAnalyzerNotInstalled } from '../../../test/helpers/featureApi';
 import { findPanel, waitForPanelClose } from '../../../test/helpers/panel';
 import { INSIGHT_EVENTS, RUNTIME_BANNER_TEXT } from '../constants/insights';
 import { INSIGHTS_UI as T } from '../constants/texts';
@@ -39,6 +40,8 @@ interface PanelSetup {
   others?: Insight[];
   runtime?: AnalyzerRuntime;
   seed?: StoreSeed;
+  // The chart has no analyzer: the gateway refuses every analyzer route.
+  analyzerAbsent?: boolean;
 }
 
 const openInsight = ({
@@ -48,6 +51,7 @@ const openInsight = ({
   others = [],
   runtime,
   seed,
+  analyzerAbsent = false,
 }: PanelSetup = {}) => {
   const card = buildInsight({ id: row.id, title: row.title, ...insight });
   const key = `${row.namespace}/${row.app}`;
@@ -56,6 +60,7 @@ const openInsight = ({
     documents: { [key]: buildAppInsights({ insights: [card, ...others], ...doc }) },
     runtime,
   });
+  if (analyzerAbsent) mockAnalyzerNotInstalled();
   const view = renderApp(<InsightsPage />, {
     route: `${ROUTE}?insight=${row.id}`,
     seed: { ...permissionsSeed(), ...seed },
@@ -127,6 +132,15 @@ describe('insight details panel', () => {
     mockNetworkError('discovery', Endpoints.INSIGHTS.GET_APPLICATIONS);
 
     expect(await screen.findByText(P.LOAD_FAILED)).toBeInTheDocument();
+  });
+
+  it('says the analyzer is not installed instead of a failure', async () => {
+    const row = buildInsightRow();
+    openInsight({ row, analyzerAbsent: true });
+    mockNetworkError('discovery', Endpoints.INSIGHTS.GET_APPLICATIONS);
+
+    expect(await screen.findByText(T.PAGE.ANALYZER_NOT_INSTALLED_TITLE)).toBeInTheDocument();
+    expect(screen.queryByText(P.LOAD_FAILED)).not.toBeInTheDocument();
   });
 
   it.each([

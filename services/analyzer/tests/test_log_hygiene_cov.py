@@ -1,9 +1,5 @@
-"""Guard: logging must never interpolate a caught exception object.
-
-Provider/pydantic/JSON exception strings embed the raw model completion or the
-raw job body (customer namespaces, workload names, images, labels), so only the
-exception *type* may reach the logs.
-"""
+"""Guard: logging never interpolates a caught exception object, only its type.
+Provider, pydantic and JSON exception strings embed the raw model completion or job body (customer names)."""
 
 import ast
 from pathlib import Path

@@ -16,6 +16,7 @@ import {
 } from '../../../../test';
 import { confirmDialog, findRow } from '../../../../test/contracts/accessPage';
 import { buildCategory } from '../../../../test/factories/categories';
+import { capabilitiesSeed, ownerCapabilitiesSeed } from '../../../../test/helpers/authApi';
 import { findPanel } from '../../../../test/helpers/panel';
 import { ACTION_PERMISSIONS } from '../../../auth/hooks';
 import { CATEGORIES_CONSTANTS as CC, labelsFor } from '../constants';
@@ -41,10 +42,18 @@ const mockScope = (scope: CategoryScope, categories: Category[]) =>
     data: { items: categories },
   });
 
+const tabsRequiring = (mode: 'rbac' | 'plans') =>
+  CC.PAGE.TABS.filter(({ requires }) => requires === mode);
+
+const withPlans = (seed: StoreSeed = permissionsSeed()): StoreSeed => ({
+  ...seed,
+  ...capabilitiesSeed(true),
+});
+
 const renderScope = (
   scope: CategoryScope,
   categories: Category[] = [categoryIn(scope)],
-  seed: StoreSeed = permissionsSeed(),
+  seed: StoreSeed = withPlans(),
 ) => {
   const list = mockScope(scope, categories);
   return { list, ...renderApp(<CategoriesPage />, { route: categoriesPageRoute(scope), seed }) };
@@ -86,9 +95,65 @@ describe('categories page', () => {
   it('opens the first type for a type the page does not know', async () => {
     mockScope(GROUPS, [categoryIn(GROUPS)]);
 
-    renderApp(<CategoriesPage />, { route: `${APP_ROUTES.CATEGORIES}?${CC.PAGE.TYPE_PARAM}=none` });
+    renderApp(<CategoriesPage />, {
+      route: `${APP_ROUTES.CATEGORIES}?${CC.PAGE.TYPE_PARAM}=none`,
+      seed: ownerCapabilitiesSeed(false),
+    });
 
     expect(await findRow('ops_category')).toBeInTheDocument();
+  });
+
+  it('offers every tab and names groups, roles and plans when RBAC and plans are on', async () => {
+    renderScope(GROUPS);
+    await findRow('ops_category');
+
+    CC.PAGE.TABS.forEach(({ label }) =>
+      expect(screen.getByRole('radio', { name: label })).toBeInTheDocument(),
+    );
+    expect(screen.getByText(CC.PAGE.SUBTITLES.ALL)).toBeInTheDocument();
+  });
+
+  it('drops the plan tabs while plans are off and sends a link to one to the first tab', async () => {
+    const list = mockScope(GROUPS, [categoryIn(GROUPS)]);
+
+    renderApp(<CategoriesPage />, {
+      route: categoriesPageRoute(CC.SCOPES.PLAN_KINDS),
+      seed: ownerCapabilitiesSeed(false),
+    });
+
+    expect(await findRow('ops_category')).toBeInTheDocument();
+    tabsRequiring('plans').forEach(({ label }) =>
+      expect(screen.queryByRole('radio', { name: label })).not.toBeInTheDocument(),
+    );
+    tabsRequiring('rbac').forEach(({ label }) =>
+      expect(screen.getByRole('radio', { name: label })).toBeInTheDocument(),
+    );
+    expect(screen.getByText(CC.PAGE.SUBTITLES.RBAC)).toBeInTheDocument();
+    expect(list.calls.map(({ url }) => url.searchParams.get('scope'))).toEqual([GROUPS]);
+  });
+
+  it('drops the groups and roles tabs in single-admin mode and sends a link to one to the first plan tab', async () => {
+    const firstPlan = tabsRequiring('plans')[0];
+    const list = mockScope(firstPlan.value, [categoryIn(firstPlan.value)]);
+
+    renderApp(<CategoriesPage />, {
+      route: categoriesPageRoute(GROUPS),
+      seed: ownerCapabilitiesSeed(true, false),
+    });
+
+    expect(await findRow('ops_category')).toBeInTheDocument();
+    tabsRequiring('rbac').forEach(({ label }) =>
+      expect(screen.queryByRole('radio', { name: label })).not.toBeInTheDocument(),
+    );
+    tabsRequiring('plans').forEach(({ label }) =>
+      expect(screen.getByRole('radio', { name: label })).toBeInTheDocument(),
+    );
+    expect(screen.getByRole('radio', { name: firstPlan.label })).toBeChecked();
+    expect(screen.getByText(CC.PAGE.SUBTITLES.PLANS)).toBeInTheDocument();
+    expect(
+      screen.getByText(labelsFor(firstPlan.value).TOOLBAR.MANAGE_CATEGORIES.ADD_CATEGORY),
+    ).toBeInTheDocument();
+    expect(list.calls.map(({ url }) => url.searchParams.get('scope'))).toEqual([firstPlan.value]);
   });
 
   it('switches type from the tabs and keeps it in the URL', async () => {
@@ -172,7 +237,7 @@ describe('categories page', () => {
     [CC.SCOPES.ROLES, ACTION_PERMISSIONS.roles.viewCategories.deny],
     [CC.SCOPES.PLAN_KINDS, ACTION_PERMISSIONS.protectionPlans.view.deny],
   ])('shows no access on %s and asks nothing of the server', async (scope, deny) => {
-    const { list } = renderScope(scope, undefined, permissionsSeed('Owner', [deny]));
+    const { list } = renderScope(scope, undefined, withPlans(permissionsSeed('Owner', [deny])));
 
     expect(
       await screen.findByText(NO_PERMISSION_CONSTANTS.LABELS.TITLE(tabOf(scope).featureName)),

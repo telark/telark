@@ -12,11 +12,12 @@ import {
   mockServerError,
 } from '../../../../test';
 import { buildApplication, buildChangeLogEntry } from '../../../../test/factories/applications';
+import { ownerCapabilitiesSeed } from '../../../../test/helpers/authApi';
 import { detailsPage } from '../../../../test/helpers/detailsPage';
 import { mockApplicationDetails } from '../../../../test/helpers/featureApi';
 import { clickInDialog } from '../../../../test/helpers/dialogs';
 import { CLUSTER_INSIGHTS, insightsAppKey } from '../../../insights';
-import { APPLICATION_DETAILS_CONSTANTS, APPLICATIONS_UI } from '../../constants';
+import { APPLICATION_CARD, APPLICATION_DETAILS_CONSTANTS, APPLICATIONS_UI } from '../../constants';
 import type { Application } from '../../models';
 import DetailsView from './DetailsView';
 
@@ -27,8 +28,6 @@ const { renderDetails, openDetails } = detailsPage<Application>({
   mockRecord: mockApplicationDetails,
   loadedText: UI.SECTIONS.OVERVIEW.TITLE,
 });
-const forceSyncButton = () =>
-  screen.getByRole('button', { name: new RegExp(UI.CARD.ACTIONS.FORCE_SYNC) });
 
 describe('application details', () => {
   const application = buildApplication();
@@ -56,51 +55,20 @@ describe('application details', () => {
     expect(screen.getAllByText(degraded.managed.chart as string).length).toBeGreaterThan(0);
   });
 
-  it('force syncs the application', async () => {
-    const { user } = await openDetails(application);
-    const sync = mockEndpoint('discovery', Endpoints.SYNC.APPLICATION(application.name), {
-      data: { jobId: 'job' },
-    });
+  it('shows the protection row when plans are on', async () => {
+    await openDetails(application, ownerCapabilitiesSeed(true));
 
-    await clickButton(user, UI.CARD.ACTIONS.FORCE_SYNC);
-
-    await waitFor(() => expect(sync.calls).toHaveLength(1));
+    expect(screen.getByText(APPLICATION_CARD.COVERAGE.LABEL)).toBeInTheDocument();
   });
 
-  it('keeps the page in place when a force sync starts', async () => {
-    const { user } = await openDetails(application);
-    mockEndpoint('discovery', Endpoints.SYNC.APPLICATION(application.name), {
-      data: { jobId: 'job' },
-    });
-    const overview = screen.getByText(UI.SECTIONS.OVERVIEW.TITLE);
+  it('drops the protection row and never reads plans when plans are off', async () => {
+    const planList = mockEndpoint('exporter', Endpoints.PROTECTION_PLANS.LIST, { data: [] });
 
-    await clickButton(user, UI.CARD.ACTIONS.FORCE_SYNC);
+    await openDetails(application, ownerCapabilitiesSeed(false));
 
-    await waitFor(() => expect(forceSyncButton()).toBeDisabled());
-    expect(overview).toBeInTheDocument();
-  });
-
-  it.each(['queued', 'running'] as const)(
-    'shows a %s force sync as in progress after a reload',
-    async (phase) => {
-      await openDetails(buildApplication({ lastForceSync: { jobId: 'job', phase } }));
-
-      expect(forceSyncButton()).toBeDisabled();
-    },
-  );
-
-  it('reports a failed force sync', async () => {
-    const { user } = await openDetails(application);
-    mockEndpoint(
-      'discovery',
-      Endpoints.SYNC.APPLICATION(application.name),
-      { message: 'Sync queue is full' },
-      { status: 503 },
-    );
-
-    await clickButton(user, UI.CARD.ACTIONS.FORCE_SYNC);
-
-    expect(await screen.findByText('Sync queue is full')).toBeInTheDocument();
+    expect(screen.getByText(UI.SECTIONS.OVERVIEW.REPLICAS_READY(2, 2))).toBeInTheDocument();
+    expect(screen.queryByText(APPLICATION_CARD.COVERAGE.LABEL)).not.toBeInTheDocument();
+    expect(planList.calls).toHaveLength(0);
   });
 
   it('saves edited metadata', async () => {
@@ -143,7 +111,6 @@ describe('application details', () => {
   it('disables actions the viewer may not take', async () => {
     await openDetails(application, permissionsSeed('ReadOnly'));
 
-    expect(forceSyncButton()).toBeDisabled();
     expect(screen.getByRole('button', { name: new RegExp(UI.CARD.ACTIONS.EDIT) })).toBeDisabled();
   });
 });

@@ -17,6 +17,7 @@ import {
 const initialState: ProtectionPlansState = {
   plans: [],
   templates: [],
+  enforcementAvailable: true,
   loading: false,
   loaded: false,
   templatesLoading: false,
@@ -81,7 +82,8 @@ const protectionPlansSlice = createSlice({
       })
       .addCase(fetchProtectionPlanTemplatesThunk.fulfilled, (state, action) => {
         state.templatesLoading = false;
-        state.templates = action.payload;
+        state.templates = action.payload.templates;
+        state.enforcementAvailable = action.payload.enforcementAvailable;
       })
       .addCase(fetchProtectionPlanTemplatesThunk.rejected, (state) => {
         state.templatesLoading = false;

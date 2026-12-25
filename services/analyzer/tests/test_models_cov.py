@@ -1,19 +1,12 @@
-"""Coverage for models.py — JSON names equal the Go json tags, omitempty rules.
-
-Run: pytest tests/test_models_cov.py
-"""
+"""Coverage for models.py: JSON names equal the Go json tags, omitempty rules."""
 
 import json
-import os
-import sys
 
 import pytest
 from pydantic import ValidationError
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from core.constants import DEFAULT_ANALYZER_MODEL  # noqa: E402
-from core.models import (  # noqa: E402
+from core.constants import DEFAULT_ANALYZER_MODEL
+from core.models import (
     AnalyzeResponse,
     AnalyzerConfig,
     AppInsights,
@@ -30,7 +23,7 @@ from core.models import (  # noqa: E402
     to_json,
 )
 
-# internal/data/resources/application/insights.go:42-81
+# internal/api/resources/application/insights.go:42-81
 GO_INSIGHT_TAGS = [
     "id", "kind", "subject", "title", "summary", "confidence", "severity", "status",
     "evidence", "firstSeenAt", "lastSeenAt", "resolvedAt", "runs",
@@ -76,8 +69,10 @@ def test_job_parses_stream_fields():
 
 def test_unknown_fields_ignored_and_defaults():
     cfg = AnalyzerConfig.model_validate({"enabled": True, "provider": "old"})
-    assert cfg.enabled is True and cfg.model == DEFAULT_ANALYZER_MODEL
-    assert cfg.autoAnalyze is False and cfg.excludedNamespaces == []
+    assert cfg.enabled is True
+    assert cfg.model == DEFAULT_ANALYZER_MODEL
+    assert cfg.autoAnalyze is False
+    assert cfg.excludedNamespaces == []
     assert json.loads(to_json(AnalyzeResponse(runId="1-0", status="queued"))) == {"runId": "1-0", "status": "queued"}
     assert ValidateModelRequest(model="qwen3:4b").model == "qwen3:4b"
     assert list(json.loads(to_json(ValidateModelResponse()))) == [

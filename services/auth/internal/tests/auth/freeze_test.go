@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
 	"github.com/telark/telark/services/auth/internal/helpers/shared"

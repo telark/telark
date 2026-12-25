@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/telark/telark/internal/data/logger"
-	resourcesshared "github.com/telark/telark/internal/data/resources/shared"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/finalizers"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
@@ -101,7 +101,7 @@ func (r *Reconciler) patchAffected(
 	ctx context.Context,
 	ref BackRef,
 	targetID string,
-	affected []*resourcesshared.CleanupView,
+	affected []*finalizers.CleanupView,
 ) (int, error) {
 	sem := make(chan struct{}, r.cfg.MaxConcurrentPatches)
 	var wg sync.WaitGroup
@@ -133,7 +133,7 @@ func (r *Reconciler) patchAffected(
 func (*Reconciler) patchOne(
 	ctx context.Context,
 	ref BackRef,
-	view *resourcesshared.CleanupView,
+	view *finalizers.CleanupView,
 	targetID string,
 ) error {
 	current := view.Refs[ref.ArrayField]
@@ -184,8 +184,8 @@ func (r *Reconciler) removeFinalizer(ctx context.Context, target Target, id stri
 	return nil
 }
 
-func filterByMembership(views []*resourcesshared.CleanupView, arrayField, id string) []*resourcesshared.CleanupView {
-	out := make([]*resourcesshared.CleanupView, constants.DefaultInitValue, len(views))
+func filterByMembership(views []*finalizers.CleanupView, arrayField, id string) []*finalizers.CleanupView {
+	out := make([]*finalizers.CleanupView, constants.DefaultInitValue, len(views))
 	for _, v := range views {
 		if v == nil {
 			continue

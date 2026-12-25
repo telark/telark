@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { DatabaseOutlined, DiffOutlined } from '@ant-design/icons';
-import { App as AntdApp, Empty, Typography } from 'antd';
+import { Empty, Typography } from 'antd';
 import type { AppDispatch, RootState } from '../../../../store';
 import { SlideOutPanel, ExpandPanelButton } from '../../../../components/display/panels/slide-out';
 import {
@@ -18,23 +18,15 @@ import Toolbar from '../../../../components/display/toolbar/Toolbar';
 import type { ToolbarConfig } from '../../../../interfaces/layout/toolbar';
 import { APPLICATIONS_UI } from '../../constants/texts';
 import { MIN_SNAPSHOTS_FOR_COMPARE } from '../../constants/sectionLayout';
-import { ROLLBACK_UNDO_WINDOW_SECONDS } from '../../constants/applications';
 import type { Application, ApplicationSnapshotSummary } from '../../models';
 import {
   applicationSnapshotStableKey,
   mergeApplicationSnapshotSources,
 } from '../../utils/mergeApplicationSnapshotSources';
-import { ActionConfirmModal } from '../../../../components/display/modal';
 import ApplicationSnapshotRow from '../snapshots/ApplicationSnapshotRow';
-import type { RollbackDisabledReason } from '../snapshots/ApplicationSnapshotRow';
 import SnapshotManifestView from '../snapshots/SnapshotManifestView';
 import SnapshotCompareView from '../snapshots/SnapshotCompareView';
-import {
-  fetchSnapshotManifestThunk,
-  fetchApplicationSnapshotsThunk,
-  triggerApplicationRollbackThunk,
-} from '../../store';
-import { selectPermissionsState } from '../../../auth/store/selectors/permissionsSelectors';
+import { fetchSnapshotManifestThunk } from '../../store';
 import { ACTION_PERMISSIONS, usePermission } from '../../../auth/hooks';
 
 const PANEL_WIDTH = 650;
@@ -43,13 +35,7 @@ const PANEL_WIDTH_EXPANDED = 960;
 export interface ManageSnapshotsPanelProps {
   open: boolean;
   onClose: () => void;
-  applicationName: string;
   detailSnapshots: Application['snapshots'];
-  rollbackDisabled?: boolean;
-  rollbackDisabledReason?: RollbackDisabledReason;
-  /** Set by a History entry's "Roll back to this": opens that generation's confirm. */
-  rollbackRequest?: { generation: number } | null;
-  onAfterRollback?: () => void;
 }
 
 interface SnapshotListProps {
@@ -58,11 +44,7 @@ interface SnapshotListProps {
   snapshots: ApplicationSnapshotSummary[];
   compareMode: boolean;
   compareKeys: string[];
-  rollbackBusyId: string | null;
-  rollbackDisabled: boolean;
-  rollbackDisabledReason: RollbackDisabledReason;
   onViewManifest: (summary: ApplicationSnapshotSummary) => void;
-  onRollback: (summary: ApplicationSnapshotSummary) => void;
   onToggleCompare: (summary: ApplicationSnapshotSummary, checked: boolean) => void;
 }
 
@@ -72,11 +54,7 @@ const SnapshotList: React.FC<SnapshotListProps> = ({
   snapshots,
   compareMode,
   compareKeys,
-  rollbackBusyId,
-  rollbackDisabled,
-  rollbackDisabledReason,
   onViewManifest,
-  onRollback,
   onToggleCompare,
 }) => {
   const snapUi = APPLICATIONS_UI.SECTIONS.SNAPSHOTS;
@@ -124,10 +102,6 @@ const SnapshotList: React.FC<SnapshotListProps> = ({
           snapshot={s}
           showMarginBottom={idx < snapshots.length - 1}
           onViewManifest={onViewManifest}
-          onRollback={onRollback}
-          rollbackLoading={rollbackBusyId === applicationSnapshotStableKey(s)}
-          rollbackDisabled={rollbackDisabled}
-          rollbackDisabledReason={rollbackDisabledReason}
           compareMode={compareMode}
           compareChecked={compareKeys.includes(applicationSnapshotStableKey(s))}
           compareDisabled={
@@ -142,75 +116,18 @@ const SnapshotList: React.FC<SnapshotListProps> = ({
   );
 };
 
-interface RollbackConfirmProps {
-  target: ApplicationSnapshotSummary | null;
-  armed: { target: ApplicationSnapshotSummary; secondsLeft: number } | null;
-  busy: boolean;
-  offsetRight: number;
-  onCancelArmed: () => void;
-  onDismiss: () => void;
-  onConfirm: () => void;
-}
-
-// Same modal, two phases: confirm, then a countdown whose primary button is Undo. The confirm
-// handler closes via the onClose it captured at click time, the phase-one one, so arming survives.
-const RollbackConfirm: React.FC<RollbackConfirmProps> = ({
-  target,
-  armed,
-  busy,
-  offsetRight,
-  onCancelArmed,
-  onDismiss,
-  onConfirm,
-}) => {
-  const snapUi = APPLICATIONS_UI.SECTIONS.SNAPSHOTS;
-  return (
-    <ActionConfirmModal
-      open={target != null}
-      onClose={armed ? onCancelArmed : onDismiss}
-      onConfirm={armed ? onCancelArmed : onConfirm}
-      title={snapUi.ROLLBACK_CONFIRM_TITLE}
-      action={snapUi.ROLLBACK}
-      resourceName={target ? `${snapUi.GENERATION} ${target.generation}` : ''}
-      confirmText={
-        armed ? `${snapUi.ROLLBACK_UNDO} (${armed.secondsLeft}s)` : snapUi.ROLLBACK_CONFIRM_OK
-      }
-      cancelText={APPLICATIONS_UI.CARD.ACTIONS.CANCEL}
-      customMessage={armed ? snapUi.ROLLBACK_COUNTDOWN_CONTENT : snapUi.ROLLBACK_CONFIRM_CONTENT}
-      danger={armed == null}
-      loading={busy}
-      getContainer={() => document.body}
-      // Center it over the page rather than under the open panel.
-      offsetRight={offsetRight}
-    />
-  );
-};
-
 const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
   open,
   onClose,
-  applicationName,
   detailSnapshots,
-  rollbackDisabled = false,
-  rollbackDisabledReason = null,
-  rollbackRequest = null,
-  onAfterRollback,
 }) => {
   const dispatch: AppDispatch = useDispatch();
-  const { message } = AntdApp.useApp();
   const { snapshots, snapshotsLoading, snapshotsError, snapshotManifests } = useSelector(
     (s: RootState) => s.applications,
   );
-  const { userID } = useSelector(selectPermissionsState);
 
   const [expanded, setExpanded] = useState(false);
   const [activeManifestKey, setActiveManifestKey] = useState<string | null>(null);
-  const [rollbackBusyId, setRollbackBusyId] = useState<string | null>(null);
-  const [rollbackTarget, setRollbackTarget] = useState<ApplicationSnapshotSummary | null>(null);
-  const [armedRollback, setArmedRollback] = useState<{
-    target: ApplicationSnapshotSummary;
-    secondsLeft: number;
-  } | null>(null);
   const [compareMode, setCompareMode] = useState(false);
   const [compareKeys, setCompareKeys] = useState<string[]>([]);
   const [compareViewOpen, setCompareViewOpen] = useState(false);
@@ -238,15 +155,6 @@ const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
     () => mergeApplicationSnapshotSources(detailSnapshots, snapshots),
     [detailSnapshots, snapshots],
   );
-
-  const [seenRollbackRequest, setSeenRollbackRequest] = useState(rollbackRequest);
-  if (rollbackRequest !== seenRollbackRequest) {
-    setSeenRollbackRequest(rollbackRequest);
-    const requested = mergedSnapshots.find(
-      (s) => s.generation === rollbackRequest?.generation && !s.unavailable,
-    );
-    if (requested) setRollbackTarget(requested);
-  }
 
   const manifestState = activeManifestKey ? snapshotManifests[activeManifestKey] : undefined;
 
@@ -339,79 +247,6 @@ const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
     [],
   );
 
-  // Uses the shared ActionConfirmModal rather than antd's modal.confirm, so the
-  // rollback prompt matches every other confirm in the app.
-  const handleRollbackRequest = useCallback((summary: ApplicationSnapshotSummary) => {
-    setRollbackTarget(summary);
-  }, []);
-
-  const fireRollback = useCallback(
-    async (target: ApplicationSnapshotSummary) => {
-      if (!userID) return;
-      setRollbackBusyId(applicationSnapshotStableKey(target));
-      try {
-        await dispatch(
-          triggerApplicationRollbackThunk({
-            name: applicationName,
-            snapshotGeneration: target.generation,
-            triggeredBy: userID,
-          }),
-        ).unwrap();
-        message.success(snapUi.ROLLBACK_SUCCESS);
-        void dispatch(
-          fetchApplicationSnapshotsThunk({
-            snapshotRefs: detailSnapshots.length > 0 ? detailSnapshots : undefined,
-            canReadFiles: canViewManifest,
-          }),
-        );
-        onAfterRollback?.();
-      } catch (error) {
-        message.error(typeof error === 'string' ? error : snapUi.ROLLBACK_FAILED);
-      } finally {
-        setRollbackBusyId(null);
-      }
-    },
-    [
-      applicationName,
-      canViewManifest,
-      detailSnapshots,
-      dispatch,
-      message,
-      onAfterRollback,
-      snapUi,
-      userID,
-    ],
-  );
-
-  // Confirming only arms a countdown: the engine picks a rollback up within
-  // ~200ms of the request and cannot abort it after that, so the undo window
-  // has to live here, before anything is sent.
-  const handleRollbackConfirm = useCallback(() => {
-    if (!rollbackTarget) return;
-    if (!userID) {
-      message.error(snapUi.ROLLBACK_USER_REQUIRED);
-      return;
-    }
-    setArmedRollback({ target: rollbackTarget, secondsLeft: ROLLBACK_UNDO_WINDOW_SECONDS });
-  }, [message, rollbackTarget, snapUi, userID]);
-
-  const cancelArmedRollback = useCallback(() => setArmedRollback(null), []);
-
-  useEffect(() => {
-    if (!armedRollback) return undefined;
-    const id = window.setTimeout(() => {
-      if (armedRollback.secondsLeft > 1) {
-        setArmedRollback({ ...armedRollback, secondsLeft: armedRollback.secondsLeft - 1 });
-        return;
-      }
-      setArmedRollback(null);
-      void fireRollback(armedRollback.target);
-    }, 1000);
-    return () => window.clearTimeout(id);
-  }, [armedRollback, fireRollback]);
-
-  const rollbackModalTarget = armedRollback?.target ?? rollbackTarget;
-
   const manifestViewOpen = activeManifestKey != null;
   const canCompare = mergedSnapshots.length >= MIN_SNAPSHOTS_FOR_COMPARE;
   const headerToolbarConfig: ToolbarConfig = useMemo(() => {
@@ -472,11 +307,7 @@ const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
       snapshots={mergedSnapshots}
       compareMode={compareMode}
       compareKeys={compareKeys}
-      rollbackBusyId={rollbackBusyId}
-      rollbackDisabled={rollbackDisabled}
-      rollbackDisabledReason={rollbackDisabledReason}
       onViewManifest={openManifest}
-      onRollback={handleRollbackRequest}
       onToggleCompare={handleToggleCompareRow}
     />
   );
@@ -524,16 +355,6 @@ const ManageSnapshotsPanel: React.FC<ManageSnapshotsPanelProps> = ({
             </p>
           )}
           {body}
-
-          <RollbackConfirm
-            target={rollbackModalTarget}
-            armed={armedRollback}
-            busy={rollbackBusyId != null}
-            offsetRight={panelWidth}
-            onCancelArmed={cancelArmedRollback}
-            onDismiss={() => setRollbackTarget(null)}
-            onConfirm={handleRollbackConfirm}
-          />
         </>
       }
     />

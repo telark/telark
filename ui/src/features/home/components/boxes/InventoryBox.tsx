@@ -1,7 +1,11 @@
 import React, { memo, useMemo } from 'react';
-import { APP_ROUTES } from '../../../../constants';
+import { APP_ROUTES, FONT_WEIGHT } from '../../../../constants';
 import { useImages } from '../../../images';
-import { HOME_BOX_ICONS, HOME_DASHBOARD_TEXTS as T } from '../../constants/dashboard';
+import {
+  HOME_BOX_ICONS,
+  HOME_DASHBOARD_STYLES as S,
+  HOME_DASHBOARD_TEXTS as T,
+} from '../../constants/dashboard';
 import type { BreakdownItem, NoAccess } from '../../models';
 import { inventoryBreakdown } from '../../utils/rows';
 import { inventoryEmptyReason, summarizeInventory, toBoxState } from '../../utils/summary';
@@ -14,9 +18,12 @@ const BOX = {
   viewAllTo: APP_ROUTES.IMAGES,
 } as const;
 
+// The header's value is bold: the word beside it steps back.
+const CAPTION_STYLE = { ...S.MUTED_TEXT, fontWeight: FONT_WEIGHT.REGULAR } as const;
+
 interface InventoryView {
   reason?: string;
-  total?: number;
+  total?: React.ReactNode;
   breakdown?: BreakdownItem[];
 }
 
@@ -28,7 +35,15 @@ const LiveInventoryBox: React.FC = () => {
     const reason = inventoryEmptyReason(inventory);
     if (reason) return { reason };
     const summary = summarizeInventory(inventory);
-    return { total: summary.total, breakdown: inventoryBreakdown(summary) };
+    return {
+      total: (
+        <>
+          {summary.total}{' '}
+          <span style={CAPTION_STYLE}>{T.INVENTORY.REPOSITORIES(summary.total)}</span>
+        </>
+      ),
+      breakdown: inventoryBreakdown(summary),
+    };
   }, [inventory]);
 
   // One SummaryBox in every state, so the box keeps its element when the data lands.

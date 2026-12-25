@@ -3,31 +3,25 @@ Settings that install cleanly but leave a release unusable or unsafe fail the
 render instead, with the value to set.
 */}}
 {{- define "validateSecuritySettings" -}}
-{{- $auth := .Values.app.auth -}}
-{{- if and .Values.services.auth.enabled (not $auth.bootstrap.admin) -}}
-{{- fail "app.auth.bootstrap.admin is empty. The bootstrap admin is the only account that can turn on SSO or self-registration, so auth refuses to start without one. Set your admin email: --set app.auth.bootstrap.admin=test@example.com" -}}
+{{- $rbac := .Values.features.rbac -}}
+{{- $exposed := or .Values.ingress.enabled .Values.gateway.enabled -}}
+{{- if and $rbac.enabled .Values.services.auth.enabled (not $rbac.adminEmail) -}}
+{{- fail "features.rbac.adminEmail is empty. The bootstrap admin is the only account that can turn on SSO or self-registration, so auth refuses to start without one. Set your admin email: --set features.rbac.adminEmail=test@example.com" -}}
 {{- end -}}
-{{- if and (or .Values.ingress.enabled .Values.gateway.enabled) (or (not $auth.passkey.id) (not $auth.passkey.origin)) -}}
-{{- fail "The dashboard is exposed (ingress or gateway) but app.auth.passkey.id or app.auth.passkey.origin is empty, so passkey ceremonies would trust client-supplied Host and Origin headers. Pin both: --set app.auth.passkey.id=telark.example.com --set app.auth.passkey.origin=https://telark.example.com" -}}
+{{- if and $exposed (not $rbac.passkey.origin) -}}
+{{- fail "The dashboard is exposed (ingress or gateway) but features.rbac.passkey.origin is empty, so the session cookie loses its __Host- prefix. Set it in either mode: --set features.rbac.passkey.origin=https://telark.example.com" -}}
 {{- end -}}
-{{- $failOpen := toString (dig "kyverno" "failOpen" "" .Values.app) -}}
-{{- $ignore := toString .Values.kyverno.features.forceFailurePolicyIgnore.enabled -}}
-{{- if and (include "telark.modeValues" . | fromYaml).kyverno.enabled $failOpen (ne $failOpen $ignore) -}}
-{{- fail (printf "app.kyverno.failOpen=%s but kyverno.features.forceFailurePolicyIgnore.enabled=%s, which is the one Kyverno reads. Drop the deprecated app.kyverno.failOpen, or set it to the same value." $failOpen $ignore) -}}
+{{- if and $exposed $rbac.enabled (not $rbac.passkey.id) -}}
+{{- fail "The dashboard is exposed (ingress or gateway) but features.rbac.passkey.id is empty, so passkey ceremonies would trust the client-supplied Host header. Pin it: --set features.rbac.passkey.id=telark.example.com" -}}
+{{- end -}}
+{{- $bundledKyverno := (include "telark.values" . | fromYaml).kyverno.enabled -}}
+{{- if $bundledKyverno -}}
+{{- include "telark.refuseSecondKyverno" . -}}
 {{- end -}}
 {{- range $key := list "nameOverride" "fullnameOverride" "namespaceOverride" -}}
-{{- if and (include "telark.holdsValue" (get $.Values.kyverno $key)) (include "telark.modeValues" $ | fromYaml).kyverno.enabled -}}
+{{- if and (get $.Values.kyverno $key) $bundledKyverno -}}
 {{- fail (printf "kyverno.%s is set, but the uninstall hook finds the bundled Kyverno by its default names in the release namespace, so it would leave Kyverno running and its webhooks would come back. Remove it, as in --set kyverno.%s=null." $key $key) -}}
 {{- end -}}
-{{- end -}}
-{{- $oldRedis := list -}}
-{{- range $key, $value := .Values.redis | default dict -}}
-{{- if include "telark.holdsValue" $value -}}
-{{- $oldRedis = append $oldRedis (printf "redis.%s" $key) -}}
-{{- end -}}
-{{- end -}}
-{{- if $oldRedis -}}
-{{- fail (printf "%s: keys of the Bitnami Redis chart, which Valkey replaces, so they would be ignored. Move each value to its new key (valkey.persistence.size for redis.master.persistence.size, valkey.resources for redis.master.resources, valkey.auth.usersExistingSecret for redis.auth.existingSecret, the rest in the key map of the 0.3.0 upgrade notes in docs/INSTALL.md), then drop each old key the release stores, as in --set %s=null. telark upgrade moves the keys that have a direct new home." (join ", " $oldRedis) (first $oldRedis)) -}}
 {{- end -}}
 {{- $valkey := .Values.valkey -}}
 {{- if or (not $valkey.auth.enabled) (not $valkey.auth.usersExistingSecret) $valkey.auth.aclConfig -}}
@@ -43,6 +37,19 @@ render instead, with the value to set.
 {{- fail (printf "services.%s uses Valkey but has no user: add valkey.auth.aclUsers.%s with the permissions for the keys it owns, or set services.%s.useRedis=false." $name $name $name) -}}
 {{- end -}}
 {{- end -}}
+{{- $exporter := (include "telark.values" . | fromYaml).services.exporter -}}
+{{- $autoscaling := mergeOverwrite (deepCopy (.Values.app.serviceDefaults.autoscaling | default dict)) ($exporter.autoscaling | default dict) -}}
+{{- if and .Values.features.releases.enabled $exporter.enabled (or (gt (int $exporter.replicas) 1) $autoscaling.enabled) -}}
+{{- fail "features.releases.enabled=true writes one ledger, so the exporter must stay at one replica: set services.exporter.replicas=1 and services.exporter.autoscaling.enabled=false, or turn releases off with --set features.releases.enabled=false." -}}
+{{- end -}}
+{{- if and (eq (include "telark.auditIngestEnabled" .) "true") (not .Values.features.releases.audit.ingest.tls.secretName) -}}
+{{- fail "features.releases.audit.ingest.enabled=true needs features.releases.audit.ingest.tls.secretName: the Secret with the keys tls.crt, tls.key and ca.crt that the audit listener serves." -}}
+{{- end -}}
+{{- if eq (include "telark.auditIngestEnabled" .) "true" -}}
+{{- if eq (include "telark.auditTokenSecretName" (dict "root" . "key" "webhook")) (include "telark.auditTokenSecretName" (dict "root" . "key" "import")) -}}
+{{- fail "features.releases.audit.ingest.webhookToken.existingSecret and importToken.existingSecret name the same Secret: the audit listener refuses to start with one token for both." -}}
+{{- end -}}
+{{- end -}}
 {{- $certManager := .Values.app.security.valkeyTLS.certManager -}}
 {{- if and $valkey.tls.enabled (not $valkey.tls.existingSecret) -}}
 {{- fail "valkey.tls.enabled=true needs valkey.tls.existingSecret: the Secret with the keys tls.crt, tls.key and ca.crt, which you fill or which app.security.valkeyTLS.certManager.enabled=true fills." -}}
@@ -50,45 +57,24 @@ render instead, with the value to set.
 {{- if and $certManager.enabled (not $valkey.tls.enabled) -}}
 {{- fail "app.security.valkeyTLS.certManager.enabled=true issues a certificate nothing serves: also set valkey.tls.enabled=true and valkey.tls.existingSecret." -}}
 {{- end -}}
-{{- /* Valkey cannot read Redis' files, so an upgrade that still finds the Bitnami StatefulSet needs the copy first. */ -}}
-{{- $redis := lookup "apps/v1" "StatefulSet" .Release.Namespace (printf "%s-redis-master" .Release.Name) -}}
-{{- if and $redis (not .Values.app.upgrade.startValkeyEmpty) -}}
-{{- $claim := lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "%s-valkey" .Release.Name) -}}
-{{- if ne (dig "metadata" "annotations" "telark.io/redis-copied-from" "" $claim) $redis.metadata.uid -}}
-{{- fail (printf "This release still runs Bitnami Redis (StatefulSet %s-redis-master), and Valkey starts on a new, empty volume: the analyzer's insights, notifications, pending invites, enrollment links and queued webhooks would be lost. Run telark upgrade, which copies the keys first, or apply the copy Job of the 0.3.0 upgrade notes in docs/INSTALL.md and upgrade again. To start empty instead: --set app.upgrade.startValkeyEmpty=true" .Release.Name) -}}
-{{- end -}}
-{{- end -}}
-{{- /* The keys the official NATS chart and telark read: any other key under nats (Bitnami's) would be ignored. */ -}}
-{{- $natsKeys := dict
-  "nats" (list "enabled" "existingSecrets" "global" "nameOverride" "fullnameOverride" "namespaceOverride" "tlsCA" "config" "container" "reloader" "promExporter" "service" "statefulSet" "podTemplate" "headlessService" "configMap" "podDisruptionBudget" "serviceAccount" "natsBox" "extraResources")
-  "nats.service" (list "enabled" "ports" "merge" "patch" "name")
-  "nats.service.ports" (list "nats" "leafnodes" "websocket" "mqtt" "cluster" "gateway" "monitor" "profiling")
-  "nats.serviceAccount" (list "enabled" "merge" "patch" "name") -}}
-{{- $unread := list -}}
-{{- range $path, $known := $natsKeys -}}
-{{- $block := $.Values -}}
-{{- range splitList "." $path -}}
-{{- $block = index ($block | default dict) . -}}
-{{- end -}}
-{{- range $key, $value := $block | default dict -}}
-{{- if and (not (has $key $known)) (include "telark.holdsValue" $value) -}}
-{{- $unread = append $unread (printf "%s.%s" $path $key) -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-{{- if $unread -}}
-{{- fail (printf "%s: keys of the Bitnami NATS chart, which the official NATS chart replaces, so they would be ignored. Move each value to its new key (nats.config.jetstream.fileStore.pvc.size for nats.persistence.size, nats.container.image for nats.image, the rest in the key map of the 0.3.0 upgrade notes in docs/INSTALL.md), then drop each old key the release stores, as in --set %s=null. telark upgrade moves the keys that have a direct new home." (join ", " $unread) (first $unread)) -}}
-{{- end -}}
 {{- end -}}
 
 {{/*
-"true" when a value holds more than nulls and empty strings, lists or maps: a null drops a key, and Helm keeps the null
-where no default exists.
+Two Kyvernos overwrite each other's webhooks. A webhook whose Service is gone is a leftover, not a running Kyverno.
+Without a cluster, lookup finds nothing and the render passes.
 */}}
-{{- define "telark.holdsValue" -}}
-{{- if kindIs "map" . -}}
-{{- range $value := . }}{{ include "telark.holdsValue" $value }}{{ end -}}
-{{- else if or (kindIs "bool" .) (not (empty .)) -}}
-true
+{{- define "telark.refuseSecondKyverno" -}}
+{{- $own := (lookup "apps/v1" "Deployment" .Release.Namespace "kyverno-admission-controller" | default dict) | dig "metadata" "annotations" dict -}}
+{{- if not (and (eq (get $own "meta.helm.sh/release-name") .Release.Name) (eq (get $own "meta.helm.sh/release-namespace") .Release.Namespace)) -}}
+{{- range (lookup "admissionregistration.k8s.io/v1" "ValidatingWebhookConfiguration" "" "").items -}}
+{{- if eq (dig "metadata" "labels" "webhook.kyverno.io/managed-by" "" .) "kyverno" -}}
+{{- range .webhooks -}}
+{{- $service := .clientConfig.service | default dict -}}
+{{- if and $service (lookup "v1" "Service" $service.namespace $service.name) -}}
+{{- fail (printf "Kyverno already runs in namespace %s, and the bundled one would overwrite its webhooks. To let protection plans use the Kyverno that runs: --set kyverno.enabled=false" $service.namespace) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}

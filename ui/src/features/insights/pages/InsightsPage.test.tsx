@@ -15,7 +15,7 @@ import {
   mockServerError,
 } from '../../../test';
 import { buildClusterPage, buildInsightRow } from '../../../test/factories/insights';
-import { seedGlobalConfig } from '../../../test/helpers/featureApi';
+import { mockAnalyzerNotInstalled, seedGlobalConfig } from '../../../test/helpers/featureApi';
 import { mockInsightsApi } from '../../../test/helpers/insightsApi';
 import { findPanel, waitForPanelClose } from '../../../test/helpers/panel';
 import { pickSelectOption } from '../../../test/antd';
@@ -64,6 +64,24 @@ describe('insights list', () => {
     renderPage(ROUTE, seedGlobalConfig({ ai }));
 
     expect(await screen.findByText(title)).toBeInTheDocument();
+  });
+
+  it('shows only a link to the Insights settings when the analyzer is not installed', async () => {
+    const { list } = mockInsightsApi({ rows: [buildInsightRow()] });
+    mockAnalyzerNotInstalled();
+
+    renderPage(ROUTE, seedGlobalConfig({ ai: { enabled: true } }));
+
+    expect(await screen.findByText(P.ANALYZER_NOT_INSTALLED_TITLE)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: P.OPEN_SETTINGS })).toHaveAttribute(
+      'href',
+      CLUSTER_INSIGHTS.ANALYZER_SETTINGS_ROUTE,
+    );
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(P.SEARCH_PLACEHOLDER)).not.toBeInTheDocument();
+    expect(screen.queryByText(tabLabel(P.TABS.INCIDENTS, 0))).not.toBeInTheDocument();
+    expect(list.calls).toHaveLength(0);
   });
 
   it('shows the open counts of both categories in the tabs', async () => {

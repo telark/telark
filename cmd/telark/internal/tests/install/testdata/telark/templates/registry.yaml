@@ -1,0 +1,44 @@
+{{/* A copy of the chart's registry reader API server guard (telark.apiServerEgress), for the tests' fake cluster. */}}
+{{- define "telark.apiServerEgress" -}}
+{{- $endpoints := .Values.services.registry.apiServerEndpoints }}
+{{- if not $endpoints }}
+{{- $slice := lookup "discovery.k8s.io/v1" "EndpointSlice" "default" "kubernetes" }}
+{{- range $slice.endpoints }}
+{{- range .addresses }}
+{{- $address := ternary (printf "[%s]" .) . (contains ":" .) }}
+{{- range $slice.ports }}
+{{- $endpoints = append $endpoints (printf "%s:%v" $address .port) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if not $endpoints }}
+{{- fail "services.registry: no API server address found (the kubernetes EndpointSlice in default, unreadable without a cluster): set services.registry.apiServerEndpoints to its address:port pairs, as listed by kubectl get endpointslice kubernetes -n default" }}
+{{- end }}
+{{- range $endpoints }}
+{{- $parts := splitList ":" . }}
+{{- $address := initial $parts | join ":" | trimPrefix "[" | trimSuffix "]" }}
+{{- $port := last $parts | atoi }}
+{{- if or (lt $port 1) (gt $port 65535) }}
+{{- fail (printf "services.registry: API server endpoint %s has no port between 1 and 65535" .) }}
+{{- end }}
+- to:
+    - ipBlock:
+        cidr: {{ $address }}/{{ ternary 128 32 (contains ":" $address) }}
+  ports:
+    - port: {{ $port }}
+      protocol: TCP
+{{- end }}
+{{- end -}}
+{{- if .Values.services.registry.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: telark-registry-reader
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    {{- include "telark.apiServerEgress" . | nindent 4 }}
+{{- end }}

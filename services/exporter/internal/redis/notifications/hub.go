@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"github.com/telark/telark/internal/api/logger"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
@@ -24,7 +25,7 @@ const (
 )
 
 var (
-	lg = constants.GetLogger(constants.PrefixNotifications)
+	lg = logger.GetLogger(constants.PrefixNotifications)
 
 	ErrTooManyStreams = errors.New("notifications: too many open streams for this user")
 	ErrHubClosed      = errors.New("notifications: stream hub closed")

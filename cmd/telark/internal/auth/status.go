@@ -8,8 +8,8 @@ import (
 
 	"github.com/telark/telark/cmd/telark/internal/constants"
 	"github.com/telark/telark/cmd/telark/internal/output"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -17,15 +17,12 @@ import (
 
 // The telark-auth role may get TelarkConfig default, whose status.bootstrap holds the pin and every request.
 func (o *options) status(ctx context.Context, w io.Writer) error {
-	core, objects, err := o.clients()
+	objects, err := o.kube.Dynamic()
 	if err != nil {
 		return err
 	}
-	if err := served(core, fmt.Sprintf(constants.OldStatusCommand, o.kube.Namespace)); err != nil {
-		return err
-	}
 	configs := objects.Resource(requestsResource.GroupVersion().WithResource(v1alpha1.PluralTelarkConfigs))
-	config, err := configs.Namespace(o.kube.Namespace).Get(ctx, telarkconfig.TelarkConfigResourceName, metav1.GetOptions{})
+	config, err := configs.Namespace(o.kube.Namespace).Get(ctx, v1alpha1.TelarkConfigSingleton, metav1.GetOptions{})
 	if err != nil {
 		return fmt.Errorf(constants.ErrReadStatus, err)
 	}
@@ -44,7 +41,6 @@ func (o *options) status(ctx context.Context, w io.Writer) error {
 	return err
 }
 
-// Requests opened before 0.3.0 name no Kubernetes user.
 func describe(pinnedEmail string, request *telarkconfig.BootstrapRequest) string {
 	if request == nil {
 		return constants.MsgStatusNoRequest
@@ -54,8 +50,5 @@ func describe(pinnedEmail string, request *telarkconfig.BootstrapRequest) string
 		kind = fmt.Sprintf(constants.MsgKindReplace, request.TargetEmail)
 	}
 	state := strings.TrimSpace(request.State + constants.Space + request.Reason)
-	if request.RequestedBy == constants.EmptyString {
-		return fmt.Sprintf(constants.MsgStatusRequest, request.ID, kind, state, request.OpenedAt)
-	}
-	return fmt.Sprintf(constants.MsgStatusRequestBy, request.ID, kind, state, request.OpenedAt, request.RequestedBy)
+	return fmt.Sprintf(constants.MsgStatusRequest, request.ID, kind, state, request.OpenedAt, request.RequestedBy)
 }

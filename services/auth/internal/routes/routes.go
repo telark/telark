@@ -1,11 +1,11 @@
 package routes
 
 import (
-	"github.com/telark/telark/internal/rest/base"
-	autheps "github.com/telark/telark/internal/rest/endpoints/auth"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	statuseps "github.com/telark/telark/internal/rest/endpoints/status"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	autheps "github.com/telark/telark/internal/api/endpoints/auth"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	statuseps "github.com/telark/telark/internal/api/endpoints/status"
+	"github.com/telark/telark/internal/api/router"
 	authhandler "github.com/telark/telark/services/auth/internal/handlers/auth"
 	authorizationhandler "github.com/telark/telark/services/auth/internal/handlers/authorization"
 	bootstraphandler "github.com/telark/telark/services/auth/internal/handlers/bootstrap"
@@ -21,6 +21,8 @@ var Routes = []router.Route{
 	router.CreateRoute(base.Post, autheps.StartLogin, authhandler.LoginStart),
 	router.CreateRoute(base.Post, autheps.FinishLogin, authhandler.LoginFinish),
 	router.CreateRoute(base.Post, autheps.Logout, authhandler.Logout),
+	router.CreateRoute(base.Post, autheps.LoginPassword, authhandler.LoginPassword),
+	router.CreateRoute(base.Update, autheps.ChangeAdminPassword, authhandler.ChangeAdminPassword),
 
 	// Authorization
 	router.CreateRoute(base.Get, autheps.GetMyPermissions, authorizationhandler.GetPermissions),

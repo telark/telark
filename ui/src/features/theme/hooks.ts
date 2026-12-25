@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { App as AntdApp } from 'antd';
 import { useDispatch, useSelector } from 'react-redux';
 import { STORAGE_KEYS, type PageTheme } from '../../constants';
@@ -10,7 +10,8 @@ import {
   setCurrentUser,
 } from '../auth/utils/session/user';
 import { SYSTEM_LIGHT_QUERY, THEME_TEXTS, type ThemePreference } from './constants';
-import { selectThemePreference, setThemePreference } from './store';
+import { switchPage } from './pageSwitch';
+import { selectPageTheme, selectThemePreference, setPageTheme, setThemePreference } from './store';
 import { applyPageTheme, readUserThemePreference, resolveTheme } from './utils';
 
 // One count for every theme control, so a quick second choice wins wherever it was made.
@@ -20,16 +21,37 @@ let saveQueue: Promise<void> = Promise.resolve();
 // Mid-save, a user stored by another fetch still holds the old theme, so the page ignores it.
 let pendingSaves = 0;
 
-export const useResolvedTheme = (): PageTheme => {
+/** The theme the user chose last. The page shows it a moment later, once its fade starts. */
+export const useChosenTheme = (): PageTheme => {
   const preference = useSelector(selectThemePreference);
   const systemIsLight = useMediaQuery(SYSTEM_LIGHT_QUERY);
   return resolveTheme(preference, systemIsLight);
 };
 
+/** The theme on screen, so everything drawn from it changes in the same fade. */
+export const useResolvedTheme = (): PageTheme => {
+  const chosenTheme = useChosenTheme();
+  return useSelector(selectPageTheme) ?? chosenTheme;
+};
+
 /** For the app root only: applies the theme before paint and follows the stored user, here and in other tabs. */
 export const useAppliedTheme = (): PageTheme => {
+  const chosenTheme = useChosenTheme();
   const pageTheme = useResolvedTheme();
+  const latestTheme = useRef<PageTheme | null>(null);
   const dispatch = useDispatch();
+
+  useLayoutEffect(() => {
+    if (latestTheme.current === chosenTheme) return;
+    const isFirst = latestTheme.current === null;
+    latestTheme.current = chosenTheme;
+    // A fade paints a frame later, so it reads the latest choice, not the one that started it.
+    const paint = () => {
+      dispatch(setPageTheme(latestTheme.current ?? chosenTheme));
+    };
+    if (isFirst) paint();
+    else switchPage(paint);
+  }, [chosenTheme, dispatch]);
 
   useLayoutEffect(() => applyPageTheme(pageTheme), [pageTheme]);
 

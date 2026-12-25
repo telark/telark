@@ -1,12 +1,17 @@
 package kube
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 
 	"github.com/spf13/cobra"
 	"github.com/telark/telark/cmd/telark/internal/constants"
+	authenticationv1 "k8s.io/api/authentication/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
@@ -14,11 +19,14 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 )
 
-var errNoCluster = errors.New(constants.ErrNoCluster)
+var (
+	errNoCluster             = errors.New(constants.ErrNoCluster)
+	kyvernoLegacyKindWarning = regexp.MustCompile(constants.KyvernoLegacyKindWarning)
+)
 
 func AddFlags(cmd *cobra.Command) *Flags {
 	// kubectl's form: one "Warning: <text>" line on stderr per distinct warning, never client-go's klog line.
-	f := &Flags{warnings: rest.NewWarningWriter(cmd.ErrOrStderr(), rest.WarningWriterOptions{Deduplicate: true})}
+	f := &Flags{warnings: warningFilter{rest.NewWarningWriter(cmd.ErrOrStderr(), rest.WarningWriterOptions{Deduplicate: true})}}
 	flags := cmd.PersistentFlags()
 	flags.StringVar(&f.kubeconfig, constants.FlagKubeconfig, constants.EmptyString, constants.FlagKubeconfigUsage)
 	flags.StringVar(&f.kubeContext, constants.FlagContext, constants.EmptyString, constants.FlagContextUsage)
@@ -27,8 +35,16 @@ func AddFlags(cmd *cobra.Command) *Flags {
 	return f
 }
 
+// The bundled Kyverno chart lists its own legacy kinds each time it renders, and nobody running telark can act on that.
+func (w warningFilter) HandleWarningHeader(code int, agent, text string) {
+	if kyvernoLegacyKindWarning.MatchString(text) {
+		return
+	}
+	w.WarningHandler.HandleWarningHeader(code, agent, text)
+}
+
 func (f *Flags) Clientset() (kubernetes.Interface, error) {
-	config, err := f.restConfig()
+	config, err := f.RESTConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -41,15 +57,23 @@ func (f *Flags) Clientset() (kubernetes.Interface, error) {
 
 // AuthRequests are created and watched as custom objects, which only the dynamic client decodes.
 func (f *Flags) Dynamic() (dynamic.Interface, error) {
-	config, err := f.restConfig()
+	config, err := f.RESTConfig()
 	if err != nil {
 		return nil, err
 	}
 	return dynamic.NewForConfig(config)
 }
 
+func Username(ctx context.Context, core kubernetes.Interface) (string, error) {
+	review, err := core.AuthenticationV1().SelfSubjectReviews().Create(ctx, &authenticationv1.SelfSubjectReview{}, metav1.CreateOptions{})
+	if err != nil {
+		return constants.EmptyString, fmt.Errorf(constants.ErrWhoAmI, err)
+	}
+	return review.Status.UserInfo.Username, nil
+}
+
 // client-go's own message points at KUBERNETES_MASTER, which this CLI never reads.
-func (f *Flags) restConfig() (*rest.Config, error) {
+func (f *Flags) RESTConfig() (*rest.Config, error) {
 	config, err := f.clientConfig().ClientConfig()
 	if clientcmd.IsEmptyConfig(err) {
 		return nil, errNoCluster

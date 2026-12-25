@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	imagedata "github.com/telark/telark/internal/api/images"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/core/images"
 	imageshandler "github.com/telark/telark/services/discovery/internal/handlers/images"
 	corev1 "k8s.io/api/core/v1"
@@ -122,9 +122,9 @@ func TestRepositoryNamesWhoPullsIt(t *testing.T) {
 	})
 }
 
-func appImages(t *testing.T, c *images.Collector, name string) images.ApplicationData {
+func appImages(t *testing.T, c *images.Collector) images.ApplicationData {
 	t.Helper()
-	return body[images.ApplicationData](t, serve(t, c, imageshandler.GetApplication, applicationURL+name, ""), http.StatusOK).Data
+	return body[images.ApplicationData](t, serve(t, c, imageshandler.GetApplication, applicationURL+shopApp, ""), http.StatusOK).Data
 }
 
 func webContainer(t *testing.T, got images.WorkloadContainer) {
@@ -141,7 +141,7 @@ func TestGetApplicationListsItsContainers(t *testing.T) {
 		workload(nsShop, deploymentKind, web), workload(nsShop, "Service", web), workload(nsSystem, deploymentKind, proxy),
 		workload(nsPay, deploymentKind, "absent"))}
 	c := e.pass(t, inventory()...)
-	data := appImages(t, c, shopApp)
+	data := appImages(t, c)
 	if data.Application != shopApp || data.CollectedAt != e.lastPass(t) || len(data.Containers) != two {
 		t.Fatalf("application = %+v", data)
 	}
@@ -149,10 +149,10 @@ func TestGetApplicationListsItsContainers(t *testing.T) {
 
 	// kube-system becomes excluded: its workload leaves the answer at once, and the whole answer waits for a pass.
 	e.excluded = []string{nsSystem}
-	if got := appImages(t, c, shopApp); len(got.Containers) != none || got.CollectedAt != none {
+	if got := appImages(t, c); len(got.Containers) != none || got.CollectedAt != none {
 		t.Fatalf("under another excluded list = %+v", got)
 	}
-	if got := appImages(t, e.pass(t, inventory()...), shopApp); len(got.Containers) != one {
+	if got := appImages(t, e.pass(t, inventory()...)); len(got.Containers) != one {
 		t.Fatalf("after the pass = %+v", got)
 	}
 }

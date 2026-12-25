@@ -11,9 +11,10 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/rest/router"
-	restserver "github.com/telark/telark/internal/rest/server"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/router"
+	restserver "github.com/telark/telark/internal/api/server"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/internal/x-ware/cors"
 	"github.com/telark/telark/services/auth/internal/authrequest"
@@ -35,7 +36,7 @@ var (
 	server         *http.Server
 	serverMutex    sync.RWMutex
 	getQuitChannel = restserver.SignalQuit()
-	lg             = constants.GetLogger(constants.LoggerPrefixAuthService)
+	lg             = logger.GetLogger(constants.LoggerPrefixAuthService)
 )
 
 func main() {
@@ -45,9 +46,20 @@ func main() {
 		os.Exit(constants.ExitCodeError)
 	}
 
-	if _, err := config.LoadBootstrapConfig(); err != nil {
-		lg.Error(fmt.Sprintf(string(constants.ErrFailedLoadBootstrapConfig), err))
+	if err := config.LoadCapabilities(); err != nil {
+		lg.Error(fmt.Sprintf(string(constants.ErrFailedLoadConfig), err))
 		os.Exit(constants.ExitCodeError)
+	}
+	rbacEnabled := config.GetCapabilities().RBAC
+
+	if rbacEnabled {
+		if _, err := config.LoadBootstrapConfig(); err != nil {
+			lg.Error(fmt.Sprintf(string(constants.ErrFailedLoadBootstrapConfig), err))
+			os.Exit(constants.ExitCodeError)
+		}
+		if !oidchelper.TrustFilePresent() {
+			lg.Info(fmt.Sprintf(string(constants.InfOIDCTrustFileMissing), config.OIDCTrustFile()))
+		}
 	}
 
 	if err := webauthn.InitWebAuthn(&cfg.WebAuthn); err != nil {
@@ -63,12 +75,14 @@ func main() {
 	lg.Info(string(constants.SuccessRedisConnected))
 	authhelper.InitAsyncWorker()
 
-	startCleanupSystem(rdb)
 	requestsCtx, stopRequests := context.WithCancel(context.Background())
-	go authrequest.Start(requestsCtx)
+	if rbacEnabled {
+		startCleanupSystem(rdb)
+		go authrequest.Start(requestsCtx)
+	}
 
 	// No service calls auth, so it verifies no service token and refuses each one.
-	authzMiddleware, err := xauthz.NewFromEnv(authauthz.NewResolver(), authauthz.Requirements(), nil, nil)
+	authzMiddleware, err := xauthz.NewFromEnv(authauthz.NewResolver(), authauthz.Requirements(rbacEnabled), nil, nil)
 	if err != nil {
 		lg.Error(fmt.Sprintf(string(dataerrors.ErrAuthzInitFailed), err))
 		os.Exit(constants.ExitCodeError)
@@ -177,7 +191,7 @@ func startCleanupSystem(rdb *goredis.Client) {
 	}
 	cfg := config.LoadCleanupConfig()
 	targets := cleanupctrl.DefaultTargets()
-	reconciler := cleanupctrl.NewReconciler(cfg, targets, constants.GetLogger(constants.LoggerPrefixCleanup))
+	reconciler := cleanupctrl.NewReconciler(cfg, targets, logger.GetLogger(constants.LoggerPrefixCleanup))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cleanupSystemCancel = cancel

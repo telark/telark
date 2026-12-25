@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -16,7 +16,7 @@ import (
 // is silently unreachable (default-deny) or, worse, someone "fixes" that by
 // loosening the default.
 func TestRequirementsCoverEveryRoute(t *testing.T) {
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 
 	var missing []string
 	for _, route := range routes.InitRoutes(&performance.Optimizer{}, nil) {
@@ -41,7 +41,7 @@ func TestNoRequirementWithoutRoute(t *testing.T) {
 		registered[route.Method+" "+route.Pattern] = true
 	}
 
-	for key := range authz.Requirements() {
+	for key := range authz.Requirements(true, true) {
 		if !registered[key] {
 			t.Errorf("requirement %q matches no registered route", key)
 		}
@@ -55,7 +55,7 @@ func TestOnlyProbesArePublic(t *testing.T) {
 		"GET /api/v1/status/ready": true,
 	}
 
-	for key, requirement := range authz.Requirements() {
+	for key, requirement := range authz.Requirements(true, true) {
 		if requirement.Access == xauthz.AccessPublic && !allowed[key] {
 			t.Errorf("route %q is public but is not a probe", key)
 		}
@@ -98,7 +98,7 @@ func TestScopelessRoutesAreGuarded(t *testing.T) {
 		"GET /api/v1/users/{id}": true,
 	}
 
-	for key, requirement := range authz.Requirements() {
+	for key, requirement := range authz.Requirements(true, true) {
 		if requirement.Access == xauthz.AccessAuthenticated && !expected[key] {
 			t.Errorf("route %q takes no scope and is not a known guarded route", key)
 		}
@@ -113,7 +113,7 @@ func TestProtectionPlansUseTheirOwnScope(t *testing.T) {
 		"POST /api/v1/protectionplans",
 	}
 
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	for _, key := range planRoutes {
 		requirement, found := requirements[key]
 		if !found {
@@ -134,13 +134,13 @@ func TestPlanDeleteAndPatchAreInternal(t *testing.T) {
 		"DELETE /api/v1/protectionplans/{id}",
 		"PATCH /api/v1/protectionplans/{id}",
 	} {
-		if got := authz.Requirements()[key]; got != xauthz.Internal {
+		if got := authz.Requirements(true, true)[key]; got != xauthz.Internal {
 			t.Errorf("plan route %q = %+v, want Internal", key, got)
 		}
 	}
 }
 
-// Applications and their snapshots are authored by discovery and the notifier;
+// Applications and their snapshots are authored by discovery;
 // a session reaching these would forge state or leave discovery's Redis stale.
 func TestApplicationAuthoringRoutesAreInternal(t *testing.T) {
 	keys := []string{
@@ -149,7 +149,7 @@ func TestApplicationAuthoringRoutesAreInternal(t *testing.T) {
 		"POST /api/v1/internal/snapshots",
 		"DELETE /api/v1/snapshots/{id}",
 	}
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	for _, key := range keys {
 		if got := requirements[key]; got != xauthz.Internal {
 			t.Errorf(wantInternalFmt, key, got)
@@ -163,7 +163,7 @@ const wantInternalFmt = "route %q = %+v, want Internal"
 // route under it is service-only, and a gateway can refuse the whole prefix.
 func TestInternalPrefixRoutesAreInternal(t *testing.T) {
 	var found int
-	for key, requirement := range authz.Requirements() {
+	for key, requirement := range authz.Requirements(true, true) {
 		if !strings.Contains(key, " /api/v1/internal/") {
 			continue
 		}
@@ -195,7 +195,7 @@ func TestServiceOnlyRoutesAreInternal(t *testing.T) {
 		"PATCH /api/v1/internal/auth/requests/{id}/status",
 		"POST /api/v1/internal/notifications",
 	} {
-		if got := authz.Requirements()[key]; got != xauthz.Internal {
+		if got := authz.Requirements(true, true)[key]; got != xauthz.Internal {
 			t.Errorf(wantInternalFmt, key, got)
 		}
 	}
@@ -208,7 +208,7 @@ func TestFinalizerRoutesAreInternal(t *testing.T) {
 		"PUT /api/v1/cleanup/{type}/{id}/finalizer",
 		"DELETE /api/v1/cleanup/{type}/{id}/finalizer",
 	} {
-		if got := authz.Requirements()[key]; got != xauthz.Internal {
+		if got := authz.Requirements(true, true)[key]; got != xauthz.Internal {
 			t.Errorf(wantInternalFmt, key, got)
 		}
 	}
@@ -217,7 +217,7 @@ func TestFinalizerRoutesAreInternal(t *testing.T) {
 // A scoped rule with no scope or no level can only ever deny, which would be a
 // silent outage rather than a policy.
 func TestScopedRequirementsAreComplete(t *testing.T) {
-	for key, requirement := range authz.Requirements() {
+	for key, requirement := range authz.Requirements(true, true) {
 		if requirement.Access != xauthz.AccessScoped {
 			continue
 		}

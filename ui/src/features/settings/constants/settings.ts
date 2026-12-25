@@ -56,12 +56,12 @@ export const SETTINGS_CONSTANTS = {
     STORAGE: {
       key: 'storage' as const,
       label: 'Storage',
-      description: 'Snapshot and report volume usage.',
+      description: 'Usage of the volume that snapshots and reports share.',
     },
     IMAGES: {
       key: 'images' as const,
       label: 'Inventory',
-      description: 'Private registry access for the image inventory.',
+      description: 'Vulnerability scanning and private registry access for the image inventory.',
     },
     IDENTITY_PROVIDER: {
       key: 'identityProvider' as const,
@@ -85,7 +85,7 @@ export const SETTINGS_CONSTANTS = {
     CARD_PADDING: 20,
     // Below this a header action wraps under the title instead of squeezing it.
     CARD_TITLE_MIN_WIDTH_PX: 120,
-    // The settings spacing scale (AGENTS.md, "Settings spacing"). A title or label to its
+    // The settings spacing scale (styling-rules.md, "Fonts, sizing"). A title or label to its
     // description or hint; the negative pull cancels the two lines' leading.
     CARD_TITLE_TO_DESCRIPTION_GAP_PX: -4,
     // Card header to body, field to field, a heading to its content, the last field to the actions.

@@ -5,7 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	authmetadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/logger"
+	authmetadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/x-ware/authz"
 	pin "github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -14,7 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-var lg = constants.GetLogger(constants.PrefixMain)
+var lg = logger.GetLogger(constants.PrefixMain)
 
 type Resolver struct{}
 
@@ -34,6 +35,9 @@ func (*Resolver) UserIDForToken(token string) (string, error) {
 	session, err := sessionutils.ValidateSessionExpiration(resource)
 	if err != nil {
 		return constants.EmptyString, authz.ErrSessionExpired
+	}
+	if !sessionutils.ServedInMode(session.UserID) {
+		return constants.EmptyString, authz.ErrNotFound
 	}
 
 	// An unproven session of the pinned account has ended; a bootstrap status that can't be read is an outage.

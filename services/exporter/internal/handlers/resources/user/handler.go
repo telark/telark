@@ -7,22 +7,22 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/finalizers"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/finalizers"
+	userdata "github.com/telark/telark/internal/api/resources/user"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	kubeshared "github.com/telark/telark/internal/kcore/shared"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/exporters/generics"
 	"github.com/telark/telark/services/exporter/internal/membership"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 	passkeyutils "github.com/telark/telark/services/exporter/internal/utils/auth/passkey"
 	sessionutils "github.com/telark/telark/services/exporter/internal/utils/auth/session"
 	"github.com/telark/telark/services/exporter/internal/utils/concurrency"
@@ -34,7 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-var lg = constants.GetLogger(constants.PrefixMain)
+var lg = logger.GetLogger(constants.PrefixMain)
 
 func CreateUserResourceWithCacheInvalidation(optimizer *performance.Optimizer) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +49,7 @@ func CreateUserResourceWithCacheInvalidation(optimizer *performance.Optimizer) f
 
 		user, err := userutils.ExtractUserSpecFromRequestBody(body)
 		if err != nil {
-			responseutils.SendResponse(
+			response.SendResponse(
 				w,
 				http.StatusBadRequest,
 				response.OperationError,
@@ -84,7 +84,7 @@ func CreateUserResourceWithCacheInvalidation(optimizer *performance.Optimizer) f
 // Counterparts first: see membership.MirrorUserGroups.
 func mirrorGroups(w http.ResponseWriter, r *http.Request, optimizer *performance.Optimizer, userID string, added, removed []string) bool {
 	if err := membership.MirrorUserGroups(r.Context(), optimizer, userID, added, removed); err != nil {
-		responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
+		response.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
 		return false
 	}
 	return true
@@ -93,7 +93,7 @@ func mirrorGroups(w http.ResponseWriter, r *http.Request, optimizer *performance
 func createUserResource(ctx context.Context, w http.ResponseWriter, user *userdata.User, optimizer *performance.Optimizer) bool {
 	spec, err := sharedutils.StructToSpecMap(user)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -137,7 +137,7 @@ func GetUserByIDWithCacheInvalidation() func(http.ResponseWriter, *http.Request)
 		// Peers resolve grants through this route: a user held only by the
 		// cleanup finalizer must read as gone, not as an active account.
 		if resource.GetDeletionTimestamp() != nil {
-			responseutils.LogAndSendResponse(w, http.StatusGone, response.OperationError, string(constants.ErrUserBeingDeleted), nil, nil)
+			response.LogAndSendResponse(w, http.StatusGone, response.OperationError, string(constants.ErrUserBeingDeleted), nil, nil)
 			return
 		}
 
@@ -196,7 +196,7 @@ func GetUserByIdentityWithCacheInvalidation() func(http.ResponseWriter, *http.Re
 
 		if provider == constants.EmptyString || issuer == constants.EmptyString ||
 			subject == constants.EmptyString {
-			responseutils.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
+			response.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
 				"provider, issuer and subject query params are required", nil, nil)
 			return
 		}
@@ -214,22 +214,22 @@ func GetUserNamesWithCacheInvalidation() func(http.ResponseWriter, *http.Request
 	return func(w http.ResponseWriter, r *http.Request) {
 		ids := requestedUserIDs(r)
 		if len(ids) == constants.DefaultInitValue {
-			responseutils.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
+			response.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
 				string(constants.ErrUserIDsRequired), nil, nil)
 			return
 		}
 		if len(ids) > constants.UserNamesMaxIDs {
-			responseutils.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
+			response.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError,
 				fmt.Sprintf(string(constants.ErrUserIDsTooMany), constants.UserNamesMaxIDs), nil, nil)
 			return
 		}
 
 		names, err := userutils.UsernamesByID(ids, func(item *unstructured.Unstructured) { authz.MaskIdentity(r, item) })
 		if err != nil {
-			responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
+			response.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
 			return
 		}
-		responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessListRes), names, nil)
+		response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessListRes), names, nil)
 	}
 }
 
@@ -261,41 +261,45 @@ func ListUserResourcesWithCacheInvalidation() func(http.ResponseWriter, *http.Re
 
 func PatchUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, existingUser, body, ok := userPatchRequest(w, r)
-		if !ok {
-			return
-		}
+		patchUserByID(w, r, optimizer)
+	}
+}
 
-		addedGroups, removedGroups, ok := guardUserPatch(w, r, existingUser, body)
-		if !ok {
-			return
-		}
+func patchUserByID(w http.ResponseWriter, r *http.Request, optimizer *performance.Optimizer) {
+	userID, existingUser, body, ok := userPatchRequest(w, r)
+	if !ok {
+		return
+	}
 
-		release, ok := fenceIdentities(w, r, userID, body)
-		if !ok {
-			return
-		}
-		defer release()
+	addedGroups, removedGroups, ok := guardUserPatch(w, r, existingUser, body)
+	if !ok {
+		return
+	}
 
-		_, rolesPatched := body[constants.FieldRoleRefs]
-		oldRoles := existingUser.RoleRefs
+	release, ok := fenceIdentities(w, r, userID, body)
+	if !ok {
+		return
+	}
+	defer release()
 
-		if !userutils.ExtractAndMergeUserForPatch(existingUser, body, w) {
-			return
-		}
+	_, rolesPatched := body[constants.FieldRoleRefs]
+	oldRoles := existingUser.RoleRefs
 
-		if !mirrorGroups(w, r, optimizer, userID, addedGroups, removedGroups) {
-			return
-		}
-		if !patchUserResource(w, r, userID, body, optimizer) {
-			return
-		}
-		if rolesPatched {
-			emitRoleChanged(userID, oldRoles, body)
-		}
-		if bootstrap.Marks(body) {
-			bootstrap.MarkerSet(optimizer, userID)
-		}
+	if !userutils.ExtractAndMergeUserForPatch(existingUser, body, w) {
+		return
+	}
+
+	if !mirrorGroups(w, r, optimizer, userID, addedGroups, removedGroups) {
+		return
+	}
+	if !patchUserResource(w, r, userID, body, optimizer) {
+		return
+	}
+	if rolesPatched {
+		emitRoleChanged(userID, oldRoles, body)
+	}
+	if bootstrap.Marks(body) {
+		bootstrap.MarkerSet(optimizer, userID)
 	}
 }
 
@@ -363,7 +367,7 @@ func patchUserResource(w http.ResponseWriter, r *http.Request, userID string, bo
 	// After the wait: written for a caller that gave up (or past the route's deadline), it could land after the last
 	// purge of an auth request recovery, which waits out only a bounded write.
 	if r.Context().Err() != nil {
-		responseutils.SendResponse(w, http.StatusServiceUnavailable, response.OperationUnavailable, string(constants.ErrUserPatchBusy), nil)
+		response.SendResponse(w, http.StatusServiceUnavailable, response.OperationUnavailable, string(constants.ErrUserPatchBusy), nil)
 		return false
 	}
 
@@ -427,7 +431,7 @@ func DeleteUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(
 		deleteResult := deleteUserResource(r.Context(), optimizer, userID)
 		if deleteResult.Status != http.StatusOK {
 			errorMsg := sharedutils.GenerateResourceError(errors.ErrDeleteRes, userID, deleteResult.Error)
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w,
 				deleteResult.Status,
 				response.OperationError,
@@ -452,7 +456,7 @@ func DeleteUserByIDWithCacheInvalidation(optimizer *performance.Optimizer) func(
 		}
 
 		msg := fmt.Sprintf(string(messages.SuccessDeleteRes), userID, metadata.UserMetadata.Kind)
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusOK,
 			response.OperationSuccess,

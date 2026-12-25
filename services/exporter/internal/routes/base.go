@@ -3,25 +3,26 @@ package routes
 import (
 	"net/http"
 
-	"github.com/telark/telark/internal/rest/base"
-	roleendpoints "github.com/telark/telark/internal/rest/endpoints/accessroles"
-	applicationendpoints "github.com/telark/telark/internal/rest/endpoints/applications"
-	authendpoints "github.com/telark/telark/internal/rest/endpoints/auth"
-	bootstrapendpoints "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	categoryendpoints "github.com/telark/telark/internal/rest/endpoints/categories"
-	cleanupendpoints "github.com/telark/telark/internal/rest/endpoints/cleanup"
-	configendpoints "github.com/telark/telark/internal/rest/endpoints/config"
-	groupendpoints "github.com/telark/telark/internal/rest/endpoints/groups"
-	notificationsendpoints "github.com/telark/telark/internal/rest/endpoints/notifications"
-	plansendpoints "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportsendpoints "github.com/telark/telark/internal/rest/endpoints/reports"
-	snapshotendpoints "github.com/telark/telark/internal/rest/endpoints/snapshots"
-	statusendpoints "github.com/telark/telark/internal/rest/endpoints/status"
-	userendpoints "github.com/telark/telark/internal/rest/endpoints/users"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	roleendpoints "github.com/telark/telark/internal/api/endpoints/accessroles"
+	applicationendpoints "github.com/telark/telark/internal/api/endpoints/applications"
+	authendpoints "github.com/telark/telark/internal/api/endpoints/auth"
+	bootstrapendpoints "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	categoryendpoints "github.com/telark/telark/internal/api/endpoints/categories"
+	cleanupendpoints "github.com/telark/telark/internal/api/endpoints/cleanup"
+	configendpoints "github.com/telark/telark/internal/api/endpoints/config"
+	groupendpoints "github.com/telark/telark/internal/api/endpoints/groups"
+	notificationsendpoints "github.com/telark/telark/internal/api/endpoints/notifications"
+	plansendpoints "github.com/telark/telark/internal/api/endpoints/plans"
+	reportsendpoints "github.com/telark/telark/internal/api/endpoints/reports"
+	snapshotendpoints "github.com/telark/telark/internal/api/endpoints/snapshots"
+	statusendpoints "github.com/telark/telark/internal/api/endpoints/status"
+	userendpoints "github.com/telark/telark/internal/api/endpoints/users"
+	"github.com/telark/telark/internal/api/router"
 	exporterauthz "github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
+	adminhandler "github.com/telark/telark/services/exporter/internal/handlers/auth/admin"
 	passkeyhandler "github.com/telark/telark/services/exporter/internal/handlers/auth/passkey"
 	sessionhandler "github.com/telark/telark/services/exporter/internal/handlers/auth/session"
 	authrequesthandler "github.com/telark/telark/services/exporter/internal/handlers/authrequests"
@@ -190,20 +191,6 @@ func applicationRoutes(optimizer *performance.Optimizer) []router.Route {
 				constants.ResourceApplication,
 				constants.OpList,
 			)),
-		router.CreateRoute(base.Get, applicationendpoints.GetRollbacks,
-			performance.NewDynamicOptimizedHandlerFunc(
-				applicationhandler.GetRollbacks(),
-				constants.ResourceApplication,
-				constants.OpGet,
-			),
-		),
-		router.CreateRoute(base.Get, applicationendpoints.GetRollback,
-			performance.NewDynamicOptimizedHandlerFunc(
-				applicationhandler.GetRollback(),
-				constants.ResourceApplication,
-				constants.OpGet,
-			),
-		),
 		router.CreateRoute(base.Get, applicationendpoints.GetApplicationByName,
 			performance.NewCachedListHandlerFunc(
 				optimizer,
@@ -318,6 +305,8 @@ func groupRoutes(optimizer *performance.Optimizer) []router.Route {
 
 func sessionRoutes(optimizer *performance.Optimizer) []router.Route {
 	return []router.Route{
+		router.CreateRoute(base.Post, authendpoints.CreateAdminSession, adminhandler.CreateAdminSession(optimizer)),
+		router.CreateRoute(base.Update, authendpoints.ChangeAdminPassword, adminhandler.ChangeAdminPassword),
 		router.CreateRoute(base.Post, authendpoints.CreateSessionByUser,
 			performance.NewDynamicOptimizedHandlerFunc(
 				sessionhandler.CreateSessionByUserWithCacheInvalidation(optimizer),

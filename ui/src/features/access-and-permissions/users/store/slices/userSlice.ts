@@ -1,26 +1,12 @@
 import { createSlice } from '@reduxjs/toolkit';
-import type { UsersState } from '../../models';
+import type { User, UsersState } from '../../models';
 import {
   fetchAllUsersThunk,
   fetchAllUsersSilentThunk,
   fetchUserDetailsThunk,
 } from '../thunks/fetchThunks';
 import { createUserThunk, updateUserThunk, deleteUserThunk } from '../thunks/mutationThunks';
-import {
-  handleFetchUsersPending,
-  handleFetchUsersFulfilled,
-  handleFetchUsersRejected,
-  handleFetchUserDetailsPending,
-  handleFetchUserDetailsFulfilled,
-  handleFetchUserDetailsRejected,
-} from '../reducers/fetchReducers';
-import {
-  handleCreateUserFulfilled,
-  handleUpdateUserFulfilled,
-  handleDeleteUserPending,
-  handleDeleteUserFulfilled,
-  handleDeleteUserRejected,
-} from '../reducers/mutationReducers';
+import { createEntityReducers } from '../../../shared/store/entityReducers';
 
 export {
   fetchAllUsersThunk,
@@ -29,6 +15,13 @@ export {
 } from '../thunks/fetchThunks';
 
 export { createUserThunk, updateUserThunk, deleteUserThunk } from '../thunks/mutationThunks';
+
+const reducers = createEntityReducers<User, UsersState>(
+  (state) => state.users,
+  (state, items) => {
+    state.users = items;
+  },
+);
 
 const initialState: UsersState = {
   users: [],
@@ -49,18 +42,18 @@ const userSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchAllUsersThunk.pending, handleFetchUsersPending)
-      .addCase(fetchAllUsersThunk.fulfilled, handleFetchUsersFulfilled)
-      .addCase(fetchAllUsersThunk.rejected, handleFetchUsersRejected)
-      .addCase(fetchAllUsersSilentThunk.fulfilled, handleFetchUsersFulfilled)
-      .addCase(fetchUserDetailsThunk.pending, handleFetchUserDetailsPending)
-      .addCase(fetchUserDetailsThunk.fulfilled, handleFetchUserDetailsFulfilled)
-      .addCase(fetchUserDetailsThunk.rejected, handleFetchUserDetailsRejected)
-      .addCase(createUserThunk.fulfilled, handleCreateUserFulfilled)
-      .addCase(updateUserThunk.fulfilled, handleUpdateUserFulfilled)
-      .addCase(deleteUserThunk.pending, handleDeleteUserPending)
-      .addCase(deleteUserThunk.fulfilled, handleDeleteUserFulfilled)
-      .addCase(deleteUserThunk.rejected, handleDeleteUserRejected);
+      .addCase(fetchAllUsersThunk.pending, reducers.fetchPending)
+      .addCase(fetchAllUsersThunk.fulfilled, reducers.fetchFulfilled)
+      .addCase(fetchAllUsersThunk.rejected, reducers.fetchRejected)
+      .addCase(fetchAllUsersSilentThunk.fulfilled, reducers.fetchFulfilled)
+      .addCase(fetchUserDetailsThunk.pending, reducers.detailsPending)
+      .addCase(fetchUserDetailsThunk.fulfilled, reducers.detailsFulfilled)
+      .addCase(fetchUserDetailsThunk.rejected, reducers.detailsRejected)
+      .addCase(createUserThunk.fulfilled, reducers.createFulfilled)
+      .addCase(updateUserThunk.fulfilled, reducers.updateFulfilled)
+      .addCase(deleteUserThunk.pending, reducers.deletePending)
+      .addCase(deleteUserThunk.fulfilled, reducers.deleteFulfilled)
+      .addCase(deleteUserThunk.rejected, reducers.deleteRejected);
   },
 });
 

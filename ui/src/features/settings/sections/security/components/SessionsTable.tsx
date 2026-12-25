@@ -38,9 +38,7 @@ const formatOS = (os: string): string => {
   return stripped || os;
 };
 
-// minmax(0, ...) rather than bare track sizes: a grid track's implicit
-// min-width is otherwise its content's, so long device/browser text refuses to
-// shrink and forces real overlap once the container gets narrow.
+// minmax(0, ...): a bare track's min-width is its content's, so long text would overlap.
 const SESSION_GRID_COLUMNS =
   'minmax(0, 2fr) minmax(0, 1fr) minmax(0, 140px) minmax(0, 140px) minmax(0, 100px)';
 // Below this the columns have no room left to give; the table scrolls

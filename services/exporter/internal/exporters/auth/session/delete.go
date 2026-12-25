@@ -4,12 +4,11 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	authmetadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	authmetadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	sessionutils "github.com/telark/telark/services/exporter/internal/utils/auth/session"
 	"github.com/telark/telark/services/exporter/internal/utils/concurrency"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
@@ -30,7 +29,7 @@ func DeleteSessionByToken(w http.ResponseWriter, token string) {
 	deleteResult := api.DeleteCustomResourceByName(sessionName, authmetadata.SessionMetadata)
 	if deleteResult.Status != http.StatusOK {
 		errorMsg := sharedutils.GenerateResourceError(errors.ErrDeleteRes, sessionName, deleteResult.Error)
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			deleteResult.Status,
 			response.OperationError,
@@ -42,7 +41,7 @@ func DeleteSessionByToken(w http.ResponseWriter, token string) {
 	}
 
 	msg := fmt.Sprintf(string(messages.SuccessDeleteRes), resource.GetName(), resource.GetKind())
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

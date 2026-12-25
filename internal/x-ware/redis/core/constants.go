@@ -1,6 +1,6 @@
 package core
 
-import "github.com/telark/telark/internal/data/errors"
+import "github.com/telark/telark/internal/api/errors"
 
 const (
 	EnvRedisHost            = "REDIS_HOST"

@@ -1,6 +1,6 @@
 package constants
 
-import "github.com/telark/telark/internal/data/errors"
+import "github.com/telark/telark/internal/api/errors"
 
 const (
 	// General Errors.
@@ -58,6 +58,9 @@ const (
 
 	// Encoding/Decoding Errors.
 	ErrFailedDecodeRequest       errors.Error = "failed to decode request body: %s"
+	ErrPasswordLoginFailed       errors.Error = "invalid password"
+	ErrPasswordBodyInvalid       errors.Error = "invalid request body"
+	ErrAdminPasswordChange       errors.Error = "failed to change the admin password: %s"
 	ErrFailedParseRequestBody    errors.Error = "failed to parse request body: %s"
 	ErrFailedEncodeResponse      errors.Error = "failed to encode response: %s"
 	ErrFailedReadRequestBody     errors.Error = "failed to read request body: %s"

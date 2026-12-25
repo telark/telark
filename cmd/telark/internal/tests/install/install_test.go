@@ -2,6 +2,7 @@ package install
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,16 +10,18 @@ import (
 	"testing"
 
 	"github.com/telark/telark/cmd/telark/internal/tests/testutil"
+	"k8s.io/apimachinery/pkg/runtime"
 )
 
 const (
-	modeFlag  = "--mode"
-	preChecks = `✔ Kubernetes v1.34.0 is 1.34 or newer
-✔ You can create the 20 kinds of objects the chart installs
+	kyvernoWebhook = "kyverno-resource-validating-webhook-cfg"
+	bundledKyverno = "kyverno.enabled=true"
+	preChecks      = `✔ Kubernetes v1.34.0 is 1.34 or newer
+✔ You can create the 16 kinds of objects the chart installs
 ✔ standard is the default StorageClass, for the volume claims
-✔ No other Kyverno runs in the cluster
+‼ No Kyverno runs in the cluster, so protection plans only record unless the install adds the bundled one
 ✔ No data from an earlier install
-✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for the standard mode's 1.50 CPU and 1.9 GiB
+✔ The nodes have 4.00 CPU and 8.0 GiB free, enough for Telark's 0.14 CPU and 0.3 GiB
 `
 	installedPrevious = `Installed Telark 1.2.0 in namespace "telark".
 Next:
@@ -27,10 +30,10 @@ Next:
 `
 	dryRunOutput = `Dry run of Telark 1.2.0 in namespace "telark": nothing changed.
 Values:
-app:
-  auth:
-    bootstrap:
-      admin: test@example.com
+features:
+  rbac:
+    adminEmail: test@example.com
+    enabled: true
 Objects:
   ConfigMap                          1
   CustomResourceDefinition           2
@@ -41,9 +44,12 @@ Objects:
 	cosignArguments = "verify ghcr.io/telark/charts/telark@%s " +
 		"--certificate-identity https://github.com/telark/telark/.github/workflows/release-charts.yaml@refs/tags/v1.2.0 " +
 		"--certificate-oidc-issuer https://token.actions.githubusercontent.com\n"
+	cosignPasses     = "exit 0"
 	unbuiltDirectory = "testdata/unbuilt"
-	valuesFile       = "app:\n  mode: minimal\n  persistence:\n    storageClass: standard\n"
+	valuesFile       = "app:\n  tier: team\n  persistence:\n    storageClass: standard\n"
 	valuesName       = "values.yaml"
+	keyAdmin         = "admin"
+	keyRBAC          = "rbac"
 )
 
 func TestInstall(t *testing.T) {
@@ -52,8 +58,9 @@ func TestInstall(t *testing.T) {
 	testutil.Equal(t, stdoutLabel, result.Stdout, preChecks+noCosign+installedPrevious)
 	testutil.Equal(t, stderrLabel, result.Stderr, "")
 	testutil.Equal(t, codeLabel, result.Code, passed)
-	testutil.Equal(t, keyMode, data(cluster, keyMode), "standard")
-	testutil.Equal(t, "admin", data(cluster, "admin"), adminEmail)
+	testutil.Equal(t, keyTier, data(cluster, keyTier), "free")
+	testutil.Equal(t, keyAdmin, data(cluster, keyAdmin), adminEmail)
+	testutil.Equal(t, keyRBAC, data(cluster, keyRBAC), "true")
 	testutil.Equal(t, keyChart, data(cluster, keyChart), previous)
 	testutil.Equal(t, releaseLabel, status(cluster, firstRelease), deployed)
 	testutil.Equal(t, "namespace created", cluster.Find("namespaces", namespace) != nil, true)
@@ -74,19 +81,19 @@ func TestInstallValues(t *testing.T) {
 	if err := os.WriteFile(file, []byte(valuesFile), readable); err != nil {
 		t.Fatal(err)
 	}
-	cluster, kubeconfig := start(t, testutil.KyvernoWebhook("kyverno-resource-validating-webhook-cfg"))
+	cluster, kubeconfig := start(t, testutil.KyvernoWebhook(kyvernoWebhook))
 	result := testutil.Run(t, installCommand, kubeconfigFlag, kubeconfig, versionFlag, previous, "-f", file,
-		setFlag, "kyverno.enabled=false", setFlag, "app.auth.bootstrap.admin="+adminEmail)
+		setFlag, "features.rbac.enabled=true", setFlag, "features.rbac.adminEmail="+adminEmail)
 	for _, line := range []string{
 		"✔ standard exists, for the volume claims\n",
-		"✔ Kyverno runs in the cluster, and Telark will use it (kyverno.enabled=false)\n",
-		"enough for the minimal mode's 1.15 CPU and 1.5 GiB\n",
+		"✔ Kyverno runs in the cluster: protection plans use it with kyverno.enabled=false\n",
+		"enough for Telark's 0.14 CPU and 0.3 GiB\n",
 		"telark auth enroll --email test@example.com\n",
 	} {
 		testutil.Contains(t, stdoutLabel, result.Stdout, line)
 	}
 	testutil.Equal(t, codeLabel, result.Code, passed)
-	testutil.Equal(t, keyMode, data(cluster, keyMode), "minimal")
+	testutil.Equal(t, keyTier, data(cluster, keyTier), "team")
 }
 
 func TestInstallChecksWhatTheValuesSet(t *testing.T) {
@@ -101,16 +108,24 @@ func TestInstallChecksWhatTheValuesSet(t *testing.T) {
 		},
 		"the bundled model runtime": {
 			args: []string{setFlag, "ollama.enabled=true"},
-			line: "enough for the standard mode with Ollama's 1.75 CPU and 3.4 GiB\n",
+			line: "enough for Telark with Ollama's 0.39 CPU and 1.8 GiB\n",
 		},
-		"a Kyverno to use that doesn't run": {
-			args: []string{setFlag, "kyverno.enabled=false"}, code: failed,
-			line: "× kyverno.enabled=false needs a Kyverno that already runs, and none has its webhooks registered\n",
+		"no Kyverno to use": {
+			line: "‼ No Kyverno runs in the cluster, so protection plans only record unless the install adds the bundled one\n",
+		},
+		"the bundled Kyverno with none running": {
+			args: []string{setFlag, bundledKyverno},
+			line: "✔ No other Kyverno runs in the cluster\n",
+		},
+		"the bundled Kyverno beside another": {
+			objects: []runtime.Object{testutil.KyvernoWebhook(kyvernoWebhook)},
+			args:    []string{setFlag, bundledKyverno}, code: failed,
+			line: "× Kyverno already runs in this cluster (kyverno-resource-validating-webhook-cfg): to use it, set kyverno.enabled=false\n",
 		},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, kubeconfig := start(t)
+			_, kubeconfig := start(t, c.objects...)
 			result := install(t, kubeconfig, previous, c.args...)
 			testutil.Contains(t, stdoutLabel, result.Stdout, c.line)
 			testutil.Equal(t, codeLabel, result.Code, c.code)
@@ -118,20 +133,21 @@ func TestInstallChecksWhatTheValuesSet(t *testing.T) {
 	}
 }
 
-func TestInstallModeFlagWins(t *testing.T) {
+// Without --bootstrap-admin the release runs with RBAC off, and the next step is the admin password.
+func TestInstallSingleAdmin(t *testing.T) {
 	cluster, kubeconfig := start(t)
-	result := install(t, kubeconfig, previous, setFlag, "app.mode=minimal", modeFlag, "performance")
-	testutil.Contains(t, stdoutLabel, result.Stdout, "enough for the performance mode's 2.55 CPU and 4.6 GiB\n")
-	testutil.Equal(t, keyMode, data(cluster, keyMode), "performance")
+	result := testutil.Run(t, installCommand, kubeconfigFlag, kubeconfig, versionFlag, previous)
+	testutil.Contains(t, stdoutLabel, result.Stdout, "Installed Telark 1.2.0 in namespace \"telark\".\nNext:\n  telark check\n"+
+		"  helm get notes telark -n telark (how to read the admin password)\n")
+	testutil.Equal(t, codeLabel, result.Code, passed)
+	testutil.Equal(t, keyAdmin, data(cluster, keyAdmin), "")
+	testutil.Equal(t, keyRBAC, data(cluster, keyRBAC), "false")
 }
 
 func TestInstallRefusesBadSettings(t *testing.T) {
 	cases := map[string]refusalCase{
-		"no bootstrap admin": {nil, "Error: pass --bootstrap-admin <email>: the chart requires the bootstrap admin (app.auth.bootstrap.admin)\n"},
-		"an unknown mode": {[]string{adminFlag, adminEmail, modeFlag, "tiny"},
-			"Error: app.mode \"tiny\": must be minimal, standard or performance\n"},
-		"values without an app section": {[]string{setFlag, "app=telark"},
-			"Error: pass --bootstrap-admin <email>: the chart requires the bootstrap admin (app.auth.bootstrap.admin)\n"},
+		"RBAC without a bootstrap admin": {[]string{setFlag, "features.rbac.enabled=true"},
+			"Error: pass --bootstrap-admin <email>: RBAC (features.rbac.enabled) requires the bootstrap admin (features.rbac.adminEmail)\n"},
 		"a missing values file": {[]string{adminFlag, adminEmail, "-f", "testdata/missing.yaml"},
 			"Error: open testdata/missing.yaml: no such file or directory\n"},
 		"an argument": {[]string{"extra"}, "Error: unknown command \"extra\" for \"telark install\"\n"},
@@ -156,8 +172,8 @@ func TestInstallWithoutACluster(t *testing.T) {
 }
 
 func TestInstallStopsOnAFailedPreCheck(t *testing.T) {
-	cluster, kubeconfig := start(t, testutil.KyvernoWebhook("kyverno-resource-validating-webhook-cfg"))
-	result := install(t, kubeconfig, previous)
+	cluster, kubeconfig := start(t, testutil.KyvernoWebhook(kyvernoWebhook))
+	result := install(t, kubeconfig, previous, setFlag, bundledKyverno)
 	testutil.Contains(t, stdoutLabel, result.Stdout, "× Kyverno already runs in this cluster (kyverno-resource-validating-webhook-cfg)")
 	testutil.Equal(t, "signature checked", strings.Contains(result.Stdout, "signature"), false)
 	testutil.Equal(t, stderrLabel, result.Stderr, "Error: 1 of 6 checks failed\n")
@@ -171,6 +187,10 @@ func TestInstallChartErrors(t *testing.T) {
 		"the CLI's own version, never published": {nil, unpublished},
 		"an archive that isn't a chart": {
 			[]string{versionFlag, broken}, "Error: load the chart from ghcr.io/telark/charts/telark:1.3.1-broken: ",
+		},
+		"an older signed chart under a newer tag": {
+			[]string{versionFlag, replaced},
+			"Error: ghcr.io/telark/charts/telark:1.3.2 holds the chart 1.2.0: the registry served another version\n",
 		},
 		"a missing chart directory": {[]string{directoryFlag, missing}, "Error: load the chart from " + missing + ": "},
 		"a chart directory without its subcharts": {[]string{directoryFlag, unbuiltDirectory},
@@ -196,10 +216,58 @@ func TestInstallWithAnUnreadableRegistryConfig(t *testing.T) {
 	testutil.Equal(t, codeLabel, result.Code, failed)
 }
 
+func TestInstallWithASavedLogin(t *testing.T) {
+	denied := `failed to perform "FetchReference" on source: GET "https://ghcr.io/v2/telark/charts/telark/manifests/1.2.0": ` +
+		`GET "https://ghcr.io/token?scope=repository%3Atelark%2Fcharts%2Ftelark%3Apull&service=ghcr.io": ` +
+		"response status code 403: denied: denied"
+	cases := map[string]loginCase{
+		"a login that works is used":         {login: http.StatusOK, anonymous: http.StatusForbidden},
+		"a login refused as forbidden":       {login: http.StatusForbidden, anonymous: http.StatusOK},
+		"a login refused as unauthenticated": {login: http.StatusUnauthorized, anonymous: http.StatusOK},
+		"a pull refused with and without it": {
+			login: http.StatusUnauthorized, anonymous: http.StatusForbidden, code: failed,
+			stderr: "Error: pull the chart ghcr.io/telark/charts/telark:1.2.0: " + denied +
+				" (retried without a saved login, after ghcr.io answered 401): if a login for ghcr.io is saved, " +
+				"remove it (docker logout ghcr.io, helm registry logout ghcr.io) and try again\n",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			savedLogin(t)
+			registry.RequireToken(t, c.login, c.anonymous)
+			cluster, kubeconfig := start(t)
+			result := install(t, kubeconfig, previous)
+			testutil.Equal(t, stderrLabel, result.Stderr, c.stderr)
+			testutil.Equal(t, codeLabel, result.Code, c.code)
+			testutil.Equal(t, "installed", cluster.Find(secrets, firstRelease) != nil, c.code == passed)
+		})
+	}
+}
+
+// cosign reads the same saved login, and a stale one fails its check of a public chart.
+func TestInstallChecksTheSignatureWithoutASavedLogin(t *testing.T) {
+	savedLogin(t)
+	cosign(t, `[ -d "$DOCKER_CONFIG" ] && [ ! -e "$DOCKER_CONFIG/config.json" ]`)
+	_, kubeconfig := start(t)
+	result := install(t, kubeconfig, previous)
+	testutil.Contains(t, stdoutLabel, result.Stdout, "✔ The chart's signature is valid: ")
+	testutil.Equal(t, codeLabel, result.Code, passed)
+}
+
+func TestInstallWithoutATemporaryFolder(t *testing.T) {
+	cosign(t, cosignPasses)
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	cluster, kubeconfig := start(t)
+	result := install(t, kubeconfig, previous)
+	testutil.Contains(t, stdoutLabel, result.Stdout, "× The chart's signature doesn't verify: ")
+	testutil.Equal(t, codeLabel, result.Code, failed)
+	testutil.Equal(t, writesLabel, len(cluster.Writes()), none)
+}
+
 func TestInstallSignature(t *testing.T) {
 	cases := map[string]signatureCase{
 		"a valid signature": {
-			script: "exit 0", line: "✔ The chart's signature is valid: ghcr.io/telark/charts/telark@" + registry.Digest(previous) + "\n",
+			script: cosignPasses, line: "✔ The chart's signature is valid: ghcr.io/telark/charts/telark@" + registry.Digest(previous) + "\n",
 		},
 		"a signature that doesn't verify": {
 			script: "echo 'Error: no matching signatures' >&2\necho 'error during command execution: no signatures found' >&2\nexit 1",
@@ -225,25 +293,23 @@ func TestInstallSignature(t *testing.T) {
 	}
 }
 
-// A chart before 0.3.0 was signed from a branch: only the digest the CLI pins passes, and a cosign that would pass changes nothing.
-func TestInstallPinnedCharts(t *testing.T) {
-	mismatch := "× The 0.2.3 chart's digest is " + registry.Digest(pinned) + ", not the " +
-		"sha256:90b9f3fa735890966c70a8c174657350a933757d4b67c5ab021e67577fed237a this CLI pins for it: it isn't the published chart\n"
-	unlisted := "× 0.1.2 predates the charts signed on their release tag, and this CLI pins no digest for it: pick a newer release\n"
-	cases := map[string]pinCase{
-		"a pinned version at another digest":                   {version: pinned, line: mismatch},
-		"a pinned version at another digest, cosign installed": {version: pinned, cosign: true, line: mismatch},
-		"an older version":                   {version: unpinned, line: unlisted},
-		"an older version, cosign installed": {version: unpinned, cosign: true, line: unlisted},
+// A chart before 0.3.0 wasn't signed on its tag, so it is refused, and a cosign that would pass changes nothing.
+func TestInstallRefusesChartsBeforeTagSigning(t *testing.T) {
+	refused := "× %s predates the charts signed on their release tag: pick a newer release\n"
+	cases := map[string]unsignedCase{
+		"a branch-signed release":                   {version: branchSigned},
+		"a branch-signed release, cosign installed": {version: branchSigned, cosign: true},
+		"an older version":                          {version: unsigned},
+		"an older version, cosign installed":        {version: unsigned, cosign: true},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			if c.cosign {
-				cosign(t, "exit 0")
+				cosign(t, cosignPasses)
 			}
 			cluster, kubeconfig := start(t)
 			result := install(t, kubeconfig, c.version)
-			testutil.Equal(t, stdoutLabel, result.Stdout, preChecks+c.line)
+			testutil.Equal(t, stdoutLabel, result.Stdout, preChecks+fmt.Sprintf(refused, c.version))
 			testutil.Equal(t, stderrLabel, result.Stderr, "Error: 1 of 1 checks failed\n")
 			testutil.Equal(t, codeLabel, result.Code, failed)
 			testutil.Equal(t, writesLabel, len(cluster.Writes()), none)
@@ -253,7 +319,7 @@ func TestInstallPinnedCharts(t *testing.T) {
 
 // A candidate of 0.3.0 is signed on its own tag, so cosign checks it with that identity like any later chart.
 func TestInstallFirstTagSignedCandidate(t *testing.T) {
-	arguments := cosign(t, "exit 0")
+	arguments := cosign(t, cosignPasses)
 	cluster, kubeconfig := start(t)
 	result := install(t, kubeconfig, firstCandidate)
 	testutil.Equal(t, codeLabel, result.Code, passed)
@@ -314,11 +380,6 @@ func TestInstallWriteFailure(t *testing.T) {
 	testutil.Equal(t, stderrLabel, result.Stderr, writeFailed)
 	testutil.Equal(t, codeLabel, result.Code, failed)
 	testutil.Equal(t, releaseLabel, status(cluster, firstRelease), deployed)
-}
-
-func TestInstallCompletesModes(t *testing.T) {
-	result := testutil.Run(t, "__complete", installCommand, modeFlag, "")
-	testutil.Equal(t, "completions", result.Stdout, "minimal\nstandard\nperformance\n:4\n")
 }
 
 func (w *limitedWriter) Write(p []byte) (int, error) {

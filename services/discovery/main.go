@@ -17,14 +17,19 @@ import (
 	_ "time/tzdata"
 
 	goredis "github.com/redis/go-redis/v9"
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
+	"github.com/telark/telark/internal/api/clients/scanner"
+	"github.com/telark/telark/internal/api/connectivity"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/router"
+	restserver "github.com/telark/telark/internal/api/server"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/internal/kcore/kubelet"
-	metricsclient "github.com/telark/telark/internal/kcore/metrics/client"
-	"github.com/telark/telark/internal/rest/connectivity"
-	"github.com/telark/telark/internal/rest/router"
-	restserver "github.com/telark/telark/internal/rest/server"
+	kcoremetrics "github.com/telark/telark/internal/kcore/metrics"
+	"github.com/telark/telark/internal/releases"
 	"github.com/telark/telark/internal/x-ware/async"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/internal/x-ware/cors"
@@ -35,7 +40,6 @@ import (
 	"github.com/telark/telark/services/discovery/internal/constants"
 	protectionctrl "github.com/telark/telark/services/discovery/internal/controllers/plans/protection"
 	"github.com/telark/telark/services/discovery/internal/coordination"
-	"github.com/telark/telark/services/discovery/internal/coordination/forcesync"
 	"github.com/telark/telark/services/discovery/internal/coordination/leadergate"
 	"github.com/telark/telark/services/discovery/internal/core/applications/insights"
 	"github.com/telark/telark/services/discovery/internal/core/images"
@@ -49,11 +53,11 @@ import (
 	insightshandler "github.com/telark/telark/services/discovery/internal/handlers/insights"
 	protectionhandler "github.com/telark/telark/services/discovery/internal/handlers/plans/protection"
 	applicationhandler "github.com/telark/telark/services/discovery/internal/handlers/resources/applications"
-	"github.com/telark/telark/services/discovery/internal/handlers/rollback"
 	redishelper "github.com/telark/telark/services/discovery/internal/helpers/redis"
 	sharedhelper "github.com/telark/telark/services/discovery/internal/helpers/shared"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"
 	"github.com/telark/telark/services/discovery/internal/informers"
+	"github.com/telark/telark/services/discovery/internal/queues"
 	"github.com/telark/telark/services/discovery/internal/routes"
 	"github.com/telark/telark/services/discovery/internal/startup"
 	"github.com/telark/telark/services/discovery/internal/state"
@@ -63,21 +67,32 @@ import (
 
 var (
 	server          *http.Server
-	lg              = constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg              = logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	authzMiddleware func(http.Handler) http.Handler
+	// Read once at startup; the plan engine, its routes and the insights plan list follow it.
+	protectionPlansEnabled bool
+	rbacEnabled            bool
+	releasesEnabled        bool
+	releaseValues          bool
+	releaseHiding          *releases.Hiding
 )
 
 var (
-	serviceCtx    context.Context
-	serviceCancel context.CancelFunc
-	coordMu       sync.RWMutex
-	coordBundle   *coordination.CoordinationBundle
-	coordReplica  string
+	serviceCtx     context.Context
+	serviceCancel  context.CancelFunc
+	coordMu        sync.RWMutex
+	coordBundle    *coordination.CoordinationBundle
+	coordReplica   string
+	queueConsumers queues.Consumers
 )
 
 func main() {
 	if msg := startup.ValidateRendererRegistry(); msg != constants.EmptyString {
 		lg.Error(msg)
+		os.Exit(constants.ExitCodeFatal)
+	}
+	if err := readFeatures(); err != nil {
+		lg.Error(err.Error())
 		os.Exit(constants.ExitCodeFatal)
 	}
 	// A misconfigured authz layer must never degrade into an open API, so this
@@ -98,9 +113,11 @@ func main() {
 	<-getQuitChannel()
 	lg.Info(string(constants.SuccessServiceShuttingDown))
 
+	waitForQueues := queueConsumers.Stop(constants.ApplyDrainTimeout)
 	resignLeaderOnShutdown()
 	async.Drain()
 	cleanupConsumerOnShutdown()
+	waitForQueues()
 	if serviceCancel != nil {
 		serviceCancel()
 	}
@@ -121,6 +138,25 @@ func main() {
 	}
 }
 
+func readFeatures() (err error) {
+	if protectionPlansEnabled, err = config.ProtectionPlansEnabled(); err != nil {
+		return err
+	}
+	if rbacEnabled, err = config.RBACEnabled(); err != nil {
+		return err
+	}
+	releasesEnabled, err = config.ReleasesEnabled()
+	if err != nil || !releasesEnabled {
+		return err
+	}
+	releaseValues, err = config.ReleaseValuesStored()
+	if err != nil {
+		return err
+	}
+	releaseHiding, err = config.ReleaseHiding()
+	return err
+}
+
 func newAuthzMiddleware() (func(http.Handler) http.Handler, error) {
 	kube, err := k8sclient.InitKubernetesClient()
 	if err != nil {
@@ -131,7 +167,8 @@ func newAuthzMiddleware() (func(http.Handler) http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return xauthz.NewFromEnv(discoveryauthz.NewResolver(), discoveryauthz.Requirements(), services, discoveryauthz.Callers())
+	return xauthz.NewFromEnv(discoveryauthz.NewResolver(), discoveryauthz.Requirements(rbacEnabled, protectionPlansEnabled),
+		services, discoveryauthz.Callers())
 }
 
 func startMainService() {
@@ -190,15 +227,12 @@ func startBootstrapWithRecovery() {
 	}
 	conn := initConnectivity(rdb)
 	replicaID := os.Getenv(constants.EnvReplicaID)
+	queueConsumers.Start(rdb, replicaID)
 	if strings.TrimSpace(replicaID) == constants.EmptyString {
 		runStandaloneBootstrap(ctx, rdb, conn)
 		return
 	}
 	startCoordinationBootstrap(ctx, rdb, conn, replicaID)
-}
-
-func startRollbackLeaderGatedIfEnabled(ctx context.Context) {
-	_ = rollback.StartLeaderGated(ctx, leaderElectionForInformers)
 }
 
 func startAutoCleanupIfEnabled(ctx context.Context, rdb *goredis.Client) {
@@ -208,7 +242,7 @@ func startAutoCleanupIfEnabled(ctx context.Context, rdb *goredis.Client) {
 	}
 	kubeClient, err := k8sclient.InitKubernetesClient()
 	if err != nil || kubeClient == nil {
-		lg.Error(fmt.Sprintf(string(constants.ErrRollbackKubeClientInitFailed), err))
+		lg.Error(fmt.Sprintf(string(constants.ErrKubeClientInitFailed), err))
 		return
 	}
 	detector := autoclean.NewDetector(cfg, rdb, clients.NewExporterClient(), kubeClient, leaderElectionForInformers)
@@ -216,14 +250,17 @@ func startAutoCleanupIfEnabled(ctx context.Context, rdb *goredis.Client) {
 }
 
 func startProtectionPlanLeaderGated(ctx context.Context, rdb *goredis.Client) {
-	kubeClient, err := k8sclient.InitKubernetesClient()
-	if err != nil || kubeClient == nil {
-		lg.Error(fmt.Sprintf(string(constants.ErrRollbackKubeClientInitFailed), err))
+	if !protectionPlansEnabled {
 		return
 	}
-	svc, err := protection.BuildService(kubeClient, rdb, lg)
+	kubeClient, err := k8sclient.InitKubernetesClient()
+	if err != nil || kubeClient == nil {
+		lg.Error(fmt.Sprintf(string(constants.ErrKubeClientInitFailed), err))
+		return
+	}
+	svc, err := protection.BuildService(kubeClient, rdb, lg, rbacEnabled)
 	if err != nil {
-		lg.Error(fmt.Sprintf(string(constants.ErrRollbackKubeClientInitFailed), err))
+		lg.Error(fmt.Sprintf(string(constants.ErrKubeClientInitFailed), err))
 		return
 	}
 	protectionhandler.InitService(svc)
@@ -255,7 +292,6 @@ func initConnectivity(rdb *goredis.Client) *connectivity.ConnectivityManager {
 func startDiscoveryWatchers(ctx context.Context, rdb *goredis.Client, replicaID string) {
 	listing.InformersCache = informers.TryListResourcesInNamespaces
 	listing.AppNamespacesCache = informers.AppNamespaces
-	coordination.CancelCoalesceFn = informers.CancelAppCoalesce
 	insights.Init(rdb, lg)
 	startInsightsIndex(ctx, rdb)
 	startImageInventory(ctx, rdb)
@@ -267,14 +303,27 @@ func startDiscoveryWatchers(ctx context.Context, rdb *goredis.Client, replicaID 
 		ReplicaID:    replicaID,
 		DiscoverApps: coordination.DiscoverApplications,
 		RunPrewarmNS: coordination.RunPrewarmForNamespace,
+		Releases:     releaseRecording(rdb, replicaID),
 	})
+}
+
+// A missing signing key stops the recording alone: discovery goes on without it.
+func releaseRecording(rdb *goredis.Client, replicaID string) *informers.Recording {
+	if !releasesEnabled {
+		return nil
+	}
+	recording, err := informers.NewRecording(rdb, replicaID, releaseHiding, releaseValues)
+	if err != nil {
+		lg.Error(err.Error())
+	}
+	return recording
 }
 
 func startInsightsIndex(ctx context.Context, rdb *goredis.Client) {
 	idx := insightsindex.New(insightsindex.Settings{
-		Refresh:    config.InsightsIndexRefresh(),
-		Resync:     config.InsightsIndexResync(),
-		StaleAfter: config.InsightsStaleAfter(),
+		Refresh:    constants.InsightsIndexRefreshSec * time.Second,
+		Resync:     constants.InsightsIndexResyncSec * time.Second,
+		StaleAfter: constants.InsightsStaleAfterSec * time.Second,
 		Notifier: &insightsindex.CriticalNotifier{
 			ListUsers: clients.NewAuthzClient().GetAllUsers,
 			Grants:    discoveryauthz.NewResolver().GrantsForUser,
@@ -283,7 +332,15 @@ func startInsightsIndex(ctx context.Context, rdb *goredis.Client) {
 		},
 	})
 	insightshandler.InitIndex(idx)
-	go idx.Run(ctx, rdb, clients.NewProtectionPlanClient().List)
+	listPlans := noProtectionPlans
+	if protectionPlansEnabled {
+		listPlans = clients.NewProtectionPlanClient().List
+	}
+	go idx.Run(ctx, rdb, listPlans)
+}
+
+func noProtectionPlans() ([]plans.ProtectionPlan, error) {
+	return nil, nil
 }
 
 func startImageInventory(ctx context.Context, rdb *goredis.Client) {
@@ -300,8 +357,12 @@ func startImageInventory(ctx context.Context, rdb *goredis.Client) {
 		Namespace: tcfghelper.OwnNamespace(), Applications: clients.NewExporterClient().GetAllApplications,
 		Application: clients.NewExporterClient().GetApplicationByName,
 	}
-	if metrics, err := metricsclient.InitMetricsClient(); err == nil {
+	if metrics, err := kcoremetrics.InitMetricsClient(); err == nil {
 		settings.Metrics = metrics.Client
+	}
+	if config.ScannerEnabled() {
+		settings.Scanning = tcfghelper.ImagesScanning
+		settings.Scanner = clients.NewScannerClient(scanner.URL(), os.Getenv(imagedata.EnvScannerSigningKey))
 	}
 	collector := images.New(settings)
 	imageshandler.InitService(collector)
@@ -337,7 +398,7 @@ func startImageUsage(ctx context.Context, rdb *goredis.Client) {
 		Kube: kubeClient, Redis: rdb, Excluded: tcfghelper.ExcludedNamespaces, Logger: lg,
 		Interval: interval, Hourly: hourly, Daily: daily, MaxSeries: series,
 	}
-	metrics, err := metricsclient.InitMetricsClient()
+	metrics, err := kcoremetrics.InitMetricsClient()
 	if err != nil {
 		lg.Warn(fmt.Sprintf(string(constants.WarnImagesUsageNoMetrics), err))
 		settings.Interval = constants.ImagesUsageOff
@@ -390,7 +451,6 @@ func warnUsageClamped(clamped bool, setting string, low, high int) {
 func runStandaloneBootstrap(ctx context.Context, rdb *goredis.Client, conn *connectivity.ConnectivityManager) {
 	lg.Error(string(constants.ErrHostnameNotSet))
 	startDiscoveryWatchers(ctx, rdb, constants.EmptyString)
-	startRollbackLeaderGatedIfEnabled(ctx)
 	startProtectionPlanLeaderGated(ctx, rdb)
 	startAutoCleanupIfEnabled(ctx, rdb)
 	conn.SetReady(constants.ServiceIDDiscovery, true)
@@ -403,14 +463,12 @@ func startCoordinationBootstrap(
 	conn *connectivity.ConnectivityManager,
 	replicaID string,
 ) {
-	cfg := config.LoadCoordinationConfig()
-	coord := coordination.NewCoordinationBundle(rdb, replicaID, cfg)
+	coord := coordination.NewCoordinationBundle(rdb, replicaID)
 
 	err := coord.Stream.EnsureConsumerGroup(ctx, constants.StreamOperations, constants.ConsumerGroupName)
 	if err != nil {
 		lg.Error(fmt.Sprintf(string(constants.ErrFailedEnsureConsumerGroup), err))
 		startDiscoveryWatchers(ctx, rdb, replicaID)
-		startRollbackLeaderGatedIfEnabled(ctx)
 		startProtectionPlanLeaderGated(ctx, rdb)
 		redishelper.SetBootstrapReady()
 		return
@@ -428,37 +486,10 @@ func startCoordinationBootstrap(
 
 	applicationhandler.SetCoordinationBundle(coord, replicaID)
 	protectionhandler.SetCoordinationBundle(coord)
-	startForceSyncSubsystem(ctx, coord, rdb, replicaID)
-	startRollbackLeaderGatedIfEnabled(ctx)
 	startProtectionPlanLeaderGated(ctx, rdb)
 	startAutoCleanupIfEnabled(ctx, rdb)
 	conn.SetReady(constants.ServiceIDDiscovery, true)
 	redishelper.SetBootstrapReady()
-}
-
-func startForceSyncSubsystem(
-	ctx context.Context,
-	coord *coordination.CoordinationBundle,
-	rdb *goredis.Client,
-	replicaID string,
-) {
-	fsCfg := config.LoadForceSyncConfig()
-	stream := forcesync.NewStreamOps(coord.Stream, fsCfg)
-	if err := stream.EnsureGroup(ctx); err != nil {
-		lg.Error(fmt.Sprintf(string(constants.ErrFailedEnsureConsumerGroup), err))
-		return
-	}
-	dedup := forcesync.NewDedup(rdb, fsCfg.DedupTTL)
-	exporter := clients.NewExporterClient()
-	executor := func(jobCtx context.Context, replica, appName string) error {
-		return coordination.RunForceSyncJob(jobCtx, coord, rdb, replica, appName)
-	}
-	manager := forcesync.NewManager(fsCfg, stream, dedup, exporter, executor, replicaID)
-	maintenance := forcesync.NewMaintenance(fsCfg, stream)
-	leaderLoop := forcesync.NewLeaderLoop(coord.Election, manager, maintenance, coord.Config)
-	ingress := forcesync.NewIngress(stream, dedup, exporter)
-	applicationhandler.SetForceSyncIngress(ingress)
-	go leaderLoop.Run(ctx)
 }
 
 func leaderElectionForInformers(ctx context.Context) bool {
@@ -552,7 +583,7 @@ func resignLeaderOnShutdown() {
 	if bundle == nil || bundle.Election == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), bundle.Config.ElectionResignTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), constants.CoordinationElectionResignTimeoutSec*time.Second)
 	defer cancel()
 	if err := bundle.Election.Resign(ctx); err != nil {
 		lg.Error(fmt.Sprintf(string(constants.ErrElectionResignFailed), err))
@@ -570,7 +601,7 @@ func cleanupConsumerOnShutdown() {
 	if bundle == nil || replica == constants.EmptyString {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), bundle.Config.ShutdownCleanupTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), constants.CoordinationShutdownCleanupTimeoutSec*time.Second)
 	defer cancel()
 
 	reclaimAndRepublishPending(ctx, bundle, replica)

@@ -1,17 +1,12 @@
-"""Incident sub-reasons and the server-rendered title/summary, and the recommendations' texts.
-
-Pure: `classify` reads exactly what the fast path gathered (the status payload with its
-in-memory extras, the owned warning events with their untruncated text) and names the
-reason plus the params every text is rendered from; `render_incident` builds the title
-and summary from constants only. The UI renders cause and steps from the same reason
-and params, so params carry every value a text needs, and nothing else.
-"""
+"""Incident sub-reasons, server-rendered title/summary and recommendation texts. Pure: `classify` reads what the fast
+path gathered and names the reason and params (every value a text needs, nothing else) that texts and the UI use."""
 
 from __future__ import annotations
 
 import re
 import string
 from collections import Counter
+from collections.abc import Iterable
 
 from core.constants import (
     ADMISSION_MARKERS,
@@ -110,7 +105,6 @@ from tools.k8s_tools import KEY_DISRUPTION, KEY_FULL_IMAGES, KEY_FULL_MESSAGE, K
 Params = dict[str, object]
 
 
-# ---- small readers ---------------------------------------------------------------------------------------------
 def _text(event: dict) -> str:
     """The untruncated event text when the fast path kept it, else the 160-char cut."""
     return (event.get(KEY_FULL_MESSAGE) or event.get("message") or "").removeprefix(COMBINED_EVENTS_PREFIX)
@@ -128,7 +122,7 @@ def _matches(patterns: tuple[str, ...], text: str) -> bool:
     return any(re.search(p, text) for p in patterns)
 
 
-def _first(items, test):
+def first(items, test):
     return next((i for i in items if test(i)), None)
 
 
@@ -165,13 +159,13 @@ def probe_of(event: dict) -> str | None:
     text = _text(event).lower()
     if m := re.match(PROBE_MESSAGE_PATTERN, text):
         return m.group(1)
-    return _first(PROBE_NAMES, lambda p: p in text)
+    return first(PROBE_NAMES, lambda p: p in text)
 
 
 def _probe_failure(text: str) -> Params:
     """failure + its value (port / status / timeout); the exec output of a 'command' failure is never kept."""
     lowered = text.lower()
-    failure = _first([f for f, markers in PROBE_FAILURE_MARKERS if _matches(markers, lowered)], bool)
+    failure = first([f for f, markers in PROBE_FAILURE_MARKERS if _matches(markers, lowered)], bool)
     failure = failure or PROBE_FAILURE_OTHER
     params: Params = {"failure": failure}
     extract = {"refused": ("port", PROBE_PORT_PATTERN), "http_status": ("status", PROBE_STATUS_PATTERN),
@@ -191,30 +185,37 @@ def _pull_cause(message: str | None, image: str | None) -> str:
     return _head(re.sub(RPC_ERROR_PREFIX_PATTERN, "", message))
 
 
-# ---- per kind --------------------------------------------------------------------------------------------------
+def _pull_image(texts: list[str], pod: dict | None, status: dict | None) -> str | None:
+    image = first([m.group(1) for t in texts if (m := re.search(IMAGE_IN_MESSAGE_PATTERN, t))], bool)
+    if not image and pod and status:
+        image = (status.get(KEY_FULL_IMAGES) or {}).get(pod.get("container"))
+    return image
+
+
+def _pull_reason(texts: list[str], pod: dict | None, image: str | None) -> tuple[str, str | None]:
+    if pod and pod.get("waitingReason") == REASON_INVALID_IMAGE_NAME:
+        return "image_pull.invalid_name", first(texts, bool)
+    # The image name itself may contain a marker ('app:not-found'): only the registry's words count.
+    lowered = [t.lower().replace(image.lower(), " ") if image else t.lower() for t in texts]
+    for reason, markers in IMAGE_PULL_MARKERS_BY_REASON:
+        hit = next((text for text, low in zip(texts, lowered) if _matches(markers, low)), None)
+        if hit is not None:
+            return reason, hit
+    return "image_pull.other", first(texts, bool)
+
+
 def _image_pull(status, pods, events, limits, change) -> tuple[str, Params]:
-    pod = _first(pods, lambda p: p.get("waitingReason") in IMAGE_PULL_WAITING_REASONS)
+    pod = first(pods, lambda p: p.get("waitingReason") in IMAGE_PULL_WAITING_REASONS)
     evs = [e for e in events if e["reason"] in (REASON_FAILED, REASON_BACKOFF)
            and any(m in _text(e).lower() for m in IMAGE_PULL_MARKERS)]
     texts = [_text(e) for e in evs if e["reason"] == REASON_FAILED]
     texts += [pod.get(KEY_WAITING_MESSAGE) or ""] if pod else []
     texts += [_text(e) for e in evs if e["reason"] == REASON_BACKOFF]
     texts = [t for t in texts if t]
-    image = _first([m.group(1) for t in texts if (m := re.search(IMAGE_IN_MESSAGE_PATTERN, t))], bool)
-    if not image and pod and status:
-        image = (status.get(KEY_FULL_IMAGES) or {}).get(pod.get("container"))
-    # The image name itself may contain a marker ('app:not-found'): only the registry's words count.
-    lowered = [t.lower().replace(image.lower(), " ") if image else t.lower() for t in texts]
-    reason, message = "image_pull.other", _first(texts, bool)
-    if pod and pod.get("waitingReason") == REASON_INVALID_IMAGE_NAME:
-        reason = "image_pull.invalid_name"
-    else:
-        for candidate, markers in IMAGE_PULL_MARKERS_BY_REASON:
-            hit = _first(range(len(texts)), lambda i: _matches(markers, lowered[i]))
-            if hit is not None:
-                reason, message = candidate, texts[hit]
-                break
-    params: Params = {**_replicas(status), "pod": pod["name"] if pod else _pod_of(evs[0]) if evs else None,
+    image = _pull_image(texts, pod, status)
+    reason, message = _pull_reason(texts, pod, image)
+    event_pod = _pod_of(evs[0]) if evs else None
+    params: Params = {**_replicas(status), "pod": pod["name"] if pod else event_pod,
                       "container": pod and pod.get("container"), "message": _pull_cause(message, image)}
     if image:
         params.update(image=image, registry=registry_of(image))
@@ -227,13 +228,13 @@ def _crashloop(status, pods, events, limits, change) -> tuple[str, Params]:
     if probe_evs and restarted:
         probe = probe_of(probe_evs[0])
         same = [e for e in probe_evs if probe_of(e) == probe]
-        pod = _first(restarted, lambda p: p.get("name") == _pod_of(same[0])) or restarted[0]
+        pod = first(restarted, lambda p: p.get("name") == _pod_of(same[0])) or restarted[0]
         return "crashloop.probe_kill", {
             **_replicas(status), "pod": pod.get("name"), "container": pod.get("container"),
             "restarts": pod.get("restarts"), "probe": probe, "count": sum(e["count"] for e in same),
             **_probe_failure(_text(same[0]))}
-    pod = (_first(pods, lambda p: p.get("waitingReason") == REASON_CRASHLOOP)
-           or _first(restarted, lambda p: p.get("lastTerminated")))
+    pod = (first(pods, lambda p: p.get("waitingReason") == REASON_CRASHLOOP)
+           or first(restarted, lambda p: p.get("lastTerminated")))
     backoff = [e for e in events if e["reason"] == REASON_BACKOFF and CRASHLOOP_MARKER in _text(e).lower()]
     if pod is None:
         return "crashloop.exit_other", {**_replicas(status), **_event_params(backoff)}
@@ -248,7 +249,7 @@ def _crashloop(status, pods, events, limits, change) -> tuple[str, Params]:
 
 
 def _oom(status, pods, events, limits, change) -> tuple[str, Params]:
-    pod = _first(pods, lambda p: _last(p).get("reason") == REASON_OOM_KILLED)
+    pod = first(pods, lambda p: _last(p).get("reason") == REASON_OOM_KILLED)
     if pod is None:
         # Event-only (no status read): nothing says which container or whether it had a limit.
         reason = "oom.node" if status is not None and not limits else "oom.limit"
@@ -281,8 +282,8 @@ def scheduling_reason(text: str) -> str:
     for piece in re.split(SCHEDULING_PIECE_SPLIT, _scheduler_segment(text)):
         lowered = piece.lower()
         count = int(m.group(1)) if (m := re.match(SCHEDULING_COUNT_PATTERN, lowered)) else 1
-        if hit := _first(SCHEDULING_SEGMENTS, lambda s: _matches(s[1], lowered)):
-            totals[hit[0]] += count
+        if hit := next((reason for reason, markers in SCHEDULING_SEGMENTS if _matches(markers, lowered)), None):
+            totals[hit] += count
     order = [reason for reason, _ in SCHEDULING_SEGMENTS]
     return max(totals, key=lambda r: (totals[r], -order.index(r))) if totals else SCHEDULING_OTHER
 
@@ -299,7 +300,7 @@ def _scheduling(status, pods, events, limits, change) -> tuple[str, Params]:
 
 
 def _resource_pressure(status, pods, events, limits, change) -> tuple[str, Params]:
-    preempted = _first(pods, lambda p: p.get(KEY_DISRUPTION) == REASON_PREEMPTION_BY_SCHEDULER)
+    preempted = first(pods, lambda p: p.get(KEY_DISRUPTION) == REASON_PREEMPTION_BY_SCHEDULER)
     preempt_evs = [e for e in events if e["reason"] == REASON_PREEMPTED]
     if preempted or preempt_evs:
         params = {**_replicas(status), **_event_params(preempt_evs)}
@@ -309,7 +310,7 @@ def _resource_pressure(status, pods, events, limits, change) -> tuple[str, Param
     evs = [e for e in events if e["reason"] == REASON_EVICTED or EVICTION_MARKER in _text(e).lower()]
     text = _text(evs[0])
     lowered = text.lower()
-    reason = _first([r for r, markers in EVICTION_MARKERS if _matches(markers, lowered)], bool) or EVICTION_OTHER
+    reason = first([r for r, markers in EVICTION_MARKERS if _matches(markers, lowered)], bool) or EVICTION_OTHER
     return reason, {**_replicas(status), **_event_params(evs[:1])}
 
 
@@ -320,9 +321,9 @@ def _rollout(status, pods, events, limits, change) -> tuple[str, Params]:
     created = [e for e in events if e["reason"] == REASON_FAILED_CREATE]
     for reason, markers in (("rollout_stuck.quota_exceeded", QUOTA_MARKERS),
                             ("rollout_stuck.admission_denied", ADMISSION_MARKERS)):
-        if hit := _first(created, lambda e: _matches(markers, _text(e).lower())):
+        if hit := next((e for e in created if _matches(markers, _text(e).lower())), None):
             return reason, {**params, "message": _head(re.sub(FAILED_CREATE_HEAD, "", _text(hit)))}
-    stalled = status and _first(status.get("conditions") or [], lambda c: c.get("type") == CONDITION_PROGRESSING
+    stalled = status and first(status.get("conditions") or [], lambda c: c.get("type") == CONDITION_PROGRESSING
                                 and c.get("status") == CONDITION_FALSE
                                 and c.get("reason") == REASON_PROGRESS_DEADLINE)
     return ("rollout_stuck.progress_deadline" if stalled else "rollout_stuck.incomplete"), params
@@ -342,10 +343,10 @@ def _regression(status, pods, events, limits, change) -> tuple[str, Params]:
 
 def _other(status, pods, events, limits, change) -> tuple[str, Params]:
     params = _replicas(status)
-    if pod := _first(pods, lambda p: p.get("waitingReason") == REASON_CREATE_CONTAINER_CONFIG_ERROR):
+    if pod := first(pods, lambda p: p.get("waitingReason") == REASON_CREATE_CONTAINER_CONFIG_ERROR):
         return "other.container_config_error", {**params, **_pod_params(pod),
                                                 "message": _head(pod.get(KEY_WAITING_MESSAGE))}
-    if pod := _first(pods, lambda p: p.get("waitingReason") in CREATE_CONTAINER_ERROR_REASONS):
+    if pod := first(pods, lambda p: p.get("waitingReason") in CREATE_CONTAINER_ERROR_REASONS):
         return "other.create_container_error", {**params, **_pod_params(pod),
                                                 "message": _head(pod.get(KEY_WAITING_MESSAGE))}
     if mounts := [e for e in events if e["reason"] in VOLUME_EVENT_REASONS]:
@@ -372,10 +373,10 @@ _CLASSIFIERS = {
 }
 
 
-def bounded(params: Params) -> dict[str, str]:
+def bounded(params: Params, keys: Iterable[str] = INCIDENT_PARAM_KEYS) -> dict[str, str]:
     """Only known keys with a value, as strings of at most MAX_INSIGHT_PARAM_LENGTH, at most MAX_INSIGHT_PARAMS."""
     out: dict[str, str] = {}
-    for key in INCIDENT_PARAM_KEYS:
+    for key in keys:
         value = params.get(key)
         if value is None or value == "":
             continue
@@ -395,7 +396,6 @@ def classify(kind: str, status: dict | None, pods: list[dict], events: list[dict
     return reason, bounded(params)
 
 
-# ---- rendering -------------------------------------------------------------------------------------------------
 def placeholders(template: str) -> set[str]:
     return {name for _, name, _, _ in string.Formatter().parse(template) if name}
 

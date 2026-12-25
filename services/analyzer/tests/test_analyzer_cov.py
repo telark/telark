@@ -1,29 +1,18 @@
-"""Checks for the analyzer: the deep loop (fit check, wall reserve, 2-strike abort, EMIT decode, failure map)
-and the fast path (gather + rules, one tool-less narration that never fails the run).
-
-Ollama is a scripted httpx.MockTransport that answers /api/chat in order and
-records every request; tools.invoke is replaced by canned ToolResults; the clock
-is a list and sleep is injected, so no test waits or reaches a model.
-
-Run: python -m pytest tests/test_analyzer_cov.py
-"""
+"""Checks for the analyzer: deep loop (fit check, wall reserve, 2-strike abort, EMIT decode, failure map), fast path.
+Ollama is a scripted httpx.MockTransport, tools.invoke returns canned ToolResults, the clock and sleep are injected."""
 
 import asyncio
 import json
-import os
-import sys
 from datetime import UTC, datetime, timedelta
 from typing import get_args
 
 import httpx
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-import tools  # noqa: E402
-from analysis import analyzer, insights, messages  # noqa: E402
-from core.models import AppInsights, Candidate, ChatMessage, Emitted, EvidenceRef, Job, Run, ToolResult  # noqa: E402
-from prompts.analyzer_prompt import (  # noqa: E402
+import tools
+from analysis import analyzer, insights, messages
+from core.models import AppInsights, Candidate, ChatMessage, Emitted, EvidenceRef, Job, Run, ToolResult
+from prompts.analyzer_prompt import (
     EMIT_MESSAGE,
     EMIT_SCHEMA,
     NARRATE_SYSTEM,
@@ -32,9 +21,9 @@ from prompts.analyzer_prompt import (  # noqa: E402
     narrate_schema,
     user_message,
 )
-from providers import ollama  # noqa: E402
-from tools import k8s_tools  # noqa: E402
-from tools.k8s_tools import K8s  # noqa: E402
+from providers import ollama
+from tools import k8s_tools
+from tools.k8s_tools import K8s
 
 JOB = Job(namespace="shop", name="shop", trigger="incident", generation=7)
 
@@ -191,7 +180,8 @@ def test_overflow_at_loop_forces_emit(monkeypatch):
     assert outcome.truncated is True
     assert [e.subject for e in outcome.emitted] == ["deployment/api"]
     assert outcome.steps == 1
-    assert len(script.bodies) == 3 and len(script.emits()) == 1
+    assert len(script.bodies) == 3
+    assert len(script.emits()) == 1
 
 
 def test_overflow_at_emit_fails(monkeypatch):
@@ -218,8 +208,10 @@ def test_fit_check_is_per_request():
 
     ctx = analyzer.ANALYZER_CONTEXT_TOKENS
     loop_max = ctx - 735 - 100 - 1024
-    assert analyzer.fits_loop(loop_max) and not analyzer.fits_loop(loop_max + 1)
-    assert analyzer.fits_emit(ctx - 1024) and not analyzer.fits_emit(ctx - 1023)
+    assert analyzer.fits_loop(loop_max)
+    assert not analyzer.fits_loop(loop_max + 1)
+    assert analyzer.fits_emit(ctx - 1024)
+    assert not analyzer.fits_emit(ctx - 1023)
 
 
 def test_emit_reserve(monkeypatch):
@@ -229,7 +221,8 @@ def test_emit_reserve(monkeypatch):
 
     assert outcome.error == ""
     assert (outcome.steps, outcome.truncated, len(outcome.emitted)) == (0, True, 1)
-    assert len(script.bodies) == 1 and "format" in script.bodies[0]
+    assert len(script.bodies) == 1
+    assert "format" in script.bodies[0]
     assert script.timeouts == [80]
 
 
@@ -272,7 +265,8 @@ def test_busy_retry_once(monkeypatch):
     script = Ollama(BUSY, BUSY)
     outcome = _analyze(monkeypatch, script, slept=slept)
     assert outcome.error == "busy"
-    assert slept == [15] and len(script.bodies) == 2
+    assert slept == [15]
+    assert len(script.bodies) == 2
 
 
 def test_tool_timeout_truncates(monkeypatch):
@@ -304,8 +298,9 @@ def test_emit_timeout_and_unknown_error(monkeypatch):
     outcome = _analyze(monkeypatch, Ollama(_chat("done"), httpx.ReadTimeout("slow")))
     assert (outcome.error, outcome.steps) == ("model_timeout", 1)
     # An unmapped runtime error is not a lastRun code: the worker's catch-all records it.
+    failing = Ollama((500, '{"error":"boom"}'))
     with pytest.raises(ollama.OllamaError):
-        _analyze(monkeypatch, Ollama((500, '{"error":"boom"}')))
+        _analyze(monkeypatch, failing)
 
 
 def test_step_limits(monkeypatch):
@@ -320,7 +315,8 @@ def test_step_limits(monkeypatch):
     stub = Tools()
     script = Ollama(_chat(json.dumps({"name": "get_app_overview", "arguments": {}})), _chat("done"), _emit())
     outcome = _analyze(monkeypatch, script, stub)
-    assert stub.calls == [OVERVIEW] and outcome.steps == 2
+    assert stub.calls == [OVERVIEW]
+    assert outcome.steps == 2
 
     # A near-full context forces the truncated EMIT before the next step.
     script = Ollama(_chat(calls=[OVERVIEW], prompt_eval=analyzer.ANALYZER_CONTEXT_TOKENS - 1300), _emit())
@@ -356,7 +352,6 @@ def test_prompt_contract():
     assert props["evidence"]["items"]["properties"]["type"]["enum"] == ["change", "snapshot", "event", "workload"]
 
 
-# ---- fast path: gather + rules ------------------------------------------------------------
 NOW = datetime(2026, 9, 24, 12, 0, tzinfo=UTC)
 POD = "api-7d9f8b6c5-x2k4q"
 FAST_APP = {
@@ -423,31 +418,36 @@ def test_gather_rules_happy_path(monkeypatch, tmp_path):
     (c,) = candidates
     assert (c.subject, c.kind, c.severity, c.confidence) == ("deployment/api", "crashloop", "critical", "high")
     refs = [e.ref for e in c.evidence]
-    assert refs[:2] == ["workload:deployment/api", "gen:7"] and refs[2].startswith(f"BackOff@Pod/{POD}@")
+    assert refs[:2] == ["workload:deployment/api", "gen:7"]
+    assert refs[2].startswith(f"BackOff@Pod/{POD}@")
     assert "10 min after change gen 7: image api:1\u2192api:2" in c.facts
     # overview + history + events + the two workloads' status (event-named api first): within 4 + 3.
     assert run.calls == {"get_app_overview": 1, "get_change_history": 1, "get_recent_events": 1,
                          "get_workload_status": 2}
-    assert run.tool_calls == 5 and run.truncated is False
+    assert run.tool_calls == 5
+    assert run.truncated is False
     assert [p.rsplit("/", 1)[-1] for p in kube.paths if "/apis/apps/" in p] == ["api", "web"]
     assert set(run.status_cache) == {("shop", "deployment/api"), ("shop", "deployment/web")}
     assert set(timings) == {"gather", "rules"}
     emitted = c.to_emitted()
-    assert isinstance(emitted, Emitted) and (emitted.kind, emitted.title) == ("crashloop", c.title)
+    assert isinstance(emitted, Emitted)
+    assert (emitted.kind, emitted.title) == ("crashloop", c.title)
 
 
 def test_gather_rules_k8s_unavailable_truncated(monkeypatch, tmp_path):
     app = {**FAST_APP, "resources": FAST_APP["resources"][1:]}
     run, candidates, _ = _gather(monkeypatch, tmp_path, app=app)
     # Overview + history only; the lone workload of a degraded app is the one the change hit.
-    assert run.truncated is True and run.tool_calls == 2
+    assert run.truncated is True
+    assert run.tool_calls == 2
     assert [(c.kind, c.confidence) for c in candidates] == [("config_change_regression", "medium")]
 
 
 def test_gather_rules_no_workloads_no_candidates(monkeypatch, tmp_path):
     kube = Kube()
     run, candidates, _ = _gather(monkeypatch, tmp_path, app={**FAST_APP, "resources": []}, kube=kube)
-    assert candidates == [] and run.calls["get_workload_status"] == 0
+    assert candidates == []
+    assert run.calls["get_workload_status"] == 0
     assert not any("/apis/apps/" in p for p in kube.paths)
 
 
@@ -504,10 +504,10 @@ def test_same_workload_in_two_namespaces_one_broken(monkeypatch, tmp_path, broke
 def test_same_workload_in_two_namespaces_both_broken(monkeypatch, tmp_path):
     cards = _twin_cards(monkeypatch, tmp_path, {"shop-dev", "shop-prod"})
     assert sorted(c.params["namespace"] for c in cards) == ["shop-dev", "shop-prod"]
-    assert len({c.id for c in cards}) == 2 and {c.kind for c in cards} == {"crashloop"}
+    assert len({c.id for c in cards}) == 2
+    assert {c.kind for c in cards} == {"crashloop"}
 
 
-# ---- fast path: narration -----------------------------------------------------------------
 def _candidate(subject="deployment/api"):
     return Candidate(subject=subject, kind="crashloop", severity="critical", confidence="high",
                      evidence=[EvidenceRef(type="workload", ref="workload:" + subject)], title="t", summary="s",
@@ -535,12 +535,16 @@ def test_narrate_happy_path():
     script = Ollama(_narration(("api crash-loops", "The api pod restarted 5 times.")))
     items, reason = _narrate(script)
 
-    assert reason == "" and [(i.title, i.summary) for i in items] == [("api crash-loops", "The api pod restarted 5 times.")]
+    assert reason == ""
+    assert [(i.title, i.summary) for i in items] == [("api crash-loops", "The api pod restarted 5 times.")]
     (body,) = script.bodies
     assert "tools" not in body
-    assert body["format"] == narrate_schema(1) and body["format"]["properties"]["insights"]["minItems"] == 1
-    assert body["options"]["num_thread"] == 2 and body["options"]["num_predict"] == 136
-    assert body["keep_alive"] == -1 and body["think"] is False
+    assert body["format"] == narrate_schema(1)
+    assert body["format"]["properties"]["insights"]["minItems"] == 1
+    assert body["options"]["num_thread"] == 2
+    assert body["options"]["num_predict"] == 136
+    assert body["keep_alive"] == -1
+    assert body["think"] is False
     assert [m["content"] for m in body["messages"]] == [NARRATE_SYSTEM, narrate_message([_candidate()])]
     assert script.timeouts == [45]
 
@@ -560,7 +564,8 @@ def test_narrate_generic_ollama_error_returns_none():
 def test_narrate_busy_retried_once():
     slept = []
     items, _ = _narrate(Ollama(BUSY, _narration(("api t", "s"))), slept=slept)
-    assert len(items) == 1 and slept == [15]
+    assert len(items) == 1
+    assert slept == [15]
     assert _narrate(Ollama(BUSY, BUSY)) == (None, "OllamaBusy")
 
 
@@ -599,7 +604,8 @@ def test_narrate_keeps_only_faithful_items():
     ]
     for bad in unfaithful:
         items, reason = _narrate(Ollama(_narration(faithful, bad)), candidates=[_stated(), _stated()])
-        assert reason == "" and [i.title for i in items] == [faithful[0], ""], bad
+        assert reason == "", bad
+        assert [i.title for i in items] == [faithful[0], ""], bad
     # Every item unfaithful: nothing to apply, the reason says why.
     assert _narrate(Ollama(_narration(unfaithful[0])), candidates=[_stated()]) == (None, "unfaithful")
     # A value only the facts hold (not the template) may be dropped; a trailing period is not a new name.
@@ -616,14 +622,17 @@ def test_narrate_prompt_contract():
     ]
     # The sub-reason's phrase and the params go to the model, never the free facts list.
     (sent,) = json.loads(narrate_message([_pull_candidate()]))
-    assert sent["what"] == "image not found" and sent["params"]["image"] == "nginx:1.99" and "facts" not in sent
+    assert sent["what"] == "image not found"
+    assert sent["params"]["image"] == "nginx:1.99"
+    assert "facts" not in sent
     assert "Keep the phrase given as what and every number exactly." in NARRATE_SYSTEM
     schema = narrate_schema(2)
     items = schema["properties"]["insights"]
     assert (items["minItems"], items["maxItems"]) == (2, 2)
     assert items["items"]["properties"] == {"title": {"type": "string", "maxLength": 80},
                                             "summary": {"type": "string", "maxLength": 240}}
-    assert schema["additionalProperties"] is False and items["items"]["additionalProperties"] is False
+    assert schema["additionalProperties"] is False
+    assert items["items"]["additionalProperties"] is False
     # Byte-stable and first, so Ollama serves the prefix from its cache.
     script = Ollama(_narration(("a", "b"), ("c", "d")))
     _narrate(script, two)
@@ -631,7 +640,6 @@ def test_narrate_prompt_contract():
     assert script.bodies[0]["options"]["num_predict"] == 16 + 120 * 2
 
 
-# ---- narration fact check: numbers, the sub-reason phrase, other kinds' symptoms (S5) --------------------------
 def _pull_candidate():
     params = {"workload": "api", "namespace": "shop", "pod": "api-7d9f-x2", "container": "api", "image": "nginx:1.99",
               "registry": "docker.io", "ready": "0", "desired": "2", "message": "nginx:1.99: not found"}
@@ -647,7 +655,8 @@ FAITHFUL_PULL = ("api is down: image not found",
 
 def _judge(item):
     items, reason = _narrate(Ollama(_narration(FAITHFUL_PULL, item)), candidates=[_pull_candidate()] * 2)
-    assert reason == "" and items[0].title == FAITHFUL_PULL[0]
+    assert reason == ""
+    assert items[0].title == FAITHFUL_PULL[0]
     return bool(items[1].title)
 
 

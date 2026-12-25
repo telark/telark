@@ -3,18 +3,13 @@ package protection
 import (
 	"context"
 	"fmt"
-	"os"
-	"strconv"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
 const (
-	envTickInterval     = "PROTECTION_PLAN_TICK_INTERVAL_SEC"
-	defaultTickInterval = 31
-
 	logCloseWindowFailed   = "protection-plan window close failed plan=%s err=%v"
 	logRefreshWindowFailed = "protection-plan window refresh failed plan=%s err=%v"
 )
@@ -32,7 +27,6 @@ type PlanService interface {
 type Controller struct {
 	service PlanService
 	logger  Logger
-	tick    time.Duration
 }
 
 type Logger interface {
@@ -44,7 +38,6 @@ func NewController(service PlanService, logger Logger) *Controller {
 	return &Controller{
 		service: service,
 		logger:  logger,
-		tick:    resolveTickInterval(),
 	}
 }
 
@@ -52,7 +45,7 @@ func NewController(service PlanService, logger Logger) *Controller {
 // timer armed for the nearest declared window edge, so a plan begins enforcing at startAt and
 // stops at endAt instead of at the first tick after them.
 func (c *Controller) Run(ctx context.Context) {
-	reconcile := time.NewTicker(c.tick)
+	reconcile := time.NewTicker(constants.ProtectionPlanTickInterval)
 	defer reconcile.Stop()
 	// Fires at once: a replica that has just taken leadership must not leave an already-due
 	// boundary unenforced for a whole tick.
@@ -75,7 +68,7 @@ func (c *Controller) processOnce(ctx context.Context, reconcileHealth bool) time
 	planList, err := c.service.ListAllPlans()
 	if err != nil {
 		c.logger.Error(fmt.Sprintf("protection-plan controller list failed: %v", err))
-		return c.tick
+		return constants.ProtectionPlanTickInterval
 	}
 	now := time.Now().UTC()
 	// A transitioned plan's in-memory phase is stale, so reconciling its health this tick would
@@ -92,15 +85,15 @@ func (c *Controller) processOnce(ctx context.Context, reconcileHealth bool) time
 	}
 	// The pass's own reading, not a fresh one: an edge that passed while the transitions or the
 	// health reconcile ran was not acted on, so it has to fire at once, not at the tick.
-	return c.untilNextBoundary(planList, now)
+	return untilNextBoundary(planList, now)
 }
 
-func (c *Controller) untilNextBoundary(planList []plans.ProtectionPlan, now time.Time) time.Duration {
+func untilNextBoundary(planList []plans.ProtectionPlan, now time.Time) time.Duration {
 	next, ok := nextBoundary(planList, now)
 	if !ok {
-		return c.tick
+		return constants.ProtectionPlanTickInterval
 	}
-	return min(time.Until(next), c.tick)
+	return min(time.Until(next), constants.ProtectionPlanTickInterval)
 }
 
 // Both window edges of every live plan count, not just the one its phase is waiting on: a plan
@@ -230,16 +223,4 @@ func shouldTerminate(plan *plans.ProtectionPlan, now time.Time) bool {
 		return false
 	}
 	return !endAt.After(now)
-}
-
-func resolveTickInterval() time.Duration {
-	raw := os.Getenv(envTickInterval)
-	if raw == constants.EmptyString {
-		return time.Duration(defaultTickInterval) * time.Second
-	}
-	parsed, err := strconv.Atoi(raw)
-	if err != nil || parsed <= constants.DefaultInitValue {
-		return time.Duration(defaultTickInterval) * time.Second
-	}
-	return time.Duration(parsed) * time.Second
 }

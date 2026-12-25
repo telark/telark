@@ -63,6 +63,10 @@ func TrustJWK() string {
 	return trustJSON
 }
 
+func TrustFilePresent() bool {
+	return !statModTime().IsZero()
+}
+
 func statModTime() time.Time {
 	info, err := os.Stat(config.OIDCTrustFile())
 	if err != nil {

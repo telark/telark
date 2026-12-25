@@ -1,6 +1,6 @@
 package constants
 
-import "github.com/telark/telark/internal/data/messages"
+import "github.com/telark/telark/internal/api/messages"
 
 const (
 	// Main Service.
@@ -54,28 +54,9 @@ const (
 	WarnInformersDiscoverAppsFailed messages.Message = "[informers] DiscoverApplications failed: %v"
 	WarnInformersGVRFailed          messages.Message = "[informers] GVR resolution failed: %v"
 
-	// Rollback Controller.
-	InfoPickedUpPendingEntry         messages.Message = "picked up pending entry: %s"
-	InfoPatchingStatusToInProgress   messages.Message = "patching status to in_progress"
-	InfoRollbackApplied              messages.Message = "[rollback] Applied %s/%s in %s"
-	InfoRollbackSkippedJob           messages.Message = "[rollback] %s: skipped Job %s/%s, job runs are never re-applied"
-	LogRollbackReconcileBackpressure messages.Message = "[rollback] reconcile deferred under backpressure: key=%s"
-	InfoRollbackNoLongerPending      messages.Message = "rollback %s no longer pending; skipping pickup"
-	LogRollbackLockBusy              messages.Message = "[rollback] lock for %s held elsewhere; deferring pickup"
-	InfoRollbackWorkersStarted       messages.Message = "[rollback] started %d workers"
-	InfoRollbackClientBudget         messages.Message = "[rollback] dedicated K8s client budget: %.0f qps, burst %d"
-
 	// Protection Plan Reports.
 	WarnReportCheckpointClamped messages.Message = "[reports] checkpoint interval clamped to [%d, %d] seconds"
 	InfReportCheckpointInterval messages.Message = "[reports] checkpoint interval: %s"
-
-	// Rollback Notifications.
-	NotifRollbackCompletedTitle  messages.Message = "Rollback completed"
-	NotifRollbackFailedTitle     messages.Message = "Rollback failed"
-	NotifRollbackAbortedTitle    messages.Message = "Rollback aborted"
-	NotifRollbackCompletedFormat messages.Message = "Rollback of **%s** Application to generation **%d** completed."
-	NotifRollbackFailedFormat    messages.Message = "Rollback of %s to generation %d failed: %s"
-	NotifRollbackAbortedFormat   messages.Message = "Rollback of **%s** Application to generation **%d** was aborted."
 
 	// Plan approval notifications.
 	NotifPlanApprovalRequestedTitle  messages.Message = "Protection plan awaiting approval"
@@ -93,14 +74,9 @@ const (
 	WarnIncidentGrantsFailed       messages.Message = "[insights-notify] grants unavailable user=%s: %v"
 	WarnIncidentNotificationFailed messages.Message = "[insights-notify] notification failed insight=%s user=%s: %v"
 
-	// Rollback HTTP responses.
-	MsgRollbackAborted     messages.Message = "rollback aborted"
 	MsgApplicationNotFound messages.Message = "application not found"
 	// Discovery status HTTP response.
 	MsgDiscoveryStatusFetched messages.Message = "discovery status fetched"
-
-	// Rollback abort audit.
-	RollbackAbortedByPrefix messages.Message = "aborted by "
 
 	// Auto-cleanup detector.
 	LogAutoCleanupDetectorStarted messages.Message = "[auto-cleanup] detector started: " +
@@ -147,7 +123,6 @@ const (
 	WarnInformersFlushFailed          messages.Message = "[informers] flush for %s failed: %v"
 	WarnInformersFlushStaleStored     messages.Message = "[informers] flush for %s deferred: stored generation %d is behind published %d"
 	InfoInformersFlushResult          messages.Message = "[informers] flush for %s: generation %d -> %d, publish=%s"
-	InfoInformersFlushRollback        messages.Message = "[informers] flush for %s records rollback %s at generation %d"
 	InfoHistoryChangeDeferred         messages.Message = "[history] %s: %d change(s) have no pre-image, deferred to the informer flush"
 	InfoHistoryHealthOnlyLiveSnapshot messages.Message = "[history] %s: health-only change, live manifests snapshotted as pre-image"
 	InfoHistoryDeferredConverged      messages.Message = "[history] %s: change set deferred for %d ticks without a pre-image, " +
@@ -163,8 +138,7 @@ const (
 	InfoInformersReconcileBaselineLive messages.Message = "[informers] reconcile %s: %d resource(s) baselined from live, " +
 		"not published: generation %d has no post-image record"
 	InfoHistoryReplicaChangeCanceled   messages.Message = "[history] %s: replicas change dropped, pre-image replicas %d equal fresh %d"
-	WarnApplicationPublishFailed       messages.Message = "[publish] %s: NATS publish failed after %d attempts: %v"
-	WarnNatsDialFailed                 messages.Message = "[nats] connect failed, application events are not published until it succeeds: %v"
+	WarnApplicationPublishFailed       messages.Message = "[publish] %s: publish failed after %d attempts: %v"
 	WarnHistoryStoredLookupFailed      messages.Message = "[history] %s: stored application lookup failed, skipping publish: %v"
 	WarnSnapshotClassOrSeverityMissing messages.Message = "[snapshot] changeClass or severity missing for %s " +
 		"— entry incomplete."
@@ -174,4 +148,5 @@ const (
 		"— writing changeLog."
 	InfoRecoveryWritingChangeLog       messages.Message = "[recovery] Recovery detected for %s — writing changeLog."
 	InfoRecoverySkippingAlreadyHealthy messages.Message = "[recovery] %s already healthy — skipping recovery entry."
+	InfoReleaseKeysLoaded              messages.Message = "[releases] keys loaded: fingerprint key %s, value key %s"
 )

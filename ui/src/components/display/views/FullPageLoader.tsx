@@ -7,12 +7,7 @@ interface FullPageLoaderProps {
   minHeight?: string | number;
 }
 
-/**
- * The one loading state for a full page or route boundary. Every screen using
- * this — instead of its own centered-spinner div — changes look and feel from
- * a single place, and two of these can never stack into the double-spinner
- * glitch a nested Suspense boundary would otherwise produce.
- */
+/** The one loading state for a full page or route boundary, so loaders never stack. */
 const FullPageLoader: React.FC<FullPageLoaderProps> = ({ label, minHeight = '100%' }) => (
   <div
     style={{

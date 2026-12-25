@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
-	dpolicies "github.com/telark/telark/internal/data/policies"
+	"github.com/telark/telark/internal/api/plans"
+	dpolicies "github.com/telark/telark/internal/api/policies"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	protpolicies "github.com/telark/telark/services/discovery/internal/core/plans/protection/policies"
@@ -94,7 +94,16 @@ func TestCancelPatchesPhaseBeforeCleanup(t *testing.T) {
 			stubExporter(t, c.patchStatus)
 			dyn := clusterWithPolicy()
 			applier := protpolicies.NewApplier(dyn, meta.NewDefaultRESTMapper(nil))
-			svc := protection.NewService(applier, nil, clients.NewProtectionPlanClient(), dyn, nil, nil, nopLogger{}, nil)
+			svc := protection.NewService(protection.ServiceDeps{
+				Applier:        applier,
+				ResolveApps:    nil,
+				Exporter:       clients.NewProtectionPlanClient(),
+				Dyn:            dyn,
+				ListNamespaces: nil,
+				Reports:        nil,
+				Logger:         nopLogger{},
+				Notifier:       nil,
+			})
 
 			_, err := svc.Cancel(context.Background(), userID, planID, "")
 			testutil.Equal(t, "error", err != nil, c.wantErr)
@@ -108,7 +117,16 @@ func TestClearRemovesThePlansPolicies(t *testing.T) {
 	stubExporter(t, http.StatusOK)
 	dyn := clusterWithPolicy()
 	applier := protpolicies.NewApplier(dyn, meta.NewDefaultRESTMapper(nil))
-	svc := protection.NewService(applier, nil, clients.NewProtectionPlanClient(), dyn, nil, nil, nopLogger{}, nil)
+	svc := protection.NewService(protection.ServiceDeps{
+		Applier:        applier,
+		ResolveApps:    nil,
+		Exporter:       clients.NewProtectionPlanClient(),
+		Dyn:            dyn,
+		ListNamespaces: nil,
+		Reports:        nil,
+		Logger:         nopLogger{},
+		Notifier:       nil,
+	})
 
 	if err := svc.Clear(context.Background(), planID, true); err != nil {
 		t.Fatalf("clear: %v", err)

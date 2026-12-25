@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/changes"
@@ -40,7 +41,7 @@ func filterCanceledScalarChanges(
 		c := appChanges[i]
 		if c.Field == changes.ChangeFieldReplicas && sawWorkload &&
 			preReplicas == int64(fresh.Health.TotalReplicas) {
-			constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Info(fmt.Sprintf(
+			logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Info(fmt.Sprintf(
 				string(constants.InfoHistoryReplicaChangeCanceled), fresh.Name, preReplicas, fresh.Health.TotalReplicas))
 			continue
 		}

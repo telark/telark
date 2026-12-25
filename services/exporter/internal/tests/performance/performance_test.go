@@ -15,9 +15,8 @@ import (
 	"testing"
 	"time"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/response"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/cache"
@@ -66,7 +65,7 @@ func serveList(handler http.HandlerFunc, target string) *httptest.ResponseRecord
 }
 
 func listBody(w http.ResponseWriter, r *http.Request) {
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, listedMessage, map[string]any{"path": r.URL.Path}, nil)
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, listedMessage, map[string]any{"path": r.URL.Path}, nil)
 }
 
 func heldRender(started chan<- struct{}, release <-chan struct{}) http.HandlerFunc {
@@ -97,13 +96,13 @@ func within(t *testing.T, what string, ch <-chan struct{}) {
 // slot until its own deadline and only then is refused with Retry-After.
 func TestCachedListHandlerBoundsConcurrentRenders(t *testing.T) {
 	o := newOptimizer(t)
-	started := make(chan struct{}, constants.DefaultListRenderConcurrency)
+	started := make(chan struct{}, constants.ListRenderConcurrency)
 	release := make(chan struct{})
 	keyByPath := func(r *http.Request) string { return "list:test" + r.URL.Path }
 	handler := performance.NewCachedListHandlerFunc(o, heldRender(started, release), keyByPath, constants.ResourceApplication, constants.OpList)
 
 	var wg sync.WaitGroup
-	codes := make([]int, constants.DefaultListRenderConcurrency)
+	codes := make([]int, constants.ListRenderConcurrency)
 	for i := range codes {
 		wg.Go(func() {
 			codes[i] = serveList(handler, "/"+strconv.Itoa(i)).Code
@@ -165,8 +164,8 @@ func TestCachedListHandlerQueuesParallelListsWithout503(t *testing.T) {
 			t.Errorf("request %d: code = %d, want 200", i, code)
 		}
 	}
-	if peak > constants.DefaultListRenderConcurrency {
-		t.Errorf("peak renders = %d, want at most %d", peak, constants.DefaultListRenderConcurrency)
+	if peak > constants.ListRenderConcurrency {
+		t.Errorf("peak renders = %d, want at most %d", peak, constants.ListRenderConcurrency)
 	}
 }
 
@@ -315,7 +314,7 @@ func TestListRenderSharedWhenIAMWriteMovesGeneration(t *testing.T) {
 			o.BumpListGeneration(write.resource)
 		}
 		time.Sleep(renderTime)
-		responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, listedMessage, visible, nil)
+		response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, listedMessage, visible, nil)
 	}
 	// The writes wait until every first-wave caller holds its key.
 	counted := func(key func(*http.Request) string) func(*http.Request) string {
@@ -412,7 +411,7 @@ func TestOversizedListSharedButNotStored(t *testing.T) {
 		case <-r.Context().Done():
 		}
 		time.Sleep(renderTime)
-		responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, listedMessage, payload, nil)
+		response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, listedMessage, payload, nil)
 	}
 	key := func(*http.Request) string {
 		if keys.Add(int32(constants.DefaultIncrementValue)) >= oversizedCallers {

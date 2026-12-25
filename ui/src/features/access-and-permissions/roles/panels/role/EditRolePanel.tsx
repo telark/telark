@@ -1,7 +1,7 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useCallback } from 'react';
 import { BUTTON_TEXTS, SLIDE_OUT } from '../../../../../constants';
 import { ROLES_CONSTANTS as RC } from '../../constants';
-import RoleForm from '../../components/display/shared/RoleForm';
+import RoleFormPanel from '../../components/display/shared/RoleFormPanel';
 import {
   useRoleActions,
   useRoles,
@@ -11,12 +11,7 @@ import {
 } from '../../hooks';
 import { convertRoleToFormValues, detectChanges } from '../../utils';
 import type { Role, RoleFormValues } from '../../models';
-import AnimationWrapper from '../../../../../components/display/panels/slide-out/AnimationWrapper';
-import { ExpandPanelButton } from '../../../../../components/display/panels/slide-out';
 import { Form } from 'antd';
-
-const PANEL_WIDTH = 720;
-const PANEL_WIDTH_EXPANDED = 1400;
 
 // useWatch first calls its selector with {}, before the form holds the role (no scopes yet).
 const roleChanged = (initialValues: RoleFormValues | null, values: RoleFormValues) =>
@@ -32,7 +27,6 @@ const EditRolePanel: React.FC<EditRolePanelProps> = ({ open, onClose, editingRol
   // The panel mounts per open, so a form of its own starts empty: a shared one merged the last
   // role's values into this one's, since the fields mount a frame after the panel.
   const [form] = Form.useForm<RoleFormValues>();
-  const [expanded, setExpanded] = useState(false);
   const { handleUpdate, submitting } = useRoleActions();
   const { roles } = useRoles();
   const protectionEditable = useCanChangeRoleProtection(editingRole);
@@ -80,36 +74,22 @@ const EditRolePanel: React.FC<EditRolePanelProps> = ({ open, onClose, editingRol
 
   if (!editingRole || !initialValues) return null;
 
-  const isSubmittingCombined = submitting || isSubmitting;
-
   return (
-    <AnimationWrapper
+    <RoleFormPanel
       open={open}
       onClose={onClose}
       title={SLIDE_OUT.ENTITY_TITLE(RC.LABELS.PANELS.EDIT.TITLE, editingRole.name)}
-      width={expanded ? PANEL_WIDTH_EXPANDED : PANEL_WIDTH}
-      headerExtra={
-        <ExpandPanelButton expanded={expanded} onToggle={() => setExpanded((prev) => !prev)} />
-      }
-      footer={{
-        onCancel: onClose,
-        onPrimary: () => form.submit(),
-        primaryLabel: BUTTON_TEXTS.SAVE_CHANGES,
-        primaryLoading: isSubmittingCombined,
-        primaryDisabled: !hasChanges || isNameInvalid(watchedName),
-      }}
-    >
-      <RoleForm
-        form={form}
-        initialValues={initialValues}
-        onSubmit={handleSubmit}
-        roles={roles}
-        isEditMode
-        currentName={editingRole.name}
-        expanded={expanded}
-        protectionReadOnly={!protectionEditable}
-      />
-    </AnimationWrapper>
+      primaryLabel={BUTTON_TEXTS.SAVE_CHANGES}
+      primaryLoading={submitting || isSubmitting}
+      primaryDisabled={!hasChanges || isNameInvalid(watchedName)}
+      form={form}
+      initialValues={initialValues}
+      onSubmit={handleSubmit}
+      roles={roles}
+      isEditMode
+      currentName={editingRole.name}
+      protectionReadOnly={!protectionEditable}
+    />
   );
 };
 

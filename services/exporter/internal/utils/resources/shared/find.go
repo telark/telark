@@ -4,11 +4,10 @@ import (
 	"errors"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	metadata "github.com/telark/telark/internal/data/metadata/base"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -21,7 +20,7 @@ type (
 func FindResourceByIDOrRespond(
 	w http.ResponseWriter,
 	resourceID string,
-	md metadata.Metadata,
+	md v1alpha1.Metadata,
 	notFoundErr dataerrors.Error,
 ) (*unstructured.Unstructured, bool) {
 	return findResourceOrRespond(w, func() (*unstructured.Unstructured, error) {
@@ -31,7 +30,7 @@ func FindResourceByIDOrRespond(
 
 func FindResourceByID(
 	resourceID string,
-	md metadata.Metadata,
+	md v1alpha1.Metadata,
 	notFoundErr dataerrors.Error,
 ) (*unstructured.Unstructured, error) {
 	resourceResult := api.GetCustomResourceByName(resourceID, md)
@@ -55,7 +54,7 @@ func findResourceOrRespond(
 	resource, err := findFunc()
 	if err != nil {
 		if err.Error() == string(notFoundErr) {
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w,
 				http.StatusNotFound,
 				response.OperationNotFound,
@@ -66,7 +65,7 @@ func findResourceOrRespond(
 			return nil, false
 		}
 
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			sharedutils.StatusForError(err, http.StatusInternalServerError),
 			response.OperationError,

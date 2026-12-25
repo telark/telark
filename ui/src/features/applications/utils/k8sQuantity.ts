@@ -1,8 +1,4 @@
-/**
- * Parses Kubernetes resource quantities ("250m", "1.5", "512Mi", "2Gi") into
- * comparable numbers. Returns null for anything unparseable so callers can fall
- * back to the raw string rather than render a wrong meter.
- */
+/** Parses Kubernetes quantities ("250m", "2Gi"), or null so callers show the raw text. */
 
 const QUANTITY_PATTERN = /^(\d+(?:\.\d+)?(?:e[+-]?\d+)?)([a-zA-Z]*)$/;
 

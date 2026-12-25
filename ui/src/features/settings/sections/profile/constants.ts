@@ -7,7 +7,21 @@ export const PROFILE_SECTION_CONSTANTS = {
     AVATAR_SIZE: PROFILE_AVATAR_SIZE,
     ROW_GAP: 12,
   },
+  // The backend's bcrypt bounds, counted in UTF-8 bytes.
+  ADMIN_PASSWORD_BYTES: { MIN: 12, MAX: 72 },
   LABELS: {
+    ADMIN_PASSWORD: {
+      CARD_TITLE: 'Password',
+      CARD_DESCRIPTION: 'Change the admin password. Every admin session ends after the change.',
+      CURRENT_LABEL: 'Current password',
+      NEW_LABEL: 'New password',
+      SUBMIT: 'Change password',
+      CURRENT_REQUIRED: 'Enter your current password',
+      NEW_LENGTH: 'Use 12 to 72 bytes',
+      CURRENT_WRONG: 'The current password is incorrect',
+      SUCCESS: 'Password changed. Sign in again with the new password.',
+      ERROR: 'Failed to change the password.',
+    },
     PROFILE_PHOTO_CARD_TITLE: 'Profile photo',
     PROFILE_PHOTO_CARD_DESCRIPTION: 'Your profile picture shown across the app.',
     PROFILE_DETAILS_CARD_TITLE: 'Account details',

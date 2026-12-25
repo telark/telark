@@ -3,7 +3,7 @@ package images_test
 import (
 	"testing"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	imageshandler "github.com/telark/telark/services/discovery/internal/handlers/images"
 )
 

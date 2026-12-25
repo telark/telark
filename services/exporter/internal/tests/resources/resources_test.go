@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	grouputil "github.com/telark/telark/services/exporter/internal/utils/resources/group"

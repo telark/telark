@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/telark/telark/internal/data/plans"
-	datapolicies "github.com/telark/telark/internal/data/policies"
+	"github.com/telark/telark/internal/api/plans"
+	datapolicies "github.com/telark/telark/internal/api/policies"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	protpolicies "github.com/telark/telark/services/discovery/internal/core/plans/protection/policies"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
@@ -50,9 +50,14 @@ func diffMsgs() protpolicies.DeployErrorMessages {
 func TestApplyClusterDiffInactivePlan(t *testing.T) {
 	plan := &plans.ProtectionPlan{ID: planIDOne, Phase: "pending", Mode: plans.ModeEnforce, RenderedPolicies: []string{policyA}}
 	applier := protpolicies.NewApplier(applierDyn(), nil)
-	deployed, kept, stale, err := protpolicies.ApplyClusterDiff(
-		context.Background(), applier, noopDiffLogger{}, plan, nil, nil, nil, plan.Mode, diffMsgs(),
-	)
+	deployed, kept, stale, err := protpolicies.ApplyClusterDiff(context.Background(), applier, noopDiffLogger{}, protpolicies.ClusterDiff{
+		Plan:         plan,
+		DeployCombos: nil,
+		RemoveCombos: nil,
+		Resolved:     nil,
+		NewMode:      plan.Mode,
+		Messages:     diffMsgs(),
+	})
 	testutil.Equal(t, "err", err, nil)
 	testutil.Equal(t, "nothing deployed", len(deployed), constants.DefaultInitValue)
 	testutil.Equal(t, "kept rendered", len(kept), constants.DefaultAddValue)
@@ -64,9 +69,14 @@ func TestApplyClusterDiffInactivePlan(t *testing.T) {
 func TestApplyClusterDiffNoCombos(t *testing.T) {
 	plan := &plans.ProtectionPlan{ID: planIDOne, Phase: plans.PhaseActive, Mode: plans.ModeEnforce, RenderedPolicies: []string{policyA, policyB}}
 	applier := protpolicies.NewApplier(applierDyn(policyObj(policyA, policyNamespace, planIDOne)), nil)
-	deployed, kept, stale, err := protpolicies.ApplyClusterDiff(
-		context.Background(), applier, noopDiffLogger{}, plan, nil, nil, nil, plan.Mode, diffMsgs(),
-	)
+	deployed, kept, stale, err := protpolicies.ApplyClusterDiff(context.Background(), applier, noopDiffLogger{}, protpolicies.ClusterDiff{
+		Plan:         plan,
+		DeployCombos: nil,
+		RemoveCombos: nil,
+		Resolved:     nil,
+		NewMode:      plan.Mode,
+		Messages:     diffMsgs(),
+	})
 	testutil.Equal(t, "err", err, nil)
 	testutil.Equal(t, "nothing deployed", len(deployed), constants.DefaultInitValue)
 	testutil.Equal(t, "kept both", len(kept), constants.TwoValue)
@@ -93,15 +103,54 @@ func TestApplyClusterDiffDefersRemovals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			applier, fake, _ := recordingApplier(t, constants.DefaultInitValue, policyObj(name, policyNamespace, planIDOne))
-			deployed, kept, stale, err := protpolicies.ApplyClusterDiff(
-				context.Background(), applier, noopDiffLogger{}, plan, c.deploy, removed, nil, plan.Mode, diffMsgs(),
-			)
+			deployed, kept, stale, err := protpolicies.ApplyClusterDiff(context.Background(), applier, noopDiffLogger{}, protpolicies.ClusterDiff{
+				Plan:         plan,
+				DeployCombos: c.deploy,
+				RemoveCombos: removed,
+				Resolved:     nil,
+				NewMode:      plan.Mode,
+				Messages:     diffMsgs(),
+			})
 			testutil.Equal(t, labelNoErr, err, nil)
 			testutil.Equal(t, "deployed", len(deployed), c.wantDeploy)
 			if !slices.Equal(stale, c.wantStale) || !slices.Equal(kept, c.wantKept) {
 				t.Fatalf("stale=%v kept=%v, want %v %v", stale, kept, c.wantStale, c.wantKept)
 			}
 			testutil.Equal(t, "removal still live", slices.Equal(livePolicyNames(t, fake), []string{name}), true)
+		})
+	}
+}
+
+// A refused deploy or mode switch answers the generic message and reports nothing deployed.
+func TestApplyClusterDiffFailures(t *testing.T) {
+	name := renderedName(t, fullRenderPlan(plans.PhaseActive))
+	plan := fullRenderPlan(plans.PhaseActive, name)
+	cases := []struct {
+		name    string
+		deploy  []protpolicies.PolicyTargetCombo
+		newMode string
+	}{
+		{"deploy refused", protpolicies.Combinations(plan.Policies, plan.Scope.Namespaces), plan.Mode},
+		{"mode switch refused", nil, plans.ModeAudit},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			applier, fake, _ := recordingApplier(t, constants.DefaultInitValue, policyObj(name, policyNamespace, planIDOne))
+			fake.PrependReactor("patch", protpolicies.KyvernoPolicyGVR.Resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+				return true, nil, errors.New("patch refused")
+			})
+			deployed, kept, stale, err := protpolicies.ApplyClusterDiff(context.Background(), applier, noopDiffLogger{}, protpolicies.ClusterDiff{
+				Plan:         plan,
+				DeployCombos: c.deploy,
+				RemoveCombos: nil,
+				Resolved:     nil,
+				NewMode:      c.newMode,
+				Messages:     diffMsgs(),
+			})
+			if err == nil || err.Error() != "internal: deploy failed" {
+				t.Fatalf("err = %v, want the generic deploy failure", err)
+			}
+			testutil.Equal(t, "nothing reported", len(deployed)+len(kept)+len(stale), constants.DefaultInitValue)
 		})
 	}
 }
@@ -327,10 +376,14 @@ func TestRollbackFullRenderKeepsExisting(t *testing.T) {
 func TestRenderForCombinationsCarriesExclusions(t *testing.T) {
 	plan := withExclusions(fullRenderPlan(plans.PhaseActive))
 	applier, _, rec := recordingApplier(t, constants.DefaultInitValue)
-	deployed, _, _, err := protpolicies.ApplyClusterDiff(
-		context.Background(), applier, noopDiffLogger{}, plan,
-		protpolicies.Combinations(plan.Policies, plan.Scope.Namespaces), nil, nil, plan.Mode, diffMsgs(),
-	)
+	deployed, _, _, err := protpolicies.ApplyClusterDiff(context.Background(), applier, noopDiffLogger{}, protpolicies.ClusterDiff{
+		Plan:         plan,
+		DeployCombos: protpolicies.Combinations(plan.Policies, plan.Scope.Namespaces),
+		RemoveCombos: nil,
+		Resolved:     nil,
+		NewMode:      plan.Mode,
+		Messages:     diffMsgs(),
+	})
 	testutil.Equal(t, labelNoErr, err, nil)
 	testutil.Equal(t, labelApplied, len(rec.applied), len(deployed))
 	if len(deployed) == constants.DefaultInitValue || slices.ContainsFunc(rec.applied, func(obj map[string]any) bool {

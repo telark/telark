@@ -10,9 +10,10 @@ import (
 	"strconv"
 
 	"github.com/google/go-cmp/cmp"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
-	"github.com/telark/telark/internal/rest/response"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	"github.com/telark/telark/internal/api/logger"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	applicationscore "github.com/telark/telark/services/discovery/internal/core/applications/core"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
@@ -64,7 +65,7 @@ func (m *Manager) flushApp(appName string, buf map[string]*unstructured.Unstruct
 	// entry (a burst lost two of three rounds this way). Deferring keeps the
 	// pre-image and retries once the store has caught up.
 	if floor := m.publishedGeneration(ctx, appName); stored.History.Generation < floor {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(fmt.Sprintf(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(fmt.Sprintf(
 			string(constants.WarnInformersFlushStaleStored), appName, stored.History.Generation, floor))
 		return errFlushStoredStale
 	}
@@ -231,8 +232,7 @@ func (m *Manager) applyFlushWithLock(
 	stored *applicationmodel.Application,
 	buf map[string]*unstructured.Unstructured,
 ) error {
-	marker := m.rollbackMarker(ctx, appName)
-	nextGen := diff.NextGeneration(stored, marker)
+	nextGen := diff.NextGeneration(stored)
 	lockKey, acquired := diff.AcquireGenProcessingLock(ctx, m.cfg.RDB, appName, nextGen)
 	if !acquired {
 		return errFlushGenLockBusy
@@ -250,7 +250,7 @@ func (m *Manager) applyFlushWithLock(
 	if len(inputs) == constants.DefaultInitValue {
 		return errFlushNoInputs
 	}
-	// A later flush of the same rollback keeps the pre-rollback set already stored for its generation.
+	// A later flush for the same generation keeps the pre-change set already stored for it.
 	if !appsnapshot.HasSnapshotGeneration(stored.Snapshots, nextGen) {
 		newSnaps, err := m.writePreSnapshots(ctx, appName, stored, nextGen, m.preImageByNamespace(stored, buf), &opts)
 		if err != nil {
@@ -264,11 +264,6 @@ func (m *Manager) applyFlushWithLock(
 	}
 	opts.FromCoalescingFlush = true
 	opts.ManifestPairs = m.manifestPairs(buf)
-	opts.Rollback = marker
-	if marker != nil {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Info(
-			fmt.Sprintf(string(constants.InfoInformersFlushRollback), appName, marker.ID, nextGen))
-	}
 	res := applicationscore.GetApplications(ctx, m.cfg.RDB, inputs, opts)
 	app := logFlushResult(appName, stored, res)
 	m.settlePendingSnapshots(ctx, appName, stored, app)
@@ -363,7 +358,7 @@ func (m *Manager) forgetPendingSnapshots(ctx context.Context, appName string) {
 }
 
 func logFlushResult(appName string, stored *applicationmodel.Application, res response.GenericResponse) *applicationmodel.Application {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	data, ok := res.Data.(applicationmodel.ResponseData)
 	if !ok {
 		lg.Warn(fmt.Sprintf(string(constants.WarnInformersFlushTargetMissing), appName, constants.DefaultInitValue))
@@ -422,23 +417,6 @@ func (m *Manager) preImageByNamespace(
 		}
 	}
 	return out
-}
-
-// ponytail: a user change landing inside the 60s rollback window is folded into the
-// rollback entry too; diff against the rollback target if that ever matters.
-func (m *Manager) rollbackMarker(ctx context.Context, appName string) *diff.RollbackMarker {
-	if m.cfg.RDB == nil {
-		return nil
-	}
-	raw, err := m.cfg.RDB.Get(ctx, constants.KeyPrefixRollbackApplying+appName).Bytes()
-	if err != nil {
-		return nil
-	}
-	var marker diff.RollbackMarker
-	if json.Unmarshal(raw, &marker) != nil || marker.ID == constants.EmptyString {
-		return nil
-	}
-	return &marker
 }
 
 func (m *Manager) manifestPairs(buf map[string]*unstructured.Unstructured) []manifestdiff.ManifestPair {

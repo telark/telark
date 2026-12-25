@@ -1,12 +1,12 @@
-import { within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { currentLocation } from '../../../../test';
 import { findRow } from '../../../../test/contracts/accessPage';
 import { buildGroup } from '../../../../test/factories/groups';
 import { buildRole } from '../../../../test/factories/roles';
-import { pickMenuItem } from '../../../../test/helpers/accessForms';
+import { pickMenuItem, pressIn } from '../../../../test/helpers/accessForms';
 import { renderGroups, renderRoles } from '../../../../test/helpers/accessPages';
-import { findPanel } from '../../../../test/helpers/panel';
+import { findPanel, waitForPanelClose } from '../../../../test/helpers/panel';
 import { GROUPS_CONSTANTS as GC } from '../../groups/constants';
 import { ROLES_CONSTANTS as RC } from '../../roles/constants';
 import { CATEGORIES_CONSTANTS as CC } from '../constants';
@@ -48,5 +48,18 @@ describe.each(PAGES)('$page toolbar categories', ({ scope, more, render }) => {
     expect(
       await within(await findPanel()).findByLabelText(CC.LABELS.PANELS.ADD_CATEGORY.NAME_LABEL),
     ).toHaveValue('');
+  });
+
+  it('closes the category panel without creating one', async () => {
+    const { user } = render();
+    await findRow(/listed_item/);
+    await pickMenuItem(user, more, MANAGE.ADD_CATEGORY);
+
+    await pressIn(user, await findPanel(), CC.LABELS.PANELS.ADD_CATEGORY.CANCEL);
+
+    await waitForPanelClose();
+    expect(
+      screen.queryByLabelText(CC.LABELS.PANELS.ADD_CATEGORY.NAME_LABEL),
+    ).not.toBeInTheDocument();
   });
 });

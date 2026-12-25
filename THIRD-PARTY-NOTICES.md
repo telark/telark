@@ -1,20 +1,31 @@
 # Third-party notices
 
-Telark's own code is licensed under the [Elastic License 2.0](LICENSE.md). Telark's container images, Helm chart and `telark` CLI also contain third-party software, and each component stays under its own license. Nothing in the Elastic License 2.0 limits the rights those licenses give you.
+Telark's own code is licensed under the [Apache License 2.0](LICENSE.md). Telark's container images, Helm chart and `telark` CLI also contain third-party software, and each component stays under its own license. Nothing in the Apache License 2.0 limits the rights those licenses give you.
 
 ## Where the notices are
 
 | Artifact | Notices |
 |---|---|
-| `ghcr.io/telark/auth`, `discovery`, `exporter`, `notifier` | `/licenses/go-modules.txt` in the image: every Go module linked into the binary, with its license, NOTICE and patent files, generated at build time by [`scripts/third-party-notices.sh`](scripts/third-party-notices.sh). `/licenses/` also holds this file and `LICENSE.md`. |
+| `ghcr.io/telark/auth`, `discovery`, `exporter`, `scanner` | `/licenses/go-modules.txt` in the image: every Go module linked into the binary, with its license, NOTICE and patent files, generated at build time by [`scripts/third-party-notices.sh`](scripts/third-party-notices.sh). `/licenses/` also holds this file and `LICENSE.md`. |
 | `ghcr.io/telark/analyzer` | [`services/analyzer/THIRD-PARTY-NOTICES.md`](services/analyzer/THIRD-PARTY-NOTICES.md), at `/app/THIRD-PARTY-NOTICES.md` in the image |
 | `ghcr.io/telark/ui` | [`ui/THIRD-PARTY-NOTICES.md`](ui/THIRD-PARTY-NOTICES.md), at `/licenses/` in the image. The dashboard links the bundled packages' notices from Settings > About. |
 | Helm chart `telark` | [`charts/telark/THIRD-PARTY-NOTICES.md`](charts/telark/THIRD-PARTY-NOTICES.md), packaged with the chart |
 | `telark` CLI archives (GitHub Release, Homebrew) | `licenses/go-modules.txt` in each archive: every Go module linked into that target's binary, generated at release time by the same script. The archive also holds this file and `LICENSE.md`. |
 
-## CA certificates in the auth, discovery and notifier images
+## CA certificates in the auth, discovery and scanner images
 
 `/etc/ssl/certs/ca-certificates.crt` is Mozilla's list of CA certificates, taken from Alpine Linux's `ca-certificates` package (MPL-2.0 AND MIT). Its source is the [Alpine package](https://gitlab.alpinelinux.org/alpine/ca-certificates) and Mozilla's [`certdata.txt`](https://hg.mozilla.org/projects/nss/file/tip/lib/ckfw/builtins/certdata.txt). The MPL-2.0 text is at the end of this file.
+
+## Trivy in the scanner image
+
+`/app/trivy` is the unmodified binary of [Trivy](https://github.com/aquasecurity/trivy) 0.77.0 by Aqua Security, from its release image `ghcr.io/aquasecurity/trivy:0.77.0` (Apache-2.0). Its source, with the modules it links, is the [release tag](https://github.com/aquasecurity/trivy/tree/v0.77.0). The Apache License 2.0 is in `/licenses/trivy-LICENSE.txt`. Its notice:
+
+```text
+Trivy
+Copyright 2019-2020 Aqua Security Software Ltd.
+
+This product includes software developed by Aqua Security (https://aquasec.com).
+```
 
 ## Source code of MPL-2.0 Go modules
 
@@ -27,11 +38,10 @@ Telark does not copy or host these. Your cluster pulls them from their publisher
 | Component | Pulled from | License |
 |---|---|---|
 | Valkey | `docker.io/valkey/valkey` | BSD-3-Clause |
-| NATS | `docker.io/nats` | Apache-2.0 |
 | Kyverno | the Kyverno chart's images | Apache-2.0 |
 | metrics-server, and the Vertical Pod Autoscaler (off by default) | `registry.k8s.io` | Apache-2.0 |
 | Ollama | `ollama/ollama` | MIT. The image also carries NVIDIA CUDA libraries under NVIDIA's terms. |
-| kubectl, used by the uninstall hooks | `registry.k8s.io/kubectl` | Apache-2.0 |
+| kubectl, used by the bundled Kyverno's cleanup hooks | `registry.k8s.io/kubectl` | Apache-2.0 |
 | Analyzer models | the Ollama registry, at runtime | The catalog models (`granite4:350m-h`, `granite4:350m`, `qwen3:1.7b`, `qwen3:4b-instruct`, `qwen2.5:7b`) are Apache-2.0. A tag you type can carry other terms, and the analyzer warns about the non-commercial ones (`qwen2.5:3b`, `command-r7b`, `exaone3.5`, `exaone-deep`, `codestral`). |
 
 ## License texts

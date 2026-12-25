@@ -5,8 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -53,11 +52,11 @@ const (
 
 var secretGVR = schema.GroupVersionResource{Version: secretVer, Resource: secretPlural}
 
-func gvrOf(md base.Metadata) schema.GroupVersionResource {
+func gvrOf(md v1alpha1.Metadata) schema.GroupVersionResource {
 	return schema.GroupVersionResource{Group: md.BaseGroup, Version: md.Version, Resource: md.Plural}
 }
 
-func object(md base.Metadata, name string, spec, status map[string]any) *unstructured.Unstructured {
+func object(md v1alpha1.Metadata, name string, spec, status map[string]any) *unstructured.Unstructured {
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": md.GetAPIVersion(),
 		"kind":       md.Kind,
@@ -75,7 +74,7 @@ type seed struct {
 	obj *unstructured.Unstructured
 }
 
-func crSeed(md base.Metadata, obj *unstructured.Unstructured) seed {
+func crSeed(md v1alpha1.Metadata, obj *unstructured.Unstructured) seed {
 	return seed{gvr: gvrOf(md), obj: obj}
 }
 
@@ -83,7 +82,7 @@ func crSeed(md base.Metadata, obj *unstructured.Unstructured) seed {
 func installFake(t *testing.T, seeds ...seed) *dynamicfake.FakeDynamicClient {
 	t.Helper()
 	listKinds := map[schema.GroupVersionResource]string{secretGVR: secretKind + listSuffix}
-	for _, md := range []base.Metadata{
+	for _, md := range []v1alpha1.Metadata{
 		v1alpha1.ApplicationMetadata, v1alpha1.ProtectionPlanMetadata, v1alpha1.TelarkConfigMetadata,
 		v1alpha1.CategoryMetadata, v1alpha1.UserMetadata, v1alpha1.GroupMetadata, v1alpha1.AccessRoleMetadata,
 		v1alpha1.SessionMetadata, v1alpha1.PasskeyMetadata,
@@ -140,7 +139,7 @@ func section(w write, key string) map[string]any {
 	return nil
 }
 
-func stored(t *testing.T, client *dynamicfake.FakeDynamicClient, md base.Metadata, name string) *unstructured.Unstructured {
+func stored(t *testing.T, client *dynamicfake.FakeDynamicClient, md v1alpha1.Metadata, name string) *unstructured.Unstructured {
 	t.Helper()
 	obj, err := client.Resource(gvrOf(md)).Namespace(md.Namespace).Get(context.Background(), name, metav1.GetOptions{})
 	if err != nil {

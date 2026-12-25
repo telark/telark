@@ -1,9 +1,5 @@
-"""Pydantic mirrors of the frozen Go contract; JSON names equal the Go json tags.
-
-internal/data/resources/application/insights.go:42-81 (the insight document) and
-internal/data/insights/types.go:16-53 (jobs, runtime, validation). Unknown input
-fields are ignored, like Go's decoder.
-"""
+"""Pydantic mirrors of the frozen Go contract (JSON names equal the Go json tags): the insight document in
+internal/api/resources/application/insights.go, the job in internal/api/insights/types.go; unknown fields ignored."""
 
 import asyncio
 from collections import Counter

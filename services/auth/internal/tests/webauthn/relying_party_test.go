@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -20,11 +21,11 @@ const (
 )
 
 var (
-	followRequest = config.WebAuthnConfig{RPName: rpName, ChallengeTimeout: challengeTimeoutSecs}
-	pinnedID      = config.WebAuthnConfig{RPName: rpName, ChallengeTimeout: challengeTimeoutSecs, RPID: rootRPID}
+	followRequest = config.WebAuthnConfig{RPName: rpName}
+	pinnedID      = config.WebAuthnConfig{RPName: rpName, RPID: rootRPID}
 	pinnedList    = config.WebAuthnConfig{
-		RPName: rpName, ChallengeTimeout: challengeTimeoutSecs,
-		RPID: rootRPID, RPOrigin: "https://a.example.com, https://b.example.com",
+		RPName: rpName,
+		RPID:   rootRPID, RPOrigin: "https://a.example.com, https://b.example.com",
 	}
 )
 
@@ -86,35 +87,47 @@ func TestGetWebAuthnForResolvesRelyingPartyPerRequest(t *testing.T) {
 			if err := webauthnhelper.InitWebAuthn(&c.cfg); err != nil {
 				t.Fatalf("InitWebAuthn = %v", err)
 			}
-			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
-			r.Host = c.host
-			if c.forwardedHost != "" {
-				r.Header.Set(constants.HeaderForwardedHost, c.forwardedHost)
-			}
-			if c.origin != "" {
-				r.Header.Set(constants.HeaderOrigin, c.origin)
-			}
-
-			wa, err := webauthnhelper.GetWebAuthnFor(r)
-			if c.wantErr {
-				if !shared.IsError(err, constants.ErrOriginNotAllowed) {
-					t.Fatalf("GetWebAuthnFor err = %v, want %q", err, constants.ErrOriginNotAllowed)
-				}
-				testutil.Equal(t, "status", shared.GetStatusCodeForWebAuthnError(err, http.StatusUnauthorized), http.StatusBadRequest)
-				return
-			}
-			if err != nil {
-				t.Fatalf("GetWebAuthnFor = %v", err)
-			}
-			testutil.Equal(t, "rpID", wa.Config.RPID, c.wantRPID)
-			if !slices.Equal(wa.Config.RPOrigins, c.wantOrigins) {
-				t.Fatalf("origins = %v, want %v", wa.Config.RPOrigins, c.wantOrigins)
-			}
-
-			again, err := webauthnhelper.GetWebAuthnFor(r)
-			if err != nil || again != wa {
-				t.Fatalf("second resolution = (%p, %v), want the cached %p", again, err, wa)
-			}
+			expectRelyingParty(t, c, relyingPartyRequest(t, c))
 		})
+	}
+}
+
+func relyingPartyRequest(t *testing.T, c relyingPartyCase) *http.Request {
+	t.Helper()
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+	r.Host = c.host
+	if c.forwardedHost != "" {
+		r.Header.Set(constants.HeaderForwardedHost, c.forwardedHost)
+	}
+	if c.origin != "" {
+		r.Header.Set(constants.HeaderOrigin, c.origin)
+	}
+	return r
+}
+
+func expectRelyingParty(t *testing.T, c relyingPartyCase, r *http.Request) {
+	t.Helper()
+	wa, err := webauthnhelper.GetWebAuthnFor(r)
+	if c.wantErr {
+		if !shared.IsError(err, constants.ErrOriginNotAllowed) {
+			t.Fatalf("GetWebAuthnFor err = %v, want %q", err, constants.ErrOriginNotAllowed)
+		}
+		testutil.Equal(t, "status", shared.GetStatusCodeForWebAuthnError(err, http.StatusUnauthorized), http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		t.Fatalf("GetWebAuthnFor = %v", err)
+	}
+	testutil.Equal(t, "rpID", wa.Config.RPID, c.wantRPID)
+	if !slices.Equal(wa.Config.RPOrigins, c.wantOrigins) {
+		t.Fatalf("origins = %v, want %v", wa.Config.RPOrigins, c.wantOrigins)
+	}
+
+	testutil.Equal(t, "login timeout", wa.Config.Timeouts.Login.Timeout, time.Minute)
+	testutil.Equal(t, "registration timeout", wa.Config.Timeouts.Registration.TimeoutUVD, time.Minute)
+
+	again, err := webauthnhelper.GetWebAuthnFor(r)
+	if err != nil || again != wa {
+		t.Fatalf("second resolution = (%p, %v), want the cached %p", again, err, wa)
 	}
 }

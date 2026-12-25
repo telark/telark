@@ -19,13 +19,8 @@ import (
 
 var (
 	minKubernetes = utilversion.MustParseGeneric(constants.MinKubernetesVersion)
-	modes         = []string{constants.ModeMinimal, constants.ModeStandard, constants.ModePerformance}
-	modeSizes     = map[string]modeSize{
-		constants.ModeMinimal:     {cpuMillis: constants.MinimalCPUMillis, memoryMiB: constants.MinimalMemoryMiB},
-		constants.ModeStandard:    {cpuMillis: constants.StandardCPUMillis, memoryMiB: constants.StandardMemoryMiB},
-		constants.ModePerformance: {cpuMillis: constants.PerformanceCPUMillis, memoryMiB: constants.PerformanceMemoryMiB},
-	}
-	ollamaSize = modeSize{cpuMillis: constants.OllamaCPUMillis, memoryMiB: constants.OllamaMemoryMiB}
+	telarkSize    = requestSize{cpuMillis: constants.TelarkCPUMillis, memoryMiB: constants.TelarkMemoryMiB}
+	ollamaSize    = requestSize{cpuMillis: constants.OllamaCPUMillis, memoryMiB: constants.OllamaMemoryMiB}
 )
 
 func (r *runner) preinstall(ctx context.Context) []Result {
@@ -94,10 +89,6 @@ func qualified(resource, group string) string {
 	return resource + constants.GroupSeparator + group
 }
 
-func Modes() []string {
-	return slices.Clone(modes)
-}
-
 func (r *runner) storageClass(ctx context.Context) Result {
 	if r.opts.StorageClass == constants.NoStorageClass {
 		return Pass(constants.CheckStorageClass, constants.MsgStorageClassNoClass)
@@ -122,7 +113,7 @@ func (r *runner) storageClass(ctx context.Context) Result {
 	return Fail(constants.CheckStorageClass, constants.MsgStorageClassNone)
 }
 
-// Any Kyverno registers webhooks under this label: the bundled one would fight it for them, and Telark needs one without it.
+// Any Kyverno registers webhooks under this label: the bundled one would fight it for them. Without any, plans only record.
 func (r *runner) otherKyverno(ctx context.Context) Result {
 	list, err := r.core.AdmissionregistrationV1().ValidatingWebhookConfigurations().List(ctx,
 		metav1.ListOptions{LabelSelector: constants.KyvernoWebhookSelector})
@@ -131,14 +122,14 @@ func (r *runner) otherKyverno(ctx context.Context) Result {
 	}
 	running := len(list.Items) > constants.DefaultInitValue
 	switch {
-	case r.opts.ExternalKyverno && running:
-		return Pass(constants.CheckKyverno, constants.MsgKyvernoToUse)
-	case r.opts.ExternalKyverno:
-		return Fail(constants.CheckKyverno, constants.MsgKyvernoNeeded)
-	case running:
+	case r.opts.Kyverno && running:
 		return Fail(constants.CheckKyverno, fmt.Sprintf(constants.MsgKyvernoPresent, list.Items[constants.DefaultInitValue].Name))
+	case r.opts.Kyverno:
+		return Pass(constants.CheckKyverno, constants.MsgKyvernoAbsent)
+	case running:
+		return Pass(constants.CheckKyverno, constants.MsgKyvernoToUse)
 	}
-	return Pass(constants.CheckKyverno, constants.MsgKyvernoAbsent)
+	return Warn(constants.CheckKyverno, constants.MsgKyvernoRecordOnly)
 }
 
 func (r *runner) earlierInstall(ctx context.Context) Result {
@@ -174,22 +165,22 @@ func (r *runner) earlierInstall(ctx context.Context) Result {
 }
 
 func (r *runner) capacity(ctx context.Context) Result {
-	need, label := modeSizes[r.opts.Mode], constants.CapacityMode
+	need, label := telarkSize, constants.CapacityTelark
 	if r.opts.Ollama {
 		need.cpuMillis += ollamaSize.cpuMillis
 		need.memoryMiB += ollamaSize.memoryMiB
-		label = constants.CapacityModeRuntime
+		label = constants.CapacityTelarkRuntime
 	}
-	return roomFor(ctx, r.core, fmt.Sprintf(label, r.opts.Mode), need)
+	return roomFor(ctx, r.core, label, need)
 }
 
 // A Telark that runs has its own requests counted as taken already, so turning Ollama on needs room for Ollama alone.
 func RuntimeCapacity(ctx context.Context, core kubernetes.Interface, cpuMillis, memoryMiB int64) Result {
-	return roomFor(ctx, core, constants.CapacityRuntime, modeSize{cpuMillis: cpuMillis, memoryMiB: memoryMiB})
+	return roomFor(ctx, core, constants.CapacityRuntime, requestSize{cpuMillis: cpuMillis, memoryMiB: memoryMiB})
 }
 
 // Free means allocatable minus what running pods request, on the nodes a pod without tolerations can use.
-func roomFor(ctx context.Context, core kubernetes.Interface, what string, need modeSize) Result {
+func roomFor(ctx context.Context, core kubernetes.Interface, what string, need requestSize) Result {
 	nodes, err := core.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return ReadFailed(constants.CheckNodeCapacity, constants.ReadNodes, err)

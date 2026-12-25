@@ -3,9 +3,8 @@ package passkey
 import (
 	"net/http"
 
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	passkeyutils "github.com/telark/telark/services/exporter/internal/utils/auth/passkey"
 	userutils "github.com/telark/telark/services/exporter/internal/utils/resources/user"
@@ -19,7 +18,7 @@ func ListPasskeysByUser(w http.ResponseWriter, userID string) {
 
 	passkeys, err := passkeyutils.FindPasskeysByUserID(userID)
 	if err != nil {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusInternalServerError,
 			response.OperationError,
@@ -31,7 +30,7 @@ func ListPasskeysByUser(w http.ResponseWriter, userID string) {
 	}
 
 	if len(passkeys) == constants.DefaultInitValue {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusOK,
 			response.OperationSuccess,
@@ -51,7 +50,7 @@ func ListPasskeysByUser(w http.ResponseWriter, userID string) {
 		filteredItems = append(filteredItems, filtered)
 	}
 
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

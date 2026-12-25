@@ -1,8 +1,6 @@
 package shared
 
 import (
-	"bytes"
-	"fmt"
 	"strings"
 	"sync"
 
@@ -14,14 +12,6 @@ var stringBuilderPool = sync.Pool{
 		sb := &strings.Builder{}
 		sb.Grow(constants.StringBuilderSize)
 		return sb
-	},
-}
-
-var bufferPool = sync.Pool{
-	New: func() any {
-		buf := &bytes.Buffer{}
-		buf.Grow(constants.BufferSize)
-		return buf
 	},
 }
 
@@ -37,46 +27,8 @@ func PutStringBuilder(sb *strings.Builder) {
 	stringBuilderPool.Put(sb)
 }
 
-func GetBuffer() *bytes.Buffer {
-	if buf, ok := bufferPool.Get().(*bytes.Buffer); ok {
-		return buf
-	}
-	return &bytes.Buffer{}
-}
-
-func PutBuffer(buf *bytes.Buffer) {
-	buf.Reset()
-	bufferPool.Put(buf)
-}
-
-func FormatKey(resourceType, namespace, name string) string {
-	if name == constants.EmptyString {
-		return ConcatWithPath(resourceType, namespace)
-	}
-	return ConcatWithPath(resourceType, namespace, name)
-}
-
-func ConcatWithDash[T any](values ...T) string {
-	if len(values) == constants.DefaultInitValue {
-		return constants.EmptyString
-	}
-	if len(values) == constants.DefaultAddValue {
-		return fmt.Sprint(values[0])
-	}
-
-	parts := make([]string, constants.DefaultInitValue, len(values))
-	for _, v := range values {
-		parts = append(parts, fmt.Sprint(v))
-	}
-	return concatWithSeparator(constants.DashSeparator, parts...)
-}
-
 func ConcatWithColon(values ...string) string {
 	return concatWithSeparator(constants.ColonSeparator, values...)
-}
-
-func ConcatWithPath(values ...string) string {
-	return concatWithSeparator(constants.PathSeparator, values...)
 }
 
 func concatWithSeparator(separator string, values ...string) string {

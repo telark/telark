@@ -1,17 +1,12 @@
-"""Coverage for helpers.py — key builders match the Go DocumentKey format, time helpers.
-
-Run: pytest tests/test_helpers_cov.py
-"""
+"""Coverage for helpers.py: key builders match the Go DocumentKey format, time helpers."""
 
 import asyncio
-import os
 import re
-import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import pytest
 
-from core import helpers as H  # noqa: E402
-from fakes import FakeRedis  # noqa: E402
+from core import helpers as H
+from fakes import FakeRedis
 
 
 def test_keys_match_go_format():
@@ -32,9 +27,6 @@ def test_stream_id_ms():
     fake.clock_ms = 42
     assert H.stream_id_ms(asyncio.run(fake.xadd("s", {"a": "1"}))) == 42
 
-
-# ---- quantities, selectors, images, probes, production (S6) ----------------------------------
-import pytest  # noqa: E402
 
 CPU_TABLE = [("250m", 250), ("1", 1000), ("0.5", 500), ("1e3m", 1000), ("2.00", 2000), ("12m", 12),
              ("100n", 1), ("1500u", 2), ("0.25", 250), (" 3 ", 3000), ("1Mi", None), ("", None), (None, None),
@@ -62,7 +54,9 @@ def test_format_roundtrip():
         assert H.format_mem(H.parse_mem_bytes(text)) == text
     for text in ("150m", "2"):
         assert H.format_cpu(H.parse_cpu_milli(text)) == text
-    assert H.round_up(101, 10) == 110 and H.round_up(100, 10) == 100 and H.round_up(0.2, 16) == 16
+    assert H.round_up(101, 10) == 110
+    assert H.round_up(100, 10) == 100
+    assert H.round_up(0.2, 16) == 16
 
 
 SELECTOR_TABLE = [
@@ -124,7 +118,8 @@ def test_probe_signature_equal_and_different():
     assert H.probe_signature(tcp) == ("tcpSocket", ("8080", "null"), 30)
     assert H.probe_signature(tcp) != H.probe_signature({"grpc": {"port": 8080}})
     assert H.probe_signature({"exec": {"command": ["true"]}}) != H.probe_signature({"exec": {"command": ["false"]}})
-    assert H.probe_signature(None) is None and H.probe_signature({"periodSeconds": 1}) is None
+    assert H.probe_signature(None) is None
+    assert H.probe_signature({"periodSeconds": 1}) is None
 
 
 def test_is_production():

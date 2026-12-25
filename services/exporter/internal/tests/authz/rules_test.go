@@ -3,7 +3,7 @@ package authz
 import (
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -16,7 +16,6 @@ import (
 // coincidence.
 func TestRuleKeysMatchDashboardVocabulary(t *testing.T) {
 	expected := map[string]string{
-		"GET /api/v1/applications/{name}/rollbacks":         "applications.viewapplicationsrollbacks.deny",
 		"GET /api/v1/snapshots/{id}":                        "applications.viewapplicationssnapshots.deny",
 		"GET /api/v1/snapshots/{id}/manifest":               "applications.viewapplicationsnapshotmanifest.deny",
 		"PATCH /api/v1/applications/{name}":                 "applications.editapplication.deny",
@@ -37,7 +36,7 @@ func TestRuleKeysMatchDashboardVocabulary(t *testing.T) {
 		"DELETE /api/v1/protectionplans/{id}/reports":       "protection-plans.deleteprotectionplan.deny",
 	}
 
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	for key, want := range expected {
 		requirement, found := requirements[key]
 		if !found {
@@ -53,7 +52,7 @@ func TestRuleKeysMatchDashboardVocabulary(t *testing.T) {
 // A rule naming a scope other than its own could never match, since a role's
 // rules are read from the scope's own list.
 func TestRulesBelongToTheirOwnScope(t *testing.T) {
-	for key, requirement := range authz.Requirements() {
+	for key, requirement := range authz.Requirements(true, true) {
 		if requirement.Rule == "" {
 			continue
 		}

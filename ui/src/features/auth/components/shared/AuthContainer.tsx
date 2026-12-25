@@ -1,9 +1,4 @@
-/*
- * Responsive layout breakpoints:
- *   ≥992px  (lg) — 2-column split: even halves, brand panel | auth
- *   <992px  (md and below) — compact top banner + full-width auth card; the
- *                            banner keeps the logo down to the smallest screen
- */
+// From 992px (lg): brand panel | auth in even halves; below: a compact banner over the card.
 import React from 'react';
 import { Row, Col, Grid } from 'antd';
 import { DEFAULT_COLORS, PAGE_COLORS, SPACING } from '../../../../constants';

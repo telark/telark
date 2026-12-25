@@ -7,13 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	categorydata "github.com/telark/telark/internal/data/classification/category"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	categorydata "github.com/telark/telark/internal/api/classification/category"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	"github.com/telark/telark/services/exporter/internal/constants"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stesting "k8s.io/client-go/testing"
 )
 
@@ -41,11 +42,11 @@ func twoCategories(scope string) seed {
 	return crSeed(md, object(md, constants.CategoriesCRDName, spec, nil))
 }
 
-func referrer(md base.Metadata, name, field string, ref any) seed {
+func referrer(md v1alpha1.Metadata, name, field string, ref any) seed {
 	return crSeed(md, object(md, name, map[string]any{field: ref}, nil))
 }
 
-func oneReferrer(md base.Metadata, field string, ref any) []seed {
+func oneReferrer(md v1alpha1.Metadata, field string, ref any) []seed {
 	return []seed{referrer(md, firstReferrer, field, ref)}
 }
 
@@ -130,5 +131,29 @@ func TestDeleteCategoryRefusedWhenReferencesCannotBeRead(t *testing.T) {
 	}
 	if got := writes(t, client); len(got) != constants.DefaultInitValue {
 		t.Fatalf("writes = %+v, want none", got)
+	}
+}
+
+// A kind the API server does not serve (plans off, groups in single-admin mode) holds no reference.
+func TestDeleteCategoryAllowedWhenKindNotServed(t *testing.T) {
+	for _, c := range []struct {
+		scope string
+		md    v1alpha1.Metadata
+	}{
+		{roledata.ScopeGroups, groupMD},
+		{categorydata.ScopePlanKinds, planMD},
+	} {
+		t.Run(c.scope, func(t *testing.T) {
+			client := installFake(t, twoCategories(c.scope))
+			client.PrependReactor(verbList, c.md.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+				return true, nil, k8serrors.NewNotFound(schema.GroupResource{Group: c.md.BaseGroup, Resource: c.md.Plural}, constants.EmptyString)
+			})
+			if code, body := deleteCustomCategory(t); code != http.StatusOK {
+				t.Fatalf("delete = %d %s, want 200", code, body)
+			}
+			if got := writes(t, client); len(got) != constants.DefaultIncrementValue {
+				t.Fatalf("writes = %+v, want one category write", got)
+			}
+		})
 	}
 }

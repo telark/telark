@@ -5,9 +5,10 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	imagedata "github.com/telark/telark/internal/api/images"
+	appresource "github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	kimages "github.com/telark/telark/internal/kcore/images"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	metricsclient "k8s.io/metrics/pkg/client/clientset/versioned"
@@ -17,6 +18,12 @@ type (
 	Logger interface {
 		Info(msg string)
 		Warn(msg string)
+	}
+
+	Scanner interface {
+		Findings(ctx context.Context, digest string, query imagedata.ScanFindingsQuery) (*imagedata.ScanFindingsPage, error)
+		Diff(ctx context.Context, a, b string) (*imagedata.ScanDiff, error)
+		Scan(ctx context.Context, image imagedata.RegistryImage) error
 	}
 
 	Settings struct {
@@ -34,6 +41,10 @@ type (
 		Application    func(name string) (*appresource.Application, error)
 		// nil without metrics-server: the versions then carry no live usage.
 		Metrics metricsclient.Interface
+		// nil without the scanner: no version is queued for a scan.
+		Scanning func(context.Context) (*telarkconfig.ScanningConfig, error)
+		// Set with Scanning.
+		Scanner Scanner
 	}
 
 	// Collector is a leadergate.Runnable: one pass when it takes leadership, then one per interval.
@@ -62,6 +73,7 @@ type (
 		workloads  map[workloadKey]map[string]*containerAgg
 		tagged     map[string]map[string]map[workloadKey]bool
 		pulls      map[workloadKey]map[string]int
+		parsed     map[string]parsedRef // pods of one workload share their images: each is parsed once per pass
 		// What metrics-server reported for each pod's containers; nil when it was not read.
 		readings map[types.NamespacedName]map[string]imagedata.Resources
 	}
@@ -131,12 +143,25 @@ type (
 		movedTo    map[repoDigest]bool
 		lastChange map[string]int64
 		owners     map[workloadKey]imagedata.AppRef
+		running    []imagedata.RegistryImage
 	}
 
 	containerEntry struct {
 		workload workloadKey
+		member   string
 		field    string
 		pods     int
+	}
+
+	parsedRef struct {
+		ref kimages.Reference
+		ok  bool
+	}
+
+	rankedKey[K comparable] struct {
+		key  K
+		name string
+		pods int
 	}
 
 	// What one hash needs: the changed fields, the fields to drop, and the bytes of every field it keeps.
@@ -156,6 +181,24 @@ type (
 		truncated bool
 	}
 
+	// Available says the scanner is deployed, Enabled that the settings let it scan. Database is absent until it reported one.
+	ScanningData struct {
+		Available bool                `json:"available"`
+		Enabled   bool                `json:"enabled"`
+		Database  *imagedata.ScanMeta `json:"database,omitempty"`
+	}
+
+	// A side without a scan is pending.
+	ScanSides struct {
+		A *imagedata.ScanSummary `json:"a,omitempty"`
+		B *imagedata.ScanSummary `json:"b,omitempty"`
+	}
+
+	CompareScans struct {
+		Scanning ScanningData `json:"scanning"`
+		Scans    ScanSides    `json:"scans"`
+	}
+
 	ListData struct {
 		Enabled      bool                          `json:"enabled"`
 		CollectedAt  int64                         `json:"collectedAt"`
@@ -163,12 +206,15 @@ type (
 		Truncated    bool                          `json:"truncated"`
 		Unresolved   int                           `json:"unresolved"`
 		Repositories []imagedata.RepositorySummary `json:"repositories"`
+		Scanning     ScanningData                  `json:"scanning"`
 	}
 
 	RepositoryVersion struct {
 		imagedata.Version
 		Running  bool                    `json:"running"`
 		Registry *imagedata.RegistryMeta `json:"registry,omitempty"`
+		// Absent while the version is pending, or without the scanner.
+		Scan *imagedata.ScanSummary `json:"scan,omitempty"`
 		// Only when the order is known: how many newer versions it trails, from the newest one running.
 		Behind *int `json:"behind,omitempty"`
 		// The usage sampler's score over the version's last day; absent until it has enough samples.
@@ -191,12 +237,14 @@ type (
 		Kind      string `json:"kind"`
 		Name      string `json:"name"`
 		imagedata.ContainerImage
+		Scan *imagedata.ScanSummary `json:"scan,omitempty"`
 	}
 
 	ApplicationData struct {
 		Application string              `json:"application"`
 		CollectedAt int64               `json:"collectedAt"`
 		Containers  []WorkloadContainer `json:"containers"`
+		Scanning    ScanningData        `json:"scanning"`
 	}
 
 	RegistryAccessData struct {
@@ -222,5 +270,6 @@ type (
 		ApplicationsTotal int                `json:"applicationsTotal,omitempty"`
 		OldestSince       int64              `json:"oldestSince,omitempty"`
 		Lineup            []bool             `json:"lineup,omitempty"`
+		Scanning          ScanningData       `json:"scanning"`
 	}
 )

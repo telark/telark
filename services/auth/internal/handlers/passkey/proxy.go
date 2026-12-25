@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"net/http"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	requestutils "github.com/telark/telark/internal/rest/utils/request"
+	authdata "github.com/telark/telark/internal/api/auth"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	requestutils "github.com/telark/telark/internal/api/request"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/bootstrap"
 	"github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -67,7 +67,9 @@ func CreatePasskey(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// A self-registration is saved only now that its credential verified.
-	rollback := func() {}
+	rollback := func() {
+		// An existing user has nothing to undo.
+	}
 	if user.ID == constants.EmptyString {
 		if user, err = authhelper.CreatePendingUser(user); err != nil {
 			shared.SendErrorResponse(w, registrationStatus(err), err)

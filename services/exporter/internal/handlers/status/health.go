@@ -4,27 +4,28 @@ import (
 	"context"
 	"net/http"
 
+	statuseps "github.com/telark/telark/internal/api/endpoints/status"
+	"github.com/telark/telark/internal/api/response"
+	"github.com/telark/telark/internal/api/server"
 	kcoreconst "github.com/telark/telark/internal/kcore/constants"
-	"github.com/telark/telark/internal/kcore/health"
-	statuseps "github.com/telark/telark/internal/rest/endpoints/status"
-	statushandler "github.com/telark/telark/internal/rest/handlers/status"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"
 	exprdb "github.com/telark/telark/services/exporter/internal/redis"
+	"github.com/telark/telark/services/exporter/internal/releases/runner"
 )
 
-var Liveness = statushandler.NewProbeHandler(
+var Liveness = server.NewProbeHandler(
 	string(statuseps.LivenessCheck),
 	nil,
-	statushandler.Messages{
+	server.Messages{
 		Ready:    string(constants.InfSuccessStatusMessage),
 		NotReady: string(constants.InfNotReadyStatusMessage),
 	},
 )
 
-// Only this replica's own dependencies gate the probe: Redis and the watch
-// cache. The apiserver fails cluster-wide, so a slow ServerVersion call is
+// Only this replica's own dependencies gate the probe: Redis, the watch
+// cache and the lock of the release ledger. The apiserver fails cluster-wide, so a slow ServerVersion call is
 // reported as degraded rather than emptying the Service.
 func Readiness(w http.ResponseWriter, r *http.Request) {
 	reasons := degradedReasons(r.Context())
@@ -49,11 +50,14 @@ func notReadyReasons(ctx context.Context) []string {
 	if !informers.ApplicationsSynced() {
 		reasons = append(reasons, constants.ReadinessReasonInformer)
 	}
+	if runner.Waiting() {
+		reasons = append(reasons, constants.ReadinessReasonRelease)
+	}
 	return reasons
 }
 
 func degradedReasons(ctx context.Context) []string {
-	if health.IsK8sReachable(ctx, kcoreconst.ZeroValue, kcoreconst.ZeroValue) {
+	if k8sclient.IsK8sReachable(ctx, kcoreconst.ZeroValue, kcoreconst.ZeroValue) {
 		return nil
 	}
 	return []string{constants.ReadinessReasonKubernetes}

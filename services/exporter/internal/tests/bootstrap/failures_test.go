@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -43,8 +43,23 @@ func garbled(r telarkconfig.BootstrapRequest) telarkconfig.BootstrapRequest {
 	return r
 }
 
+// prepend adds a reactor under the fake's lock: a sign-in leaves a session purge
+// running, which reads the reactor chain while the test changes it.
+func prepend(client *dynamicfake.FakeDynamicClient, verb, resource string, react k8stesting.ReactionFunc) {
+	client.Lock()
+	defer client.Unlock()
+	client.PrependReactor(verb, resource, react)
+}
+
+// setReactions takes reactors back out, under the same lock.
+func setReactions(client *dynamicfake.FakeDynamicClient, chain []k8stesting.Reactor) {
+	client.Lock()
+	defer client.Unlock()
+	client.ReactionChain = chain
+}
+
 func failing(client *dynamicfake.FakeDynamicClient, verb, resource string) {
-	client.PrependReactor(verb, resource, func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errDown })
+	prepend(client, verb, resource, func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errDown })
 }
 
 func TestRequestRoutesRefuseMalformedBodies(t *testing.T) {
@@ -279,7 +294,7 @@ func TestStatusFailuresFailARun(t *testing.T) {
 		{"a write answered with a garbled status", func(t *testing.T) seed { return configWith(t, pinned()) },
 			func(t *testing.T, client *dynamicfake.FakeDynamicClient) {
 				answer := garbledConfig(t).obj
-				client.PrependReactor(verbPatch, telarkconfigs, func(k8stesting.Action) (bool, runtime.Object, error) {
+				prepend(client, verbPatch, telarkconfigs, func(k8stesting.Action) (bool, runtime.Object, error) {
 					return true, answer, nil
 				})
 			}},

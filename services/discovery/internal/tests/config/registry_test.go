@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"

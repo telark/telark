@@ -5,9 +5,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/resources/application"
-	natscore "github.com/telark/telark/internal/x-ware/nats/core"
-	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/manifestdiff"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -15,7 +13,8 @@ import (
 )
 
 type GetApplicationsOptions struct {
-	NatsClient *natscore.NATSClient
+	// Nil publishes nothing.
+	UpdatesClient *redis.Client
 	// (nil, nil) is a new application (generation 1); an error skips the application entirely so
 	// a transient exporter outage can never reset stored history.
 	GetStoredApplication func(name string) (*application.Application, error)
@@ -41,10 +40,6 @@ type GetApplicationsOptions struct {
 	// Suppresses snapshot fallback writes and best-effort backfill: the only valid pre-change
 	// manifest source on this path is the prewritten snapshot from oldObj.
 	FromCoalescingFlush bool
-	// Keeps the diff off the per-generation processing locks the force-sync path already holds.
-	FromForceSync bool
-	// Set while a rollback applies: the flush records its writes as that rollback's entry.
-	Rollback *diff.RollbackMarker
 	// Grouped applications with health and nothing else (no diff, snapshots, metrics or publish):
 	// the leader tick only enumerates apps, per-app consumer jobs do the expensive work.
 	DeriveOnly bool

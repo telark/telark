@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	globalshared "github.com/telark/telark/internal/data/shared"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/services/exporter/internal/config"
 	"github.com/telark/telark/services/exporter/internal/constants"

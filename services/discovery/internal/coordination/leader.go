@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/internal/kcore/resources/core"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -26,7 +26,7 @@ func RunPrewarmLeaderLoop(
 	replicaID string,
 	rdb *redis.Client,
 ) {
-	electionTicker := time.NewTicker(coord.Config.ElectionRenewInterval)
+	electionTicker := time.NewTicker(constants.CoordinationElectionRenew)
 	defer electionTicker.Stop()
 	prewarmTicker := time.NewTicker(constants.PrewarmInterval)
 	defer prewarmTicker.Stop()
@@ -93,13 +93,13 @@ func tryCampaign(ctx context.Context, coord *CoordinationBundle, replicaID strin
 func resignAndExit(coord *CoordinationBundle) {
 	resignCtx, cancelResign := context.WithTimeout(
 		context.Background(),
-		coord.Config.ElectionResignTimeout,
+		constants.CoordinationElectionResignTimeoutSec*time.Second,
 	)
 	_ = coord.Election.Resign(resignCtx)
 	cancelResign()
 }
 
-// A batch that outlives ElectionTTL (slow NATS or exporter) must not sit on the
+// A batch that outlives ElectionTTL (slow Valkey or exporter) must not sit on the
 // election goroutine, or the renew tick is skipped and leadership flaps.
 func runBatchIfIdle(ctx context.Context, coord *CoordinationBundle, rdb *redis.Client) {
 	if !prewarmBatchRunning.CompareAndSwap(false, true) {
@@ -145,7 +145,7 @@ func enqueueApplicationBatch(ctx context.Context, coord *CoordinationBundle, rdb
 		if ns == constants.EmptyString {
 			continue
 		}
-		ok, err := coord.Dedup.Guard(ctx, app.Name, cycleTS, coord.Config.DedupTTL)
+		ok, err := coord.Dedup.Guard(ctx, app.Name, cycleTS, constants.CoordinationDedupTTL)
 		if err != nil || !ok {
 			skipped++
 			continue

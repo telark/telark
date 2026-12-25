@@ -6,14 +6,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	kshared "github.com/telark/telark/internal/kcore/shared"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	confighandler "github.com/telark/telark/services/exporter/internal/handlers/config"
+	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -115,6 +117,14 @@ func TestInvalidFieldsNamesCauses(t *testing.T) {
 
 // A key the config does not declare would be pruned by the API server and answered 200.
 func TestPatchConfigRejectsUnknownKeys(t *testing.T) {
+	t.Setenv(constants.RBACEnabledEnv, strconv.FormatBool(true))
+	if err := envmanager.InitRBACEnabled(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		t.Setenv(constants.RBACEnabledEnv, strconv.FormatBool(false))
+		_ = envmanager.InitRBACEnabled()
+	})
 	service := xauthz.Identity{Internal: true}
 	admin := xauthz.Identity{Grants: xauthz.Grants{
 		Levels: map[string]roledata.PermissionLevel{roledata.ScopeAll: roledata.PermissionLevelAdmin},

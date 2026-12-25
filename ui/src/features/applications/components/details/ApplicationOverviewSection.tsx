@@ -1,4 +1,5 @@
 import React, { memo, useMemo, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { App as AntdApp, Button, Tooltip } from 'antd';
 import { CopyOutlined, WarningOutlined } from '@ant-design/icons';
@@ -42,6 +43,7 @@ import type { Application, ApplicationWorkloadUsage } from '../../models';
 import { parseCpuToMillicores, parseMemoryToBytes } from '../../utils/k8sQuantity';
 import { useUsernamesByIds } from '../../../../hooks/useUsernamesByIds';
 import { useApplicationCoverage } from '../../hooks/useApplicationCoverage';
+import { selectProtectionPlansEnabled } from '../../../auth/store/slices/authConfigSlice';
 import { getApplicationProtection } from '../../utils/coverage';
 import ProtectionBadge from '../protection/ProtectionBadge';
 import ProtectButton from '../protection/ProtectButton';
@@ -64,8 +66,8 @@ const none = <MutedText value={NONE_TEXT} />;
 // The badge first, then each covering plan by name, in the cards' order.
 const ProtectionValue: React.FC<{ application: Application }> = ({ application }) => {
   const coverage = useApplicationCoverage()(application);
-  if (coverage.noAccess) return <MutedText value={APPLICATION_CARD.COVERAGE.NO_ACCESS} />;
-  if (!coverage.known) return <MutedText value={EMPTY_VALUE} />;
+  if (coverage?.noAccess) return <MutedText value={APPLICATION_CARD.COVERAGE.NO_ACCESS} />;
+  if (!coverage?.known) return <MutedText value={EMPTY_VALUE} />;
   const protection = getApplicationProtection(coverage);
   return (
     <span style={INLINE_ROW_STYLE}>
@@ -194,15 +196,20 @@ const DriftValue: React.FC<{ drifted: boolean }> = ({ drifted }) =>
     <>{NONE_TEXT}</>
   );
 
-function buildStatusRows(application: Application): KeyValueGridRow[] {
+function buildStatusRows(application: Application, plansEnabled: boolean): KeyValueGridRow[] {
   const ready = application.health?.readyReplicas ?? 0;
   const total = application.health?.totalReplicas ?? 0;
+  const protectionRows: KeyValueGridRow[] = plansEnabled
+    ? [
+        {
+          k: 'protection',
+          label: APPLICATION_CARD.COVERAGE.LABEL,
+          value: <ProtectionValue application={application} />,
+        },
+      ]
+    : [];
   return [
-    {
-      k: 'protection',
-      label: APPLICATION_CARD.COVERAGE.LABEL,
-      value: <ProtectionValue application={application} />,
-    },
+    ...protectionRows,
     {
       k: 'health',
       label: APPLICATIONS_UI.CARD.LABELS.HEALTH,
@@ -401,33 +408,43 @@ function buildRuntimeRows(application: Application): KeyValueGridRow[] {
 // Columns in reading order: Status (with the namespace and its manager) above Timeline, Runtime,
 // then Change activity.
 const ApplicationOverviewSection: React.FC<{ application: Application }> = memo(
-  ({ application }) => (
-    <SettingsCard title={O.TITLE}>
-      <SummaryColumns
-        renderColumns={(stacked) => [
-          <React.Fragment key="status">
+  ({ application }) => {
+    const plansEnabled = useSelector(selectProtectionPlansEnabled);
+    return (
+      <SettingsCard title={O.TITLE}>
+        <SummaryColumns
+          renderColumns={(stacked) => [
+            <React.Fragment key="status">
+              <SummaryBlock
+                title={O.GROUP_STATUS}
+                rows={[
+                  ...buildStatusRows(application, plansEnabled),
+                  ...buildSourceRows(application),
+                ]}
+                stacked={stacked}
+              />
+              <SummaryBlock
+                title={O.GROUP_TIMELINE}
+                rows={buildTimelineRows(application)}
+                stacked={stacked}
+              />
+            </React.Fragment>,
             <SummaryBlock
-              title={O.GROUP_STATUS}
-              rows={[...buildStatusRows(application), ...buildSourceRows(application)]}
+              key="runtime"
+              title={O.GROUP_RUNTIME}
+              rows={buildRuntimeRows(application)}
               stacked={stacked}
-            />
-            <SummaryBlock
-              title={O.GROUP_TIMELINE}
-              rows={buildTimelineRows(application)}
+            />,
+            <ApplicationChangeActivity
+              key="activity"
+              application={application}
               stacked={stacked}
-            />
-          </React.Fragment>,
-          <SummaryBlock
-            key="runtime"
-            title={O.GROUP_RUNTIME}
-            rows={buildRuntimeRows(application)}
-            stacked={stacked}
-          />,
-          <ApplicationChangeActivity key="activity" application={application} stacked={stacked} />,
-        ]}
-      />
-    </SettingsCard>
-  ),
+            />,
+          ]}
+        />
+      </SettingsCard>
+    );
+  },
 );
 
 ApplicationOverviewSection.displayName = 'ApplicationOverviewSection';

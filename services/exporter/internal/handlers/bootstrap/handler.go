@@ -6,16 +6,15 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	eps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
+	eps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/authrequests"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	passkeyexp "github.com/telark/telark/services/exporter/internal/exporters/auth/passkey"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 	authutils "github.com/telark/telark/services/exporter/internal/utils/auth/shared"
 	"github.com/telark/telark/services/exporter/internal/utils/performance"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
@@ -54,7 +53,7 @@ func GetStatus() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		status, notifyAdmins, err := bootstrap.View()
 		if err != nil {
-			responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
+			response.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
 			return
 		}
 		// A replacement's target is or may become the bootstrap account.
@@ -70,7 +69,7 @@ func GetStatus() http.HandlerFunc {
 		if masked && !notifyAdmins {
 			status.Requests = nil
 		}
-		responseutils.SendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.MsgBootstrapStatusRead),
+		response.SendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.MsgBootstrapStatusRead),
 			eps.StatusResult{BootstrapStatus: *status, NotifyAdmins: notifyAdmins, WaitHours: bootstrap.WaitHours()})
 	}
 }
@@ -185,7 +184,7 @@ func ResetAccount(optimizer *performance.Optimizer) http.HandlerFunc {
 		}
 		message := fmt.Sprintf(constants.NotifBootstrapResetMessage, wipe.RequestedBy)
 		notify(wipe.Pinned, nil, constants.NotifBootstrapResetTitle, message, message, notiftypes.SeverityWarning, true)
-		responseutils.SendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.MsgBootstrapReset), nil)
+		response.SendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.MsgBootstrapReset), nil)
 	}
 }
 
@@ -203,7 +202,7 @@ func AddPasskey(optimizer *performance.Optimizer) http.HandlerFunc {
 		}
 		passkey, isObject := spec[constants.FieldPasskey].(map[string]any)
 		if !isObject {
-			responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, string(constants.ErrBootstrapPasskeyRequired), nil)
+			response.SendResponse(w, http.StatusBadRequest, response.OperationError, string(constants.ErrBootstrapPasskeyRequired), nil)
 			return
 		}
 		release, ok := authz.GuardFence(w, r, body.Passkey.UserID)
@@ -229,7 +228,7 @@ func respondFreeze(w http.ResponseWriter, result *eps.FreezeResult, err error) {
 		refuse(w, err, nil)
 		return
 	}
-	responseutils.SendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.MsgBootstrapFreezeUpdated), result)
+	response.SendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.MsgBootstrapFreezeUpdated), result)
 }
 
 func decode[T any](w http.ResponseWriter, r *http.Request) (*T, bool) {
@@ -243,7 +242,7 @@ func decode[T any](w http.ResponseWriter, r *http.Request) (*T, bool) {
 func typed[T any](w http.ResponseWriter, body map[string]any) (*T, bool) {
 	result, err := sharedutils.ExtractStructFromBody[T](body)
 	if err != nil {
-		responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
+		response.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
 		return nil, false
 	}
 	return result, true
@@ -261,7 +260,7 @@ func respond(w http.ResponseWriter, outcome *bootstrap.Outcome, err error) {
 		notify(outcome.Pinned, about(outcome.Result.Request), title, message, message, notiftypes.SeverityWarning, true)
 	}
 	if err == nil {
-		responseutils.SendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.MsgBootstrapRequestUpdated), outcome.Result)
+		response.SendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.MsgBootstrapRequestUpdated), outcome.Result)
 		return
 	}
 	refuse(w, err, outcome.Result)
@@ -271,9 +270,9 @@ func respond(w http.ResponseWriter, outcome *bootstrap.Outcome, err error) {
 func refuse(w http.ResponseWriter, err error, data any) {
 	for refusal, status := range refusals {
 		if errors.Is(err, refusal) {
-			responseutils.SendResponse(w, status, response.OperationError, err.Error(), data)
+			response.SendResponse(w, status, response.OperationError, err.Error(), data)
 			return
 		}
 	}
-	responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
+	response.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
 }

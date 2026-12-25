@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
-	userclient "github.com/telark/telark/internal/rest/clients/users"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	userclient "github.com/telark/telark/internal/api/clients/users"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
 	oidchelper "github.com/telark/telark/services/auth/internal/helpers/oidc"

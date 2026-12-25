@@ -17,11 +17,11 @@ import (
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/informers"
@@ -78,9 +78,8 @@ func newSigner(t *testing.T, name string) signer {
 	return signer{priv: priv, credential: base64.RawURLEncoding.EncodeToString([]byte(name))}
 }
 
-// The COSE key as authData carries it, followed by trailing, as passkeys stored before 0.1.2 can be. The map's
-// encoding order varies, so a test takes the key once.
-func (s signer) publicKey(t *testing.T, trailing ...byte) string {
+// The COSE key as authData carries it. The map's encoding order varies, so a test takes the key once.
+func (s signer) publicKey(t *testing.T) string {
 	t.Helper()
 	x, y := make([]byte, coordinateBytes), make([]byte, coordinateBytes)
 	key, err := cbor.Marshal(map[int]any{coseKeyType: coseEC2, coseAlgorithm: coseES256, coseCurve: coseP256,
@@ -88,7 +87,7 @@ func (s signer) publicKey(t *testing.T, trailing ...byte) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return base64.StdEncoding.EncodeToString(append(key, trailing...))
+	return base64.StdEncoding.EncodeToString(key)
 }
 
 func (s signer) stored(t *testing.T, userID, publicKey string) seed {
@@ -105,7 +104,7 @@ func (s signer) assertion(t *testing.T, flags byte, ceremony string, binding [sh
 	rpIDHash := sha256.Sum256([]byte("telark.example.com"))
 	authData := binary.BigEndian.AppendUint32(append(rpIDHash[:], flags), one)
 	clientData, err := json.Marshal(map[string]any{"type": ceremony,
-		"challenge": enc(append(make([]byte, dataconstants.ChallengeRandomBytes), binding[:]...)), "origin": "https://telark.example.com"})
+		"challenge": enc(append(make([]byte, apiconstants.ChallengeRandomBytes), binding[:]...)), "origin": "https://telark.example.com"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +153,7 @@ func (c coSign) send(t *testing.T) *httptest.ResponseRecorder {
 func sendAdd(t *testing.T, body, generation string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, addPath, strings.NewReader(body))
-	r.Header.Set(dataconstants.HeaderAuthGeneration, generation)
+	r.Header.Set(apiconstants.HeaderAuthGeneration, generation)
 	return serve(t, r.WithContext(xauthz.WithIdentity(r.Context(), internal)))
 }
 
@@ -189,29 +188,21 @@ func pinnedPasskeys(t *testing.T, client *dynamicfake.FakeDynamicClient) int {
 	}))
 }
 
-// A passkey an anchored one signed for joins the anchor and is stored, whether the anchored key is stored as today or
-// with the extension bytes a passkey from before 0.1.2 can carry after it.
+// A passkey an anchored one signed for joins the anchor and is stored.
 func TestCoSignedPasskeyJoinsTheAnchor(t *testing.T) {
-	for name, anchoredKey := range map[string]func(*testing.T, signer) string{
-		"an anchored key as stored today":         asStored,
-		"an anchored key with bytes after itself": func(t *testing.T, s signer) string { return s.publicKey(t, extensionByte) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			client, add := anchoredAccount(t, anchoredKey)
-			w := add.send(t)
-			if w.Code != http.StatusOK {
-				t.Fatalf("add = %d %s", w.Code, w.Body.String())
-			}
-			status := storedStatus(t, client)
-			equal(t, anchoredLabel, len(status.Passkeys), two)
-			equal(t, "the anchored entry", status.Passkeys[one], telarkconfig.BootstrapPasskey{CredentialID: add.credential,
-				PublicKey: add.publicKey, AddedAt: status.Passkeys[one].AddedAt, AddedBy: telarkconfig.BootstrapAddedByCoSign,
-				BackupEligible: true})
-			equal(t, passkeyLabel, pinnedPasskeys(t, client), two)
-			equal(t, "the same co-sign again", add.send(t).Code, http.StatusConflict)
-			equal(t, anchoredLabel, len(storedStatus(t, client).Passkeys), two)
-		})
+	client, add := anchoredAccount(t, asStored)
+	w := add.send(t)
+	if w.Code != http.StatusOK {
+		t.Fatalf("add = %d %s", w.Code, w.Body.String())
 	}
+	status := storedStatus(t, client)
+	equal(t, anchoredLabel, len(status.Passkeys), two)
+	equal(t, "the anchored entry", status.Passkeys[one], telarkconfig.BootstrapPasskey{CredentialID: add.credential,
+		PublicKey: add.publicKey, AddedAt: status.Passkeys[one].AddedAt, AddedBy: telarkconfig.BootstrapAddedByCoSign,
+		BackupEligible: true})
+	equal(t, passkeyLabel, pinnedPasskeys(t, client), two)
+	equal(t, "the same co-sign again", add.send(t).Code, http.StatusConflict)
+	equal(t, anchoredLabel, len(storedStatus(t, client).Passkeys), two)
 }
 
 // The exporter takes no passkey on auth's word: whatever doesn't prove that an anchored passkey signed for this key,
@@ -285,6 +276,14 @@ func TestAddNeedsAUsableAnchor(t *testing.T) {
 	}{
 		{"an anchored key that is no COSE key", func(_ *testing.T, anchored telarkconfig.BootstrapPasskey) []telarkconfig.BootstrapPasskey {
 			anchored.PublicKey = notAKey
+			return []telarkconfig.BootstrapPasskey{anchored}
+		}, http.StatusForbidden, string(constants.ErrBootstrapCoSign)},
+		{"an anchored key with bytes after itself", func(t *testing.T, anchored telarkconfig.BootstrapPasskey) []telarkconfig.BootstrapPasskey {
+			key, err := base64.StdEncoding.DecodeString(anchored.PublicKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			anchored.PublicKey = base64.StdEncoding.EncodeToString(append(key, extensionByte))
 			return []telarkconfig.BootstrapPasskey{anchored}
 		}, http.StatusForbidden, string(constants.ErrBootstrapCoSign)},
 		{"a full anchor", func(_ *testing.T, anchored telarkconfig.BootstrapPasskey) []telarkconfig.BootstrapPasskey {
@@ -386,7 +385,7 @@ func TestUnsignedPasskeyIsRefusedOnceAnchored(t *testing.T) {
 	t.Run("the anchor unreadable", func(t *testing.T) {
 		client, _ := anchoredAccount(t, asStored)
 		reads := none
-		client.PrependReactor(verbGet, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+		prepend(client, verbGet, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 			reads++
 			return reads > one, nil, errDown
 		})

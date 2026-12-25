@@ -1,24 +1,32 @@
 package constants
 
 import (
-	"github.com/telark/telark/internal/data/errors"
+	"github.com/telark/telark/internal/api/errors"
 )
 
 const (
 	// Common Errors.
-	ErrInPublishUpdate          errors.Error = "in publish update with scope: %v\n%s"
-	ErrFailedMarshalPayload     errors.Error = "failed to marshal payload: %v"
-	ErrNatsPublishRetry         errors.Error = "(%d/%d): %v"
+	ErrFailedMarshalPayload     errors.Error = "failed to marshal payload: %w"
+	ErrUpdatePublishRetry       errors.Error = "(%d/%d): %v"
+	ErrUpdatePublish            errors.Error = "failed to publish to stream %s: %w"
+	ErrUpdateUnsigned           errors.Error = "no TELARK_EVENTS_SIGNING_KEY to sign the application update with"
 	ErrFailedSendShutdownSignal errors.Error = "failed to send shutdown signal, forcing exit"
 	ErrQuitChannelNotAvailable  errors.Error = "Quit channel not available, forcing exit"
 	ErrGracefulShutdownFailed   errors.Error = "graceful shutdown failed"
 	ErrTooManyRestartAttempts   errors.Error = "too many restart attempts, stopping supervisor"
 	ErrServiceHealthCheckFailed errors.Error = "service health check failed - attempting restart"
 
+	// Startup configuration.
+	ErrProtectionPlansFlagInvalid errors.Error = "%s must be true or false: %w"
+	ErrReleaseKeyMissing          errors.Error = "[releases] nothing is recorded: %s is not set"
+	ErrReleaseKeyUnusable         errors.Error = "[releases] changes are recorded without their values, %s: %w"
+	ErrReleaseKeyKept             errors.Error = "[releases] the key loaded before stays in use, %s: %w"
+	ErrReleaseHidingInvalid       errors.Error = "%s must be a JSON list of texts"
+
 	// Error Messages.
-	ErrBootstrapPanicRecovered       errors.Error = "bootstrap panic recovered: %v"
-	ErrNatsTopicPublishAfterAttempts errors.Error = "gave up after %d attempts: %w"
-	ErrInternalServerError           errors.Error = "internal server error"
+	ErrBootstrapPanicRecovered    errors.Error = "bootstrap panic recovered: %v"
+	ErrUpdatePublishAfterAttempts errors.Error = "gave up after %d attempts: %w"
+	ErrInternalServerError        errors.Error = "internal server error"
 
 	// API Errors.
 	ErrPatchApplicationReturnedNilResponse errors.Error = "patch application returned nil response"
@@ -50,7 +58,6 @@ const (
 	ErrElectionResignFailed      errors.Error = "[election] failed to resign on shutdown: %v"
 
 	// Local Shared Rest HTTP Errors.
-	ErrMissingQueryParam errors.Error = "missing required query param: %s"
 
 	// Analyze Errors.
 	ErrFailedListNamespaceWorkloads errors.Error = "failed to list workloads in namespace %s: %v"
@@ -92,41 +99,7 @@ const (
 	ErrFailedCreateExporterSnapshot errors.Error = "failed to create exporter snapshot: id=%q scope=%q err=%v"
 	ErrFailedDecodeManifest         errors.Error = "failed to decode manifest: kind=%q name=%q namespace=%q err=%v"
 
-	// Rollback Errors.
-	ErrFailedInitRollbackController      errors.Error = "failed to initialize rollback controller: %v"
-	ErrRollbackControllerCacheSyncFailed errors.Error = "rollback controller cache sync failed"
-	ErrRollbackReconcileFailed           errors.Error = "rollback reconcile failed: key=%s err=%v"
-	ErrRollbackHistoryAppendFailed       errors.Error = "rollback history append failed: %v"
-	ErrRollbackKubeClientInitFailed      errors.Error = "rollback controller kube client init failed: %v"
-	ErrRollbackKubeClientNil             errors.Error = "rollback controller kube client is nil"
-	ErrRollbackInvalidIndex              errors.Error = "invalid rollback index"
-	ErrRollbackMissingSpec               errors.Error = "missing spec"
-	ErrRollbackStatusPatchFailed         errors.Error = "failed to patch rollback status: %v"
-	ErrRollbackSnapshotFetchFailed       errors.Error = "failed to fetch rollback snapshot manifest: %v"
-	ErrRollbackApplyFailed               errors.Error = "failed to apply rollback manifests: %v"
-	ErrRollbackNamespaceMissing          errors.Error = "rollback validation failed: namespace %s does not exist"
-	ErrRollbackAPIVersionNotServed       errors.Error = "rollback validation failed: apiVersion %s " +
-		"for kind %s is not served"
-	ErrRollbackDryRunFailed       errors.Error = "rollback validation failed during dry-run apply: %v"
-	ErrRollbackStatusWriteFailed  errors.Error = "application status write returned %d: %v"
-	ErrRollbackInterruptedRestart errors.Error = "rollback interrupted by service restart"
-	ErrRollbackLockBusy           errors.Error = "rollback lock busy"
-	// Losing this patch is what leaves the entry in_progress until the stale
-	// sweep replaces the real reason, so the reason is logged before it is lost.
-	ErrRollbackFailureRecordFailed errors.Error = "failed to record rollback failure for %s/%s (reason: %s): %v"
-
-	// Rollback Trigger / Abort handler errors.
-	ErrRollbackInFlight                errors.Error = "rollback already in progress for this application"
-	ErrRollbackNotFound                errors.Error = "rollback not found"
-	ErrRollbackNotPending              errors.Error = "rollback already in progress; cannot abort"
-	ErrRollbackTerminal                errors.Error = "rollback is in terminal state"
-	ErrAbortUserRequired               errors.Error = "abort requires a user (X-User-ID header)"
-	ErrRollbackUserRequired            errors.Error = "rollback requires a user (X-User-ID header)"
-	ErrRollbackReplaceFailed           errors.Error = "replace %s/%s: %w"
-	ErrRollbackCoordinationUnavailable errors.Error = "rollback coordination unavailable"
-	ErrRollbackTargetNotOlder          errors.Error = "snapshotGeneration cannot exceed the current generation %d"
-	ErrRollbackSnapshotMissing         errors.Error = "no snapshot stored for generation %d"
-	ErrRollbackSnapshotIncomplete      errors.Error = "snapshot for generation %d does not cover namespace %s; pick a newer generation"
+	ErrKubeClientInitFailed errors.Error = "kube client init failed: %v"
 
 	// Auto-cleanup detector errors.
 	ErrAutoCleanupListAppsFailed   errors.Error = "[auto-cleanup] list applications failed: %v"
@@ -150,12 +123,8 @@ const (
 	ErrEnqueueFailed                      errors.Error = "[prewarm] Enqueue %s failed: %v"
 	ErrPrewarmBatchEnqueueDiscoveryFailed errors.Error = "[prewarm] Batch enqueue: discovery failed: %v"
 	ErrHostnameNotSet                     errors.Error = "HOSTNAME not set — coordination requires a replica identity"
-	ErrForceSyncLockNotAcquired           errors.Error = "lock not acquired for direct sync of %s"
-	ErrForceSyncLeaderNotAvailable        errors.Error = "force sync leader is not available"
+	ErrLeaderNotAvailable                 errors.Error = "leader is not available"
 	ErrAppNameRequired                    errors.Error = "app name is required"
-	ErrStoredApplicationNotFound          errors.Error = "stored application not found: %v"
-	ErrNoNamespacesFoundForApplication    errors.Error = "no namespaces found for application"
-	ErrApplicationNotFoundInComputedSet   errors.Error = "application not found in computed set"
 	ErrUnknownOperation                   errors.Error = "unknown operation: %s"
 	ErrAppResetRedisDeleteFailed          errors.Error = "failed to delete redis keys for pattern %s: %v"
 	ErrAppResetRedisScanFailed            errors.Error = "failed to scan redis keys for pattern %s: %v"

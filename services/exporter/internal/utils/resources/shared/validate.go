@@ -4,15 +4,14 @@ import (
 	"errors"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	metadata "github.com/telark/telark/internal/data/metadata/base"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )
 
-func CheckResourceExists(resourceID string, md metadata.Metadata, notFoundErr dataerrors.Error) error {
+func CheckResourceExists(resourceID string, md v1alpha1.Metadata, notFoundErr dataerrors.Error) error {
 	exists, err := api.CheckCustomResourceExistsByName(resourceID, md)
 	if err != nil {
 		return err
@@ -26,7 +25,7 @@ func CheckResourceExists(resourceID string, md metadata.Metadata, notFoundErr da
 func ValidateResourceOrRespond(
 	w http.ResponseWriter,
 	resourceID string,
-	md metadata.Metadata,
+	md v1alpha1.Metadata,
 	notFoundErr dataerrors.Error,
 ) bool {
 	if err := CheckResourceExists(resourceID, md, notFoundErr); err != nil {
@@ -34,7 +33,7 @@ func ValidateResourceOrRespond(
 		if err.Error() == string(notFoundErr) {
 			statusCode = http.StatusNotFound
 		}
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			statusCode,
 			response.OperationError,

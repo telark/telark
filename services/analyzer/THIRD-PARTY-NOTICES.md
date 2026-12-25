@@ -1,6 +1,6 @@
 # Third-party notices: analyzer image
 
-The analyzer's own code is licensed under the [Elastic License 2.0](LICENSE.md). The `ghcr.io/telark/analyzer` image also contains third-party software, and each component stays under its own license. Nothing in the Elastic License 2.0 limits the rights those licenses give you.
+The analyzer's own code is licensed under the [Apache License 2.0](LICENSE.md). The `ghcr.io/telark/analyzer` image also contains third-party software, and each component stays under its own license. Nothing in the Apache License 2.0 limits the rights those licenses give you.
 
 - **Python packages**, pinned in [`requirements.txt`](requirements.txt) and installed in `/usr/local/lib/python3.*/site-packages`. Each package keeps its license files in its `*.dist-info` directory. loguru's wheel ships none, so its license is below. `pydantic_core.libs/` holds `libgcc_s`, the GCC runtime library (GPL-3.0-or-later WITH GCC-exception-3.1, texts below). pydantic-core is compiled from Rust crates that its wheel lists in `pydantic_core-*.dist-info/sboms/`; their notices are under pydantic-core's Rust crates.
 - **CPython** (PSF-2.0): `/usr/local/lib/python3.*/LICENSE.txt` also covers the components CPython bundles.

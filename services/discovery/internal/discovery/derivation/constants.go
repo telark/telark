@@ -21,9 +21,6 @@ const (
 	noiseResourceSecretHelmReleasePrefix = "sh.helm.release."
 
 	// common constants.
-	repeatedRatio           = 0.3
-	minRepeatedNum          = 2
-	fallbackGroup           = "Other"
 	resourceMapKeySeparator = "\x00"
 
 	// Signal names for identity resolution (used in debug logging).

@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
 )
 
 const (

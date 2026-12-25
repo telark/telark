@@ -8,15 +8,16 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	"github.com/telark/telark/internal/api/logger"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/internal/kcore/resources/core"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	serviceapp "github.com/telark/telark/services/discovery/internal/core/applications/core"
 	"github.com/telark/telark/services/discovery/internal/discovery/listing"
 	discoveryshared "github.com/telark/telark/services/discovery/internal/discovery/shared"
-	natshelper "github.com/telark/telark/services/discovery/internal/helpers/nats"
+	redishelper "github.com/telark/telark/services/discovery/internal/helpers/redis"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -30,13 +31,13 @@ func PrewarmDiscovery(ctx context.Context, rdb *redis.Client) {
 	if rdb == nil {
 		return
 	}
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	lg.Info(string(constants.InfoPrewarmCacheStarted))
 	runPrewarmWithSupervision(ctx, rdb)
 }
 
 func runPrewarmWithSupervision(ctx context.Context, rdb *redis.Client) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	defer func() {
 		if r := recover(); r != nil {
 			lg.Error(fmt.Sprintf(string(constants.ErrorPrewarmRecoveredFromPanic), r))
@@ -61,7 +62,7 @@ func runPrewarmWithSupervision(ctx context.Context, rdb *redis.Client) {
 
 func runPrewarmOnce(ctx context.Context, rdb *redis.Client) (errOut error) {
 	start := time.Now()
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	defer func() {
 		if r := recover(); r != nil {
 			errOut = fmt.Errorf(string(constants.ErrorPrewarmRecoveredFromPanic), r)
@@ -109,7 +110,7 @@ func runPrewarmOnce(ctx context.Context, rdb *redis.Client) (errOut error) {
 }
 
 func BuildPrewarmApplicationOptions() serviceapp.GetApplicationsOptions {
-	opts := serviceapp.GetApplicationsOptions{NatsClient: natshelper.GetClient()}
+	opts := serviceapp.GetApplicationsOptions{UpdatesClient: redishelper.NewRedisClient()}
 
 	exporterClient := clients.NewExporterClient()
 	snapshotClient := clients.NewSnapshotClient()

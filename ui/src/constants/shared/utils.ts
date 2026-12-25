@@ -11,5 +11,4 @@ export const UTILS_TEXTS = {
 
 export const ENV = {
   DEV: 'development',
-  PROD: 'production',
 } as const;

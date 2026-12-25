@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	userresource "github.com/telark/telark/internal/data/resources/user"
+	authdata "github.com/telark/telark/internal/api/auth"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhandler "github.com/telark/telark/services/auth/internal/handlers/auth"
@@ -22,19 +22,20 @@ const (
 	bootstrapEmail = "test@example.com"
 	credential     = "credential"
 	coseAlgES256   = -7
-	ceremonyTTL    = 60
 )
 
 // A session is made from the service config: while that can't be loaded, the bootstrap account's sign-in stops at its
 // start, with no challenge to sign and no ceremony cookie.
 func TestBootstrapSignInStartsNoSessionWithoutAConfig(t *testing.T) {
 	t.Setenv(constants.EnvRPName, constants.EmptyString)
-	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test", ChallengeTimeout: ceremonyTTL}); err != nil {
+	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test"}); err != nil {
 		t.Fatal(err)
 	}
 	testutil.StubBackend(t, &testutil.FakeExporter{
-		Users: map[string]*userresource.User{bootstrapID: {ID: bootstrapID, Email: bootstrapEmail, Bootstrap: true,
-			Status: userresource.UserStatus{Phase: string(userresource.AccountPhaseActive)}}},
+		Users: map[string]*userresource.User{bootstrapID: {
+			ID: bootstrapID, Email: bootstrapEmail, Bootstrap: true,
+			Status: userresource.UserStatus{Phase: string(userresource.AccountPhaseActive)},
+		}},
 		Credentials: map[string][]authdata.Passkey{bootstrapID: {{
 			UserID:       bootstrapID,
 			CredentialID: base64.RawURLEncoding.EncodeToString([]byte(credential)),

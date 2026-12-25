@@ -3,6 +3,8 @@ package writes
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,10 +13,10 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/rest/router"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -74,17 +76,8 @@ func TestGuardOwnSessionName(t *testing.T) {
 // GET self names the session: the browser holds it only in an HttpOnly cookie, and the name tells it which listed
 // device it is.
 func TestGetSelfNamesTheSession(t *testing.T) {
-	md := v1alpha1.SessionMetadata
-	future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
-	installFake(t, defaultConfig(), crSeed(md, object(md, authdata.SessionName(ownerToken),
-		map[string]any{"userId": userID, "expiresTimestamp": future}, nil)))
-	optimizer := performance.NewOptimizer(redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()}))
-	t.Cleanup(optimizer.Close)
-	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, sessionsPrefix+authdata.SessionRefSelf, nil)
-	r.Header.Set(dataconstants.HeaderSessionToken, ownerToken)
-	r = r.WithContext(xauthz.WithIdentity(r.Context(), xauthz.Identity{UserID: userID}))
-	w := httptest.NewRecorder()
-	router.NewRouter(routes.InitRoutes(optimizer, nil)).ServeHTTP(w, r)
+	rbacMode(t, true)
+	w := getSelf(t, userID)
 	var body map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK {
 		t.Fatalf("GET self = %d %s (%v)", w.Code, w.Body.String(), err)
@@ -92,6 +85,56 @@ func TestGetSelfNamesTheSession(t *testing.T) {
 	name, _, _ := unstructured.NestedString(body, "data", "metadata", "name")
 	if name != authdata.SessionName(ownerToken) {
 		t.Fatalf("metadata.name = %q, want %q", name, authdata.SessionName(ownerToken))
+	}
+}
+
+func getSelf(t *testing.T, owner string) *httptest.ResponseRecorder {
+	t.Helper()
+	md := v1alpha1.SessionMetadata
+	future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	installFake(t, defaultConfig(), crSeed(md, object(md, authdata.SessionName(ownerToken),
+		map[string]any{"userId": owner, "expiresTimestamp": future}, nil)))
+	optimizer := performance.NewOptimizer(redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()}))
+	t.Cleanup(optimizer.Close)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, sessionsPrefix+authdata.SessionRefSelf, nil)
+	r.Header.Set(apiconstants.HeaderSessionToken, ownerToken)
+	r = r.WithContext(xauthz.WithIdentity(r.Context(), xauthz.Identity{UserID: owner}))
+	w := httptest.NewRecorder()
+	router.NewRouter(routes.InitRoutes(optimizer, nil)).ServeHTTP(w, r)
+	return w
+}
+
+// A replica still in RBAC mode during a switch can mint another account's session: single-admin mode answers it as
+// unknown, both to services reading it and to the exporter's own resolver.
+func TestSingleAdminResolvesOnlyAdminsSessions(t *testing.T) {
+	cases := []struct {
+		rbac   bool
+		owner  string
+		served bool
+	}{
+		{rbac: false, owner: constants.AdminUserName, served: true},
+		{rbac: false, owner: userID, served: false},
+		{rbac: true, owner: userID, served: true},
+		{rbac: true, owner: constants.AdminUserName, served: true},
+	}
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("rbac=%t/%s", tc.rbac, tc.owner), func(t *testing.T) {
+			rbacMode(t, tc.rbac)
+			w := getSelf(t, tc.owner)
+			resolved, err := authz.NewResolver().UserIDForToken(ownerToken)
+			if tc.served {
+				if w.Code != http.StatusOK || err != nil || resolved != tc.owner {
+					t.Fatalf("GET self = %d, resolve = %q, %v; want 200 and %q", w.Code, resolved, err, tc.owner)
+				}
+				return
+			}
+			if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), string(constants.ErrSessionNotFound)) {
+				t.Fatalf("GET self = %d %s, want 404 %q", w.Code, w.Body.String(), constants.ErrSessionNotFound)
+			}
+			if !errors.Is(err, xauthz.ErrNotFound) || resolved != constants.EmptyString {
+				t.Fatalf("resolve = %q, %v, want %v", resolved, err, xauthz.ErrNotFound)
+			}
+		})
 	}
 }
 
@@ -126,7 +169,7 @@ func TestDeleteSessionByNameRouting(t *testing.T) {
 	}
 
 	selfRequest := deleteRequest(authdata.SessionRefSelf, owner)
-	selfRequest.Header.Set(dataconstants.HeaderSessionToken, secondToken)
+	selfRequest.Header.Set(apiconstants.HeaderSessionToken, secondToken)
 	self := httptest.NewRecorder()
 	rt.ServeHTTP(self, selfRequest)
 	if self.Code != http.StatusOK {

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/base"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/internal/kcore/shared"
 )
@@ -23,7 +23,7 @@ func TestPatchMarshalFailureNamesTheCause(t *testing.T) {
 	}
 	want := marshalPrefix + cause.Error()
 	md := widgetMetadata(nil)
-	for name, patch := range map[string]func(base.Metadata, string, map[string]any) shared.KubernetesAPIData{
+	for name, patch := range map[string]func(v1alpha1.Metadata, string, map[string]any) shared.KubernetesAPIData{
 		"PatchCustomResource":           api.PatchCustomResource,
 		"PatchCustomResourceStatus":     api.PatchCustomResourceStatus,
 		"PatchCustomResourceStatusOnce": api.PatchCustomResourceStatusOnce,

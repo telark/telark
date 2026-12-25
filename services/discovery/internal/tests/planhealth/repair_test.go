@@ -11,10 +11,10 @@ import (
 	"time"
 
 	policiesv1 "github.com/kyverno/api/api/policies.kyverno.io/v1"
-	"github.com/telark/telark/internal/data/plans"
-	dpolicies "github.com/telark/telark/internal/data/policies"
-	_ "github.com/telark/telark/internal/data/policies/templates" // registers the renderers Render needs
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/plans"
+	dpolicies "github.com/telark/telark/internal/api/policies"
+	_ "github.com/telark/telark/internal/api/policies/templates" // registers the renderers Render needs
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/health"
 	protpolicies "github.com/telark/telark/services/discovery/internal/core/plans/protection/policies"

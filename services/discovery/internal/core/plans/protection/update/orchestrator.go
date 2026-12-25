@@ -7,12 +7,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/policies"
-	globalshared "github.com/telark/telark/internal/data/shared"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
-	restmapper "github.com/telark/telark/internal/rest/mappers"
+	"github.com/telark/telark/internal/api/clients/shared"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/policies"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
@@ -44,6 +44,8 @@ type (
 		CaptureRun func(plan *plans.ProtectionPlan, endedAt, actor, reason, trigger string) <-chan struct{}
 		// Reports collect denials only for the plan's current policies, so withdrawn ones go in first.
 		Checkpoint func(ctx context.Context, plan *plans.ProtectionPlan) (*reports.PlanReportLedger, error)
+		// Unset keeps the move-to-Production refusal, so a builder that leaves it out stays strict.
+		SingleAdmin bool
 	}
 )
 
@@ -121,7 +123,15 @@ func apply(
 	fullRender = fullRender || rerender
 
 	park := plan.Phase == plans.PhaseActive && targetPhase == plans.PhaseScheduled
-	deployed, kept, stale, err := applyCluster(ctx, deps, plan, req, newPolicies, targetDiff, resolved, fullRender, park)
+	deployed, kept, stale, err := applyCluster(ctx, deps, clusterChange{
+		plan:        plan,
+		req:         req,
+		newPolicies: newPolicies,
+		targetDiff:  targetDiff,
+		resolved:    resolved,
+		fullRender:  fullRender,
+		park:        park,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -247,9 +257,21 @@ func lockRename(
 	name string,
 ) (func(), error) {
 	if deps.LockName == nil || validation.NormalizeName(name) == validation.NormalizeName(plan.Name) {
-		return func() {}, nil
+		return func() {
+			// No name was locked.
+		}, nil
 	}
 	return deps.LockName(ctx, name)
+}
+
+type clusterChange struct {
+	plan        *plans.ProtectionPlan
+	req         *planseps.PrepareProtectionPlanRequest
+	newPolicies []plans.ProtectionPlanPolicy
+	targetDiff  TargetDiff
+	resolved    map[string]policies.ResolvedApp
+	fullRender  bool
+	park        bool
 }
 
 // An exclusions change is content under the same names, which the combos diff never re-renders,
@@ -258,14 +280,10 @@ func lockRename(
 func applyCluster(
 	ctx context.Context,
 	deps Deps,
-	plan *plans.ProtectionPlan,
-	req *planseps.PrepareProtectionPlanRequest,
-	newPolicies []plans.ProtectionPlanPolicy,
-	targetDiff TargetDiff,
-	resolved map[string]policies.ResolvedApp,
-	fullRender, park bool,
+	change clusterChange,
 ) (deployed, kept, stale []string, err error) {
-	if park {
+	plan := change.plan
+	if change.park {
 		checkpoint(ctx, deps, plan)
 		if err := deps.Applier.CleanupByPlanID(ctx, plan.ID); err != nil {
 			deps.Logger.Error(fmt.Sprintf(protection.LogCleanupFailed, stagePark, plan.ID, err))
@@ -276,27 +294,33 @@ func applyCluster(
 		GenericDeployFailure: deployFailureGeneric,
 		InternalErrorFormat:  string(ErrInternal),
 	}
-	if fullRender {
-		target := RenderTarget(plan, req, newPolicies)
+	if change.fullRender {
+		target := RenderTarget(plan, change.req, change.newPolicies)
 		// A vanished application renders nothing; its old policies go as stale.
 		target.Scope.ApplicationRefs = slices.DeleteFunc(slices.Clone(target.Scope.ApplicationRefs), func(id string) bool {
-			_, ok := resolved[id]
+			_, ok := change.resolved[id]
 			return !ok
 		})
-		return protpolicies.ApplyFullRender(ctx, deps.Applier, deps.Logger, plan, target, resolved, msgs)
+		return protpolicies.ApplyFullRender(ctx, deps.Applier, deps.Logger, plan, target, change.resolved, msgs)
 	}
-	policyDiff := diffPolicies(plan.Policies, newPolicies)
+	policyDiff := diffPolicies(plan.Policies, change.newPolicies)
 	deployCombos := append(
-		protpolicies.Combinations(newPolicies, targetDiff.Added),
-		protpolicies.Combinations(policyDiff.Added, targetDiff.Unchanged)...,
+		protpolicies.Combinations(change.newPolicies, change.targetDiff.Added),
+		protpolicies.Combinations(policyDiff.Added, change.targetDiff.Unchanged)...,
 	)
 	removeCombos := append(
-		protpolicies.Combinations(plan.Policies, targetDiff.Removed),
-		protpolicies.Combinations(policyDiff.Removed, targetDiff.Unchanged)...,
+		protpolicies.Combinations(plan.Policies, change.targetDiff.Removed),
+		protpolicies.Combinations(policyDiff.Removed, change.targetDiff.Unchanged)...,
 	)
 	return protpolicies.ApplyClusterDiff(
-		ctx, deps.Applier, deps.Logger, plan,
-		deployCombos, removeCombos, resolved, req.Mode, msgs,
+		ctx, deps.Applier, deps.Logger, protpolicies.ClusterDiff{
+			Plan:         plan,
+			DeployCombos: deployCombos,
+			RemoveCombos: removeCombos,
+			Resolved:     change.resolved,
+			NewMode:      change.req.Mode,
+			Messages:     msgs,
+		},
 	)
 }
 
@@ -363,7 +387,7 @@ func applyPatch(
 	if !approvalTouched && !park && patch.Scope == nil {
 		return deps.Exporter.PatchOrError(userID, plan.ID, patch)
 	}
-	body := restmapper.MapToJSONPayload(patch)
+	body := shared.MapToJSONPayload(patch)
 	if scope, ok := body[protection.FieldScope].(map[string]any); ok && patch.Scope != nil {
 		scope[protection.FieldScopeExclusions] = protection.ExclusionsPatchValue(patch.Scope.Exclusions)
 	}
@@ -383,9 +407,9 @@ func applyPatch(
 }
 
 // Moving an automatic plan into an environment that derives required would label it with a
-// gate it never passed.
-func EnvironmentRaisesApproval(plan *plans.ProtectionPlan, req *planseps.PrepareProtectionPlanRequest) bool {
-	return req.EnvironmentRef != nil && *req.EnvironmentRef != plan.EnvironmentRef && !protection.RequiresApproval(plan) &&
+// gate it never passed. Single-admin mode has no such gate: every plan is automatic there.
+func EnvironmentRaisesApproval(plan *plans.ProtectionPlan, req *planseps.PrepareProtectionPlanRequest, singleAdmin bool) bool {
+	return !singleAdmin && req.EnvironmentRef != nil && *req.EnvironmentRef != plan.EnvironmentRef && !protection.RequiresApproval(plan) &&
 		protection.DerivedApprovalMode(*req.EnvironmentRef) == plans.ApprovalModeRequired
 }
 
@@ -420,7 +444,7 @@ func validateRequest(
 	if req.Scope.Type != plan.Scope.Type {
 		return validation.Invalidf(fmtRawString, ErrScopeTypeChange)
 	}
-	if ApprovalModeChanged(plan, req) || EnvironmentRaisesApproval(plan, req) {
+	if ApprovalModeChanged(plan, req) || EnvironmentRaisesApproval(plan, req, deps.SingleAdmin) {
 		return validation.Invalid(string(protection.ErrApprovalModeImmutable))
 	}
 	validation.Normalize(req)

@@ -1,4 +1,4 @@
-{{- $values := include "telark.modeValues" $ | fromYaml -}}
+{{- $values := include "telark.values" $ | fromYaml -}}
 {{- include "validateExporterStorage" (dict "values" $values "root" $) -}}
 {{- include "validateSubchartVolumes" $ -}}
 {{- include "validateSecuritySettings" $ -}}
@@ -13,6 +13,21 @@
 {{- end -}}
 {{- end -}}
 {{- $_ := set $values.services.exporter "volumes" $volumes -}}
+{{- end -}}
+{{- if eq (include "telark.auditIngestEnabled" $) "true" -}}
+{{- $exporter := $values.services.exporter -}}
+{{- $webhook := include "telark.auditTokenSecretName" (dict "root" $ "key" "webhook") -}}
+{{- $import := include "telark.auditTokenSecretName" (dict "root" $ "key" "import") -}}
+{{- $secrets := dict "audit-tls" $values.features.releases.audit.ingest.tls.secretName "audit-webhook-token" $webhook "audit-import-token" $import -}}
+{{- $paths := dict "audit-tls" "tls" "audit-webhook-token" "webhook" "audit-import-token" "import" -}}
+{{- range $volume, $secret := $secrets -}}
+{{- $_ := set $exporter "volumes" (append $exporter.volumes (dict "name" $volume "secret" (dict "name" $secret))) -}}
+{{- $_ := set $exporter "volumeMounts" (append $exporter.volumeMounts (dict "name" $volume "path" (printf "/etc/telark/audit/%s" (get $paths $volume)) "readOnly" true)) -}}
+{{- end -}}
+{{- $_ := set $exporter "extraPorts" (list (dict "name" "audit" "port" 8444)) -}}
+{{- end -}}
+{{- if $values.services.scanner.persistence.enabled -}}
+{{- $_ := set $values.services.scanner "volumes" (list (dict "name" "data" "persistentVolumeClaim" (dict "claimName" (include "telark.scannerClaimName" $)))) -}}
 {{- end -}}
 {{- range $name, $svc := $values.services }}
 {{- if $svc.enabled }}

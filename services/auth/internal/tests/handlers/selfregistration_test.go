@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	telarkconfigresource "github.com/telark/telark/internal/data/resources/telarkconfig"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	autheps "github.com/telark/telark/internal/rest/endpoints/auth"
-	configeps "github.com/telark/telark/internal/rest/endpoints/config"
-	"github.com/telark/telark/internal/rest/router"
+	autheps "github.com/telark/telark/internal/api/endpoints/auth"
+	configeps "github.com/telark/telark/internal/api/endpoints/config"
+	telarkconfigresource "github.com/telark/telark/internal/api/resources/telarkconfig"
+	userresource "github.com/telark/telark/internal/api/resources/user"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
@@ -74,9 +74,10 @@ func publicSelfRegistration(t *testing.T) bool {
 // The login page and the passkey path follow a flip within the cache TTL, a failed read keeps
 // the last value, and the exporter is asked at most once per TTL however often the page loads.
 func TestSelfRegistrationFollowsTheTelarkConfig(t *testing.T) {
-	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test", ChallengeTimeout: 60}); err != nil {
+	if err := webauthnhelper.InitWebAuthn(&config.WebAuthnConfig{RPName: "Test"}); err != nil {
 		t.Fatalf("InitWebAuthn: %v", err)
 	}
+	loadCapabilities(t, "true", "true")
 	fake := &testutil.FakeExporter{Config: selfRegistrationOn()}
 	testutil.StubBackend(t, fake)
 	awaitSelfRegistration(t, true)

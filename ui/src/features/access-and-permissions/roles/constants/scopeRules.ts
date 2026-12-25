@@ -4,7 +4,7 @@ import { PERMISSION_LEVEL_RANK } from '../../../auth/models/permissions';
 export interface ScopeRule {
   key: string;
   label: string;
-  // Shown where a role denies the rule: "Can't roll back applications".
+  // Shown where a role denies the rule: "Can't edit applications".
   denied: string;
 }
 
@@ -21,11 +21,6 @@ export const SCOPE_RULES: ScopeRulesConfig[] = [
     rules: {
       ReadOnly: [
         {
-          key: 'viewapplicationsrollbacks',
-          label: 'View Rollbacks',
-          denied: "Can't view rollbacks",
-        },
-        {
           key: 'viewapplicationssnapshots',
           label: 'View Snapshots',
           denied: "Can't view snapshots",
@@ -38,16 +33,6 @@ export const SCOPE_RULES: ScopeRulesConfig[] = [
       ],
       Contributor: [
         { key: 'editapplication', label: 'Edit Application', denied: "Can't edit applications" },
-        {
-          key: 'forceapplicationsync',
-          label: 'Force Sync',
-          denied: "Can't force-sync applications",
-        },
-        {
-          key: 'rollbackapplication',
-          label: 'Rollback Application',
-          denied: "Can't roll back applications",
-        },
       ],
       Owner: [
         {
@@ -187,6 +172,11 @@ export const SCOPE_RULES: ScopeRulesConfig[] = [
           key: 'controlainsights',
           label: 'Control AI Insights',
           denied: "Can't manage Insights settings",
+        },
+        {
+          key: 'editimagesettings',
+          label: 'Edit Image Settings',
+          denied: "Can't edit image settings",
         },
       ],
       Admin: [

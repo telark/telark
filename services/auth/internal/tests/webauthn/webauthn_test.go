@@ -22,8 +22,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
 	"github.com/telark/telark/services/auth/internal/config"
 	"github.com/telark/telark/services/auth/internal/constants"
 	redishelper "github.com/telark/telark/services/auth/internal/helpers/redis"
@@ -33,7 +33,6 @@ import (
 
 const (
 	rpName               = "Test"
-	challengeTimeoutSecs = 60
 	testPath             = "/"
 	testName             = "name"
 	testDisplay          = "display"
@@ -43,7 +42,6 @@ const (
 	testBaseID           = "base"
 	testCredID           = "abc"
 	testCredB64          = "AQID"
-	testRawCredID        = "\x01\x02\x03\x04"
 	testChalUser         = "chalUser"
 	retryUser            = "retryUser"
 	retryChallenge       = "cmV0cnktY2VyZW1vbnktY2hhbGxlbmdl" // base64url of "retry-ceremony-challenge"
@@ -55,25 +53,19 @@ const (
 	rpIDHashLen          = 32
 	authDataFlagsLen     = rpIDHashLen + 1
 	aaguidLen            = 16
-	authDataCap          = 64
 	tooShortAuthDataLen  = 10
 	backupFlagBits       = 0x08 | 0x10
-	userPresentBit       = 0x01
 	testRPID             = "localhost"
 	testSigningKey       = "test-signing-key"
 	testOrigin           = "http://localhost:3000"
 	foreignOrigin        = "https://evil.example.org"
 	testSignCount        = 5
-	minimalCOSEKey       = 0xA0
-	// A CBOR map header that promises one entry and holds none.
-	truncatedCOSEKeyB64 = "oQ=="
 )
 
 var pinnedRelyingParty = config.WebAuthnConfig{
-	RPID:             "localhost",
-	RPName:           rpName,
-	RPOrigin:         "http://localhost:3000",
-	ChallengeTimeout: challengeTimeoutSecs,
+	RPID:     "localhost",
+	RPName:   rpName,
+	RPOrigin: "http://localhost:3000",
 }
 
 // A single embedded Redis + one WebAuthn init serve the whole package: the redis
@@ -97,7 +89,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	// Ceremony entries are signed with it.
-	if err := os.Setenv(dataconstants.EnvAuthSigningKey, testSigningKey); err != nil {
+	if err := os.Setenv(apiconstants.EnvAuthSigningKey, testSigningKey); err != nil {
 		panic(err)
 	}
 	redishelper.NewRedisClientWithRetry(context.Background())
@@ -153,10 +145,9 @@ func TestConvertPasskeysToCredentials(t *testing.T) {
 	got := webauthnhelper.ConvertPasskeysToCredentials([]*authdata.Passkey{nil, valid})
 	testutil.Equal(t, "one valid", len(got), constants.DefaultIncrementValue)
 
-	// A stored key the library cannot read is skipped, never handed over half-parsed.
-	truncated := &authdata.Passkey{CredentialID: testCredB64, PublicKey: truncatedCOSEKeyB64}
-	testutil.Equal(t, "non-CBOR key skipped", len(webauthnhelper.ConvertPasskeysToCredentials(
-		[]*authdata.Passkey{truncated})), constants.DefaultInitValue)
+	undecodable := &authdata.Passkey{CredentialID: testCredB64, PublicKey: badBase64Input}
+	testutil.Equal(t, "non-base64 key skipped", len(webauthnhelper.ConvertPasskeysToCredentials(
+		[]*authdata.Passkey{undecodable})), constants.DefaultInitValue)
 }
 
 // The Backup Eligible / Backup State bits are read from a fixed offset in the
@@ -269,7 +260,8 @@ func TestCreateSessionData(t *testing.T) {
 func echoing(t *testing.T, challenge string) []byte {
 	t.Helper()
 	body, err := json.Marshal(map[string]any{constants.WebAuthnKeyResponse: map[string]string{
-		constants.WebAuthnKeyClientDataJSON: clientDataWith(challenge)}})
+		constants.WebAuthnKeyClientDataJSON: clientDataWith(challenge),
+	}})
 	if err != nil {
 		t.Fatalf(jsonMarshalFailed, err)
 	}
@@ -509,7 +501,7 @@ func TestCeremonyEndsBeforeItsChallenge(t *testing.T) {
 	if err := finish(cut); err == nil || err.Error() != unread {
 		t.Fatalf("a body that can't be read = %v, want %q", err, unread)
 	}
-	t.Setenv(dataconstants.EnvAuthSigningKey, constants.EmptyString)
+	t.Setenv(apiconstants.EnvAuthSigningKey, constants.EmptyString)
 	err := webauthnhelper.StoreChallenge(testChalUser, registrationChallengeB64, constants.EmptyString)
 	if err == nil || err.Error() != string(constants.ErrRedisEntryUnsigned) {
 		t.Fatalf("an unsigned entry = %v, want %q", err, constants.ErrRedisEntryUnsigned)

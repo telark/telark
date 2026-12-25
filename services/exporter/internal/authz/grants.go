@@ -3,12 +3,11 @@ package authz
 import (
 	"errors"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/metadata/base"
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -38,7 +37,7 @@ func (crdSource) Role(roleID string) (*roledata.AccessRole, error) {
 // The finder utilities fold every failure into "not found"; authz must keep a
 // missing record apart from an unreachable API server, so it reads the raw
 // envelope.
-func getByName(name string, md base.Metadata) (*unstructured.Unstructured, error) {
+func getByName(name string, md metadata.Metadata) (*unstructured.Unstructured, error) {
 	result := api.GetCustomResourceByName(name, md)
 	if apierrors.IsNotFound(result.Error) {
 		return nil, authz.ErrNotFound

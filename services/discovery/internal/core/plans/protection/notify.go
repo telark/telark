@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/telark/telark/internal/data/plans"
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/plans"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/internal/x-ware/async"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"

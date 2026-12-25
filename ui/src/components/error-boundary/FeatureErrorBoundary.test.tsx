@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_ROUTES, FEATURE_ERROR_BOUNDARY_TEXT as T } from '../../constants';
 import { clickButton, renderApp, currentLocation } from '../../test';
 import { FeatureErrorBoundary } from '.';
@@ -22,6 +22,10 @@ const renderBoundary = (route = '/roles') =>
   );
 
 describe('feature error boundary', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('names the feature that crashed', () => {
     renderBoundary();
 
@@ -36,6 +40,18 @@ describe('feature error boundary', () => {
     await clickButton(user, T.TRY_AGAIN);
 
     expect(await screen.findByText('feature content')).toBeInTheDocument();
+  });
+
+  it('shows a generic title and, in development, the error itself', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    renderApp(
+      <FeatureErrorBoundary>
+        <Flaky />
+      </FeatureErrorBoundary>,
+    );
+
+    expect(screen.getByText(T.TITLE_FALLBACK)).toBeInTheDocument();
+    expect(screen.getByText('Error: render failed')).toBeInTheDocument();
   });
 
   it('leaves for the home page', async () => {

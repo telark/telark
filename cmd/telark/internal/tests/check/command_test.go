@@ -32,9 +32,7 @@ func TestCheckFlagErrors(t *testing.T) {
 		args   []string
 		stderr string
 	}{
-		"--mode without --pre": {[]string{modeFlag, "minimal"}, "Error: --mode works only with --pre\n"},
-		"an unknown mode":      {[]string{preFlag, modeFlag, "tiny"}, `Error: --mode "tiny": must be minimal, standard or performance` + "\n"},
-		"an argument":          {[]string{"extra"}, `Error: unknown command "extra" for "telark check"` + "\n"},
+		"an argument": {[]string{"extra"}, `Error: unknown command "extra" for "telark check"` + "\n"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -53,13 +51,13 @@ func TestCheckWithoutACluster(t *testing.T) {
 }
 
 func TestCheckFailureSummary(t *testing.T) {
-	result := run(t, objects(without(testutil.HealthyTelark(), kyvernoWebhook, "sessions.telark.io")))
-	testutil.Equal(t, stderrLabel, result.Stderr, "Error: 2 of 10 checks failed\n")
+	result := run(t, objects(with(without(testutil.HealthyTelark(), "sessions.telark.io"), downController())))
+	testutil.Equal(t, stderrLabel, result.Stderr, "Error: 3 of 10 checks failed\n")
 	testutil.Equal(t, codeLabel, result.Code, failed)
 }
 
 func TestCheckJSON(t *testing.T) {
-	result := run(t, objects(without(testutil.HealthyTelark(), kyvernoWebhook)), outputFlag, "json")
+	result := run(t, objects(with(testutil.HealthyTelark(), downController())), outputFlag, "json")
 	var report check.Report
 	if err := json.Unmarshal([]byte(result.Stdout), &report); err != nil {
 		t.Fatalf("%v in %q", err, result.Stdout)
@@ -69,9 +67,9 @@ func TestCheckJSON(t *testing.T) {
 	testutil.Equal(t, "first", report.Checks[firstIndex],
 		check.Result{Name: "crds", Status: "pass", Message: "10 CRDs are established (telark-crds 0.2.1)"})
 	testutil.Equal(t, "kyverno", report.Checks[kyvernoIndex],
-		check.Result{Name: "kyverno", Status: "fail", Message: "Kyverno has no webhooks registered, so no protection plan is enforced"})
+		check.Result{Name: "kyverno", Status: "fail", Message: "Kyverno's admission controller isn't available"})
 	testutil.Equal(t, "last", report.Checks[checkCount-1].Name, "update")
-	testutil.Equal(t, stderrLabel, result.Stderr, "Error: 1 of 10 checks failed\n")
+	testutil.Equal(t, stderrLabel, result.Stderr, "Error: 2 of 10 checks failed\n")
 	testutil.Equal(t, codeLabel, result.Code, failed)
 }
 
@@ -101,8 +99,8 @@ func TestCheckWait(t *testing.T) {
 			objects: testutil.HealthyTelark(), wait: "1m", atLeast: noWait, stderr: "Waiting up to 1m0s for every check to pass\n", code: passed,
 		},
 		"checks that keep failing": {
-			objects: without(testutil.HealthyTelark(), kyvernoWebhook), wait: shortWait.String(), atLeast: shortWait,
-			stderr: "Waiting up to 300ms for every check to pass\nError: 1 of 10 checks failed\n", code: failed,
+			objects: with(testutil.HealthyTelark(), downController()), wait: shortWait.String(), atLeast: shortWait,
+			stderr: "Waiting up to 300ms for every check to pass\nError: 2 of 10 checks failed\n", code: failed,
 		},
 	}
 	for name, c := range cases {
@@ -133,9 +131,4 @@ func TestCheckWaitEndsWhenCanceled(t *testing.T) {
 		t.Errorf("elapsed: got %v, want less than one poll (%v)", elapsed, constants.CheckPollInterval)
 	}
 	testutil.Equal(t, "success", report.Success, false)
-}
-
-func TestCheckCompletesModes(t *testing.T) {
-	result := testutil.Run(t, "__complete", checkCommand, preFlag, modeFlag, "")
-	testutil.Equal(t, "completions", result.Stdout, "minimal\nstandard\nperformance\n:4\n")
 }

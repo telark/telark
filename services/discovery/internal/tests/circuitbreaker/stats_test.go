@@ -9,15 +9,14 @@ import (
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )
 
-// A named breaker reports its name, tracks failure/success counts through Stats,
-// and Reset returns it to the closed state.
-func TestBreakerStatsNameReset(t *testing.T) {
+// A breaker tracks failure/success counts through Stats, and Reset returns it to
+// the closed state.
+func TestBreakerStatsReset(t *testing.T) {
 	cb := circuitbreaker.New(circuitbreaker.Config{
 		Name:             "redis",
 		FailureThreshold: 3,
 		SuccessThreshold: 1,
 	})
-	testutil.Equal(t, "name", cb.GetName(), "redis")
 	testutil.Equal(t, "starts closed", cb.GetState(), circuitbreaker.StateClosed)
 
 	boom := errors.New("boom")

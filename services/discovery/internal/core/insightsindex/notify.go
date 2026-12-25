@@ -7,10 +7,11 @@ import (
 	"slices"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/data/resources/application"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	notifclient "github.com/telark/telark/internal/rest/clients/notifications"
+	notifclient "github.com/telark/telark/internal/api/clients/notifications"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/resources/application"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	"github.com/telark/telark/internal/x-ware/async"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -155,5 +156,5 @@ func latchKey(insightID string) string {
 }
 
 func warn(format messages.Message, args ...any) {
-	constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(fmt.Sprintf(string(format), args...))
+	logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(fmt.Sprintf(string(format), args...))
 }

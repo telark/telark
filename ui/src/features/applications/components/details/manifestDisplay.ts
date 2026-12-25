@@ -1,7 +1,4 @@
-/**
- * Payload shown in manifest JSON/YAML: prefers `items` (Kubernetes-style lists),
- * otherwise omits top-level `apiVersion` and `kind`.
- */
+/** Manifest view payload: `items` for lists, else the object without apiVersion and kind. */
 export function getManifestViewPayload(data: unknown): unknown {
   if (data == null) return data;
   if (typeof data !== 'object' || Array.isArray(data)) return data;

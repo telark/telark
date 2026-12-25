@@ -1,7 +1,7 @@
 package priority
 
 import (
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	roleconstants "github.com/telark/telark/services/exporter/internal/utils/compute/role/constants"
 )

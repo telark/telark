@@ -8,16 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	protectionctl "github.com/telark/telark/services/discovery/internal/controllers/plans/protection"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 )
 
 const (
-	tickEnv     = "PROTECTION_PLAN_TICK_INTERVAL_SEC"
-	tickSeconds = "31"
-
 	// RFC3339 drops sub-second precision, so an edge built this far out lands 1-2s ahead.
 	boundaryLead = 2 * time.Second
 	// A tick-bound controller would need the full 31s, so anything under this proves the
@@ -47,6 +44,7 @@ type fakeService struct {
 	plans         []plans.ProtectionPlan
 	lists         int
 	reconciles    int
+	listErr       error
 	activateErr   error
 	callErr       error
 	activateDelay time.Duration
@@ -57,7 +55,7 @@ func (f *fakeService) ListAllPlans() ([]plans.ProtectionPlan, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.lists++
-	return slices.Clone(f.plans), nil
+	return slices.Clone(f.plans), f.listErr
 }
 
 func (f *fakeService) Activate(_ context.Context, plan *plans.ProtectionPlan) error {
@@ -145,7 +143,6 @@ func plan(id, phase, startAt, endAt string) plans.ProtectionPlan {
 
 func start(t *testing.T, fake *fakeService) time.Time {
 	t.Helper()
-	t.Setenv(tickEnv, tickSeconds)
 	fake.events = make(chan event, len(fake.plans)*2+1)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -300,6 +297,17 @@ func TestFailedTransitionDoesNotSpin(t *testing.T) {
 
 	lists, _ := fake.counts()
 	testutil.Equal(t, "list calls while stuck", lists, constants.DefaultAddValue)
+}
+
+// A failed list tells the controller nothing about the next edge, so it waits for the tick.
+func TestFailedListWaitsForTheTick(t *testing.T) {
+	fake := &fakeService{listErr: errors.New("exporter unavailable")}
+
+	start(t, fake)
+	time.Sleep(idleWindow)
+
+	lists, _ := fake.counts()
+	testutil.Equal(t, "list calls while the exporter is down", lists, constants.DefaultAddValue)
 }
 
 // Boundary wakes must not drag the health reconcile along: one cluster-wide policy LIST plus a

@@ -1,32 +1,18 @@
 import React, { memo } from 'react';
 import { DEFAULT_COLORS, FONT_WEIGHT } from '../../../../constants';
-import TimeAgo from '../../../../components/display/time/TimeAgo';
-import { APPLICATIONS_UI } from '../../constants';
 import { APPLICATION_DETAILS_TOOLBAR } from '../../constants/sectionLayout';
 import ApplicationHealthIndicator from '../display/ApplicationHealthIndicator';
 import type { Application } from '../../models';
 
 const T = APPLICATION_DETAILS_TOOLBAR;
-const LABELS = APPLICATIONS_UI.SECTIONS.DETAILS_TOOLBAR;
 
-// A flex item's shrink amount is proportional to flex-basis × flex-shrink, so an
-// enormous shrink factor makes the meta text absorb virtually all the deficit
-// before the name gives up any width — no pixel threshold to calibrate, and it
-// reacts correctly to any width (a docked half-screen browser included).
+// Shrink is proportional to flex-basis x flex-shrink, so the meta absorbs the deficit before the
+// name gives up any width, at any width.
 const META_SHRINK_PRIORITY = 100000;
 
-const isStale = (date: string): boolean => Date.now() - new Date(date).getTime() > T.SYNC_STALE_MS;
-
-/**
- * Keeps the application's name, health and sync age visible in the sticky
- * strip once the page header has scrolled out of view. The meta (health, sync
- * age) is the first thing to give up space when it gets tight, and disappears
- * entirely before the name loses any of its own width.
- */
+/** Keeps name and health in the sticky strip past the header; health gives way first. */
 const ApplicationDetailsIdentity: React.FC<{ application: Application }> = memo(
   ({ application }) => {
-    const lastSyncedAt = application.lastForceSync?.completedAt;
-
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: T.IDENTITY_GAP_PX, minWidth: 0 }}>
         <span
@@ -37,9 +23,7 @@ const ApplicationDetailsIdentity: React.FC<{ application: Application }> = memo(
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
-            // A flex item's default min-width is its content's, which for
-            // nowrap text is the full unwrapped width — so without this the
-            // name never actually shrinks and the ellipsis never engages.
+            // Lets the nowrap name shrink so its ellipsis engages.
             minWidth: 0,
             flexShrink: 1,
           }}
@@ -60,16 +44,6 @@ const ApplicationDetailsIdentity: React.FC<{ application: Application }> = memo(
           }}
         >
           <ApplicationHealthIndicator status={application.health?.status} />
-          <span>{LABELS.SEPARATOR}</span>
-          {lastSyncedAt ? (
-            <span
-              style={isStale(lastSyncedAt) ? { color: DEFAULT_COLORS.WARNING_TEXT } : undefined}
-            >
-              {LABELS.SYNCED_PREFIX} <TimeAgo date={lastSyncedAt} short />
-            </span>
-          ) : (
-            <span>{LABELS.NEVER_SYNCED}</span>
-          )}
         </span>
       </div>
     );

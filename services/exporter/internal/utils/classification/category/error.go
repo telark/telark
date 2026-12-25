@@ -4,14 +4,13 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
 func handleCategoryError(w http.ResponseWriter, err error) {
 	if errors.Is(err, ErrCategoryNotFound) {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusNotFound,
 			response.OperationNotFound,
@@ -23,7 +22,7 @@ func handleCategoryError(w http.ResponseWriter, err error) {
 	}
 
 	if errors.Is(err, ErrCategoriesCRDNotFound) {
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusNotFound,
 			response.OperationNotFound,
@@ -34,7 +33,7 @@ func handleCategoryError(w http.ResponseWriter, err error) {
 		return
 	}
 
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusInternalServerError,
 		response.OperationError,

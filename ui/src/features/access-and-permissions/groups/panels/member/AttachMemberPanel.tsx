@@ -1,14 +1,8 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { Form } from 'antd';
 import { CheckCircleOutlined } from '@ant-design/icons';
-import {
-  SlideOutPanel,
-  ExpandPanelButton,
-} from '../../../../../components/display/panels/slide-out';
 import { SearchInput } from '../../../../../components/display/inputs';
 import { ToggleButton } from '../../../../../components/display/buttons';
-import { ActionConfirmModal } from '../../../../../components/display/modal';
-import { SLIDE_OUT } from '../../../../../constants';
 import { useAttachMemberPanel, useDeassignGroupMember } from '../../hooks';
 import {
   usePermission,
@@ -21,11 +15,12 @@ import { GROUPS_CONSTANTS as GC, ATTACHED_ROLES_CONSTANTS as ARC } from '../../c
 import { useHasRoleAboveCaller, useRoles } from '../../../roles/hooks';
 import { USERS_CONSTANTS as UC } from '../../../users/constants';
 import { filterBySearchTerm } from '../../../users/utils/search/filter';
-import { CapitalizeFirstLetter } from '../../../../../utils/helpers/format';
-import { AssignmentPanelBody, formatList, useGrantConfirm } from '../../../shared';
-
-const PANEL_WIDTH = 600;
-const PANEL_WIDTH_EXPANDED = 900;
+import {
+  ASSIGNMENT_PANEL_WIDTH,
+  AssignmentPanel,
+  formatList,
+  useLocalAssignedIds,
+} from '../../../shared';
 
 interface AttachMemberPanelProps {
   open: boolean;
@@ -38,14 +33,7 @@ const AttachMemberPanel: React.FC<AttachMemberPanelProps> = ({ open, onClose, gr
   const currentSelectedUsers = (Form.useWatch('userRefs', form) as string[]) || [];
   const [searchTerm, setSearchTerm] = useState('');
   const [showAssignedOnly, setShowAssignedOnly] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const [localAssignedIds, setLocalAssignedIds] = useState<string[]>(() => group?.userRefs ?? []);
-
-  const [prevGroup, setPrevGroup] = useState(group);
-  if (prevGroup !== group) {
-    setPrevGroup(group);
-    setLocalAssignedIds(group?.userRefs ?? []);
-  }
+  const [localAssignedIds, setLocalAssignedIds] = useLocalAssignedIds(group, group?.userRefs);
 
   const {
     currentGroup,
@@ -99,10 +87,6 @@ const AttachMemberPanel: React.FC<AttachMemberPanelProps> = ({ open, onClose, gr
     [initialSelectedUsers, removeBlockedFor, canAddMember, membersBlocked],
   );
 
-  const handleDeassignSuccess = useCallback((updatedUserIds: string[]) => {
-    setLocalAssignedIds(updatedUserIds);
-  }, []);
-
   const {
     deassignModalOpen,
     deassigningUser,
@@ -113,7 +97,7 @@ const AttachMemberPanel: React.FC<AttachMemberPanelProps> = ({ open, onClose, gr
   } = useDeassignGroupMember({
     group: currentGroup,
     form,
-    onSuccess: handleDeassignSuccess,
+    onSuccess: setLocalAssignedIds,
   });
 
   const filteredUsers = useMemo(
@@ -135,98 +119,80 @@ const AttachMemberPanel: React.FC<AttachMemberPanelProps> = ({ open, onClose, gr
     setShowAssignedOnly((prev) => !prev);
   }, []);
 
-  const panelWidth = expanded ? PANEL_WIDTH_EXPANDED : PANEL_WIDTH;
-  const { confirmGrant, modal: grantConfirmModal } = useGrantConfirm(panelWidth);
-
   if (!currentGroup) return null;
 
   // New members get every role the group carries.
-  const submitMembers = (values: Record<string, unknown>) => {
+  const grantFor = (values: Record<string, unknown>) => {
     const added = ((values.userRefs as string[] | undefined) ?? []).filter(
       (id) => !initialSelectedUsers.includes(id),
     );
     const names = added.map((id) => allUsers?.find((u) => u.id === id)?.username ?? id);
-    return confirmGrant(
-      added.length > 0 ? (currentGroup.roleRefs ?? []) : [],
-      formatList(names),
-      () => handleSubmit(values),
-    );
+    return {
+      roleIds: added.length > 0 ? (currentGroup.roleRefs ?? []) : [],
+      target: formatList(names),
+    };
   };
 
   return (
-    <>
-      <SlideOutPanel
-        open={open}
-        onClose={onClose}
-        title={SLIDE_OUT.ENTITY_TITLE(
-          GC.LABELS.PANELS.ASSIGN_MEMBERS.TITLE,
-          CapitalizeFirstLetter(currentGroup.name),
-        )}
-        width={panelWidth}
-        headerExtra={
-          <ExpandPanelButton expanded={expanded} onToggle={() => setExpanded((prev) => !prev)} />
-        }
-        formContent={
-          <AssignmentPanelBody
-            toolbar={
-              <>
-                <SearchInput
-                  value={searchTerm}
-                  onChange={setSearchTerm}
-                  placeholder={GC.LABELS.PANELS.ASSIGN_MEMBERS.SEARCH_PLACEHOLDER}
-                  minWidth={300}
-                />
-                <ToggleButton
-                  active={showAssignedOnly}
-                  onClick={handleToggleAssignedOnly}
-                  label={GC.LABELS.PANELS.ASSIGN_MEMBERS.SHOW_ASSIGNED_BUTTON}
-                  icon={<CheckCircleOutlined />}
-                  tooltip={GC.LABELS.PANELS.ASSIGN_MEMBERS.SHOW_ASSIGNED_TOOLTIP}
-                />
-              </>
-            }
-          >
-            {showAssignedOnly ? (
-              <GroupAssignedMembersView
-                assignedUserIds={filteredAssignedUserIds}
-                allUsers={allUsers}
-                loading={usersLoading}
-                onDeassignClick={openDeassignModal}
-                deassignDisabledReason={(user) => removeBlockedFor(user.id)}
-              />
-            ) : (
-              <MemberList
-                users={filteredUsers}
-                loading={usersLoading}
-                allUsers={allUsers}
-                blockedReason={blockedReason}
-              />
-            )}
-          </AssignmentPanelBody>
-        }
-        onSubmit={submitMembers}
-        onCancel={onClose}
-        submitButtonText={GC.LABELS.PANELS.ASSIGN_MEMBERS.SUBMIT_BUTTON}
-        loading={submitting}
-        disabled={!hasChanges || showAssignedOnly}
-        form={form}
-        initialValues={{ userRefs: initialSelectedUsers }}
-      />
-      <ActionConfirmModal
-        open={deassignModalOpen}
-        onClose={closeDeassignModal}
-        onConfirm={handleConfirmDeassign}
-        title={GC.LABELS.ACTIONS.DEASSIGN_MEMBER_MODAL_TITLE}
-        action={GC.LABELS.ACTIONS.DEASSIGN_MEMBER_MODAL_ACTION}
-        resourceName={CapitalizeFirstLetter(deassigningUser?.username ?? '')}
-        resourceType={GC.LABELS.ACTIONS.DEASSIGN_MEMBER_RESOURCE_TYPE}
-        confirmText={GC.LABELS.ACTIONS.DEASSIGN_MEMBER_MODAL_CONFIRM}
-        loading={isDeassigning}
-        getContainer={() => document.body}
-        offsetRight={panelWidth}
-      />
-      {grantConfirmModal}
-    </>
+    <AssignmentPanel
+      open={open}
+      onClose={onClose}
+      title={GC.LABELS.PANELS.ASSIGN_MEMBERS.TITLE}
+      entityName={currentGroup.name}
+      width={ASSIGNMENT_PANEL_WIDTH.LIST}
+      toolbar={
+        <>
+          <SearchInput
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder={GC.LABELS.PANELS.ASSIGN_MEMBERS.SEARCH_PLACEHOLDER}
+            minWidth={300}
+          />
+          <ToggleButton
+            active={showAssignedOnly}
+            onClick={handleToggleAssignedOnly}
+            label={GC.LABELS.PANELS.ASSIGN_MEMBERS.SHOW_ASSIGNED_BUTTON}
+            icon={<CheckCircleOutlined />}
+            tooltip={GC.LABELS.PANELS.ASSIGN_MEMBERS.SHOW_ASSIGNED_TOOLTIP}
+          />
+        </>
+      }
+      grantFor={grantFor}
+      onSubmit={handleSubmit}
+      submitButtonText={GC.LABELS.PANELS.ASSIGN_MEMBERS.SUBMIT_BUTTON}
+      loading={submitting}
+      disabled={!hasChanges || showAssignedOnly}
+      form={form}
+      initialValues={{ userRefs: initialSelectedUsers }}
+      deassign={{
+        open: deassignModalOpen,
+        onClose: closeDeassignModal,
+        onConfirm: handleConfirmDeassign,
+        loading: isDeassigning,
+        resourceName: deassigningUser?.username,
+        title: GC.LABELS.ACTIONS.DEASSIGN_MEMBER_MODAL_TITLE,
+        action: GC.LABELS.ACTIONS.DEASSIGN_MEMBER_MODAL_ACTION,
+        resourceType: GC.LABELS.ACTIONS.DEASSIGN_MEMBER_RESOURCE_TYPE,
+        confirmText: GC.LABELS.ACTIONS.DEASSIGN_MEMBER_MODAL_CONFIRM,
+      }}
+    >
+      {showAssignedOnly ? (
+        <GroupAssignedMembersView
+          assignedUserIds={filteredAssignedUserIds}
+          allUsers={allUsers}
+          loading={usersLoading}
+          onDeassignClick={openDeassignModal}
+          deassignDisabledReason={(user) => removeBlockedFor(user.id)}
+        />
+      ) : (
+        <MemberList
+          users={filteredUsers}
+          loading={usersLoading}
+          allUsers={allUsers}
+          blockedReason={blockedReason}
+        />
+      )}
+    </AssignmentPanel>
   );
 };
 

@@ -1,12 +1,19 @@
 import { Client, exporterApiClient } from '../../../api/index';
 import logger from '../../../logging';
-import { EMPTY_VALUE, Endpoints } from '../../../constants';
+import { EMPTY_VALUE, Endpoints, HTTP_HEADERS } from '../../../constants';
 import type { ResourceDetailsResponse } from '../../../interfaces/http';
 import type { ExtendedAxiosError } from '../../../api/client/normalize';
-import { APPLICATIONS_ERROR_MESSAGES } from '../constants';
+import { filenameFromContentDisposition, saveBlobAs } from '../../../utils/helpers/download';
+import {
+  APPLICATIONS_ERROR_MESSAGES,
+  SNAPSHOT_DOWNLOAD_FILE_NAME,
+  SNAPSHOT_DOWNLOAD_FORMATS,
+  SNAPSHOT_DOWNLOAD_TIMEOUT_MS,
+} from '../constants';
 import type {
   ApplicationSnapshot,
   ApplicationSnapshotSummary,
+  SnapshotDownloadFormat,
   SnapshotStorageInfos,
   SnapshotStorageMetric,
 } from '../models';
@@ -138,7 +145,7 @@ function detailToPlaceholderSummary(
 }
 
 // Only a not-found answer proves the file is gone: a transient failure must not
-// mark a healthy snapshot unavailable and disable its rollback.
+// mark a healthy snapshot unavailable.
 function isSnapshotFileMissing(error: unknown): boolean {
   return (error as ExtendedAxiosError)?.normalized?.isNotFound === true;
 }
@@ -219,14 +226,20 @@ export const getApplicationSnapshotSummaries = async (
   return [];
 };
 
+interface SnapshotManifestParams {
+  namespace: string;
+  generation: number;
+}
+
+const snapshotManifestPath = (snapshotId: string, params: SnapshotManifestParams): string =>
+  `${Endpoints.SNAPSHOTS.GET_MANIFEST(snapshotId).path}?${buildSnapshotQueryString(params.namespace, params.generation)}`;
+
 export const getSnapshotManifest = async (
   snapshotId: string,
-  params: { namespace: string; generation: number },
+  params: SnapshotManifestParams,
 ): Promise<unknown> => {
   try {
-    const qs = buildSnapshotQueryString(params.namespace, params.generation);
-    const path = `${Endpoints.SNAPSHOTS.GET_MANIFEST(snapshotId).path}?${qs}`;
-    return await Client<unknown>(exporterApiClient, path);
+    return await Client<unknown>(exporterApiClient, snapshotManifestPath(snapshotId, params));
   } catch (error) {
     logger.error(
       `${APPLICATIONS_ERROR_MESSAGES.CLIENT.FETCH_SNAPSHOT_MANIFEST_FAILED} "${snapshotId}" gen=${params.generation}:`,
@@ -234,4 +247,25 @@ export const getSnapshotManifest = async (
     );
     throw error;
   }
+};
+
+/** Saves the snapshot's manifest as a file in the chosen format, under the name the exporter gives it. */
+export const downloadSnapshotManifest = async (
+  snapshotId: string,
+  params: SnapshotManifestParams,
+  format: SnapshotDownloadFormat,
+): Promise<void> => {
+  const { accept, extension } = SNAPSHOT_DOWNLOAD_FORMATS[format];
+  const response = await exporterApiClient.get<Blob>(snapshotManifestPath(snapshotId, params), {
+    responseType: 'blob',
+    timeout: SNAPSHOT_DOWNLOAD_TIMEOUT_MS,
+    headers: { [HTTP_HEADERS.STANDARD.ACCEPT]: accept },
+  });
+  saveBlobAs(
+    response.data,
+    filenameFromContentDisposition(
+      response.headers[HTTP_HEADERS.STANDARD.CONTENT_DISPOSITION],
+      SNAPSHOT_DOWNLOAD_FILE_NAME(snapshotId, params.generation, extension),
+    ),
+  );
 };

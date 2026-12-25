@@ -1,0 +1,78 @@
+{{- /*
+Two policies because one holds at most 20 audit annotations. The API server prefixes each annotation with the policy's
+name, which the exporter matches (internal/releases/ingest), so the names don't follow app.name.
+*/}}
+{{- if and .Values.features.releases.enabled .Values.features.releases.pairingPolicy.enabled }}
+{{- $group := include "telark.apiGroup" . }}
+{{- range $name, $positions := dict "pairing" (list 0 1 2 3) "pairing-digits" (list 4 5 6 7 8) }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}.{{ $group }}
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: releases
+spec:
+  # With Fail, an annotation that can't be computed would refuse the write.
+  failurePolicy: Ignore
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["configmaps", "secrets", "serviceaccounts", "services", "services/status", "persistentvolumeclaims", "persistentvolumeclaims/status"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        resources: ["deployments", "deployments/status", "deployments/scale", "statefulsets", "statefulsets/status", "statefulsets/scale", "daemonsets", "daemonsets/status"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        resources: ["jobs", "jobs/status", "cronjobs", "cronjobs/status"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["v1"]
+        resources: ["ingresses", "ingresses/status", "networkpolicies"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+      - apiGroups: ["autoscaling"]
+        apiVersions: ["v2"]
+        resources: ["horizontalpodautoscalers", "horizontalpodautoscalers/status"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+      - apiGroups: ["autoscaling.k8s.io"]
+        apiVersions: ["v1"]
+        resources: ["verticalpodautoscalers", "verticalpodautoscalers/status"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+  auditAnnotations:
+{{- if eq $name "pairing" }}
+    - key: old
+      valueExpression: "oldObject == null ? 'none' : string(oldObject.metadata.resourceVersion)"
+    - key: uid
+      valueExpression: "string(oldObject == null ? object.metadata.uid : oldObject.metadata.uid)"
+    - key: same
+      valueExpression: "request.operation != 'UPDATE' ? '' : (object == oldObject ? 'y' : 'n')"
+    - key: dry
+      valueExpression: "request.dryRun ? 'y' : 'n'"
+{{- end }}
+    # A retry on another version sets a second key at some position, which marks the recorded one as stale.
+{{- range $position := $positions }}
+{{- $divisor := 1 }}
+{{- range until $position }}{{ $divisor = mul $divisor 4 }}{{ end }}
+{{- range $digit := until 4 }}
+    - key: r{{ $position }}{{ $digit }}
+      valueExpression: "oldObject != null && int(string(oldObject.metadata.resourceVersion)) / {{ $divisor }} % 4 == {{ $digit }} ? '1' : ''"
+{{- end }}
+{{- end }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}.{{ $group }}
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: releases
+spec:
+  policyName: {{ $name }}.{{ $group }}
+  validationActions:
+    - Audit
+{{- end }}
+{{- end }}

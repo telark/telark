@@ -1,13 +1,11 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import logger, { logErrorOnce } from '../../../../logging';
 import {
-  abortApplicationRollback,
   resetApplication,
   fetchApplications,
   fetchApplicationDetails,
   getApplicationSnapshotSummaries,
   getSnapshotManifest,
-  triggerApplicationRollback,
   updateApplication,
 } from '../../clients';
 import { extractErrorMessage } from '../../../../utils/helpers/format';
@@ -16,7 +14,7 @@ import {
   mapApplicationsData,
   mapSingleApplicationData,
 } from '../../utils/mappers/applicationMapper';
-import type { Application, ApplicationSnapshot, ApplicationUpdatePayload } from '../../models';
+import type { ApplicationSnapshot, ApplicationUpdatePayload } from '../../models';
 
 export const fetchAllApplicationsThunk = createAsyncThunk(
   STORE_ACTIONS.APPLICATIONS.FETCH,
@@ -126,59 +124,6 @@ export const fetchSnapshotManifestThunk = createAsyncThunk(
     } catch (error: unknown) {
       logger.error(STORE_MESSAGES.ERROR_FETCHING_SNAPSHOT_MANIFEST, error);
       return rejectWithValue(extractErrorMessage(error, STORE_ERRORS.FETCH_SNAPSHOT_MANIFEST));
-    }
-  },
-);
-
-export interface TriggerApplicationRollbackArgs {
-  name: string;
-  snapshotGeneration: number;
-  triggeredBy: string;
-}
-
-export const triggerApplicationRollbackThunk = createAsyncThunk(
-  STORE_ACTIONS.APPLICATIONS.TRIGGER_ROLLBACK,
-  async (
-    { name, snapshotGeneration, triggeredBy }: TriggerApplicationRollbackArgs,
-    { rejectWithValue },
-  ) => {
-    try {
-      const response = await triggerApplicationRollback(name, {
-        snapshotGeneration,
-        triggeredBy,
-      });
-      const raw = response.data;
-      if (raw != null && typeof raw === 'object' && typeof (raw as Application).name === 'string') {
-        return mapSingleApplicationData(raw);
-      }
-      const refreshed = await fetchApplicationDetails(name);
-      return mapSingleApplicationData(refreshed.data);
-    } catch (error: unknown) {
-      logger.error(STORE_MESSAGES.ERROR_TRIGGERING_APPLICATION_ROLLBACK, error);
-      return rejectWithValue(extractErrorMessage(error, STORE_ERRORS.TRIGGER_APPLICATION_ROLLBACK));
-    }
-  },
-);
-
-export interface AbortApplicationRollbackArgs {
-  name: string;
-  rollbackId: string;
-}
-
-export const abortApplicationRollbackThunk = createAsyncThunk(
-  STORE_ACTIONS.APPLICATIONS.ABORT_ROLLBACK,
-  async ({ name, rollbackId }: AbortApplicationRollbackArgs, { rejectWithValue }) => {
-    try {
-      const response = await abortApplicationRollback(name, rollbackId);
-      const raw = response.data;
-      if (raw != null && typeof raw === 'object' && typeof (raw as Application).name === 'string') {
-        return mapSingleApplicationData(raw);
-      }
-      const refreshed = await fetchApplicationDetails(name);
-      return mapSingleApplicationData(refreshed.data);
-    } catch (error: unknown) {
-      logger.error(STORE_MESSAGES.ERROR_ABORTING_APPLICATION_ROLLBACK, error);
-      return rejectWithValue(extractErrorMessage(error, STORE_ERRORS.ABORT_APPLICATION_ROLLBACK));
     }
   },
 );

@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
 import SnapshotStorageBar from '../../../applications/components/snapshots/SnapshotStorageBar';
+import { volumePercentUsed } from '../../../applications/components/snapshots/snapshotStorageUtils';
 import type { SnapshotStorageInfos } from '../../../applications/models';
 import type { ReportStorageInfos } from '../../../plans/protection/models';
 import { DEFAULT_COLORS, FONT_WEIGHT, SPACING } from '../../../../constants';
@@ -24,7 +25,7 @@ const LABEL_STYLE: React.CSSProperties = {
 // One decimal at most: 421.9, 512, 0.
 const mb = (value: number) => Number(value.toFixed(1));
 
-type Usage = Pick<SnapshotStorageInfos, 'consumedSpace' | 'totalPVCSpace'>;
+type Usage = Pick<SnapshotStorageInfos, 'consumedSpace' | 'totalPVCSpace' | 'availableSpace'>;
 
 interface MeterProps {
   label: string;
@@ -61,22 +62,25 @@ const StorageMeter: React.FC<MeterProps> = ({ label, infos, count, noAccess }) =
           </span>
         ) : null}
       </div>
-      {infos ? <SnapshotStorageBar percentUsed={percent} /> : null}
+      {infos ? (
+        <SnapshotStorageBar percentUsed={percent} volumePercentUsed={volumePercentUsed(infos)} />
+      ) : null}
     </div>
   );
 };
 
 interface StorageBoxProps {
   snapshots: StorageState<SnapshotStorageInfos>;
-  reports: StorageState<ReportStorageInfos>;
+  // Absent while plans are off: the box then holds the snapshots meter alone.
+  reports?: StorageState<ReportStorageInfos>;
   snapshotsNoAccess?: NoAccess;
   reportsNoAccess?: NoAccess;
 }
 
-const pending = (state: StorageState<unknown>, noAccess?: NoAccess) =>
-  !noAccess && !state.infos && !state.failed;
-const unavailable = (state: StorageState<unknown>, noAccess?: NoAccess) =>
-  Boolean(noAccess) || (state.failed && !state.infos);
+const pending = (state: StorageState<unknown> | undefined, noAccess?: NoAccess) =>
+  state !== undefined && !noAccess && !state.infos && !state.failed;
+const unavailable = (state: StorageState<unknown> | undefined, noAccess?: NoAccess) =>
+  state === undefined || Boolean(noAccess) || (state.failed && !state.infos);
 
 const StorageBox: React.FC<StorageBoxProps> = memo(
   ({ snapshots, reports, snapshotsNoAccess, reportsNoAccess }) => (
@@ -95,12 +99,14 @@ const StorageBox: React.FC<StorageBoxProps> = memo(
           count={S.SNAPSHOT_COUNT(snapshots.infos?.totalSnapshots ?? 0)}
           noAccess={Boolean(snapshotsNoAccess)}
         />
-        <StorageMeter
-          label={S.REPORTS}
-          infos={reports.infos}
-          count={S.REPORT_COUNT(reports.infos?.totalReports ?? 0)}
-          noAccess={Boolean(reportsNoAccess)}
-        />
+        {reports && (
+          <StorageMeter
+            label={S.REPORTS}
+            infos={reports.infos}
+            count={S.REPORT_COUNT(reports.infos?.totalReports ?? 0)}
+            noAccess={Boolean(reportsNoAccess)}
+          />
+        )}
       </div>
     </DashboardBox>
   ),

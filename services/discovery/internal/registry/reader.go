@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
 
@@ -22,6 +22,9 @@ func New(settings Settings) *Reader {
 }
 
 func (r *Reader) Run(ctx context.Context) {
+	if r.settings.Scanner != nil {
+		go r.runPulls(ctx)
+	}
 	ticker := time.NewTicker(r.settings.Interval)
 	defer ticker.Stop()
 	for {
@@ -42,6 +45,7 @@ func (r *Reader) Cycle(ctx context.Context) {
 		r.settings.Logger.Warn(fmt.Sprintf(string(constants.WarnRegistryWork), err))
 		return
 	}
+	r.secret.Store(work.Secret)
 	creds, access := r.credentials(ctx, work.Secret)
 	report := &imagedata.RegistryReport{Access: access, Results: []imagedata.RegistryResult{}}
 	for _, image := range work.Images[:min(len(work.Images), imagedata.MaxRegistryBatch)] {

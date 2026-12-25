@@ -1,0 +1,59 @@
+{{/* A copy of the chart's helpers that read the cluster for Kyverno, for the tests' fake cluster. */}}
+{{- define "telark.refuseSecondKyverno" -}}
+{{- $own := (lookup "apps/v1" "Deployment" .Release.Namespace "kyverno-admission-controller" | default dict) | dig "metadata" "annotations" dict -}}
+{{- if not (and (eq (get $own "meta.helm.sh/release-name") .Release.Name) (eq (get $own "meta.helm.sh/release-namespace") .Release.Namespace)) -}}
+{{- range (lookup "admissionregistration.k8s.io/v1" "ValidatingWebhookConfiguration" "" "").items -}}
+{{- if eq (dig "metadata" "labels" "webhook.kyverno.io/managed-by" "" .) "kyverno" -}}
+{{- range .webhooks -}}
+{{- $service := .clientConfig.service | default dict -}}
+{{- if and $service (lookup "v1" "Service" $service.namespace $service.name) -}}
+{{- fail (printf "Kyverno already runs in namespace %s, and the bundled one would overwrite its webhooks. To let protection plans use the Kyverno that runs: --set kyverno.enabled=false" $service.namespace) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{/* The bundled Kyverno's kyverno.fullname, and the Services its webhooks point to, by its chart's default names. */}}
+{{- define "telark.kyvernoFullname" -}}
+{{- ternary .Release.Name (printf "%s-kyverno" .Release.Name) (contains "kyverno" .Release.Name) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- define "telark.kyvernoServices" -}}
+- {{ printf "%s-svc" (include "telark.kyvernoFullname" .) | trunc 63 | trimSuffix "-" }}
+- kyverno-cleanup-controller
+{{- end -}}
+
+{{/*
+"true" in an upgrade that finds webhooks of this release's bundled Kyverno: they carry its label, which any other
+Kyverno drops when it takes them over, and point to its Service here, which this release owns or which is gone.
+*/}}
+{{- define "telark.kyvernoLeftWebhooks" -}}
+{{- $left := false -}}
+{{- if .Release.IsUpgrade -}}
+{{- range $kind := list "ValidatingWebhookConfiguration" "MutatingWebhookConfiguration" -}}
+{{- range (lookup "admissionregistration.k8s.io/v1" $kind "" "").items -}}
+{{- if eq (dig "metadata" "labels" "telark.io/bundled-kyverno" "" .) "true" -}}
+{{- range .webhooks -}}
+{{- $service := .clientConfig.service | default dict -}}
+{{- if and (eq (get $service "namespace") $.Release.Namespace) (has (get $service "name") (include "telark.kyvernoServices" $ | fromYamlArray)) -}}
+{{- $found := lookup "v1" "Service" $service.namespace $service.name -}}
+{{- $by := $found | default dict | dig "metadata" "annotations" dict -}}
+{{- if or (not $found) (and (eq (get $by "meta.helm.sh/release-name") $.Release.Name) (eq (get $by "meta.helm.sh/release-namespace") $.Release.Namespace)) -}}
+{{- $left = true -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $left -}}
+{{- end -}}
+{{- if .Values.kyverno.enabled }}
+{{- include "telark.refuseSecondKyverno" . }}
+{{- else if eq (include "telark.kyvernoLeftWebhooks" .) "true" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: telark-kyverno-webhook-cleanup
+{{- end }}

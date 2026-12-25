@@ -1,6 +1,6 @@
 Third-party software in the Telark dashboard
 
-The dashboard's own code is licensed under the Elastic License 2.0. The packages, icons and
+The dashboard's own code is licensed under the Apache License 2.0. The packages, icons and
 artwork below stay under their own licenses. The license of each @dicebear avatar style names
 the designer, source and license of its artwork.
 
@@ -690,7 +690,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-=== @dicebear/bottts 9.4.2 (See LICENSE file)
+=== @dicebear/bottts 9.4.3 (See LICENSE file)
 
 Licenses
 --------
@@ -4498,7 +4498,7 @@ THE SOFTWARE.
 The package ships no license file. Its package.json declares MIT. Source: git://github.com/juliangruber/is-mobile.git
 
 
-=== js-yaml 5.5.0 (MIT)
+=== js-yaml 5.6.0 (MIT)
 
 (The MIT License)
 
@@ -5036,7 +5036,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-=== react-router 7.18.4 (MIT)
+=== react-router 7.18.7 (MIT)
 
 MIT License
 
@@ -5063,7 +5063,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-=== react-router-dom 7.18.4 (MIT)
+=== react-router-dom 7.18.7 (MIT)
 
 MIT License
 
@@ -5320,7 +5320,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-=== set-cookie-parser 2.7.2 (MIT)
+=== set-cookie-parser 2.7.3 (MIT)
 
 The MIT License (MIT)
 

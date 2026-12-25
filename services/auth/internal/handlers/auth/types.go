@@ -2,7 +2,7 @@ package auth
 
 import (
 	"github.com/go-webauthn/webauthn/protocol"
-	authdata "github.com/telark/telark/internal/data/auth"
+	authdata "github.com/telark/telark/internal/api/auth"
 )
 
 type (

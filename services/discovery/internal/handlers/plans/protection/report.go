@@ -6,10 +6,9 @@ import (
 	"net/http"
 	"strconv"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/reports"
@@ -45,7 +44,7 @@ func GenerateReport(w http.ResponseWriter, r *http.Request) {
 		respondError(w, status, dataerrors.Error(err.Error()), err)
 		return
 	}
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

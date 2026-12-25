@@ -14,7 +14,6 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/component: exporter-service
-        {{- include "keysClient" . | nindent 8 }}
     spec:
       securityContext:
         runAsUser: 10001
@@ -25,26 +24,35 @@ spec:
       containers:
         - name: exporter-service
           image: ghcr.io/telark/exporter:{{ .Chart.Version }}
-          {{- include "keysPassword" . | nindent 10 }}
           volumeMounts:
-            - name: snapshots-storage
+            - name: exporter-storage
               mountPath: /data/snapshots
+              subPath: snapshots
+            - name: exporter-storage
+              mountPath: /data/reports
+              subPath: reports
             - name: scratch
               mountPath: /tmp
       volumes:
-        - name: snapshots-storage
+        - name: exporter-storage
+          {{- if .Values.exporter.claim }}
           persistentVolumeClaim:
             claimName: {{ .Values.exporter.claim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
         - name: scratch
           emptyDir: {}
+{{- with .Values.exporter.claim }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ .Values.exporter.claim }}
+  name: {{ . }}
 spec:
   accessModes: ["ReadWriteOnce"]
   resources:
     requests:
       storage: 1Gi
+{{- end }}
 {{- end }}

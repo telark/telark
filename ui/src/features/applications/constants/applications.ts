@@ -1,40 +1,30 @@
-import { APP_ROUTES, DEFAULT_COLORS } from '../../../constants';
+import { APP_ROUTES } from '../../../constants';
+import type { SnapshotDownloadFormat } from '../models';
 import { LIST_PAGE } from '../../../constants/shared/pages';
 import { SHARED_DETAILS_CONSTANTS } from '../../../constants/shared/details';
 
-// A force sync usually ends in about a second: a slower poll shows it running after it finished.
-export const APPLICATIONS_SYNC_ACTIVE_POLL_MS = 2000;
 export const APPLICATIONS_DISCOVERY_STATUS_POLL_MS = 5000;
 // A multiple of CARD_LAYOUT.CARDS_PER_ROW, so the grid's last row is full.
 export const APPLICATIONS_PAGE_SIZE = 12;
 export const APPLICATION_CHANGE_LOG_PAGE_SIZE = 10;
-// A rollback cannot be aborted once the engine picks it up (~200ms after the
-// request), so the only real second chance is this delay before the request.
-export const ROLLBACK_UNDO_WINDOW_SECONDS = 5;
 export const APPLICATION_TRACKING_ANNOTATION_PREFIX =
   'metadata.annotations.telark.io/last-modified';
 
-// Snapshot manifests can carry a full rendered YAML blob each; caching every
-// one ever opened this session would grow the store unbounded, so the cache
-// evicts the least-recently-opened entry once it's full.
+// Manifests can be large: past this, the least recently opened one is evicted.
 export const SNAPSHOT_MANIFEST_CACHE_LIMIT = 20;
 
-// The API server's wording for a webhook refusal, the same marker discovery classifies by.
-export const ADMISSION_DENIED_MARKER = 'admission webhook';
-
-export const FORCE_SYNC_PHASE = {
-  QUEUED: 'queued',
-  RUNNING: 'running',
-  COMPLETED: 'completed',
-  FAILED: 'failed',
-} as const;
-
-export const SYNC_STATUS_VALUE = {
-  SYNCING: 'syncing',
-  SUCCESS: 'success',
-  FAILED: 'failed',
-} as const;
-
+// The manifest route answers in the format its Accept header names.
+export const SNAPSHOT_DOWNLOAD_FORMATS: Record<
+  SnapshotDownloadFormat,
+  { label: string; accept: string; extension: string }
+> = {
+  json: { label: 'JSON', accept: 'application/json', extension: 'json' },
+  yaml: { label: 'YAML', accept: 'application/yaml', extension: 'yaml' },
+};
+export const SNAPSHOT_DOWNLOAD_TIMEOUT_MS = 60_000;
+// The name the exporter gives the file, for when a browser hides its Content-Disposition header.
+export const SNAPSHOT_DOWNLOAD_FILE_NAME = (id: string, generation: number, extension: string) =>
+  `${id}-G${generation}-snapshot.${extension}`;
 // Discovery's identity labels, in its order (telark discovery derivation/helpers.go).
 export const DISCOVERY_LABELS =
   'app.kubernetes.io/name, app.kubernetes.io/part-of, app.kubernetes.io/instance with app.kubernetes.io/component, or app';
@@ -77,27 +67,12 @@ export const APPLICATIONS_CONSTANTS = {
 } as const;
 
 export const APPLICATION_DETAILS_CONSTANTS = {
-  OVERVIEW_TAG_SUCCESS: {
-    background: DEFAULT_COLORS.SUCCESS,
-    color: DEFAULT_COLORS.TEXT_ON_SURFACE,
-  },
-  TAB_KEYS: {
-    OVERVIEW: 'overview',
-    RESOURCES: 'resources',
-    INSIGHTS: 'insights',
-    METRICS: 'metrics',
-    HISTORY: 'history',
-  },
   LAYOUT: SHARED_DETAILS_CONSTANTS.LAYOUT,
   STATES: SHARED_DETAILS_CONSTANTS.STATES,
   MESSAGES: {
     ...SHARED_DETAILS_CONSTANTS.MESSAGES,
     ERROR: "Couldn't load this application",
   },
-} as const;
-
-export const APPLICATION_CHANGE_CLASS = {
-  ROLLBACK: 'rollback',
 } as const;
 
 // Fills the row the other list pages give their tabs; reserved before the first status poll so the list below does not jump.

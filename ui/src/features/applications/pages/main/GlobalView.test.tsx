@@ -28,6 +28,7 @@ import {
   buildDiscoveryStatus,
 } from '../../../../test/factories/applications';
 import { buildPlan } from '../../../../test/factories/plans';
+import { ownerCapabilitiesSeed } from '../../../../test/helpers/authApi';
 import { clickInDialog } from '../../../../test/helpers/dialogs';
 import { mockApplicationsPage, seedGlobalConfig } from '../../../../test/helpers/featureApi';
 import { applyFilters } from '../../../../test/helpers/filterPanel';
@@ -137,7 +138,9 @@ describe('applications list', () => {
       scope: { type: 'applications', applicationRefs: ['orders'], namespaces: [] },
     });
     mockApplicationsPage([ORDERS], [plan]);
-    const { user } = renderApp(<GlobalView />);
+    const { user } = renderApp(<GlobalView />, {
+      seed: ownerCapabilitiesSeed(true),
+    });
 
     const link = await screen.findByRole('link', { name: plan.name });
     const planPath = APP_ROUTES.PROTECTION_PLAN_DETAILS.replace(':name', plan.name);
@@ -148,6 +151,17 @@ describe('applications list', () => {
     await user.keyboard('{Enter}');
 
     expect(currentLocation()).toBe(planPath);
+  });
+
+  it('shows no coverage, Protect button or plan request while plans are off', async () => {
+    mockApplicationsPage([ORDERS], [buildPlan()]);
+    const planList = mockEndpoint('exporter', Endpoints.PROTECTION_PLANS.LIST, { data: [] });
+    renderApp(<GlobalView />, { seed: ownerCapabilitiesSeed(false) });
+
+    expect(await screen.findByText(ORDERS.displayName ?? ORDERS.name)).toBeInTheDocument();
+    expect(screen.queryByText(APPLICATION_CARD.COVERAGE.NO_PLAN)).not.toBeInTheDocument();
+    expect(screen.queryByText(APPLICATION_CARD.COVERAGE.PROTECT)).not.toBeInTheDocument();
+    expect(planList.calls).toHaveLength(0);
   });
 
   it('reports a failed reload instead of an empty list', async () => {
@@ -248,17 +262,6 @@ describe('applications list actions', () => {
 
     await waitFor(() => expect(reset.calls).toHaveLength(1));
   });
-
-  it('force syncs an application from the card menu', async () => {
-    const sync = mockEndpoint('discovery', Endpoints.SYNC.APPLICATION(application.name), {
-      data: { jobId: 'job-1' },
-    });
-    const { user } = await renderList([application]);
-
-    await pickMenuItem(user, cardActions, APPLICATIONS_UI.CARD.ACTIONS.FORCE_SYNC);
-
-    await waitFor(() => expect(sync.calls).toHaveLength(1));
-  });
 });
 
 describe('applications bulk mode', () => {
@@ -301,16 +304,5 @@ describe('applications bulk mode', () => {
     await clickInDialog(user, APPLICATIONS_UI.CARD.ACTIONS.RESET);
 
     await waitFor(() => resets.forEach((reset) => expect(reset.calls).toHaveLength(1)));
-  });
-
-  it('force syncs every selected application', async () => {
-    const syncs = applications.map((app) =>
-      mockEndpoint('discovery', Endpoints.SYNC.APPLICATION(app.name), { data: {} }),
-    );
-    const { user } = await enterBulkAndSelectAll();
-
-    await clickButton(user, APPLICATIONS_UI.TOOLBAR_BULK_FORCE_SYNC);
-
-    await waitFor(() => syncs.forEach((sync) => expect(sync.calls).toHaveLength(1)));
   });
 });

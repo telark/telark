@@ -45,12 +45,13 @@ type (
 	}
 
 	// Counters are cumulative since each container started; Network is the pod's, shared by its containers, and
-	// nil when the runtime reports none.
+	// nil when the runtime reports none. IO is the pod's own row, over all its containers, nil without one.
 	Counters map[PodRef]*PodCounters
 
 	PodCounters struct {
 		Containers map[string]*ContainerCounters
 		Network    *NetworkCounters
+		IO         *ContainerCounters
 		interfaces map[string]*netSeries
 	}
 

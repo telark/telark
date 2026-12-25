@@ -7,7 +7,7 @@ description: Use to plan and apply renames, find dead code or look for refactori
 
 Goal: a refactor where every reference is accounted for, no critical path breaks, and the diff contains only what the refactor needs.
 
-Confirm with `list_graph_stats` that the graph covers this repository and is current; otherwise find references with ordinary search.
+Confirm with `list_graph_stats` that the graph covers this repository and is current, else find references with ordinary search.
 
 ## Renames: preview, then apply
 
@@ -28,6 +28,6 @@ Check `get_impact_radius` before a large refactor, and `get_affected_flows` afte
 
 In this repository:
 
-- Renaming an exported symbol of a shared package (`internal/data`, `rest`, `kcore`, `x-ware`) changes every service that imports it; update them in the same diff.
+- Renaming an exported symbol of a shared package (`internal/api`, `kcore`, `x-ware`) changes every service that imports it; update them in the same diff.
 - Dead code you didn't create: report it, don't delete it unless asked.
 - A refactor changes no behavior: the tests pass before and after, unmodified.

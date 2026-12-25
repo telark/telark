@@ -1,14 +1,12 @@
 # Third-party notices: telark chart
 
-Telark's templates and values are licensed under the Elastic License 2.0 ([`LICENSE`](LICENSE)). The packaged chart also contains the third-party charts below in `charts/`, at the versions pinned in `Chart.lock`, and each stays under its own license. Nothing in the Elastic License 2.0 limits the rights those licenses give you.
+Telark's templates and values are licensed under the Apache License 2.0 ([`LICENSE`](LICENSE)). The packaged chart also contains the third-party charts below in `charts/`, at the versions pinned in `Chart.lock`, and each stays under its own license. Nothing in the Apache License 2.0 limits the rights those licenses give you.
 
 | Chart | Publisher | License |
 |---|---|---|
 | `valkey` | The Valkey Helm chart authors | BSD-3-Clause, the `LICENSE` of [valkey-io/valkey-helm](https://github.com/valkey-io/valkey-helm), reproduced below (the packaged chart carries no license file) |
-| `nats` | The NATS Authors | Apache-2.0, in the `LICENSE` of [nats-io/k8s](https://github.com/nats-io/k8s) (the packaged chart carries no license file) |
 | `kyverno`, with its `crds`, `grafana`, `kyverno-api`, `openreports` and `reports-server` subcharts (`reports-server` includes its own `openreports` and Bitnami's `postgresql` and `common`) | The Kyverno Authors, the OpenReports project for both `openreports`, and Bitnami for `postgresql` and `common` | Apache-2.0 |
 | `metrics-server` | The Kubernetes Authors | Apache-2.0 |
-| `vpa`, with its own `metrics-server` | Fairwinds | Apache-2.0 |
 | `ollama` | OTWLD | MIT, in `charts/ollama/LICENSE` |
 
 These charts deploy container images from their publishers' registries, and Telark does not redistribute those images. See [Components the chart installs from upstream](https://github.com/telark/telark/blob/main/THIRD-PARTY-NOTICES.md#components-the-chart-installs-from-upstream).

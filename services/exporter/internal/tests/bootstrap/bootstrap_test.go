@@ -12,20 +12,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/base"
+	notiftypes "github.com/telark/telark/internal/api/clients/notifications"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/internal/kcore/k8sclient"
-	"github.com/telark/telark/internal/rest/base"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	"github.com/telark/telark/internal/rest/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	"github.com/telark/telark/services/exporter/internal/routes"
-	notiftypes "github.com/telark/telark/services/exporter/internal/types/notifications"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -183,7 +183,9 @@ func TestFirstPasskeyPins(t *testing.T) {
 	}
 	equal(t, "other account marked", storedUser(t, client, otherID).Bootstrap, false)
 	addPasskey(t, otherID)
-	equal(t, "a second passkey with no co-sign", postPasskey(t, pinnedID).Code, http.StatusConflict)
+	unsigned := postPasskey(t, pinnedID)
+	equal(t, "a second passkey with no co-sign", unsigned.Code, http.StatusConflict)
+	equal(t, "co-sign refusal", message(t, unsigned), string(constants.ErrBootstrapUnsigned))
 	if again := storedStatus(t, client); again.UserID != pinnedID || again.PinnedAt != first.PinnedAt {
 		t.Errorf("status after more passkeys = %+v, want the first pin %+v", again, first)
 	}
@@ -319,9 +321,9 @@ func TestConcurrentRunsOpenOneRequest(t *testing.T) {
 func TestContendedStatusIsAConflict(t *testing.T) {
 	client := installFake(t, append(directory(t), configWith(t, pinned()), active(pinnedID, pinnedEmail, true).seed(t))...)
 	var patches atomic.Int32
-	client.PrependReactor(verbPatch, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbPatch, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		patches.Add(1)
-		return true, nil, apierrors.NewConflict(configGVR.GroupResource(), constants.TelarkConfigResourceName, errStale)
+		return true, nil, apierrors.NewConflict(configGVR.GroupResource(), v1alpha1.TelarkConfigSingleton, errStale)
 	})
 	open(t, pinnedEmail, http.StatusConflict)
 	equal(t, "patches", patches.Load(), int32(constants.BootstrapWriteAttempts))
@@ -458,7 +460,7 @@ func TestARecoveryEndsOnlyAfterItsPurge(t *testing.T) {
 	for name, end := range ends {
 		t.Run(name+", the delete fails", func(t *testing.T) {
 			client, after := signedInRecovery(t)
-			client.PrependReactor(verbDelete, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+			prepend(client, verbDelete, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 				return true, nil, errDown
 			})
 			end(t, http.StatusInternalServerError)
@@ -470,7 +472,7 @@ func TestARecoveryEndsOnlyAfterItsPurge(t *testing.T) {
 		t.Run(name+", the delete comes first", func(t *testing.T) {
 			client, after := signedInRecovery(t)
 			var seen []string
-			client.PrependReactor(verbDelete, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+			prepend(client, verbDelete, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 				requests := storedStatus(t, client).Requests
 				i := slices.IndexFunc(requests, func(r telarkconfig.BootstrapRequest) bool { return r.ID == requestID })
 				seen = append(seen, requests[i].State)
@@ -513,7 +515,7 @@ func TestKeepOnAnEndedRecoveryDropsThatPasskey(t *testing.T) {
 // account every passkey and the recovery open.
 func TestKeepDeletesPasskeysLast(t *testing.T) {
 	client, before, after := recoveryAccount(t)
-	client.PrependReactor(verbDelete, v1alpha1.SessionMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbDelete, v1alpha1.SessionMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errDown
 	})
 	act(t, requestID, complete, fmt.Sprintf(keepBody, after), http.StatusInternalServerError)
@@ -889,7 +891,7 @@ func TestRecordOutlivesNotices(t *testing.T) {
 // Admins on ALL read the record; only peers move a request, so a session, the bootstrap account's included, approves
 // only through auth's passkey ceremony.
 func TestRequestRoutesAreInternal(t *testing.T) {
-	requirements := authz.Requirements()
+	requirements := authz.Requirements(true, true)
 	equal(t, "read", requirements[router.Key(base.Get, bootstrapeps.GetBootstrap)], xauthz.Administer(roledata.ScopeAll))
 	for _, endpoint := range []base.Endpoint{bootstrapeps.OpenRequest, bootstrapeps.ApproveRequest,
 		bootstrapeps.CancelRequest, bootstrapeps.CompleteRequest} {

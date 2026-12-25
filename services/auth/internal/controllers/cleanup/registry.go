@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/telark/telark/internal/data/resources/finalizers"
-	resourcesshared "github.com/telark/telark/internal/data/resources/shared"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/api/resources/finalizers"
+
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	authclients "github.com/telark/telark/services/auth/internal/clients"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhelper "github.com/telark/telark/services/auth/internal/helpers/auth"
@@ -28,28 +29,28 @@ func GetResourceOps(resourceType string) (ResourceOps, bool) {
 
 func RegisteredResourceTypes() []string {
 	return []string{
-		finalizers.ResourceTypeUsers,
-		finalizers.ResourceTypeGroups,
-		finalizers.ResourceTypeRoles,
+		v1alpha1.PluralUsers,
+		v1alpha1.PluralGroups,
+		v1alpha1.PluralAccessRoles,
 	}
 }
 
 var resourceRegistry = map[string]ResourceOps{
-	finalizers.ResourceTypeUsers: {
+	v1alpha1.PluralUsers: {
 		Finalizer:       finalizers.UserCleanup,
 		List:            listUsers,
 		Patch:           patchUser,
 		AddFinalizer:    addUserFinalizer,
 		RemoveFinalizer: removeUserFinalizer,
 	},
-	finalizers.ResourceTypeGroups: {
+	v1alpha1.PluralGroups: {
 		Finalizer:       finalizers.GroupCleanup,
 		List:            listGroups,
 		Patch:           patchGroup,
 		AddFinalizer:    addGroupFinalizer,
 		RemoveFinalizer: removeGroupFinalizer,
 	},
-	finalizers.ResourceTypeRoles: {
+	v1alpha1.PluralAccessRoles: {
 		Finalizer:       finalizers.RoleCleanup,
 		List:            listAccessRoles,
 		Patch:           patchAccessRole,
@@ -58,15 +59,15 @@ var resourceRegistry = map[string]ResourceOps{
 	},
 }
 
-func listUsers(_ context.Context) ([]*resourcesshared.CleanupView, error) {
+func listUsers(_ context.Context) ([]*finalizers.CleanupView, error) {
 	return authclients.GetUserClient().ListCleanupViews()
 }
 
-func listGroups(_ context.Context) ([]*resourcesshared.CleanupView, error) {
+func listGroups(_ context.Context) ([]*finalizers.CleanupView, error) {
 	return authclients.GetGroupClient().ListCleanupViews()
 }
 
-func listAccessRoles(_ context.Context) ([]*resourcesshared.CleanupView, error) {
+func listAccessRoles(_ context.Context) ([]*finalizers.CleanupView, error) {
 	return authclients.GetAccessRoleClient().ListCleanupViews()
 }
 

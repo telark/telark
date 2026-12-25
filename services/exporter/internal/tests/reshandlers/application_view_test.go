@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	"github.com/telark/telark/internal/api/base"
+	apiconstants "github.com/telark/telark/internal/api/constants"
 	"github.com/telark/telark/internal/kcore/shared"
-	"github.com/telark/telark/internal/rest/base"
-	restconstants "github.com/telark/telark/internal/rest/constants"
 	"github.com/telark/telark/services/exporter/internal/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	applicationexp "github.com/telark/telark/services/exporter/internal/exporters/application"
@@ -34,7 +34,7 @@ const (
 )
 
 var (
-	summaryPruned = []string{`"resources"`, `"snapshots"`, `"rollbacks"`, `"workloads"`, `"changes"`}
+	summaryPruned = []string{`"resources"`, `"snapshots"`, `"workloads"`, `"changes"`}
 	summaryKept   = []string{`"name":"app-1"`, `"score"`, `"generation":2`, `"changeLog"`}
 )
 
@@ -43,7 +43,6 @@ func applicationStatus() map[string]any {
 	return map[string]any{
 		"resources": []any{map[string]any{"kind": "Deployment"}},
 		"snapshots": []any{map[string]any{"path": "/snapshots/apps/id/ns/V1.json"}},
-		"rollbacks": []any{map[string]any{"id": "rb-1"}},
 		"metrics":   map[string]any{"score": testScore, "workloads": []any{map[string]any{constants.NameParam: "w"}}},
 		"history": map[string]any{
 			"generation": testHistoryGeneration,
@@ -123,7 +122,7 @@ func TestApplicationListServedFromInformerStore(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	fresh := httptest.NewRequestWithContext(t.Context(), http.MethodGet, applicationsPath, nil)
-	fresh.Header.Set(restconstants.HeaderCacheControl, restconstants.CacheControlNoCache)
+	fresh.Header.Set(apiconstants.HeaderCacheControl, apiconstants.CacheControlNoCache)
 	handler(rec, fresh)
 	if rec.Code == http.StatusOK {
 		t.Errorf("fresh read: code = %d, want the apiserver path rather than the store", rec.Code)
@@ -182,8 +181,8 @@ func TestApplicationListRevalidatesByGeneration(t *testing.T) {
 	if first.Code != http.StatusOK || !strings.HasPrefix(etag, constants.WeakETagPrefix) {
 		t.Fatalf("first GET: code = %d, ETag = %q", first.Code, etag)
 	}
-	if got := first.Header().Get(restconstants.HeaderCacheControl); got != restconstants.CacheControlNoCache {
-		t.Errorf("Cache-Control = %q, want %q", got, restconstants.CacheControlNoCache)
+	if got := first.Header().Get(apiconstants.HeaderCacheControl); got != apiconstants.CacheControlNoCache {
+		t.Errorf("Cache-Control = %q, want %q", got, apiconstants.CacheControlNoCache)
 	}
 
 	again := serveView(handler, summary, etag)
@@ -237,7 +236,7 @@ func serveNoCache(t *testing.T, handler http.HandlerFunc, ifNoneMatch string) *h
 	t.Helper()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, summaryViewPath, nil)
-	req.Header.Set(restconstants.HeaderCacheControl, restconstants.CacheControlNoCache)
+	req.Header.Set(apiconstants.HeaderCacheControl, apiconstants.CacheControlNoCache)
 	if ifNoneMatch != constants.EmptyString {
 		req.Header.Set(constants.HeaderIfNoneMatch, ifNoneMatch)
 	}

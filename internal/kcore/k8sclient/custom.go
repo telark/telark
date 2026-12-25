@@ -3,13 +3,13 @@ package k8sclient
 import (
 	"fmt"
 
-	"github.com/telark/telark/internal/data/metadata/base"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/constants"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 )
 
-func CreateCustomResourceClient(metadata base.Metadata) (dynamic.ResourceInterface, error) {
+func CreateCustomResourceClient(metadata v1alpha1.Metadata) (dynamic.ResourceInterface, error) {
 	dynamicClient, err := InitDynamicClient()
 	if err != nil {
 		return nil, err

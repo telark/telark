@@ -8,8 +8,8 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	insightsdata "github.com/telark/telark/internal/data/insights"
-	"github.com/telark/telark/internal/data/resources/application"
+	insightsdata "github.com/telark/telark/internal/api/insights"
+	"github.com/telark/telark/internal/api/resources/application"
 	xwareredis "github.com/telark/telark/internal/x-ware/redis/stream"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -34,7 +34,7 @@ func Enqueue(app *application.Application) {
 }
 
 // Enqueue is best-effort: the analyzer is optional, so a failed XADD is only logged.
-// The publish lands through NATS and the notifier, so the XADD waits off this path
+// The publish lands through the update stream, so the XADD waits off this path
 // until the exporter serves the entry's generation: the analyzer reads the app from there.
 func (p *Publisher) Enqueue(ctx context.Context, app *application.Application) {
 	entries := app.History.ChangeLog

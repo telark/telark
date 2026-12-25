@@ -1,9 +1,5 @@
-"""The analyzer's only exporter client (exporter is the sole CRD reader).
-
-Every read carries the pod's ServiceAccount token. The TelarkConfig read keeps the last good
-value, so a transient exporter blip never flips a working analyzer off. The review
-reads the app list (summary view), the protection plans and the plan environments.
-"""
+"""The analyzer's only exporter client (the exporter is the sole CRD reader). Every read carries the pod's token.
+The TelarkConfig read keeps the last good value, so a transient exporter blip never flips a working analyzer off."""
 
 from __future__ import annotations
 
@@ -13,7 +9,6 @@ import httpx
 
 from core.app_logger import logger
 from core.config import (
-    ANALYZER_REVIEW_TICK_SEC,
     APPLICATION_URL_TEMPLATE,
     APPLICATIONS_URL,
     CONFIG_URL,
@@ -25,6 +20,7 @@ from core.constants import (
     AI_FIELD_AUTO_ANALYZE,
     AI_FIELD_ENABLED,
     AI_FIELD_MODEL,
+    ANALYZER_REVIEW_TICK_SEC,
     DEFAULT_ANALYZER_MODEL,
     ENVELOPE_DATA,
     EXPORTER_LIST_TIMEOUT_S,
@@ -60,9 +56,9 @@ def _service_token() -> str:
         return ""
 
 
-async def _get(client: httpx.AsyncClient, url: str, timeout: float = EXPORTER_TIMEOUT_S,
+async def _get(client: httpx.AsyncClient, url: str, timeout_s: float = EXPORTER_TIMEOUT_S,
                params: dict | None = None) -> httpx.Response:
-    return await client.get(url, headers={HEADER_SERVICE_TOKEN: _service_token()}, timeout=timeout, params=params)
+    return await client.get(url, headers={HEADER_SERVICE_TOKEN: _service_token()}, timeout=timeout_s, params=params)
 
 
 async def fetch_config(client: httpx.AsyncClient) -> AnalyzerConfig:
@@ -104,11 +100,11 @@ async def get_application(client: httpx.AsyncClient, name: str) -> dict:
     return (resp.json() or {}).get(ENVELOPE_DATA) or {}
 
 
-async def _items(client: httpx.AsyncClient, url: str, timeout: float = EXPORTER_TIMEOUT_S,
+async def _items(client: httpx.AsyncClient, url: str, timeout_s: float = EXPORTER_TIMEOUT_S,
                  params: dict | None = None) -> list[dict]:
     """data.items of a list route; any failure is ExporterUnavailable."""
     try:
-        resp = await _get(client, url, timeout, params)
+        resp = await _get(client, url, timeout_s, params)
         if not resp.is_success:
             raise ExporterUnavailable(resp.status_code)
         items = ((resp.json() or {}).get(ENVELOPE_DATA) or {}).get(FIELD_ITEMS)

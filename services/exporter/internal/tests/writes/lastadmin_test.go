@@ -6,11 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	groupdata "github.com/telark/telark/internal/data/resources/group"
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	userdata "github.com/telark/telark/internal/data/resources/user"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	groupdata "github.com/telark/telark/internal/api/resources/group"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	userdata "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	roleutils "github.com/telark/telark/services/exporter/internal/utils/resources/role"
@@ -39,7 +38,7 @@ const (
 	pastTime       = "2020-01-01T00:00:00Z"
 )
 
-func crSeedOf(t *testing.T, md base.Metadata, id string, record any) seed {
+func crSeedOf(t *testing.T, md v1alpha1.Metadata, id string, record any) seed {
 	t.Helper()
 	spec, err := sharedutils.StructToSpecMap(record)
 	if err != nil {

@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
-import { App as AntdApp, Button, Dropdown, Form, Tooltip } from 'antd';
+import { Button, Dropdown, Form, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   CheckCircleOutlined,
@@ -14,7 +14,6 @@ import {
   PlayCircleOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { useDispatch } from 'react-redux';
 import {
   APP_ROUTES,
   CARD_ASIDE_STYLE,
@@ -37,7 +36,7 @@ import {
   KEYBOARD_TOOLTIP_TRIGGER,
   TOOLTIP_TEXT_BUTTON,
 } from '../../../../../../constants';
-import type { PlanApprovalDecision, PlanTimeRange, ProtectionPlan } from '../../../models';
+import type { PlanTimeRange, ProtectionPlan } from '../../../models';
 import type { FormValues } from '../../create';
 import {
   PROTECTION_PLANS_CONSTANTS as PPC,
@@ -51,20 +50,9 @@ import TimeAgo from '../../../../../../components/display/time/TimeAgo';
 import ClickTargetButton from '../../../../../../components/display/buttons/ClickTargetButton';
 import TimeRemaining from '../../../../../../components/display/time/TimeRemaining';
 import { toTimestamp } from '../../../../../../utils/shared/time';
-import type { AppDispatch } from '../../../../../../store';
-import {
-  cancelPlanThunk,
-  decidePlanThunk,
-  deletePlanThunk,
-  reactivatePlanThunk,
-} from '../../../store';
 import { getCurrentUser } from '../../../../../auth/utils';
 import { usePermission, ACTION_PERMISSIONS } from '../../../../../auth/hooks';
-import { ActionConfirmModal } from '../../../../../../components/display/modal';
 import PlanPhaseTag from '../../shared/PlanPhaseTag';
-import ReactivatePlanModal from '../../shared/ReactivatePlanModal';
-import DeletePlanModal from '../../shared/DeletePlanModal';
-import ApprovalDecisionModal from '../../shared/ApprovalDecisionModal';
 import DuplicatePlanPanel from '../../panels/DuplicatePlanPanel';
 import EditPlanPanel from '../../panels/EditPlanPanel';
 import {
@@ -82,6 +70,7 @@ import { formatRepeatRule } from '../../../utils/repeatRule';
 import { formatWindowRange } from '../../../utils/windowRange';
 import { usePlanTaxonomyLists } from '../../../hooks/usePlanTaxonomies';
 import { useGeneratePlanReport } from '../../../hooks/usePlanReports';
+import { usePlanLifecycleActions } from '../../../hooks/usePlanLifecycleActions';
 
 interface ProtectionPlanCardProps {
   plan: ProtectionPlan;
@@ -238,28 +227,27 @@ const buildTargets = (plan: ProtectionPlan): string[] =>
   (plan.scope.type === 'namespaces' ? plan.scope.namespaces : plan.scope.applicationRefs) ?? [];
 
 const ProtectionPlanCard: React.FC<ProtectionPlanCardProps> = memo(({ plan, onOpen, names }) => {
-  const dispatch: AppDispatch = useDispatch();
-  const { message } = AntdApp.useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const [canceling, setCanceling] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [reactivating, setReactivating] = useState(false);
   const [duplicatePanelOpen, setDuplicatePanelOpen] = useState(false);
   const [editPanelOpen, setEditPanelOpen] = useState(false);
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [cancelModalOpen, setCancelModalOpen] = useState(false);
-  const [reactivateModalOpen, setReactivateModalOpen] = useState(false);
-  const [decisionModal, setDecisionModal] = useState<PlanApprovalDecision | null>(null);
-  // Kept after close so the fading modal does not flip between approve and reject copy.
-  const [lastDecision, setLastDecision] = useState<PlanApprovalDecision>('approved');
-  const [deciding, setDeciding] = useState(false);
+  const {
+    canceling,
+    reactivating,
+    deleting,
+    approving,
+    rejecting,
+    modalOpen,
+    openConfirm,
+    openDecision,
+    renderModals,
+  } = usePlanLifecycleActions();
   const [editForm] = Form.useForm<FormValues>();
   const canReactivate = REACTIVATABLE_PHASES.includes(plan.phase);
   const reactivateExpired = isReactivateExpired(plan);
   const canDecide = APPROVABLE_PHASES.includes(plan.phase);
   const decideBlockedTooltip = getDecideBlockedTooltip(plan, getCurrentUser()?.id ?? '');
-  const decideDisabled = deciding || decideBlockedTooltip !== undefined;
+  const decideDisabled = approving || rejecting || decideBlockedTooltip !== undefined;
 
   const canEditPlan = usePermission(
     ACTION_PERMISSIONS.protectionPlans.edit.scope,
@@ -349,86 +337,6 @@ const ProtectionPlanCard: React.FC<ProtectionPlanCardProps> = memo(({ plan, onOp
 
   const menuButtonStyle = getCardMenuButtonStyle(menuOpen);
 
-  const handleCancel = useCallback(async () => {
-    setCanceling(true);
-    try {
-      await dispatch(cancelPlanThunk({ planId: plan.id })).unwrap();
-      message.success(PPC.LABELS.ACTIONS.CANCEL_SUCCESS(plan.name));
-      setCancelModalOpen(false);
-    } catch (err: unknown) {
-      message.error(typeof err === 'string' && err ? err : PPC.LABELS.ACTIONS.CANCEL_ERROR);
-    } finally {
-      setCanceling(false);
-    }
-  }, [dispatch, message, plan.id, plan.name]);
-
-  const handleReactivate = useCallback(async () => {
-    setReactivating(true);
-    try {
-      await dispatch(reactivatePlanThunk({ planId: plan.id })).unwrap();
-      message.success(PPC.LABELS.ACTIONS.REACTIVATE_SUCCESS(plan.name));
-      setReactivateModalOpen(false);
-    } catch (err: unknown) {
-      message.error(typeof err === 'string' && err ? err : PPC.LABELS.ACTIONS.REACTIVATE_ERROR);
-    } finally {
-      setReactivating(false);
-    }
-  }, [dispatch, message, plan.id, plan.name]);
-
-  const openDecision = useCallback((decision: PlanApprovalDecision) => {
-    setLastDecision(decision);
-    setDecisionModal(decision);
-  }, []);
-
-  const requestedAt = plan.approval?.requestedAt ?? '';
-  const handleDecide = useCallback(
-    async (comment: string) => {
-      if (!decisionModal) return;
-      const approved = decisionModal === 'approved';
-      setDeciding(true);
-      try {
-        await dispatch(
-          decidePlanThunk({
-            planId: plan.id,
-            decision: decisionModal,
-            comment: comment || undefined,
-            requestedAt,
-          }),
-        ).unwrap();
-        message.success(
-          approved
-            ? PPC.LABELS.ACTIONS.APPROVE_SUCCESS(plan.name)
-            : PPC.LABELS.ACTIONS.REJECT_SUCCESS(plan.name),
-        );
-        setDecisionModal(null);
-      } catch (err: unknown) {
-        const fallback = approved
-          ? PPC.LABELS.ACTIONS.APPROVE_ERROR
-          : PPC.LABELS.ACTIONS.REJECT_ERROR;
-        message.error(typeof err === 'string' && err ? err : fallback);
-      } finally {
-        setDeciding(false);
-      }
-    },
-    [decisionModal, dispatch, message, requestedAt, plan.id, plan.name],
-  );
-
-  const handleDelete = useCallback(
-    async (keepReports: boolean) => {
-      setDeleting(true);
-      try {
-        await dispatch(deletePlanThunk({ planId: plan.id, keepReports })).unwrap();
-        message.success(PPC.LABELS.ACTIONS.DELETE_SUCCESS(plan.name));
-        setDeleteModalOpen(false);
-      } catch (err: unknown) {
-        message.error(typeof err === 'string' && err ? err : PPC.LABELS.ACTIONS.DELETE_ERROR);
-      } finally {
-        setDeleting(false);
-      }
-    },
-    [dispatch, message, plan.id, plan.name],
-  );
-
   const handleDuplicate = useCallback(() => {
     setDuplicatePanelOpen(true);
   }, []);
@@ -442,13 +350,7 @@ const ProtectionPlanCard: React.FC<ProtectionPlanCardProps> = memo(({ plan, onOp
     editForm.resetFields();
   }, [editForm]);
 
-  const navigationBlocked =
-    duplicatePanelOpen ||
-    deleteModalOpen ||
-    cancelModalOpen ||
-    reactivateModalOpen ||
-    decisionModal !== null ||
-    editPanelOpen;
+  const navigationBlocked = duplicatePanelOpen || modalOpen || editPanelOpen;
 
   const PD = PPC.LABELS.PERMISSION_DENIED;
   const menuItems: NonNullable<MenuProps['items']> = [
@@ -585,10 +487,10 @@ const ProtectionPlanCard: React.FC<ProtectionPlanCardProps> = memo(({ plan, onOp
                   onClick: ({ key, domEvent }) => {
                     domEvent.stopPropagation();
                     if (key === 'edit') handleEdit();
-                    if (key === 'cancel') setCancelModalOpen(true);
-                    if (key === 'delete') setDeleteModalOpen(true);
+                    if (key === 'cancel') openConfirm('cancel');
+                    if (key === 'delete') openConfirm('delete');
                     if (key === 'duplicate') handleDuplicate();
-                    if (key === 'reactivate') setReactivateModalOpen(true);
+                    if (key === 'reactivate') openConfirm('reactivate');
                     if (key === 'approve') openDecision('approved');
                     if (key === 'reject') openDecision('rejected');
                     if (key === 'generateReport') void generateReport();
@@ -678,41 +580,7 @@ const ProtectionPlanCard: React.FC<ProtectionPlanCardProps> = memo(({ plan, onOp
       </div>
 
       <div style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
-        <DeletePlanModal
-          open={deleteModalOpen}
-          planName={plan.name}
-          loading={deleting}
-          onClose={() => setDeleteModalOpen(false)}
-          onConfirm={handleDelete}
-        />
-        <ActionConfirmModal
-          open={cancelModalOpen}
-          onClose={() => setCancelModalOpen(false)}
-          onConfirm={handleCancel}
-          title={PPC.LABELS.DETAIL_PAGE.ACTIONS.CANCEL_MODAL_TITLE}
-          action="cancel"
-          resourceName={plan.name}
-          resourceType="protection plan"
-          confirmText={PPC.LABELS.DETAIL_PAGE.ACTIONS.CANCEL_MODAL_OK}
-          loading={canceling}
-          getContainer={() => document.body}
-        />
-        <ReactivatePlanModal
-          open={reactivateModalOpen}
-          planName={plan.name}
-          repeating={plan.timeMode === 'repeating'}
-          loading={reactivating}
-          onClose={() => setReactivateModalOpen(false)}
-          onConfirm={handleReactivate}
-        />
-        <ApprovalDecisionModal
-          open={decisionModal !== null}
-          decision={lastDecision}
-          plan={plan}
-          loading={deciding}
-          onClose={() => setDecisionModal(null)}
-          onConfirm={handleDecide}
-        />
+        {renderModals(plan)}
       </div>
       {duplicatePanelOpen && (
         <DuplicatePlanPanel

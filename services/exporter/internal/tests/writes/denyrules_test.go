@@ -6,15 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	roledata "github.com/telark/telark/internal/data/resources/role"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	roledata "github.com/telark/telark/internal/api/resources/role"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	roleutil "github.com/telark/telark/services/exporter/internal/utils/resources/role"
 )
 
 const (
-	bareRule  = "rollbackapplication"
-	validRule = "applications.rollbackapplication.deny"
+	bareRule  = "editapplication"
+	validRule = "applications.editapplication.deny"
 )
 
 func scopeWithRule(scope, rule string) []any {
@@ -37,7 +37,7 @@ func TestRoleWritesRefuseUnknownDenyRules(t *testing.T) {
 		known             bool
 	}{
 		{"bare rule", roledata.ScopeApplications, bareRule, false},
-		{"unknown scope", "custom", "custom.rollbackapplication.deny", false},
+		{"unknown scope", "custom", "custom.editapplication.deny", false},
 		{"unknown rule", roledata.ScopeApplications, "applications.launchrockets.deny", false},
 		{"rule of another scope", roledata.ScopeGroups, validRule, false},
 		{"known rule", roledata.ScopeApplications, validRule, true},
@@ -49,24 +49,34 @@ func TestRoleWritesRefuseUnknownDenyRules(t *testing.T) {
 			patch := map[string]any{constants.FieldScopesAndPermissions: scopeWithRule(tt.scope, tt.rule)}
 			patched := patchAs(t, adminCaller(), rolesPath+pathSep+storedRoleID, jsonBody(t, patch))
 			if tt.known {
-				if patched.Code != http.StatusOK {
-					t.Errorf("patch = %d %s, want 200", patched.Code, patched.Body.String())
-				}
-				// The fake API server cannot copy the create's finalizers, so the create is judged where the handler validates it.
-				role, err := roleutil.ExtractRoleSpecFromRequestBody(roleWithRule(tt.scope, tt.rule))
-				if err != nil || roleutil.ValidateAndPrepareRole(role, httptest.NewRecorder()) != nil {
-					t.Errorf("create refused: %v", err)
-				}
+				expectKnownRuleAccepted(t, patched, tt.scope, tt.rule)
 				return
 			}
-			created := serveAs(t, adminCaller(), http.MethodPost, rolesPath, jsonBody(t, roleWithRule(tt.scope, tt.rule)))
-			for write, w := range map[string]*httptest.ResponseRecorder{"create": created, "patch": patched} {
-				body := w.Body.String()
-				if w.Code != http.StatusBadRequest || !strings.Contains(body, tt.rule) || !strings.Contains(body, validRule) {
-					t.Errorf("%s = %d %q, want 400 naming the rule and the expected form", write, w.Code, body)
-				}
-			}
+			expectUnknownRuleRefused(t, patched, tt.scope, tt.rule)
 		})
+	}
+}
+
+func expectKnownRuleAccepted(t *testing.T, patched *httptest.ResponseRecorder, scope, rule string) {
+	t.Helper()
+	if patched.Code != http.StatusOK {
+		t.Errorf("patch = %d %s, want 200", patched.Code, patched.Body.String())
+	}
+	// The fake API server cannot copy the create's finalizers, so the create is judged where the handler validates it.
+	role, err := roleutil.ExtractRoleSpecFromRequestBody(roleWithRule(scope, rule))
+	if err != nil || roleutil.ValidateAndPrepareRole(role, httptest.NewRecorder()) != nil {
+		t.Errorf("create refused: %v", err)
+	}
+}
+
+func expectUnknownRuleRefused(t *testing.T, patched *httptest.ResponseRecorder, scope, rule string) {
+	t.Helper()
+	created := serveAs(t, adminCaller(), http.MethodPost, rolesPath, jsonBody(t, roleWithRule(scope, rule)))
+	for write, w := range map[string]*httptest.ResponseRecorder{"create": created, "patch": patched} {
+		body := w.Body.String()
+		if w.Code != http.StatusBadRequest || !strings.Contains(body, rule) || !strings.Contains(body, validRule) {
+			t.Errorf("%s = %d %q, want 400 naming the rule and the expected form", write, w.Code, body)
+		}
 	}
 }
 

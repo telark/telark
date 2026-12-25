@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/base"
-	clustereps "github.com/telark/telark/internal/rest/endpoints/cluster"
-	"github.com/telark/telark/internal/rest/router"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/base"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	clustereps "github.com/telark/telark/internal/api/endpoints/cluster"
+	"github.com/telark/telark/internal/api/router"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/discovery/internal/authz"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -87,7 +87,7 @@ func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { r
 // x-ware answers with 401. The exporter knows a session only by the name the token hashes to.
 func TestSessionNameIsNoCredential(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get(dataconstants.HeaderSessionToken) != authdata.SessionName(liveToken) {
+		if r.Header.Get(apiconstants.HeaderSessionToken) != authdata.SessionName(liveToken) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -115,7 +115,7 @@ func TestSessionNameIsNoCredential(t *testing.T) {
 // Two session cookies count as no session: a Public route still runs, and one that needs a session answers 401 with
 // the code the dashboard explains.
 func TestDuplicateSessionCookies(t *testing.T) {
-	middleware, err := xauthz.New(xauthz.Config{Resolver: &countingResolver{}, Requirements: authz.Requirements(),
+	middleware, err := xauthz.New(xauthz.Config{Resolver: &countingResolver{}, Requirements: authz.Requirements(true, true),
 		RouteKey: router.KeyFromRequest})
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +131,7 @@ func TestDuplicateSessionCookies(t *testing.T) {
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, router.Pattern(endpoint), nil)
 		for _, value := range []string{"real", "planted"} {
-			r.AddCookie(&http.Cookie{Name: dataconstants.CookieSession, Value: value, Secure: true, HttpOnly: true,
+			r.AddCookie(&http.Cookie{Name: apiconstants.CookieSession, Value: value, Secure: true, HttpOnly: true,
 				SameSite: http.SameSiteStrictMode})
 		}
 		rec := httptest.NewRecorder()

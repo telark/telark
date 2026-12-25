@@ -2,12 +2,13 @@ import { Client, discoveryApiClient, exporterApiClient } from '../../../api';
 import { Endpoints, HTTP_HEADERS, HTTP_STATUS } from '../../../constants';
 import type { ResourceDetailsResponse } from '../../../interfaces/http';
 import { IMAGES_CONFIG } from '../constants/images';
-import { isNotFound, workloadLabel } from '../utils/images';
+import { imageName, isNotFound, workloadLabel } from '../utils/images';
 import type {
   ApplicationImages,
   ImageAppRef,
   ImageInventory,
   ImageRepository,
+  NamedRepository,
   RegistryAccess,
   SecretRef,
 } from '../models/images';
@@ -45,6 +46,18 @@ export const fetchImageRepository = async (repository: string): Promise<ImageRep
     params: { [IMAGES_CONFIG.NAME_PARAM]: repository },
   });
   return res.data;
+};
+
+// A full repository holds a slash and is read as it is. An image name is looked up in the inventory.
+export const fetchNamedRepository = async (name: string): Promise<NamedRepository> => {
+  if (name.includes('/')) return { repository: await fetchImageRepository(name), matches: 1 };
+  const { path, method } = Endpoints.IMAGES.LIST;
+  const res = await Client<ResourceDetailsResponse<ImageInventory>>(discoveryApiClient, path, {
+    method,
+  });
+  const named = res.data.repositories.filter((row) => imageName(row.repository) === name);
+  const repository = named.length === 1 ? await fetchImageRepository(named[0].repository) : null;
+  return { repository, matches: named.length };
 };
 
 // The query is compareQuery's text: the two digests, the repository and, if chosen, the workload.

@@ -23,11 +23,12 @@ from analysis.insights import TriageError, apply_triage, mark_queued
 from api.authz import require_any
 from core import exporter
 from core.app_logger import logger
-from core.config import ANALYZER_QUEUE_MAX, CORS_ALLOWED_ORIGINS, OLLAMA_AUTO_PULL, SESSION_COOKIE
+from core.config import CORS_ALLOWED_ORIGINS, OLLAMA_AUTO_PULL, SESSION_COOKIE
 from core.constants import (
     ACTION_ANALYZE_INSIGHTS,
     ACTION_CONTROL_AI_INSIGHTS,
     ACTION_TRIAGE_INSIGHTS,
+    ANALYZER_QUEUE_MAX,
     ANALYZE_PATH,
     API_ERROR_ANALYZER_DISABLED,
     API_ERROR_AUTO_PULL_DISABLED,
@@ -164,7 +165,7 @@ _VALIDATE_STATUS = {
 
 
 def envelope(status_code: int, data: BaseModel | dict | None = None, message: str = "") -> JSONResponse:
-    """The Go response envelope (internal/rest/response/base.go:29-34); message and data are omitempty."""
+    """The Go response envelope (GenericResponse, internal/api/response/base.go); message and data are omitempty."""
     body: dict = {
         ENVELOPE_STATUS: status_code,
         ENVELOPE_OPERATION: OPERATION_SUCCESS if status_code < status.HTTP_400_BAD_REQUEST else OPERATION_ERROR,
@@ -224,11 +225,11 @@ class BodyLimit:
         await self.app(scope, limited, send)
 
 
+# A cross-origin page can't add X-Requested-With without a preflight that fails, so the header marks a same-origin
+# caller. Two cookies count as none: a sibling subdomain can plant one.
 class SessionCookie:
-    """x-ware's session rule: a browser's session rides in the cookie, which becomes X-Session-Token, and an API
-    client's header wins. A change that carries no header credential also needs X-Requested-With, which a page on
-    another origin can't add without a preflight that fails. Only the install's cookie name counts (SESSION_COOKIE),
-    and two such cookies count as none (a sibling subdomain can plant one), so every route but the probes answers 401."""
+    """x-ware's session rule: the cookie becomes X-Session-Token, an API client's header wins; a change with no header
+    credential needs X-Requested-With too. Only the install's cookie name counts; two of them mean no session (401)."""
 
     def __init__(self, app: ASGIApp, cookie_name: str) -> None:
         self.app = app
@@ -272,7 +273,6 @@ async def event_stream(broadcaster: Broadcaster, sub: Subscription, ping_s: floa
                        recheck: Callable[[], Awaitable[object]] | None = None,
                        recheck_s: float = SSE_RECHECK_S) -> AsyncIterator[str]:
     """The SSE relay of one subscription. Starlette cancels it on client disconnect; finally unsubscribes.
-
     recheck re-runs the route's guard every recheck_s: a logout, suspension or role removal ends the stream."""
     loop = asyncio.get_running_loop()
     checked_at = loop.time()
@@ -305,17 +305,23 @@ async def _stamp_queued(state, namespace: str, name: str, run_id: str) -> None:
                                       dict(runId=run_id, trigger=TRIGGER_MANUAL, version=doc.version))
 
 
+async def _visible_app(state, namespace: str, name: str) -> dict | None:
+    """The application, or None when its namespace is excluded, it is missing or it lives elsewhere (all 404)."""
+    if namespace in exporter.current().excludedNamespaces:
+        return None
+    try:
+        app = await exporter.get_application(state.exporter_client, name)
+    except AppNotFound:
+        return None
+    return app if primary_namespace(app) == namespace else None
+
+
 async def _analyze(state, namespace: str, name: str) -> JSONResponse:
     cfg = exporter.current()
     if not cfg.enabled:
         return _error(status.HTTP_409_CONFLICT, API_ERROR_ANALYZER_DISABLED)
-    if namespace in cfg.excludedNamespaces:
-        return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
-    try:
-        app = await exporter.get_application(state.exporter_client, name)
-    except AppNotFound:
-        return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
-    if primary_namespace(app) != namespace:
+    app = await _visible_app(state, namespace, name)
+    if app is None:
         return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
     runtime_state = state.runtime.status.state
     # Fast mode's rules need no model: only the deep loop is refused while the runtime is not ready.
@@ -343,13 +349,8 @@ async def _analyze(state, namespace: str, name: str) -> JSONResponse:
 
 async def _triage(state, namespace: str, name: str, iid: str, action: str, user_id: str) -> JSONResponse:
     """Acknowledge, dismiss or reopen one card; the analyzer is the document's only writer, on or off."""
-    if namespace in exporter.current().excludedNamespaces:
-        return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
-    try:
-        app = await exporter.get_application(state.exporter_client, name)
-    except AppNotFound:
-        return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
-    if primary_namespace(app) != namespace:
+    app = await _visible_app(state, namespace, name)
+    if app is None:
         return _error(status.HTTP_404_NOT_FOUND, RUN_ERROR_APP_NOT_FOUND)
     now = now_rfc3339()
     result: list = []
@@ -368,6 +369,40 @@ async def _triage(state, namespace: str, name: str, iid: str, action: str, user_
         state.broadcaster.publish(EVENT_INSIGHT_UPDATED, app_ref(namespace, name),
                                   dict(id=card.id, version=doc.version, status=card.status))
     return envelope(status.HTTP_200_OK, card)
+
+
+def _add_runtime_routes(app: FastAPI, guard: Callable[[str, str], list]) -> None:
+    @app.get(RUNTIME_PATH, dependencies=guard(METHOD_GET, RUNTIME_PATH))
+    async def runtime_status() -> JSONResponse:
+        await app.state.runtime.sync(app.state.exporter_client)
+        return envelope(status.HTTP_200_OK, app.state.runtime.status)
+
+    @app.get(RUNTIME_MODELS_PATH, dependencies=guard(METHOD_GET, RUNTIME_MODELS_PATH))
+    async def runtime_models() -> JSONResponse:
+        return envelope(status.HTTP_200_OK, await app.state.runtime.models())
+
+    @app.post(RUNTIME_VALIDATE_PATH, dependencies=guard(METHOD_POST, RUNTIME_VALIDATE_PATH))
+    async def validate_model(body: ValidateModelRequest) -> JSONResponse:
+        resp = await app.state.runtime.validate(body.model)
+        if resp.ok:
+            return envelope(status.HTTP_200_OK, resp)
+        # The license and capabilities still go back with the error code.
+        return envelope(_VALIDATE_STATUS[resp.reason], {**resp.model_dump(), ENVELOPE_CODE: resp.reason})
+
+    @app.post(RUNTIME_PULL_PATH, dependencies=guard(METHOD_POST, RUNTIME_PULL_PATH))
+    async def pull_model(body: ValidateModelRequest) -> JSONResponse:
+        if not re.fullmatch(MODEL_NAME_PATTERN, body.model):
+            return _error(status.HTTP_400_BAD_REQUEST, VALIDATE_REASON_INVALID_MODEL_NAME)
+        if not pull_allowed(body.model):
+            return _error(status.HTTP_400_BAD_REQUEST, API_ERROR_MODEL_NOT_ALLOWED)
+        if not OLLAMA_AUTO_PULL:
+            return _error(status.HTTP_409_CONFLICT, API_ERROR_AUTO_PULL_DISABLED)
+        # Refused before any byte is fetched: a pull that fills the volume also breaks the installed models.
+        if app.state.runtime.disk_short(body.model):
+            return _error(status.HTTP_409_CONFLICT, API_ERROR_INSUFFICIENT_DISK)
+        # A no-op while a pull runs: the answer is then that pull's status.
+        app.state.runtime.start_pull(body.model)
+        return envelope(status.HTTP_202_ACCEPTED, app.state.runtime.status)
 
 
 def create_app(
@@ -463,36 +498,6 @@ def create_app(
         return StreamingResponse(event_stream(broadcaster, sub, recheck=recheck), media_type=SSE_MEDIA_TYPE,
                                  headers=SSE_HEADERS)
 
-    @app.get(RUNTIME_PATH, dependencies=guard(METHOD_GET, RUNTIME_PATH))
-    async def runtime_status() -> JSONResponse:
-        await app.state.runtime.sync(app.state.exporter_client)
-        return envelope(status.HTTP_200_OK, app.state.runtime.status)
-
-    @app.get(RUNTIME_MODELS_PATH, dependencies=guard(METHOD_GET, RUNTIME_MODELS_PATH))
-    async def runtime_models() -> JSONResponse:
-        return envelope(status.HTTP_200_OK, await app.state.runtime.models())
-
-    @app.post(RUNTIME_VALIDATE_PATH, dependencies=guard(METHOD_POST, RUNTIME_VALIDATE_PATH))
-    async def validate_model(body: ValidateModelRequest) -> JSONResponse:
-        resp = await app.state.runtime.validate(body.model)
-        if resp.ok:
-            return envelope(status.HTTP_200_OK, resp)
-        # The license and capabilities still go back with the error code.
-        return envelope(_VALIDATE_STATUS[resp.reason], {**resp.model_dump(), ENVELOPE_CODE: resp.reason})
-
-    @app.post(RUNTIME_PULL_PATH, dependencies=guard(METHOD_POST, RUNTIME_PULL_PATH))
-    async def pull_model(body: ValidateModelRequest) -> JSONResponse:
-        if not re.fullmatch(MODEL_NAME_PATTERN, body.model):
-            return _error(status.HTTP_400_BAD_REQUEST, VALIDATE_REASON_INVALID_MODEL_NAME)
-        if not pull_allowed(body.model):
-            return _error(status.HTTP_400_BAD_REQUEST, API_ERROR_MODEL_NOT_ALLOWED)
-        if not OLLAMA_AUTO_PULL:
-            return _error(status.HTTP_409_CONFLICT, API_ERROR_AUTO_PULL_DISABLED)
-        # Refused before any byte is fetched: a pull that fills the volume also breaks the installed models.
-        if app.state.runtime.disk_short(body.model):
-            return _error(status.HTTP_409_CONFLICT, API_ERROR_INSUFFICIENT_DISK)
-        # A no-op while a pull runs: the answer is then that pull's status.
-        app.state.runtime.start_pull(body.model)
-        return envelope(status.HTTP_202_ACCEPTED, app.state.runtime.status)
+    _add_runtime_routes(app, guard)
 
     return app

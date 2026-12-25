@@ -12,25 +12,24 @@ import (
 )
 
 const (
-	enrollLink       = "https://telark.example.com/register#enroll=token&email=test%40example.com"
-	linkExpiresAt    = "2026-11-23T12:10:00Z"
-	recovering       = "ending the sessions of test@example.com and revoking what was saved after the wait, before the link"
-	linkReady        = "register a passkey for test@example.com with the link, in a browser that is not signed in to Telark"
-	enrolled         = "test@example.com registered a passkey with the link"
-	waitingReason    = "request req-1 is open: recover test@example.com. Run telark auth enroll again after completesAt"
-	placeholderURL   = "<dashboard-url>/auth/request#request=req-1&kind=recover"
-	completesAt      = "2026-11-24T12:00:00Z"
-	created          = "Created AuthRequest auth-request-00001 as ops-admin. Waiting for auth to run it\n"
-	refusedWhoAmI    = "POST selfsubjectreviews.authentication.k8s.io/"
-	refusedCreate    = "POST authrequests.telark.io/"
-	refusedDiscovery = "GET .telark.io/"
-	resetWarning     = "The bootstrap account test@example.com loses every passkey and session at once, and every Admin gets a notice.\n"
-	confirm          = "Proceed? [y/N]: "
-	resetRequest     = "auth-request-00002"
-	prunedReset      = "authrequests.reset"
-	dryRunQuery      = "dryRun"
-	dryRunAll        = "All"
-	resetWrites      = 2
+	enrollLink     = "https://telark.example.com/register#enroll=token&email=test%40example.com"
+	linkExpiresAt  = "2026-11-23T12:10:00Z"
+	recovering     = "ending the sessions of test@example.com and revoking what was saved after the wait, before the link"
+	linkReady      = "register a passkey for test@example.com with the link, in a browser that is not signed in to Telark"
+	enrolled       = "test@example.com registered a passkey with the link"
+	waitingReason  = "request req-1 is open: recover test@example.com. Run telark auth enroll again after completesAt"
+	placeholderURL = "<dashboard-url>/auth/request#request=req-1&kind=recover"
+	completesAt    = "2026-11-24T12:00:00Z"
+	created        = "Created AuthRequest auth-request-00001 as ops-admin. Waiting for auth to run it\n"
+	refusedWhoAmI  = "POST selfsubjectreviews.authentication.k8s.io/"
+	refusedCreate  = "POST authrequests.telark.io/"
+	resetWarning   = "The bootstrap account test@example.com loses every passkey and session at once, and every Admin gets a notice.\n"
+	confirm        = "Proceed? [y/N]: "
+	resetRequest   = "auth-request-00002"
+	prunedReset    = "authrequests.reset"
+	dryRunQuery    = "dryRun"
+	dryRunAll      = "All"
+	resetWrites    = 2
 )
 
 // The command creates the object as the caller, follows it through each phase auth reports, and ends once the
@@ -220,33 +219,18 @@ func TestEnrollRefusesALinkSealedToAnotherKey(t *testing.T) {
 
 func TestEnrollFailsBeforeTheRequest(t *testing.T) {
 	cases := []struct {
-		name    string
-		cluster testutil.Cluster
-		refuse  string
-		status  int32
-		want    string
+		name   string
+		refuse string
+		status int32
+		want   string
 	}{
-		{
-			name:    "a release older than 0.3.0",
-			cluster: testutil.Cluster{Missing: []string{authRequestsAt}},
-			want: "Error: this Telark serves no AuthRequest objects, so it is older than 0.3.0: run " +
-				"`kubectl exec -n telark deploy/telark-auth-service -- ./main break-glass --email test@example.com --enroll` instead\n",
-		},
-		{
-			name:   "no telark.io API",
-			refuse: refusedDiscovery,
-			status: http.StatusNotFound,
-			want:   "Error: this Telark serves no AuthRequest objects, so it is older than 0.3.0: run ",
-		},
 		{name: "who am I refused", refuse: refusedWhoAmI, status: http.StatusForbidden, want: "Error: read your Kubernetes username: "},
 		{name: "create refused", refuse: refusedCreate, status: http.StatusForbidden, want: "Error: create the AuthRequest: "},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			fake := testutil.StartCluster(t, c.cluster)
-			if c.refuse != "" {
-				fake.Refuse(c.refuse, c.status)
-			}
+			fake := testutil.StartCluster(t, testutil.Cluster{})
+			fake.Refuse(c.refuse, c.status)
 			result := testutil.Run(t, authCommand, enrollCommand, emailFlag, adminEmail, kubeconfigFlag, kubeconfig(t, fake))
 			testutil.Equal(t, codeLabel, result.Code, constants.ExitCodeFailure)
 			testutil.Contains(t, stderrLabel, result.Stderr, c.want)
@@ -275,7 +259,7 @@ func TestEnrollNeedsACluster(t *testing.T) {
 				emailFlag, adminEmail, kubeconfigFlag,
 				testutil.Kubeconfig(t, contextName, map[string]string{contextName: testutil.ForbiddenAPIServer(t)}),
 			},
-			want: "Error: read the telark.io API: ",
+			want: "Error: read your Kubernetes username: ",
 		},
 		"no email": {args: []string{kubeconfigFlag, missingConfig}, want: `Error: required flag(s) "email" not set`},
 	}

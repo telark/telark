@@ -8,14 +8,16 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/resources/application"
 	kcoremanifest "github.com/telark/telark/internal/kcore/manifest"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/changes"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 )
 
 // Fingerprint covers exactly the roots Changes walks, so a status or
@@ -24,12 +26,7 @@ func Fingerprint(u *unstructured.Unstructured) string {
 	if u == nil {
 		return constants.EmptyString
 	}
-	roots := diffRoots(ManifestPair{Old: u, New: u})
-	compared := make([]any, len(roots))
-	for i := range roots {
-		compared[i] = roots[i].newValue
-	}
-	raw, err := json.Marshal(compared)
+	raw, err := json.Marshal(RootValues(u))
 	if err != nil {
 		return constants.EmptyString
 	}
@@ -71,26 +68,36 @@ type diffRoot struct {
 	newValue any
 }
 
+// The paths of RootValues, in its order.
+var rootPaths = [...]string{rootSpec, rootData, pathLabels, pathAnnotation}
+
 func diffRoots(p ManifestPair) []diffRoot {
-	oldObj, newObj := applyClean(p.Old), applyClean(p.New)
-	oldMeta := objectMap(oldObj[rootMetadata])
-	newMeta := objectMap(newObj[rootMetadata])
-	return []diffRoot{
-		{rootSpec, oldObj[rootSpec], newObj[rootSpec]},
-		{rootData, oldObj[rootData], newObj[rootData]},
-		{pathLabels, metaMap(oldMeta, labelsKey), metaMap(newMeta, labelsKey)},
-		{
-			pathAnnotation,
-			withoutNoisyAnnotations(metaMap(oldMeta, annotationsKey)),
-			withoutNoisyAnnotations(metaMap(newMeta, annotationsKey)),
-		},
+	oldValues, newValues := RootValues(p.Old), RootValues(p.New)
+	roots := make([]diffRoot, len(rootPaths))
+	for i, path := range rootPaths {
+		roots[i] = diffRoot{path, oldValues[i], newValues[i]}
 	}
+	return roots
+}
+
+// RootValues returns the apply-clean spec, data, labels and non-noisy annotations Fingerprint hashes, in that order.
+func RootValues(u *unstructured.Unstructured) [len(rootPaths)]any {
+	obj := applyClean(u)
+	meta := objectMap(obj[rootMetadata])
+	return [len(rootPaths)]any{obj[rootSpec], obj[rootData], metaMap(meta, labelsKey), withoutNoisyAnnotations(metaMap(meta, annotationsKey))}
 }
 
 // A snapshot is the apply-clean copy kcore writes while a live informer object is raw; cleaning
 // both sides keeps a snapshot laid back as a pre-image from listing every stripped field as added.
+// Only the compared roots are copied: status and managedFields are most of a live object.
 func applyClean(u *unstructured.Unstructured) map[string]any {
-	obj := u.DeepCopy().Object
+	obj := map[string]any{rootKind: u.GetKind()}
+	copyKeys(obj, u.Object, rootSpec, rootData)
+	if meta := objectMap(u.Object[rootMetadata]); meta != nil {
+		cleanMeta := make(map[string]any, constants.TwoValue)
+		copyKeys(cleanMeta, meta, labelsKey, annotationsKey)
+		obj[rootMetadata] = cleanMeta
+	}
 	kcoremanifest.CleanManifestForApply(obj)
 	if u.GetKind() == kindService {
 		if spec := objectMap(obj[rootSpec]); spec != nil {
@@ -102,14 +109,22 @@ func applyClean(u *unstructured.Unstructured) map[string]any {
 	return obj
 }
 
+func copyKeys(dst, src map[string]any, keys ...string) {
+	for _, k := range keys {
+		if v, ok := src[k]; ok {
+			dst[k] = runtime.DeepCopyJSONValue(v)
+		}
+	}
+}
+
 // Roots returns the values Fingerprint hashes, keyed by path, for a stored
 // copy that WithRoots lays back over a live object.
 func Roots(u *unstructured.Unstructured) map[string]any {
-	roots := diffRoots(ManifestPair{Old: u, New: u})
-	out := make(map[string]any, len(roots))
-	for i := range roots {
-		if roots[i].newValue != nil {
-			out[roots[i].path] = roots[i].newValue
+	values := RootValues(u)
+	out := make(map[string]any, len(values))
+	for i, path := range rootPaths {
+		if values[i] != nil {
+			out[path] = values[i]
 		}
 	}
 	return out
@@ -234,16 +249,34 @@ func walk(oldV, newV any, path string, out *[]diffRow) {
 }
 
 func walkMaps(oldMap, newMap map[string]any, path string, out *[]diffRow) {
-	keys := make(map[string]struct{}, len(oldMap)+len(newMap))
-	for k := range oldMap {
-		keys[k] = struct{}{}
+	for _, k := range sortedUnion(oldMap, newMap) {
+		if !sameLeaf(oldMap[k], newMap[k]) {
+			walk(oldMap[k], newMap[k], joinPath(path, k), out)
+		}
 	}
-	for k := range newMap {
-		keys[k] = struct{}{}
+}
+
+func sortedUnion(a, b map[string]any) []string {
+	keys := make([]string, constants.DefaultInitValue, len(a)+len(b))
+	for k := range a {
+		keys = append(keys, k)
 	}
-	for _, k := range slices.Sorted(maps.Keys(keys)) {
-		walk(oldMap[k], newMap[k], joinPath(path, k), out)
+	for k := range b {
+		if _, ok := a[k]; !ok {
+			keys = append(keys, k)
+		}
 	}
+	slices.Sort(keys)
+	return keys
+}
+
+// Equal scalars need no path; comparing to a value of another type is safe, a's type is comparable.
+func sameLeaf(a, b any) bool {
+	switch a.(type) {
+	case string, int64, float64, bool:
+		return a == b
+	}
+	return false
 }
 
 // Lists of named objects (containers, ports, env, volumes) are matched by name so a reorder is
@@ -252,14 +285,7 @@ func walkLists(oldList, newList []any, path string, out *[]diffRow) {
 	oldByName, oldNamed := namedItems(oldList)
 	newByName, newNamed := namedItems(newList)
 	if oldNamed && newNamed {
-		names := make(map[string]struct{}, len(oldByName)+len(newByName))
-		for n := range oldByName {
-			names[n] = struct{}{}
-		}
-		for n := range newByName {
-			names[n] = struct{}{}
-		}
-		for _, n := range slices.Sorted(maps.Keys(names)) {
+		for _, n := range sortedUnion(oldByName, newByName) {
 			walk(oldByName[n], newByName[n], path+indexOpen+n+indexClose, out)
 		}
 		return
@@ -273,7 +299,9 @@ func walkLists(oldList, newList []any, path string, out *[]diffRow) {
 		return
 	}
 	for i := range oldList {
-		walk(oldList[i], newList[i], fmt.Sprintf("%s%s%d%s", path, indexOpen, i, indexClose), out)
+		if !sameLeaf(oldList[i], newList[i]) {
+			walk(oldList[i], newList[i], path+indexOpen+strconv.Itoa(i)+indexClose, out)
+		}
 	}
 }
 

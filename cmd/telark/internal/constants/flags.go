@@ -32,6 +32,4 @@ const (
 	FlagWaitUsage            = "Repeat the checks until they all pass or this much time has passed (default: run once)"
 	FlagSkipUpdateCheck      = "skip-update-check"
 	FlagSkipUpdateCheckUsage = "Don't ask GitHub whether a newer release exists (or set " + EnvSkipUpdateCheck + "=1)"
-	FlagMode                 = "mode"
-	FlagModeUsage            = "With --pre, the app.mode to size the nodes for: minimal, standard or performance"
 )

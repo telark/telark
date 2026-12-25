@@ -7,13 +7,13 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	metadata "github.com/telark/telark/internal/data/metadata/base"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
 func GenerateUniqueResourceID(
-	md metadata.Metadata,
+	md v1alpha1.Metadata,
 	config constants.IDConfig,
 ) (string, error) {
 	for range constants.MaxUserIDGenerationAttempts {

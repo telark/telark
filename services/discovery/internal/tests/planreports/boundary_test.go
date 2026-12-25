@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/reports"
@@ -56,7 +56,16 @@ func (s *countingStore) ledgerGets() []string {
 func newService(store *countingStore) (*protection.Service, *memLogger) {
 	logger := &memLogger{}
 	gen := reports.NewGenerator(store, fakeDyn(), resolveOnlyA, nil, logger, maxRows, time.Minute)
-	return protection.NewService(nil, resolveOnlyA, nil, fakeDyn(), nil, gen, logger, nil), logger
+	return protection.NewService(protection.ServiceDeps{
+		Applier:        nil,
+		ResolveApps:    resolveOnlyA,
+		Exporter:       nil,
+		Dyn:            fakeDyn(),
+		ListNamespaces: nil,
+		Reports:        gen,
+		Logger:         logger,
+		Notifier:       nil,
+	}), logger
 }
 
 func planIn(id, phase string) plans.ProtectionPlan {

@@ -14,10 +14,10 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	goredis "github.com/redis/go-redis/v9"
-	imagedata "github.com/telark/telark/internal/data/images"
-	appresource "github.com/telark/telark/internal/data/resources/application"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	imagedata "github.com/telark/telark/internal/api/images"
+	appresource "github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/discovery/internal/core/images"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -70,7 +70,7 @@ const (
 	metaPods       = "pods"
 	yes            = "1"
 	no             = "0"
-	listURL        = "/api/v1/images"
+	listURL        = "/api/v1/inventory"
 	hourSec        = 3600
 	retention      = 168 * time.Hour
 	interval       = 5 * time.Minute
@@ -103,6 +103,10 @@ type (
 		// nil readings and no error: the collector runs without metrics-server.
 		readings   []metricsv1beta1.PodMetrics
 		metricsErr error
+		// nil: no scanner is installed.
+		scanning    *telarkconfig.ScanningConfig
+		scanningErr error
+		scanner     images.Scanner
 	}
 
 	ctr struct {
@@ -211,6 +215,10 @@ func (e *env) collector(pods ...*corev1.Pod) *images.Collector {
 			return true, &metricsv1beta1.PodMetricsList{Items: e.readings}, e.metricsErr
 		})
 		settings.Metrics = metrics
+	}
+	if e.scanning != nil {
+		settings.Scanning = func(context.Context) (*telarkconfig.ScanningConfig, error) { return e.scanning, e.scanningErr }
+		settings.Scanner = e.scanner
 	}
 	return images.New(settings)
 }

@@ -49,6 +49,10 @@ container_cpu_cfs_throttled_periods_total{container="app",namespace="shop",pod="
 container_fs_reads_total{container="app",device="/dev/sda",namespace="shop",pod="web-1"} 10
 container_fs_reads_total{container="app",device="/dev/sdb",namespace="shop",pod="web-1"} 5
 container_fs_writes_total{container="app",device="/dev/sda",namespace="shop",pod="web-1"} 7
+container_fs_reads_total{container="",device="/dev/sda",namespace="shop",pod="web-1"} 20
+container_fs_reads_total{container="",device="/dev/sdb",namespace="shop",pod="web-1"} 6
+container_fs_writes_total{container="",device="/dev/sda",namespace="shop",pod="web-1"} 9
+container_fs_reads_total{container="POD",device="/dev/sda",namespace="shop",pod="web-1"} 1
 container_memory_cache{container="app",namespace="shop",pod="web-1"} 4096
 container_memory_cache{container="POD",namespace="shop",pod="web-1"} 1
 container_memory_cache{container="",namespace="shop",pod="web-1"} 2
@@ -166,6 +170,9 @@ func TestCountersKeepTheNamedSeriesOfKeptPods(t *testing.T) {
 	network := fixture[*kubelet.NetworkCounters](t, `{"RxBytes":1500,"TxBytes":300,"RxPackets":40,"TxPackets":30,"Errors":3,"Drops":7}`)
 	if !reflect.DeepEqual(pod.Network, network) {
 		t.Errorf("network = %+v, want %+v", pod.Network, network)
+	}
+	if io := fixture[*kubelet.ContainerCounters](t, `{"Reads":26,"Writes":9,"IO":true}`); !reflect.DeepEqual(pod.IO, io) {
+		t.Errorf("pod IO = %+v, want %+v", pod.IO, io)
 	}
 }
 

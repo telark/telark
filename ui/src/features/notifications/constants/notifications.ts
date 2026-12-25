@@ -6,7 +6,6 @@ export const NOTIFICATIONS_CACHE_MAX_ITEMS = 200;
 export const NOTIFICATIONS_PANEL_WIDTH = 420;
 
 export const NOTIFICATION_TYPES = {
-  ROLLBACK_COMPLETED: 'rollback.completed',
   ROLE_CHANGED: 'role.changed',
   GROUP_MEMBERSHIP_CHANGED: 'group.membership.changed',
   PLAN_APPROVAL_REQUESTED: 'plan.approval.requested',

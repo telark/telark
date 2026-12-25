@@ -5,15 +5,15 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	plansmd "github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/plans"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	plansmd "github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/plans"
+	requestutils "github.com/telark/telark/internal/api/request"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
-	"github.com/telark/telark/internal/rest/response"
-	requestutils "github.com/telark/telark/internal/rest/utils/request"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/authz"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	"github.com/telark/telark/services/exporter/internal/exporters/generics"
@@ -28,7 +28,7 @@ import (
 )
 
 var (
-	lg        = constants.GetLogger(constants.PrefixMain)
+	lg        = logger.GetLogger(constants.PrefixMain)
 	listMutex sync.Mutex
 )
 
@@ -63,7 +63,7 @@ func CreatePlan() func(http.ResponseWriter, *http.Request) {
 
 		spec, err := sharedutils.StructToSpecMap(plan)
 		if err != nil {
-			responseutils.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
+			response.LogAndSendResponse(w, http.StatusInternalServerError, response.OperationError, err.Error(), nil, err)
 			return
 		}
 
@@ -171,7 +171,7 @@ func DeletePlanByID() func(http.ResponseWriter, *http.Request) {
 		result := api.DeleteCustomResourceByName(planID, plansmd.ProtectionPlanMetadata)
 		if result.Status != http.StatusOK {
 			errorMsg := sharedutils.GenerateResourceError(errors.ErrDeleteRes, planID, result.Error)
-			responseutils.LogAndSendResponse(w, result.Status, response.OperationError, errorMsg, nil, result.Error)
+			response.LogAndSendResponse(w, result.Status, response.OperationError, errorMsg, nil, result.Error)
 			return
 		}
 
@@ -190,10 +190,10 @@ func DeletePlanByID() func(http.ResponseWriter, *http.Request) {
 		}
 
 		msg := fmt.Sprintf(string(messages.SuccessDeleteRes), planID, plansmd.ProtectionPlanMetadata.Kind)
-		responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, msg, nil, nil)
+		response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, msg, nil, nil)
 	}
 }
 
 func respondBadRequest(w http.ResponseWriter, err error) {
-	responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
+	response.SendResponse(w, http.StatusBadRequest, response.OperationError, err.Error(), nil)
 }

@@ -49,26 +49,9 @@ func TestGroupByWorkloadAnchor(t *testing.T) {
 	}
 }
 
-// DeriveGroups returns the grouped resources plus the ordered list of group names.
-func TestDeriveGroups(t *testing.T) {
-	withGroups, names := derivation.DeriveGroups(inputs())
-	if len(withGroups) == constants.DefaultInitValue || len(names) == constants.DefaultInitValue {
-		t.Fatalf("derive produced %d resources / %d names", len(withGroups), len(names))
-	}
-}
-
 // Empty input is a no-op, not a panic.
 func TestGroupByWorkloadAnchorEmpty(t *testing.T) {
 	if got := derivation.GroupByWorkloadAnchor(nil); got != nil {
 		t.Fatalf("nil input produced %d groups", len(got))
 	}
-}
-
-// The group name comes from the first recognized label key, else the raw name.
-func TestGroupNameFromLabels(t *testing.T) {
-	testutil.Equal(t, "no labels", derivation.FirstGroupNameFromLabels(nil), "")
-	labels := map[string]string{"app": billingGroup}
-	testutil.Equal(t, "legacy label", derivation.FirstGroupNameFromLabels(labels), billingGroup)
-	testutil.Equal(t, "fallback", derivation.GroupNameOrFallback(rawName, nil), rawName)
-	testutil.Equal(t, "label wins", derivation.GroupNameOrFallback(rawName, labels), billingGroup)
 }

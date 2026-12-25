@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { MotionGlobalConfig } from 'framer-motion';
 import { afterAll, afterEach, beforeAll } from 'vitest';
+import { resetAnalyzerProbe } from '../features/insights/hooks/useAnalyzerStatus';
 import { installBrowserStubs, resetLayoutWidth } from './browser';
 import { server } from './server';
 
@@ -17,6 +18,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   resetLayoutWidth();
+  resetAnalyzerProbe();
   localStorage.clear();
   sessionStorage.clear();
 });

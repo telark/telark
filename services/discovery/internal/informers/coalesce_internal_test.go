@@ -1,25 +1,32 @@
 package informers
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	applicationmodel "github.com/telark/telark/internal/data/resources/application"
-	restshared "github.com/telark/telark/internal/rest/clients/shared"
+	restshared "github.com/telark/telark/internal/api/clients/shared"
+	"github.com/telark/telark/internal/api/logger"
+	applicationmodel "github.com/telark/telark/internal/api/resources/application"
+	kinformers "github.com/telark/telark/internal/kcore/informers"
+	kcoreshared "github.com/telark/telark/internal/kcore/shared"
+	"github.com/telark/telark/internal/releases"
+	"github.com/telark/telark/internal/releases/recorder"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	applicationscore "github.com/telark/telark/services/discovery/internal/core/applications/core"
-	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/manifestdiff"
 	"github.com/telark/telark/services/discovery/internal/discovery/derivation"
 	"github.com/telark/telark/services/discovery/internal/discovery/listing"
@@ -27,7 +34,14 @@ import (
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"
 	"github.com/telark/telark/services/discovery/internal/tests/testutil"
 	"golang.org/x/time/rate"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/watch"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/dynamic/dynamicinformer"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/tools/cache"
 )
 
@@ -59,7 +73,6 @@ const (
 	testDeployKey           = "deploy/app"
 	testKeyName             = "name"
 	testKeyNamespace        = "namespace"
-	testRollbackID          = "rbk-1"
 	testDeletedVersion      = "10"
 	testRecreatedVersion    = "20"
 )
@@ -189,10 +202,7 @@ func TestResumeFlushesPastDeadlineBufferInsteadOfDropping(t *testing.T) {
 	buf := map[string]*unstructured.Unstructured{
 		testDeployKey: {Object: map[string]any{testKeyKind: testKindDeployment}},
 	}
-	raw, err := encodeCoalescePayload(buf, time.Now().Add(-time.Minute).Unix())
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := encodeCoalescePayload(buf, nil, time.Now().Add(-time.Minute).Unix())
 	key := coalesceRedisKey(testAppName)
 	if err := rdb.Set(context.Background(), key, raw, 0).Err(); err != nil {
 		t.Fatal(err)
@@ -496,12 +506,9 @@ func TestFlushWithoutBufferReadsTheRedisCopy(t *testing.T) {
 			m.cfg.RDB = rdb
 			m.coalesce = newCoalescer(testWindow, testMaxWait, testMaxEntries, rdb, nil, nil, nil)
 			if tc.persisted {
-				raw, err := encodeCoalescePayload(map[string]*unstructured.Unstructured{
+				raw := encodeCoalescePayload(map[string]*unstructured.Unstructured{
 					testDeployKey: testDeployment(testRev1, constants.DefaultAddValue),
-				}, time.Now().Unix())
-				if err != nil {
-					t.Fatal(err)
-				}
+				}, nil, time.Now().Unix())
 				if err := rdb.Set(t.Context(), coalesceRedisKey(testAppName), raw, constants.DefaultInitValue).Err(); err != nil {
 					t.Fatal(err)
 				}
@@ -813,39 +820,6 @@ func TestReconcileBoundsBackfillPerTick(t *testing.T) {
 	}
 }
 
-// The rollback's own writes are dropped; the restored objects are what the
-// history describes, so they are recorded as they stand and the next tick
-// sees no drift.
-// The rollback's own writes are no longer dropped: the flush carries the marker to
-// the diff, which records them as the rollback entry with the pre-rollback objects
-// as its snapshot; a marker the controller did not write (old "1") is ignored.
-func TestRollbackMarkerFlushRecordsRestoredState(t *testing.T) {
-	s0, s1 := testDeployment(testSeq0, constants.DefaultAddValue), testDeployment(testSeq1, constants.DefaultAddValue)
-	m, mr := testReconcileManager(t, s1)
-	m.coalesce = rejectFlush(t)
-	ctx := context.Background()
-	key := resourceKey(s1)
-	published := publishedApp()
-	m.rememberFlushedManifests(ctx, testAppName, published, []manifestdiff.ManifestPair{{Old: s1, New: s0}})
-	if err := mr.Set(constants.KeyPrefixRollbackApplying+testAppName, "1"); err != nil {
-		t.Fatal(err)
-	}
-	if m.rollbackMarker(ctx, testAppName) != nil {
-		t.Fatal("legacy marker decoded as a rollback")
-	}
-	raw, err := json.Marshal(diff.RollbackMarker{ID: testRollbackID, TriggeredBy: testAppName})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := mr.Set(constants.KeyPrefixRollbackApplying+testAppName, string(raw)); err != nil {
-		t.Fatal(err)
-	}
-	if got := m.rollbackMarker(ctx, testAppName); got == nil || got.ID != testRollbackID {
-		t.Fatalf("marker not decoded: %+v", got)
-	}
-	assertFlushReachesExporter(t, m, map[string]*unstructured.Unstructured{key: s0})
-}
-
 // A readiness move on a manifest the last flush already recorded is the health
 // change the update handler let through: it is flushed against the recorded
 // manifest (live) rather than dropped with the pre-patch object or diffed twice.
@@ -890,8 +864,8 @@ func TestStatusOnlyUpdateIsResyncArtifact(t *testing.T) {
 	}
 }
 
-// Generation 2 was flushed before post-images carried a generation stamp (or a
-// rollback cleared them): snapshot 2 holds r1, live is r2, and nothing says
+// Generation 2 was flushed before post-images carried a generation stamp:
+// snapshot 2 holds r1, live is r2, and nothing says
 // whether r2 is the change already published or one that went unobserved. The
 // tick must record live and publish nothing rather than re-publish r1 -> r2.
 func TestReconcileBaselinesLiveWhenNewestGenerationHasNoPostStamp(t *testing.T) {
@@ -950,7 +924,7 @@ func failedApp() *applicationmodel.Application {
 }
 
 // Each flush hands its buffer to before first, which may block it or end it as a no-inputs drop:
-// reaching that drop through the real flush waits on NATS.
+// reaching that drop through the real flush waits on the publisher.
 func newDropTestCoalescer(window time.Duration, before func(map[string]*unstructured.Unstructured) (noInputs bool)) *coalescer {
 	m := newTestManager(func(string) (*applicationmodel.Application, error) { return nil, restshared.ErrNotFound })
 	m.coalesce = newCoalescer(window, window, testMaxEntries, nil, nil, nil,
@@ -1112,27 +1086,6 @@ func TestNoInputsDropSurvivesTheWindowAndALeaderChange(t *testing.T) {
 				t.Fatalf("recreate flushed without the deleted pre-image: %v", pre)
 			}
 		})
-	}
-}
-
-// A force sync restarts from live state: the drop it clears must not reach a later flush.
-func TestForceSyncForgetsTheHeldDrop(t *testing.T) {
-	mr := miniredis.RunT(t)
-	flushed := make(chan map[string]*unstructured.Unstructured, constants.TwoValue)
-	c := newDropTestCoalescer(testWindow, func(buf map[string]*unstructured.Unstructured) bool {
-		flushed <- buf
-		return true
-	})
-	c.rdb = redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	c.schedule(testAppName, testDeployKey, testWorkload(testDeletedVersion))
-	awaitDropped(t, flushed)
-	waitFor(t, func() bool { return mr.Exists(heldRedisKey(testAppName)) })
-
-	c.clearBufferRedis(testAppName)
-	testutil.Equal(t, "drop gone from Redis", mr.Exists(heldRedisKey(testAppName)), false)
-	c.schedule(testAppName, testDeployKey, nil)
-	if pre := awaitDropped(t, flushed)[testDeployKey]; pre != nil {
-		t.Fatalf("cleared drop still flushed: %v", pre)
 	}
 }
 
@@ -1376,5 +1329,952 @@ func TestAppNamespaces(t *testing.T) {
 			got := listing.AppNamespaces(context.Background(), tc.app, tc.known)
 			testutil.Equal(t, "namespaces", slices.Equal(got, tc.want), true)
 		})
+	}
+}
+
+const (
+	benchLeaderKey, benchLeaderID      = "bench:leader", "me"
+	benchBufferSmall, benchBufferLarge = 20, 100
+	benchChangedName                   = "changed"
+)
+
+// The production leader check: one Valkey GET per call.
+func benchLeader(tb testing.TB) (*redis.Client, func(context.Context) bool) {
+	tb.Helper()
+	mr := miniredis.RunT(tb)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	if err := mr.Set(benchLeaderKey, benchLeaderID); err != nil {
+		tb.Fatal(err)
+	}
+	return rdb, func(ctx context.Context) bool {
+		held, err := rdb.Get(ctx, benchLeaderKey).Result()
+		return err == nil && held == benchLeaderID
+	}
+}
+
+func benchDeployment(i int) *unstructured.Unstructured {
+	u := testDeployment(strconv.Itoa(i), int64(i))
+	u.SetName("web-" + strconv.Itoa(i))
+	return u
+}
+
+// A rollout repeats events on objects the window already buffered.
+func BenchmarkScheduleBufferedKey(b *testing.B) {
+	for _, size := range []int{constants.DefaultAddValue, benchBufferSmall, benchBufferLarge} {
+		b.Run("buffered-"+strconv.Itoa(size), func(b *testing.B) {
+			rdb, leader := benchLeader(b)
+			c := newCoalescer(time.Hour, time.Hour, testMaxEntries*size, rdb, nil, leader,
+				func(string, map[string]*unstructured.Unstructured) error { return nil })
+			b.Cleanup(c.stopAllTimers)
+			objs := make([]*unstructured.Unstructured, size)
+			for i := range objs {
+				objs[i] = benchDeployment(i)
+				c.schedule(testAppName, resourceKey(objs[i]), objs[i])
+			}
+			for b.Loop() {
+				c.schedule(testAppName, resourceKey(objs[0]), objs[0])
+			}
+		})
+	}
+}
+
+// A rollout's new pods land in a window that already buffers size objects.
+func BenchmarkScheduleNewKey(b *testing.B) {
+	for _, size := range []int{benchBufferSmall, benchBufferLarge} {
+		b.Run("buffered-"+strconv.Itoa(size), func(b *testing.B) {
+			rdb, leader := benchLeader(b)
+			c := newCoalescer(time.Hour, time.Hour, testMaxEntries*size, rdb, nil, leader,
+				func(string, map[string]*unstructured.Unstructured) error { return nil })
+			b.Cleanup(c.stopAllTimers)
+			for i := range size {
+				obj := benchDeployment(i)
+				c.schedule(testAppName, resourceKey(obj), obj)
+			}
+			added := benchDeployment(size)
+			key := resourceKey(added)
+			for b.Loop() {
+				c.schedule(testAppName, key, added)
+				c.mu.Lock()
+				delete(c.buf[testAppName], key)
+				c.mu.Unlock()
+			}
+		})
+	}
+}
+
+// Loggers keep the stdout they were created with: swap it before the first log line.
+func silenceStdout(b *testing.B) {
+	b.Helper()
+	devnull, err := os.Create(os.DevNull)
+	if err != nil {
+		b.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = devnull
+	b.Cleanup(func() { os.Stdout = stdout })
+}
+
+func BenchmarkOnUpdate(b *testing.B) {
+	silenceStdout(b)
+	useCluster(b, benchObjects(idxBenchSmall)...)
+	informerMu.Lock()
+	infs := globalM.informers
+	informerMu.Unlock()
+	rdb, leader := benchLeader(b)
+	m := newTestManager(nil)
+	m.informers = infs
+	m.cfg.RDB, m.cfg.LeaderFn = rdb, leader
+	m.coalesce = newCoalescer(time.Hour, time.Hour, testMaxEntries, rdb, nil, leader,
+		func(string, map[string]*unstructured.Unstructured) error { return nil })
+	b.Cleanup(m.coalesce.stopAllTimers)
+	oldObj := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	changed := oldObj.DeepCopy()
+	changed.SetAnnotations(map[string]string{"bench": "changed"})
+	for _, tc := range []struct {
+		name   string
+		newObj *unstructured.Unstructured
+	}{{"status-only", oldObj.DeepCopy()}, {"changed", changed}} {
+		b.Run(tc.name, func(b *testing.B) {
+			for b.Loop() {
+				m.onUpdate(oldObj, tc.newObj)
+			}
+		})
+	}
+}
+
+// A repeat event leaves the stored buffer alone; a new key or an inherited drop rewrites it.
+func TestScheduleRewritesRedisOnlyOnChange(t *testing.T) {
+	rdb, leader := benchLeader(t)
+	c := newCoalescer(time.Hour, time.Hour, testMaxEntries, rdb, nil, leader,
+		func(string, map[string]*unstructured.Unstructured) error { return nil })
+	t.Cleanup(c.stopAllTimers)
+	ctx := t.Context()
+	key := coalesceRedisKey(testAppName)
+	first, second, third := benchDeployment(constants.DefaultAddValue), benchDeployment(constants.TwoValue), benchDeployment(constants.ThreeValue)
+	stored := func() int64 { return rdb.Exists(ctx, key).Val() }
+	for _, step := range []struct {
+		name  string
+		hold  bool
+		obj   *unstructured.Unstructured
+		wants int64
+	}{
+		{"new key", false, first, constants.DefaultAddValue},
+		{"repeat", false, first, constants.DefaultInitValue},
+		{"held drop", true, first, constants.DefaultAddValue},
+		{"another key", false, third, constants.DefaultAddValue},
+	} {
+		rdb.Del(ctx, key)
+		if step.hold {
+			c.mu.Lock()
+			c.held[testAppName] = map[string]*unstructured.Unstructured{resourceKey(second): second}
+			c.mu.Unlock()
+		}
+		c.schedule(testAppName, resourceKey(step.obj), step.obj)
+		if got := stored(); got != step.wants {
+			t.Fatalf("%s: stored = %d, want %d", step.name, got, step.wants)
+		}
+	}
+}
+
+// A status write is dropped before the Valkey leader check.
+func TestOnUpdateFiltersBeforeLeaderCheck(t *testing.T) {
+	var checks atomic.Int32
+	m := newTestManager(nil)
+	m.cfg.LeaderFn = func(context.Context) bool { checks.Add(constants.DefaultAddValue); return false }
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	obj := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	m.onUpdate(obj, obj.DeepCopy())
+	if checks.Load() != constants.DefaultInitValue {
+		t.Fatalf("leader checked %d times for a status write", checks.Load())
+	}
+	changed := obj.DeepCopy()
+	changed.SetAnnotations(map[string]string{"k": "v"})
+	m.onUpdate(obj, changed)
+	if checks.Load() != constants.DefaultAddValue {
+		t.Fatalf("leader checked %d times for a change, want 1", checks.Load())
+	}
+}
+
+// Excluded kinds, excluded namespaces and replayed ADDs are dropped before the Valkey leader check.
+func TestOnAddOnDeleteFilterBeforeLeaderCheck(t *testing.T) {
+	var checks atomic.Int32
+	m := newTestManager(nil)
+	m.cfg.LeaderFn = func(context.Context) bool { checks.Add(constants.DefaultAddValue); return false }
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	replayed := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	replayed.SetManagedFields([]metav1.ManagedFieldsEntry{{Time: &metav1.Time{Time: time.Now().Add(-time.Hour)}}})
+	dropped := []*unstructured.Unstructured{
+		idxObject(constants.InformerExcludedKinds[constants.DefaultInitValue], idxNeighborNS, idxNeighborApp, idxNeighborApp),
+		idxObject(testKindDeployment, idxExcludedNS, idxNeighborApp, idxNeighborApp),
+	}
+	for _, obj := range dropped {
+		m.onAdd(obj)
+		m.onDelete(cache.DeletedFinalStateUnknown{Obj: obj})
+	}
+	m.onAdd(replayed)
+	if checks.Load() != constants.DefaultInitValue {
+		t.Fatalf("leader checked %d times for filtered events", checks.Load())
+	}
+	m.onAdd(idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp))
+	m.onDelete(replayed)
+	if checks.Load() != constants.TwoValue {
+		t.Fatalf("leader checked %d times for a fresh add and a delete, want 2", checks.Load())
+	}
+}
+
+// A workload of an app not yet discovered prewarms its namespace at once, so the
+// app exists before its next change instead of folding that change into its baseline.
+func TestOnAddPrewarmsNamespaceOfUnknownApp(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	obj := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	m := newManager(Config{})
+	m.appNames = map[string]struct{}{idxApp: {}}
+	m.groups = map[string]map[string]string{idxNeighborNS: {resourceKey(obj): idxNeighborApp}}
+	prewarmed := make(chan string, constants.DefaultAddValue)
+	m.cfg.RunPrewarmNS = func(_ context.Context, _ *redis.Client, ns string) error {
+		prewarmed <- ns
+		return nil
+	}
+	m.onAdd(obj)
+	select {
+	case ns := <-prewarmed:
+		if ns != idxNeighborNS {
+			t.Fatalf("prewarmed %q, want %q", ns, idxNeighborNS)
+		}
+	case <-time.After(constants.InformerPrewarmDebounce + 3*time.Second):
+		t.Fatal("a fresh workload of an unknown app never prewarmed its namespace")
+	}
+	if m.coalesce.pending(idxNeighborApp) {
+		t.Fatal("an unknown app's add was buffered for a flush that has no stored app")
+	}
+}
+
+func awaitPrewarm(t *testing.T, started <-chan string, why string) {
+	t.Helper()
+	select {
+	case <-started:
+	case <-time.After(constants.InformerPrewarmDebounce + 3*time.Second):
+		t.Fatal(why)
+	}
+}
+
+// A prewarm slower than the debounce never overlaps the next one: adds during it
+// queue a single rerun, and the prewarmed app counts as known right after.
+func TestPrewarmNSRunsOnePerNamespaceAndLearnsTheApp(t *testing.T) {
+	m := newManager(Config{})
+	m.appNames = map[string]struct{}{idxApp: {}}
+	started := make(chan string, constants.TwoValue)
+	release := make(chan struct{})
+	var running, overlaps atomic.Int32
+	m.cfg.RunPrewarmNS = func(_ context.Context, _ *redis.Client, ns string) error {
+		if running.Add(constants.DefaultAddValue) > constants.DefaultAddValue {
+			overlaps.Add(constants.DefaultAddValue)
+		}
+		defer running.Add(-constants.DefaultAddValue)
+		started <- ns
+		<-release
+		return nil
+	}
+	m.runPrewarmNS(idxNeighborNS, idxNeighborApp)
+	awaitPrewarm(t, started, "the first prewarm never started")
+	for range constants.TwoValue {
+		m.runPrewarmNS(idxNeighborNS, idxNeighborApp)
+	}
+	time.Sleep(constants.InformerPrewarmDebounce + time.Second)
+	if n := len(started); n != constants.DefaultInitValue || overlaps.Load() != constants.DefaultInitValue {
+		t.Fatalf("%d prewarms started while one was running, want none", n)
+	}
+	close(release)
+	awaitPrewarm(t, started, "events during a prewarm queued no rerun")
+	time.Sleep(constants.InformerPrewarmDebounce + time.Second)
+	if n := len(started); n != constants.DefaultInitValue {
+		t.Fatalf("%d extra prewarms after the rerun, want none", n)
+	}
+	if !m.isKnownAppName(idxNeighborApp) {
+		t.Fatal("a prewarmed app is still unknown, so its next add prewarms again")
+	}
+}
+
+// Events closer together than the debounce still prewarm within the max wait.
+func TestPrewarmNSFiresWithinMaxWaitUnderChurn(t *testing.T) {
+	m := newManager(Config{})
+	prewarmed := make(chan string, constants.TwoValue)
+	m.cfg.RunPrewarmNS = func(_ context.Context, _ *redis.Client, ns string) error {
+		prewarmed <- ns
+		return nil
+	}
+	churn := time.NewTicker(constants.InformerPrewarmDebounce / 4)
+	defer churn.Stop()
+	deadline := time.After(constants.InformerPrewarmMaxWait + time.Second)
+	m.runPrewarmNS(idxNeighborNS, constants.EmptyString)
+	for {
+		select {
+		case <-prewarmed:
+			return
+		case <-churn.C:
+			m.runPrewarmNS(idxNeighborNS, constants.EmptyString)
+		case <-deadline:
+			t.Fatal("churn faster than the debounce postponed the prewarm past the max wait")
+		}
+	}
+}
+
+// One informer per namespace, indexed like the factory's, as in production.
+func perNamespaceManager(tb testing.TB, namespaces, perNS int, indexers cache.Indexers) *Manager {
+	tb.Helper()
+	m := newTestManager(nil)
+	m.informers = make(map[string]cache.SharedIndexInformer, namespaces)
+	for n := range namespaces {
+		ns := idxNeighborNS + strconv.Itoa(n)
+		inf := cache.NewSharedIndexInformer(&cache.ListWatch{}, &unstructured.Unstructured{}, constants.DefaultInitValue, indexers)
+		for i := range perNS {
+			name := idxNeighborApp + strconv.Itoa(i)
+			if err := inf.GetIndexer().Add(idxObject(testKindDeployment, ns, name, name)); err != nil {
+				tb.Fatal(err)
+			}
+		}
+		m.informers[ns] = inf
+	}
+	return m
+}
+
+func namespaceIndexers() cache.Indexers {
+	idx := appIndexers()
+	idx[cache.NamespaceIndex] = cache.MetaNamespaceIndexFunc
+	return idx
+}
+
+func TestListRefsReadsOnlyRequestedNamespaces(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	ctx := t.Context()
+	want := idxNeighborNS + strconv.Itoa(constants.DefaultAddValue)
+	nsSet := map[string]struct{}{want: {}, idxExcludedNS: {}}
+	for _, tc := range []struct {
+		name     string
+		indexers cache.Indexers
+	}{{"namespace index", namespaceIndexers()}, {"full list", appIndexers()}} {
+		m := perNamespaceManager(t, constants.ThreeValue, constants.TwoValue, tc.indexers)
+		excludedInf := cache.NewSharedIndexInformer(&cache.ListWatch{}, &unstructured.Unstructured{}, constants.DefaultInitValue, tc.indexers)
+		if err := excludedInf.GetIndexer().Add(idxObject(testKindDeployment, idxExcludedNS, idxHiddenApp, idxHiddenApp)); err != nil {
+			t.Fatal(err)
+		}
+		m.informers[idxExcludedNS] = excludedInf
+		refs, ok := m.listRefsInNamespaces(ctx, nsSet)
+		if !ok || len(refs) != constants.TwoValue {
+			t.Fatalf("%s: got %d refs (ok=%v), want the 2 of %s", tc.name, len(refs), ok, want)
+		}
+		for _, r := range refs {
+			if r.Namespace != want {
+				t.Fatalf("%s: ref from %s leaked", tc.name, r.Namespace)
+			}
+		}
+	}
+}
+
+func BenchmarkAppGroupFromCache(b *testing.B) {
+	testutil.ExcludedNamespaces(b, idxExcludedNS)
+	ctx := context.Background()
+	for _, namespaces := range []int{idxBenchSmall, idxBenchSmall * benchBufferSmall} {
+		m := perNamespaceManager(b, namespaces, benchBufferSmall, namespaceIndexers())
+		obj := idxObject(testKindDeployment, idxNeighborNS+"0", idxNeighborApp+"0", idxNeighborApp+"0")
+		b.Run("namespaces-"+strconv.Itoa(namespaces), func(b *testing.B) {
+			for b.Loop() {
+				m.appGroupFromCache(ctx, obj)
+			}
+		})
+		b.Run("changed-namespaces-"+strconv.Itoa(namespaces), func(b *testing.B) {
+			for b.Loop() {
+				m.forgetGroups(obj.GetNamespace())
+				m.appGroupFromCache(ctx, obj)
+			}
+		})
+	}
+}
+
+// Every informer update pays it, status writes included.
+func BenchmarkGroupingMoved(b *testing.B) {
+	oldObj := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	newObj := withStatus(oldObj, constants.InformerHealthStatusFields[constants.DefaultInitValue], constants.TwoValue)
+	for b.Loop() {
+		groupingMoved(oldObj, newObj)
+	}
+}
+
+// The cache keeps an entry's JSON only while the buffer holds the same object.
+func TestEncodeCoalescePayloadReusesOnlyCurrentEntries(t *testing.T) {
+	first, second := benchDeployment(constants.DefaultAddValue), benchDeployment(constants.TwoValue)
+	encoded := map[string]encodedEntry{}
+	decode := func(buf map[string]*unstructured.Unstructured) map[string]*unstructured.Unstructured {
+		t.Helper()
+		got, deadline, err := decodeCoalescePayload(string(encodeCoalescePayload(buf, encoded, int64(constants.ThreeValue))))
+		if err != nil || deadline != int64(constants.ThreeValue) {
+			t.Fatalf("decode: %v, deadline %d", err, deadline)
+		}
+		return got
+	}
+	decode(map[string]*unstructured.Unstructured{testRev1: first, testRev2: second})
+	stale := encoded[testRev1].raw
+
+	changed := first.DeepCopy()
+	changed.SetName(benchChangedName)
+	got := decode(map[string]*unstructured.Unstructured{
+		testRev1:      changed,
+		testDeployKey: nil,
+		testKeyKind:   {Object: map[string]any{testKeyKind: func() { /* json.Marshal refuses a func */ }}},
+	})
+	if len(got) != constants.DefaultAddValue || got[testRev1].GetName() != benchChangedName {
+		t.Fatalf("payload = %v, want only the changed object", got)
+	}
+	if len(encoded) != constants.DefaultAddValue || string(encoded[testRev1].raw) == string(stale) {
+		t.Fatalf("encoded kept %d entries, stale = %v", len(encoded), string(encoded[testRev1].raw) == string(stale))
+	}
+	if got := decode(nil); len(got) != constants.DefaultInitValue || len(encoded) != constants.DefaultInitValue {
+		t.Fatalf("empty buffer: payload %v, encoded %d", got, len(encoded))
+	}
+}
+
+// A namespace's grouping is reused until a change there drops it; a deleted object's
+// grouping and one listed before a change are never stored.
+func TestAppGroupFromCacheKeepsGroupingUntilNamespaceChanges(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	ctx := t.Context()
+	m := perNamespaceManager(t, constants.DefaultAddValue, constants.DefaultAddValue, namespaceIndexers())
+	ns, name := idxNeighborNS+"0", idxNeighborApp+"0"
+	idx := m.informers[ns].GetIndexer()
+	first := m.appGroupFromCache(ctx, idxObject(testKindDeployment, ns, name, name))
+	relabeled := idxObject(testKindDeployment, ns, name, benchChangedName)
+	if err := idx.Update(relabeled); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.appGroupFromCache(ctx, relabeled); first == constants.EmptyString || got != first {
+		t.Fatalf("before any event = %q, want the cached %q", got, first)
+	}
+	m.forgetGroupsOf(cache.DeletedFinalStateUnknown{Obj: relabeled})
+	if got := m.appGroupFromCache(ctx, relabeled); got == first {
+		t.Fatalf("after the event = %q, want a regrouping", got)
+	}
+	if err := idx.Delete(relabeled); err != nil {
+		t.Fatal(err)
+	}
+	m.forgetGroupsOf(relabeled)
+	m.appGroupFromCache(ctx, relabeled)
+	m.storeGroups(ns, m.groupsGen-constants.DefaultAddValue, map[string]string{})
+	m.forgetGroupsOf(ns)
+	if _, stored := m.groups[ns]; stored {
+		t.Fatal("stored the grouping of a deleted object or of a stale generation")
+	}
+}
+
+// Every event an informer delivers, synced or not, drops its namespace's grouping, as does removing its informers.
+func TestInformerEventsDropTheirNamespaceGrouping(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	gvr := schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
+	client := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{gvr: testKindDeployment + "List"})
+	factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(client, constants.DefaultInitValue, idxNeighborNS, nil)
+	m := newTestManager(nil)
+	m.informers = make(map[string]cache.SharedIndexInformer)
+	m.cfg.LeaderFn = func(context.Context) bool { return false }
+	m.attachInformer(factory, idxNeighborNS, gvr)
+	factory.Start(t.Context().Done())
+	factory.WaitForCacheSync(t.Context().Done())
+	deployments := client.Resource(gvr).Namespace(idxNeighborNS)
+	obj := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	for _, step := range []struct {
+		name string
+		run  func() error
+	}{
+		{"add", func() error { _, err := deployments.Create(t.Context(), obj, metav1.CreateOptions{}); return err }},
+		{"relabel", func() error {
+			relabeled := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, benchChangedName)
+			_, err := deployments.Update(t.Context(), relabeled, metav1.UpdateOptions{})
+			return err
+		}},
+		{"delete", func() error { return deployments.Delete(t.Context(), idxNeighborApp, metav1.DeleteOptions{}) }},
+		{"informers removed", func() error { m.removeInformersForNamespace(idxNeighborNS); return nil }},
+	} {
+		m.storeGroups(idxNeighborNS, m.groupsGen, map[string]string{})
+		if err := step.run(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		for deadline := time.Now().Add(testBackoffDeadline); ; time.Sleep(time.Millisecond) {
+			m.groupsMu.Lock()
+			_, stored := m.groups[idxNeighborNS]
+			m.groupsMu.Unlock()
+			if !stored {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s left the grouping cached", step.name)
+			}
+		}
+	}
+}
+
+func TestGroupingMoved(t *testing.T) {
+	base := idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	status := withStatus(base, constants.InformerHealthStatusFields[constants.DefaultInitValue], constants.TwoValue)
+	owned := base.DeepCopy()
+	owned.SetOwnerReferences([]metav1.OwnerReference{{Kind: testKindDeployment, Name: idxApp}})
+	for _, tc := range []struct {
+		name     string
+		old, new any
+		want     bool
+	}{
+		{"status write", base, status, false},
+		{"relabeled", base, idxObject(testKindDeployment, idxNeighborNS, idxNeighborApp, benchChangedName), true},
+		{"new owner", base, owned, true},
+		{"not an object", base, idxNeighborNS, true},
+	} {
+		if got := groupingMoved(tc.old, tc.new); got != tc.want {
+			t.Errorf("%s: moved = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+type recordBox struct {
+	mu      sync.Mutex
+	entries []string
+	stuck   bool
+}
+
+func (b *recordBox) Send(ctx context.Context, entries []string) error {
+	if b.stuck {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.entries = append(b.entries, entries...)
+	return nil
+}
+
+func (*recordBox) Epoch(context.Context) (string, error) { return "", context.Canceled }
+
+func (b *recordBox) take(t *testing.T) []releases.Record {
+	t.Helper()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]releases.Record, constants.DefaultInitValue, len(b.entries))
+	for _, entry := range b.entries {
+		rec, err := releases.Decode(recSigningKey, entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, rec)
+	}
+	b.entries = nil
+	return out
+}
+
+const recSigningKey, recReplica, recNoDir = "signing-key", "replica", "/nonexistent"
+
+const (
+	recBadKey  = "plain-text"
+	recSides   = 3
+	recKeyMode = 0o600
+	recDirMode = 0o700
+)
+
+func recordingManager(ctx context.Context, to *recordBox) (*Manager, dynamic.Interface) {
+	m := newTestManager(nil)
+	m.informers = make(map[string]cache.SharedIndexInformer)
+	m.nsCancels = make(map[string]context.CancelFunc)
+	m.cfg.LeaderFn = func(context.Context) bool { return false }
+	lists := make(map[schema.GroupVersionResource]string)
+	for _, gvr := range kcoreshared.AppGVRs() {
+		m.watchGVRs = append(m.watchGVRs, gvr)
+		lists[gvr] = kcoreshared.ResourceKind(gvr.Resource) + "List"
+	}
+	if to != nil {
+		m.cfg.Releases = &Recording{Replica: recReplica, SigningKey: recSigningKey, HashKeyDir: recNoDir, ValueKeyDir: recNoDir, To: to}
+	}
+	m.startRecorder(ctx)
+	return m, dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists)
+}
+
+func recObject(gvr schema.GroupVersionResource, version string) *unstructured.Unstructured {
+	u := idxObject(kcoreshared.ResourceKind(gvr.Resource), idxNeighborNS, idxNeighborApp, idxNeighborApp)
+	u.SetAPIVersion(gvr.GroupVersion().String())
+	u.SetResourceVersion(version)
+	return u
+}
+
+func recExpectWrites(ctx context.Context, t *testing.T, m *Manager, client dynamic.Interface, to *recordBox, scope *releases.Scope) {
+	t.Helper()
+	for _, gvr := range m.watchGVRs {
+		objects := client.Resource(gvr).Namespace(idxNeighborNS)
+		if _, err := objects.Create(ctx, recObject(gvr, "2"), metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		got := to.take(t)
+		if len(got) != constants.DefaultAddValue {
+			t.Fatalf("%s: recorded %+v, want one write", gvr.Resource, got)
+		}
+		rec := got[constants.DefaultInitValue]
+		if rec.Write == nil || !slices.Equal(rec.Write.Apps, []string{idxNeighborApp}) {
+			t.Fatalf("recorded %+v, want a write of %s", rec, idxNeighborApp)
+		}
+		if name := (schema.GroupResource{Group: rec.Group, Resource: rec.Resource}).String(); !slices.Contains(scope.Resources, name) {
+			t.Errorf("%s is recorded, but the scope is %v", name, scope.Resources)
+		}
+	}
+}
+
+func recExpectClosed(ctx context.Context, t *testing.T, m *Manager, client dynamic.Interface, to *recordBox) {
+	t.Helper()
+	m.watchNamespaces(ctx, client, constants.DefaultInitValue, map[string]time.Time{})
+	synctest.Wait()
+	closed := to.take(t)
+	for _, rec := range closed {
+		if rec.Kind != releases.KindClose {
+			t.Errorf("recorded %s after the namespace went", rec.Kind)
+		}
+	}
+	if len(closed) != len(m.watchGVRs) {
+		t.Errorf("%d streams closed, want %d", len(closed), len(m.watchGVRs))
+	}
+}
+
+// Every kind discovery watches is recorded under a name the scope lists, as the exporter compares them. A namespace that
+// goes closes its streams, and the bubble fails on a goroutine that outlives the end.
+func TestInformersAreRecorded(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		to := &recordBox{}
+		m, client := recordingManager(ctx, to)
+		created := time.Now().Add(time.Second)
+		m.watchNamespaces(ctx, client, constants.DefaultInitValue, map[string]time.Time{idxNeighborNS: created})
+		synctest.Wait()
+		recs := to.take(t)
+		scope := recs[0].Scope
+		if scope == nil || !slices.Contains(scope.Resources, "deployments.apps") || !slices.Contains(scope.Excluded, idxExcludedNS) {
+			t.Fatalf("first record %+v, want the scope", recs[0])
+		}
+		if len(recs) != 1+len(m.watchGVRs) || len(scope.Resources) != len(m.watchGVRs) {
+			t.Fatalf("%d records and %d kinds in scope, want a list of each of %d kinds", len(recs), len(scope.Resources), len(m.watchGVRs))
+		}
+		for _, rec := range recs[1:] {
+			if rec.Reason != releases.OpenNamespace || !rec.Since.Equal(created) {
+				t.Errorf("%s opened as %q since %s", rec.Resource, rec.Reason, rec.Since)
+			}
+		}
+		recExpectWrites(ctx, t, m, client, to, scope)
+		recExpectClosed(ctx, t, m, client, to)
+		cancel()
+	})
+}
+
+// With a send that never returns, and with releases off, the informers hold what the cluster holds.
+func TestInformersDoNotDependOnTheRecorder(t *testing.T) {
+	testutil.ExcludedNamespaces(t, idxExcludedNS)
+	for name, to := range map[string]*recordBox{"stuck": {stuck: true}, "off": nil} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				m, client := recordingManager(ctx, to)
+				if (m.recorder == nil) != (to == nil) {
+					t.Fatalf("recorder %v", m.recorder)
+				}
+				m.watchNamespaces(ctx, client, constants.DefaultInitValue, map[string]time.Time{idxNeighborNS: {}})
+				synctest.Wait()
+				gvr := m.watchGVRs[constants.DefaultInitValue]
+				objects := client.Resource(gvr).Namespace(idxNeighborNS)
+				if _, err := objects.Create(ctx, recObject(gvr, "1"), metav1.CreateOptions{}); err != nil {
+					t.Fatal(err)
+				}
+				for i := range 500 {
+					if _, err := objects.Update(ctx, recObject(gvr, strconv.Itoa(i+2)), metav1.UpdateOptions{}); err != nil {
+						t.Fatal(err)
+					}
+					synctest.Wait()
+				}
+				obj, ok, _ := m.informers[informerIndexKey(idxNeighborNS, gvr)].GetStore().GetByKey(idxNeighborNS + "/" + idxNeighborApp)
+				if held, isObject := obj.(*unstructured.Unstructured); !ok || !isObject || held.GetResourceVersion() != "501" {
+					t.Errorf("the informer holds %v", obj)
+				}
+				cancel()
+			})
+		})
+	}
+}
+
+func TestRecordedAppsSeeAnObjectBeforeTheHandlersDo(t *testing.T) {
+	useCluster(t)
+	m := Global()
+	known, fresh := skewObjects(idxOtherNS)[constants.DefaultInitValue], idxObject(testKindDeployment, idxOtherNS, idxThirdApp, idxThirdApp)
+	for _, tc := range []struct {
+		obj  *unstructured.Unstructured
+		want []string
+	}{{known, []string{idxApp}}, {fresh, []string{idxThirdApp}}, {&unstructured.Unstructured{}, nil}} {
+		if got := m.recordedApps(t.Context(), tc.obj); !slices.Equal(got, tc.want) {
+			t.Errorf("%s is in %v, want %v", tc.obj.GetName(), got, tc.want)
+		}
+	}
+}
+
+func TestNewRecordingNeedsTheSigningKey(t *testing.T) {
+	hiding := &releases.Hiding{}
+	t.Setenv("TELARK_EVENTS_SIGNING_KEY", "")
+	const want = "[releases] nothing is recorded: TELARK_EVENTS_SIGNING_KEY is not set"
+	if got, err := NewRecording(nil, recReplica, hiding, true); got != nil || err == nil || err.Error() != want {
+		t.Errorf("got %+v, %v, want %q", got, err, want)
+	}
+	t.Setenv("TELARK_EVENTS_SIGNING_KEY", recSigningKey)
+	for _, store := range []bool{true, false} {
+		got, err := NewRecording(nil, recReplica, hiding, store)
+		if err != nil || got.SigningKey != recSigningKey || got.Replica != recReplica || got.ValuesOff == store || got.Hiding != hiding ||
+			got.HashKeyDir != "/etc/telark/release-keys/fingerprint" || got.ValueKeyDir != "/etc/telark/release-keys/value" {
+			t.Errorf("got %+v, %v", got, err)
+		}
+	}
+}
+
+func recWriteKey(t *testing.T, dir, name, text string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(text), recKeyMode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRecordingKeys(t *testing.T) {
+	hash, value := releases.NewKey(), releases.NewKey()
+	for name, tc := range map[string]struct {
+		hash, value, previous string
+		badDir                string
+		want                  error
+		inValue, hasHash      bool
+	}{
+		"nothing yet":           {want: releases.ErrNoKey},
+		"only the hashing key":  {hash: hash, want: releases.ErrNoKey, inValue: true, hasHash: true},
+		"only the value key":    {value: value, want: releases.ErrNoKey},
+		"a wrong hashing key":   {hash: recBadKey, value: value, want: releases.ErrKeyFormat},
+		"a wrong value key":     {hash: hash, value: recBadKey, want: releases.ErrKeyFormat, inValue: true, hasHash: true},
+		"a wrong old value key": {hash: hash, value: value, previous: recBadKey, want: releases.ErrKeyFormat, inValue: true, hasHash: true},
+		"one key for both":      {hash: hash, value: hash, want: releases.ErrKeyShared, inValue: true, hasHash: true},
+		"both":                  {hash: hash + "\n", value: value + "\n", hasHash: true},
+	} {
+		rec := &Recording{SigningKey: recSigningKey, HashKeyDir: t.TempDir(), ValueKeyDir: t.TempDir()}
+		for _, f := range []struct{ dir, file, text string }{
+			{rec.HashKeyDir, releases.KeyFileCurrent, tc.hash}, {rec.ValueKeyDir, releases.KeyFileCurrent, tc.value},
+			{rec.ValueKeyDir, releases.KeyFilePrevious, tc.previous},
+		} {
+			if f.text != "" {
+				recWriteKey(t, f.dir, f.file, f.text)
+			}
+		}
+		got, hashErr, valueErr := rec.next(&keySet{})
+		err := cmp.Or(hashErr, valueErr)
+		if (got.hash != nil) != tc.hasHash || (got.values != nil) != (tc.want == nil) || !errors.Is(err, tc.want) {
+			t.Errorf("%s: got a hashing key %v, a value key %v, %v", name, got.hash != nil, got.values != nil, err)
+		}
+		dir := rec.HashKeyDir
+		if tc.inValue {
+			dir = rec.ValueKeyDir
+		}
+		if tc.want != nil && err.Error() != "[releases] changes are recorded without their values, "+dir+": "+tc.want.Error() {
+			t.Errorf("%s: told %v", name, err)
+		}
+	}
+}
+
+func TestRecordingKeysThatCannotBeRead(t *testing.T) {
+	for _, inValue := range []bool{false, true} {
+		rec := &Recording{SigningKey: recSigningKey, HashKeyDir: t.TempDir(), ValueKeyDir: t.TempDir()}
+		dir := rec.HashKeyDir
+		if inValue {
+			recWriteKey(t, dir, releases.KeyFileCurrent, releases.NewKey())
+			dir = rec.ValueKeyDir
+		}
+		if err := os.Mkdir(filepath.Join(dir, releases.KeyFileCurrent), recDirMode); err != nil {
+			t.Fatal(err)
+		}
+		got, hashErr, valueErr := rec.next(&keySet{})
+		err := cmp.Or(hashErr, valueErr)
+		if (got.hash != nil) != inValue || got.values != nil || err == nil || !strings.Contains(err.Error(), dir) {
+			t.Errorf("value key %v: got %v, %v, %v", inValue, got.hash != nil, got.values != nil, err)
+		}
+	}
+}
+
+// recKeys is a running discovery with both keys, one config map listed, and the two directories it looks at.
+type recKeys struct {
+	t       *testing.T
+	m       *Manager
+	to      *recordBox
+	version int
+}
+
+var recMaps = kinformers.Stream{Resource: schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}, Namespace: idxNeighborNS}
+
+func newRecKeys(t *testing.T, hash, value string) *recKeys {
+	t.Helper()
+	r := &recKeys{t: t, m: newTestManager(nil), to: &recordBox{}}
+	r.m.nsCreated = map[string]time.Time{}
+	r.m.cfg.Releases = &Recording{SigningKey: recSigningKey, HashKeyDir: t.TempDir(), ValueKeyDir: t.TempDir(), To: r.to}
+	r.put(hash, value, "")
+	r.m.startRecorder(t.Context())
+	r.m.recorder.Scope(releases.Scope{Resources: []string{"configmaps"}}, time.Now())
+	r.m.recorder.Listed(recMaps, []*unstructured.Unstructured{r.object()}, strconv.Itoa(r.version), time.Now())
+	r.sent()
+	return r
+}
+
+func (r *recKeys) put(hash, value, previous string) {
+	r.t.Helper()
+	recWriteKey(r.t, r.m.cfg.Releases.HashKeyDir, releases.KeyFileCurrent, hash)
+	recWriteKey(r.t, r.m.cfg.Releases.ValueKeyDir, releases.KeyFileCurrent, value)
+	recWriteKey(r.t, r.m.cfg.Releases.ValueKeyDir, releases.KeyFilePrevious, previous)
+}
+
+func (r *recKeys) object() *unstructured.Unstructured {
+	version := strconv.Itoa(r.version)
+	u := &unstructured.Unstructured{Object: map[string]any{
+		testKeyAPIVersion: recMaps.Resource.Version, testKeyKind: "ConfigMap", "data": map[string]any{"mode": "text " + version, "same": "text"},
+	}}
+	u.SetName(idxNeighborApp)
+	u.SetNamespace(idxNeighborNS)
+	u.SetUID("uid")
+	u.SetResourceVersion(version)
+	return u
+}
+
+func (r *recKeys) sent() []releases.Record {
+	r.t.Helper()
+	synctest.Wait()
+	return r.to.take(r.t)
+}
+
+// expect lets discovery look again, records one more write of the one field and checks which keys made it.
+func (r *recKeys) expect(step, hash, value string) {
+	r.t.Helper()
+	time.Sleep(constants.ReleaseKeysInterval)
+	synctest.Wait()
+	r.version++
+	r.m.recorder.Event(recMaps, watch.Modified, r.object(), time.Now())
+	recs := r.sent()
+	recCheckKeys(r.t, step, &recs[len(recs)-constants.DefaultAddValue], hash, value)
+}
+
+// recCheckKeys wants the change of the one field alone, its hidden path, fingerprint key and values all from one set of keys.
+func recCheckKeys(t *testing.T, step string, rec *releases.Record, hash, value string) {
+	t.Helper()
+	hashKey, err := releases.LoadHashKey(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := releases.LoadKeys(value, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Write == nil || len(rec.Write.Changes) != constants.DefaultAddValue {
+		t.Fatalf("%s: recorded %+v, want the change of one field", step, rec)
+	}
+	path := rec.Write.Changes[constants.DefaultInitValue].Path
+	if want := "data." + releases.HideKey(hashKey, "mode"); rec.HashKeyID != releases.HashKeyID(hashKey) || path != want {
+		t.Errorf("%s: got %s under the key %s, want %s", step, path, rec.HashKeyID, want)
+	}
+	sealed := rec.Sealed()
+	if len(sealed) != recSides {
+		t.Errorf("%s: %d values, want the old, the new and the name", step, len(sealed))
+	}
+	for i := range sealed {
+		if _, err := keys.Open(&sealed[i]); err != nil {
+			t.Errorf("%s: the %s side: %v", step, sealed[i].Side, err)
+		}
+	}
+}
+
+func TestChangedKeysAreTakenOverWhileRunning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hash, hash2 := releases.NewKey(), releases.NewKey()
+		value, value2, value3 := releases.NewKey(), releases.NewKey(), releases.NewKey()
+		r := newRecKeys(t, hash, value)
+		r.expect("as started", hash, value)
+		r.put(hash, value2, "")
+		r.expect("value key replaced", hash, value2)
+		r.put(hash, value3, value2)
+		r.expect("value key rotated", hash, value3)
+		r.put(hash2, value3, value2)
+		r.expect("hashing key replaced", hash2, value3)
+		r.put(hash, value, "")
+		r.expect("both restored", hash, value)
+	})
+}
+
+func TestUnusableFilesLeaveTheKeysInUse(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hash, value, hash2, value2 := releases.NewKey(), releases.NewKey(), releases.NewKey(), releases.NewKey()
+		r := newRecKeys(t, hash, value)
+		for _, bad := range []string{"", recBadKey, hash2[:len(hash2)/2]} {
+			r.put(bad, bad, "")
+			r.expect("both unusable", hash, value)
+			r.put(bad, value2, "")
+			r.expect("only the value key usable", hash, value2)
+			r.put(hash2, bad, "")
+			r.expect("only the hashing key usable", hash2, value2)
+			r.put(hash, value, bad+" "+recBadKey)
+			r.expect("a wrong old value key", hash, value2)
+			r.put(hash, value, "")
+			r.expect("restored", hash, value)
+		}
+		r.put(value, recBadKey, "")
+		r.expect("the value key in use as hashing key", hash, value)
+		r.put(value, hash, "")
+		r.expect("the two exchanged", value, hash)
+	})
+}
+
+// The exporter fills the Secrets after discovery started, and the kubelet then updates the files.
+func TestKeysThatComeLaterAreInstalled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hash, value := releases.NewKey(), releases.NewKey()
+		r := newRecKeys(t, "", "")
+		r.put(hash, "", "")
+		time.Sleep(constants.ReleaseKeysInterval)
+		synctest.Wait()
+		r.put(hash, value, "")
+		r.expect("both there", hash, value)
+	})
+}
+
+// Each reason is told once per directory, unchanged files say nothing, and no line holds a key.
+func TestKeyProblemsAreToldOnce(t *testing.T) {
+	hash, value := releases.NewKey(), releases.NewKey()
+	rec := &Recording{SigningKey: recSigningKey, HashKeyDir: t.TempDir(), ValueKeyDir: t.TempDir()}
+	w := &keyWatch{from: rec, to: recorder.New(recorder.Options{SigningKey: recSigningKey})}
+	told := func(what, dir string, why error) string {
+		return "[releases] " + what + ", " + dir + ": " + why.Error()
+	}
+	const kept = "the key loaded before stays in use"
+	for _, step := range []struct {
+		hash, value string
+		want        []string
+	}{
+		{want: []string{told("changes are recorded without their values", rec.HashKeyDir, releases.ErrNoKey)}},
+		{hash: hash, value: value, want: []string{"[releases] keys loaded: fingerprint key "}},
+		{value: recBadKey, want: []string{
+			told(kept, rec.HashKeyDir, releases.ErrNoKey), told(kept, rec.ValueKeyDir, releases.ErrKeyFormat),
+		}},
+		{hash: hash, value: value},
+		{hash: hash, want: []string{told(kept, rec.ValueKeyDir, releases.ErrNoKey)}},
+	} {
+		recWriteKey(t, rec.HashKeyDir, releases.KeyFileCurrent, step.hash)
+		recWriteKey(t, rec.ValueKeyDir, releases.KeyFileCurrent, step.value)
+		out := testutil.CaptureStdout(t, func() {
+			w.lg = logger.NewCustomLogger("")
+			w.look()
+			w.look()
+		})
+		if strings.Count(out, "[releases]") != len(step.want) || strings.Contains(out, hash) || strings.Contains(out, value) {
+			t.Errorf("told %q, want %q", out, step.want)
+		}
+		for _, want := range step.want {
+			if !strings.Contains(out, want) {
+				t.Errorf("told %q, want %q", out, want)
+			}
+		}
 	}
 }

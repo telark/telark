@@ -2,31 +2,27 @@
 
 ## Reporting a vulnerability
 
-Report security issues privately. Do not open a public issue for anything exploitable.
+Don't open a public issue for anything exploitable. Use [GitHub private vulnerability reporting](https://github.com/telark/telark/security/advisories/new), or email **contact@telark.io** with subject `SECURITY: <summary>`.
 
-- Preferred: [GitHub private vulnerability reporting](https://github.com/telark/telark/security/advisories/new).
-- Or email: **contact@telark.io** with subject `SECURITY: <summary>`.
-
-Include the affected component and version, a description, reproduction steps or a proof of concept, and the impact. We aim to acknowledge reports within 3 business days and to agree on a disclosure timeline once the issue is confirmed.
+Include the component and version, steps to reproduce and the impact. We aim to acknowledge reports within 3 business days, and agree on a disclosure timeline once the issue is confirmed.
 
 ## Supported versions
 
-Telark is pre-1.0. Only the latest released chart/app version receives security fixes.
+Telark is pre-1.0. Only the latest release receives security fixes.
 
-## Credential storage
+## Hardening
 
-- **Session tokens are never stored.** A token is 32 bytes from `crypto/rand`; only its SHA-256 digest reaches the cluster, as the `Session` resource name (`session-<digest>`). An etcd snapshot therefore yields no usable session credential.
-- **Encrypt Secrets at rest.** Kubernetes does not encrypt etcd by default. No cloud KMS is needed: an `EncryptionConfiguration` with the local `aesgcm` provider and a key file on the control plane covers every Secret in the cluster. It is the most valuable hardening step for a Telark install and needs no Telark configuration.
-- **Valkey holds no credentials**, only cached authorization grants and the short-lived entries that decide who registers a passkey (enrollment-token digests, registration ceremonies, pending self-registrations).
-  - **Users.** Each Telark service signs in to Valkey as its own user, limited to its own keys and barred from administrative commands, with a password generated into `telark-valkey-users` (or a Secret you name in `valkey.auth.usersExistingSecret`). The chart refuses to render with `valkey.auth.enabled=false`.
-  - **Network.** A NetworkPolicy (`valkey.networkPolicy.allowExternal: false`) admits only pods labeled `<release>-valkey-client` in Valkey's namespace, if your CNI enforces NetworkPolicy (Calico and Cilium do; some setups ignore it without warning).
-  - **Still untrusted.** Every entry that drives an authorization decision is HMAC-signed with its signer's own key (which never enters Valkey) and bound to its key, so a planted, edited or moved entry is rejected ([security model](docs/security/README.md#valkey)).
-  - **Encryption.** Traffic to Valkey is encrypted only when you turn on `valkey.tls.enabled` ([Valkey users and TLS](docs/INSTALL.md#valkey-users-and-tls)).
+The [security model](docs/security/README.md) has the full detail and the [known limits](docs/security/README.md#not-provided-by-the-code).
 
-## Scope notes
+- **Encrypt Secrets at rest.** Kubernetes doesn't by default. An `EncryptionConfiguration` with the local `aesgcm` provider needs no cloud KMS, and is the most valuable step you can take.
+- **Restrict the release namespace.** Anyone with `helm upgrade`, `pods/exec`, the create of pods, or Secret read with a way into Valkey can act as any Telark user. Keep those rights to cluster operators, and audit-log the namespace ([trust boundaries](docs/security/README.md#trust-boundaries)).
+- **Keep the CRD write guard enforcing** (`crds.guard`, the default). Telark's custom resources are its authorization data. Put emergency identities in `extraAllowedUsers`, which lets them act as any Telark user, rather than turning it off.
+- **Use a CNI that enforces NetworkPolicy**, such as Calico or Cilium. Others ignore the chart's policies without warning.
+- **Turn on Valkey TLS** (`valkey.tls.enabled`) if traffic in the namespace must be encrypted: it is off by default ([settings](docs/CONFIGURATION.md#valkey-users-and-tls)).
+- **Change the generated admin password right away.** The default install has one `admin` account, whose generated password stays in a Secret until the first change ([single admin](docs/CONFIGURATION.md#single-admin)). With RBAC on (`features.rbac.enabled`), enroll the bootstrap admin instead ([first admin](docs/INSTALL.md#2-first-admin)). Self-registration is off.
 
-- Images are public and pull anonymously; the chart ships no registry credentials. For a private registry or mirror, set `app.image.pullSecrets` or `global.imagePullSecrets`.
-- The CRD write guard (`app.security.crdGuard`) is on and enforcing by default. Telark's custom resources are its authorization data, so the guard is the boundary between namespace edit rights and telark Admin: keep it enforcing, and put emergency-access identities in `app.security.crdGuard.extraAllowedUsers` rather than turning it off.
-- Anyone with `helm upgrade`, `pods/exec` (which `app.security.exec.allowedUsers` limits), the create of pods, Secret read with a way into Valkey, or a CRD-guard allowlist entry on the release namespace can act as any Telark user. Keep those rights to cluster operators and audit-log that namespace ([Trust boundaries](docs/security/README.md#trust-boundaries)).
-- The chart renders ingress NetworkPolicies for the Telark services and NATS (`app.security.networkPolicy.enabled`); they too need a CNI that enforces NetworkPolicy.
-- The chart ships no bootstrap admin and no self-registration: set `app.auth.bootstrap.admin` to your own address at install and enroll it right away ([First admin](docs/INSTALL.md#2-first-admin)).
+## What is stored
+
+- **Session tokens never are.** The cluster holds only their SHA-256 digest, so an etcd snapshot yields no usable session.
+- **Valkey holds no credentials**, only cached grants and short-lived sign-in entries. Entries that drive an authorization decision are signed, so a planted or edited one is rejected. Each service has its own user, limited to its own keys ([Valkey](docs/security/README.md#valkey)).
+- **The chart ships no registry credentials.** For a private mirror, set `global.imagePullSecrets`.

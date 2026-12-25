@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/telark/telark/internal/data/metadata/base"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/internal/kcore/crds/api"
 	"github.com/telark/telark/internal/kcore/k8sclient"
 	"github.com/telark/telark/internal/kcore/shared"
@@ -18,8 +18,8 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 )
 
-func widgetMetadata(statusFields map[string]string) base.Metadata {
-	return base.Metadata{
+func widgetMetadata(statusFields map[string]string) v1alpha1.Metadata {
+	return v1alpha1.Metadata{
 		BaseGroup: TestGroup, Kind: TestKind, Version: TestVersion,
 		Plural: TestPlural, Namespace: TestNamespace, StatusFields: statusFields,
 	}
@@ -131,26 +131,6 @@ func TestPatchCustomResourceStatusOnce(t *testing.T) {
 				t.Fatalf(ExpectedField, tc.name, TestPhaseKey, phase, tc.wantPhase)
 			}
 		})
-	}
-}
-
-func TestUpdateCustomResourceStatus(t *testing.T) {
-	client := installFakeClient(t, widget(map[string]any{TestSizeKey: TestSizeValue}, nil))
-	var sawSubresource bool
-	client.PrependReactor(TestVerbUpdate, TestPlural, func(action k8stesting.Action) (bool, runtime.Object, error) {
-		sawSubresource = sawSubresource || action.GetSubresource() == TestSubresource
-		return false, nil, nil
-	})
-
-	got := api.UpdateCustomResourceStatus(TestName, widgetMetadata(nil),
-		widget(map[string]any{TestSizeKey: TestSizeValue}, map[string]any{TestPhaseKey: TestPhaseDone}))
-
-	assertStatus(t, t.Name(), got, http.StatusOK)
-	if !sawSubresource {
-		t.Fatalf(ExpectedField, t.Name(), TestSubresource, sawSubresource, true)
-	}
-	if phase := storedPhase(t, client); phase != TestPhaseDone {
-		t.Fatalf(ExpectedField, t.Name(), TestPhaseKey, phase, TestPhaseDone)
 	}
 }
 

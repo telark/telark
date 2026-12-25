@@ -2,7 +2,6 @@ import React from 'react';
 import {
   BellOutlined,
   CheckCircleOutlined,
-  HistoryOutlined,
   KeyOutlined,
   LinkOutlined,
   LockOutlined,
@@ -23,15 +22,6 @@ const planDetailsRoute = (m: Record<string, unknown> | undefined): string | null
     : null;
 
 const TYPE_REGISTRY: Record<string, TypeConfig> = {
-  [NOTIFICATION_TYPES.ROLLBACK_COMPLETED]: {
-    icon: HistoryOutlined,
-    navigateTo: (m) => {
-      const name = m?.applicationName;
-      return typeof name === 'string'
-        ? APP_ROUTES.APPLICATION_DETAILS.replace(':name', name)
-        : null;
-    },
-  },
   [NOTIFICATION_TYPES.ROLE_CHANGED]: {
     icon: SafetyCertificateOutlined,
     navigateTo: (m) => {

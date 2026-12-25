@@ -85,20 +85,6 @@ export interface ApplicationSnapshot {
   path: string;
 }
 
-export interface ApplicationRollbackEntry {
-  id: string;
-  targetSnapshotId: string;
-  targetGeneration: number;
-  targetPath: string;
-  triggeredBy: string;
-  triggeredAt: string;
-  completedAt?: string | null;
-  status: string;
-  error?: string;
-  restoredGeneration?: number | null;
-  namespace: string;
-}
-
 export interface ApplicationSnapshotSummary {
   id: string;
   scope: string;
@@ -116,6 +102,9 @@ export interface ApplicationSnapshotSummary {
   /** The CR still references this snapshot but the exporter has no file for it. */
   unavailable?: boolean;
 }
+
+/** The formats the snapshot manifest route answers in. */
+export type SnapshotDownloadFormat = 'json' | 'yaml';
 
 export interface SnapshotStorageMetric {
   bytes: number;
@@ -206,13 +195,6 @@ export interface ApplicationUpdatePayload {
   description?: string;
 }
 
-export interface ApplicationRollbackTriggerPayload {
-  snapshotGeneration: number;
-  triggeredBy: string;
-}
-
-export type ForceSyncPhase = 'queued' | 'running' | 'completed' | 'failed';
-
 export interface DiscoveryCycleStatus {
   inProgress: boolean;
   remaining: number;
@@ -220,17 +202,6 @@ export interface DiscoveryCycleStatus {
   startedAt: string;
   finishedAt: string;
   intervalSeconds: number;
-}
-
-export interface ApplicationLastForceSync {
-  jobId?: string;
-  phase?: ForceSyncPhase;
-  requestedAt?: string;
-  startedAt?: string;
-  completedAt?: string;
-  requestedBy?: string;
-  reason?: string;
-  error?: string;
 }
 
 export interface ApplicationCondition {
@@ -257,14 +228,10 @@ export interface Application {
   ports: number[];
   envVarKeys: string[];
   snapshots: ApplicationSnapshot[];
-  rollbacks?: ApplicationRollbackEntry[];
   metrics: ApplicationMetrics;
   conditions?: ApplicationCondition[];
   history: ApplicationHistory;
-  lastForceSync?: ApplicationLastForceSync;
 }
-
-export type SyncStatusValue = 'syncing' | 'success' | 'failed';
 
 export interface ApplicationsLastErrorMap {
   [name: string]: string;
@@ -297,10 +264,6 @@ export interface ApplicationsState {
   snapshotsLoading: boolean;
   snapshotsError: string | null;
   snapshotManifests: Record<string, SnapshotManifestState>;
-  syncing: Record<string, boolean>;
-  syncStatus: Record<string, SyncStatusValue>;
-  syncCompletedAt: Record<string, string>;
-  syncLastError: Record<string, string>;
   searchValue: string;
   currentPage: number;
   appliedFilters: Record<string, unknown>;

@@ -1,20 +1,8 @@
-"""Checks for main.py: the worker task (stream consumer, drops, deep and fast runs, recovery
-path), the config poll, the lifespan wiring and the entry point.
-
-Redis is tests/fakes.FakeRedis whose stream raises Drained once nothing is left to
-read (that ends worker_loop), Ollama is tests/fakes.FakeOllama (its /api/chat is the
-fast narration), and exporter.current, exporter.get_application, analyzer.run_analysis
-and analyzer.gather_rules are monkeypatched. Sleeps and the clock are injected, so no
-test waits or reaches a model.
-
-Run: python -m pytest tests/test_main_cov.py
-"""
+"""Checks for main.py: the worker (consumer, drops, deep and fast runs, recovery), config poll, lifespan, entry point.
+Redis is FakeRedis (Drained ends worker_loop), Ollama FakeOllama; exporter/analyzer calls patched, clock injected."""
 
 import asyncio
-import hashlib
-import os
 import ssl
-import sys
 from types import SimpleNamespace
 
 import certifi
@@ -22,16 +10,13 @@ import httpx
 import pytest
 from redis import ConnectionError as RedisConnectionError
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-import main  # noqa: E402
-from analysis import analyzer, review  # noqa: E402
-from core import constants, exporter  # noqa: E402
+import main
+from analysis import analyzer, review
+from core import constants, exporter
 
 REVIEW_AFTER_RUN = main._review_after_run
 from analysis.insights import insight_id  # noqa: E402
-from core.config import ANALYZER_CONFIG_POLL_SEC  # noqa: E402
-from core.constants import CONSUMER_GROUP, JOB_MAX_AGE_S, STREAM_JOBS  # noqa: E402
+from core.constants import ANALYZER_CONFIG_POLL_SEC, CONSUMER_GROUP, JOB_MAX_AGE_S, STREAM_JOBS  # noqa: E402
 from core.models import (  # noqa: E402
     AnalyzerConfig,
     AppInsights,
@@ -204,9 +189,11 @@ def test_auto_analyze_off_drops_incident(monkeypatch):
     env.add("incident")
     env.add("recovery")
     env.consume()
-    assert env.runs == [] and env.ollama.paths == []
+    assert env.runs == []
+    assert env.ollama.paths == []
     assert env.backlog() == (0, {})
-    assert env.events() == [] and KEY not in env.redis.store
+    assert env.events() == []
+    assert KEY not in env.redis.store
     assert "analyzer:cooldown:auto:shop:api" not in env.redis.store
 
 
@@ -221,12 +208,14 @@ def test_recovery_resolves_without_model(monkeypatch):
     msg = env.add("recovery")
     env.consume()
 
-    assert env.ollama.paths == [] and env.runs == []
+    assert env.ollama.paths == []
+    assert env.runs == []
     doc = env.doc()
     assert [(c.id, c.status) for c in doc.insights] == [("a", "resolved"), ("b", "resolved")]
     assert (doc.lastRun.status, doc.lastRun.trigger, doc.lastRun.runId, doc.lastRun.error) == (
         "done", "recovery", msg, "")
-    assert doc.lastRun.finishedAt and doc.version == 6
+    assert doc.lastRun.finishedAt
+    assert doc.version == 6
     events = env.events()
     assert [n for n, _ in events] == ["analysis.started", "insight.resolved", "insight.resolved", "analysis.finished"]
     assert events[0][1] == {"version": 5, "runId": msg, "model": "qwen3:4b-instruct", "app": "shop/api"}
@@ -241,7 +230,9 @@ def test_stale_job_dropped(monkeypatch):
     env.add("incident")
     env.consume(now_ms=STALE_MS)
     assert env.backlog() == (0, {})
-    assert env.runs == [] and env.events() == [] and env.ollama.paths == []
+    assert env.runs == []
+    assert env.events() == []
+    assert env.ollama.paths == []
     assert "analyzer:cooldown:auto:shop:api" not in env.redis.store
 
 
@@ -266,7 +257,8 @@ def test_no_pull_when_disabled(monkeypatch):
     msg = env.add("incident")
     env.consume()
     assert env.state.runtime.status.state == "model_missing"
-    assert ollama.count("/api/pull") == 0 and env.redis.reads == 0
+    assert ollama.count("/api/pull") == 0
+    assert env.redis.reads == 0
 
     env.cfg = ON
     env.sleeps.clear()
@@ -281,7 +273,8 @@ def test_no_pull_when_disabled(monkeypatch):
     assert failed == [{"version": started["version"] + 1, "runId": msg, "error": "model_not_installed",
                        "app": "shop/api"}]
     # The worker pauses while the pull runs, and never reaches /api/chat.
-    assert env.sleeps == [ANALYZER_CONFIG_POLL_SEC] and env.runs == []
+    assert env.sleeps == [ANALYZER_CONFIG_POLL_SEC]
+    assert env.runs == []
     assert env.state.runtime.status.state == "ready"
 
 
@@ -293,7 +286,9 @@ def test_job_with_invalid_app_is_acked_unread(monkeypatch):
     env.add("manual", namespace="Shop")
     env.consume()
     assert env.backlog() == (0, {})
-    assert env.runs == [] and env.events() == [] and key in env.redis.store
+    assert env.runs == []
+    assert env.events() == []
+    assert key in env.redis.store
 
 
 def test_acked_jobs_leave_stream(monkeypatch):
@@ -319,7 +314,8 @@ def test_manual_drop_clears_queued(monkeypatch):
         "failed", "job_expired", msg, RECENT, 6)
     assert last.finishedAt
     assert env.events() == [("analysis.failed", {"version": 6, "runId": msg, "error": "job_expired", "app": "shop/api"})]
-    assert env.backlog() == (0, {}) and env.runs == []
+    assert env.backlog() == (0, {})
+    assert env.runs == []
 
 
 def test_manual_drop_keeps_other_run(monkeypatch):
@@ -346,7 +342,8 @@ def test_reclaimed_running_cleared(monkeypatch):
     doc = env.doc()
     assert (doc.lastRun.status, doc.lastRun.error, doc.version) == ("failed", "job_expired", 8)
     assert env.events() == [("analysis.failed", {"version": 8, "runId": msg, "error": "job_expired", "app": "shop/api"})]
-    assert env.backlog() == (0, {}) and env.runs == []
+    assert env.backlog() == (0, {})
+    assert env.runs == []
 
 
 def test_dead_consumers_are_forgotten(monkeypatch):
@@ -387,7 +384,9 @@ def test_incident_run_waits_for_its_change(monkeypatch, trigger, reads, sleeps, 
     env.analysis = lambda job, run: runs.append((run.app["history"]["generation"], run.min_generation)) or Outcome()
     env.add(trigger)
     env.consume(max_sleeps=sleeps)
-    assert env.sleeps == [constants.APP_CATCHUP_INTERVAL_S] * sleeps and runs == [seen] and apps == []
+    assert env.sleeps == [constants.APP_CATCHUP_INTERVAL_S] * sleeps
+    assert runs == [seen]
+    assert apps == []
 
 
 def test_execute_exception_fails_run(monkeypatch):
@@ -424,7 +423,8 @@ def test_inflight_held_is_run_in_progress(monkeypatch):
     assert env.events() == [("analysis.failed", {"version": 2, "runId": msg, "error": "run_in_progress",
                                                  "app": "shop/api"})]
     assert env.redis.store["analyzer:inflight:shop:api"] == "0-99"
-    assert env.runs == [] and env.backlog() == (0, {})
+    assert env.runs == []
+    assert env.backlog() == (0, {})
 
 
 def _consume_under_review(env, release_after=None):
@@ -451,7 +451,8 @@ def test_job_waits_for_a_sweep_review_of_its_app(monkeypatch):
     assert env.sleeps == [constants.INFLIGHT_RETRY_S] * 2
     assert (env.doc().lastRun.status, env.doc().lastRun.runId) == ("done", msg)
     assert env.runs == [("api", "qwen3:4b-instruct")]
-    assert "analyzer:inflight:shop:api" not in env.redis.store and env.backlog() == (0, {})
+    assert "analyzer:inflight:shop:api" not in env.redis.store
+    assert env.backlog() == (0, {})
 
 
 def test_sweep_review_past_its_wall_is_run_in_progress(monkeypatch):
@@ -460,7 +461,8 @@ def test_sweep_review_past_its_wall_is_run_in_progress(monkeypatch):
     env.put(AppInsights(lastRun=LastRun(status="queued", trigger="manual", runId=msg, queuedAt=RECENT), version=1))
     _consume_under_review(env)
     assert env.sleeps == [constants.INFLIGHT_RETRY_S] * int(constants.REVIEW_WALL_S / constants.INFLIGHT_RETRY_S)
-    assert (env.doc().lastRun.status, env.doc().lastRun.error) == ("failed", "run_in_progress") and env.runs == []
+    assert (env.doc().lastRun.status, env.doc().lastRun.error) == ("failed", "run_in_progress")
+    assert env.runs == []
     assert env.redis.store["analyzer:inflight:shop:api"] == "review-1790000000000"
 
 
@@ -529,7 +531,8 @@ def test_app_gone_deletes_document(monkeypatch):
         ("analysis.failed", {"version": 0, "runId": msg, "error": "app_not_found", "app": f"{ns}/{name}"})
         for msg, (name, ns) in zip(ids, jobs)
     ]
-    assert env.runs == [] and env.backlog() == (0, {})
+    assert env.runs == []
+    assert env.backlog() == (0, {})
 
 
 def test_exporter_down_is_storage_unavailable(monkeypatch):
@@ -551,7 +554,8 @@ def test_failure_write_is_best_effort(monkeypatch):
     env = Env(monkeypatch, redis=DocumentDown())
     env.add("manual")
     env.consume()
-    assert env.events() == [] and KEY not in env.redis.store
+    assert env.events() == []
+    assert KEY not in env.redis.store
     assert env.backlog() == (0, {})
 
 
@@ -567,7 +571,8 @@ def test_runtime_not_ready_fails_run(monkeypatch, setup, code, backoff):
     env.consume(max_sleeps=1)
     assert (env.doc().lastRun.status, env.doc().lastRun.error) == ("failed", code)
     assert env.sleeps == ([constants.WORKER_BACKOFF_S] if backoff else [])
-    assert env.runs == [] and ollama.count("/api/pull") == 0
+    assert env.runs == []
+    assert ollama.count("/api/pull") == 0
 
 
 def test_redis_errors_back_off(monkeypatch):
@@ -591,7 +596,8 @@ def test_redis_errors_back_off(monkeypatch):
     env.add("manual")
     env.consume(max_sleeps=2)
     assert env.sleeps == [constants.WORKER_BACKOFF_S] * 2
-    assert env.doc().lastRun.status == "done" and env.backlog() == (0, {})
+    assert env.doc().lastRun.status == "done"
+    assert env.backlog() == (0, {})
 
 
 def test_config_poll_survives_errors(monkeypatch):
@@ -650,18 +656,22 @@ def test_lifespan_wires_state_and_stops_tasks(monkeypatch, ca_path):
         async with main.lifespan(app):
             await asyncio.sleep(0)
             s = app.state
-            assert started == [s, s, s] and not closed
-            assert isinstance(s.store, main.InsightStore) and isinstance(s.runtime, main.Runtime)
+            assert started == [s, s, s]
+            assert not closed
+            assert isinstance(s.store, main.InsightStore)
+            assert isinstance(s.runtime, main.Runtime)
             assert s.runtime.status.state == "unreachable"
             s.runtime.pull_task = asyncio.create_task(asyncio.Event().wait())
         return s
 
     s = asyncio.run(go())
     assert closed == ["redis"]
-    assert s.ollama_client.is_closed and s.exporter_client.is_closed
+    assert s.ollama_client.is_closed
+    assert s.exporter_client.is_closed
     assert s.runtime.pull_task.cancelled()
     if ca_path == certifi.where():
-        assert isinstance(s.k8s, K8s) and s.k8s._client.is_closed
+        assert isinstance(s.k8s, K8s)
+        assert s.k8s._client.is_closed
     else:
         assert s.k8s is None
 
@@ -739,7 +749,6 @@ def test_run_configures_logging_then_serves(monkeypatch):
     assert calls == [main.LOG_LEVEL, "serve"]
 
 
-# ---- fast mode: rules first, one narration, two writes -------------------------------------
 class Recording(Stream):
     """Keeps every write of the api document, so a test sees the run's intermediate state."""
 
@@ -789,13 +798,16 @@ def test_fast_run_writes_twice_and_finishes(monkeypatch):
     env.consume()
 
     start, cards, done = env.redis.docs
-    assert start.lastRun.status == "running" and start.insights == [_card(WEB_ID, "deployment/web")]
+    assert start.lastRun.status == "running"
+    assert start.insights == [_card(WEB_ID, "deployment/web")]
     # First write: the rule cards, visible while the run is still running.
-    assert cards.lastRun.status == "running" and cards.version == 3
+    assert cards.lastRun.status == "running"
+    assert cards.version == 3
     assert (_api_card(cards).title, _api_card(cards).summary, _api_card(cards).status) == (*TEMPLATE, "open")
     # Second write: narrated prose, the observed recovery, the finished run.
     card = _api_card(done)
-    assert (card.title, card.summary) == NARRATED
+    assert card.title == NARRATED[0]
+    assert card.summary == NARRATED[1]
     assert (card.kind, card.severity, card.confidence, card.runs, card.status) == (
         "crashloop", "critical", "high", 1, "open")
     assert [e.ref for e in card.evidence] == ["workload:deployment/api", "gen:3"]
@@ -804,7 +816,8 @@ def test_fast_run_writes_twice_and_finishes(monkeypatch):
     last = done.lastRun
     assert (last.status, last.runId, last.steps, last.toolCalls, last.truncated, last.error, done.version) == (
         "done", msg, 1, 4, False, "", 4)
-    assert env.ollama.count("/api/chat") == 1 and env.runs == [("api", "rules")]
+    assert env.ollama.count("/api/chat") == 1
+    assert env.runs == [("api", "rules")]
     assert env.events() == [
         ("analysis.started", {"version": 2, "runId": msg, "model": "qwen3:4b-instruct", "app": "shop/api"}),
         ("insight.created", {"id": API_ID, "version": 3, "status": "open", "app": "shop/api"}),
@@ -823,9 +836,11 @@ def test_fast_run_not_ready_still_writes_cards(monkeypatch):
 
     doc = env.doc()
     assert (doc.lastRun.status, doc.lastRun.error, doc.lastRun.steps) == ("done", "", 0)
-    assert (_api_card(doc).title, _api_card(doc).summary) == TEMPLATE
+    assert _api_card(doc).title == TEMPLATE[0]
+    assert _api_card(doc).summary == TEMPLATE[1]
     # The run asked for the model, so the next run narrates; this one never waited for it.
-    assert env.ollama.count("/api/pull") == 1 and env.ollama.count("/api/chat") == 0
+    assert env.ollama.count("/api/pull") == 1
+    assert env.ollama.count("/api/chat") == 0
     assert env.state.runtime.status.state == "ready"
     assert [n for n, _ in env.events()] == ["analysis.started", "insight.created", "insight.resolved",
                                             "analysis.finished"]
@@ -879,26 +894,6 @@ def test_deep_run_reports_a_load_refused_for_memory(monkeypatch):
     assert (env.doc().lastRun.error, env.state.runtime.status.reason) == ("", "")
 
 
-def test_upgrade_keeps_one_card_per_incident(monkeypatch):
-    """A document written before incident ids named the workload namespace, then a run of the new code."""
-    def legacy(subject):
-        return hashlib.sha256(f"shop|api|{subject}".encode()).hexdigest()[:16]
-
-    api = _card(legacy("deployment/api"), "deployment/api")
-    api.params = {"workload": "api", "namespace": "shop"}  # a fast-mode card
-    web = _card(legacy("deployment/web"), "deployment/web")  # a deep-mode card: no params
-    env = _fast(monkeypatch)
-    env.put(AppInsights(insights=[api, web], version=1))
-    env.add("manual")
-    env.consume()
-
-    doc = env.doc()
-    # The incident still firing keeps its card under the new id; the recovered one resolves, nothing is orphaned.
-    assert [(c.id, c.status, c.runs, c.firstSeenAt) for c in doc.insights] == [
-        (API_ID, "updated", 2, RECENT), (web.id, "resolved", 1, RECENT)]
-    assert (_api_card(doc).title, _api_card(doc).params["namespace"]) == (NARRATED[0], "shop")
-
-
 def test_fast_run_publishes_finished_once(monkeypatch):
     # Blank narration keeps the templates (nothing applied: steps 0); an existing card is an update.
     env = _fast(monkeypatch, narration=("  ", ""))
@@ -907,7 +902,8 @@ def test_fast_run_publishes_finished_once(monkeypatch):
     env.consume()
 
     names = [n for n, _ in env.events()]
-    assert names.count("analysis.finished") == 1 and "analysis.failed" not in names
+    assert names.count("analysis.finished") == 1
+    assert "analysis.failed" not in names
     assert names == ["analysis.started", "insight.updated", "analysis.finished"]
     doc = env.doc()
     assert (_api_card(doc).title, _api_card(doc).runs, doc.lastRun.steps) == (TEMPLATE[0], 2, 0)
@@ -917,7 +913,8 @@ def test_fast_run_no_candidates_skips_narration(monkeypatch):
     env = Env(monkeypatch, mode="fast")
     msg = env.add("manual")
     env.consume()
-    assert env.ollama.count("/api/chat") == 0 and env.ollama.count("/api/show") == 1
+    assert env.ollama.count("/api/chat") == 0
+    assert env.ollama.count("/api/show") == 1
     assert (env.doc().lastRun.status, env.doc().lastRun.steps, env.doc().insights) == ("done", 0, [])
     events = env.events()
     assert events[-1] == ("analysis.finished", {"version": events[0][1]["version"] + 2, "runId": msg,
@@ -931,7 +928,8 @@ def test_fast_worker_runs_while_pulling(monkeypatch):
     env.add("manual")
     env.consume()
     # Deep mode idles while a model pulls; fast runs the rules and skips only the narration.
-    assert env.sleeps == [] and env.runs == [("api", "rules")]
+    assert env.sleeps == []
+    assert env.runs == [("api", "rules")]
     assert (env.doc().lastRun.status, env.doc().lastRun.steps) == ("done", 0)
     assert env.ollama.paths == []
 
@@ -951,12 +949,12 @@ def test_run_logs_timings(monkeypatch):
     first_line, missing_line = lines
     assert first_line.startswith(f"run {msg} timings: gather=0.5s rules=0.001s narrate=")
     assert first_line.endswith("narrated=True reason=")
-    assert missing_line.startswith(f"run {second} timings:") and missing_line.endswith("narrated=False reason=model_missing")
+    assert missing_line.startswith(f"run {second} timings:")
+    assert missing_line.endswith("narrated=False reason=model_missing")
     # The runId only: the service never logs customer namespaces or names.
     assert not any(word in line for line in lines for word in ("shop", "api", "web"))
 
 
-# ---- setup reviews: after every analysis run, and the sweep (S11) ---------------------------------------------
 import specs  # noqa: E402
 
 REC_REASON = "reliability.single_replica"
@@ -985,9 +983,12 @@ def test_run_reviews_after_final_write(monkeypatch):
     msg = env.add("manual")
     env.consume()
     start, cards, done, reviewed = env.redis.docs
-    assert done.lastRun.status == "done" and done.lastReviewAt == ""
+    assert done.lastRun.status == "done"
+    assert done.lastReviewAt == ""
     # The review's own write: recommendations, lastReviewAt and a new version; lastRun untouched.
-    assert reviewed.lastRun == done.lastRun and reviewed.version == done.version + 1 and reviewed.lastReviewAt
+    assert reviewed.lastRun == done.lastRun
+    assert reviewed.version == done.version + 1
+    assert reviewed.lastReviewAt
     (rec,) = [c for c in reviewed.insights if c.category == "recommendation"]
     assert (rec.reason, rec.subject, rec.status) == (REC_REASON, "deployment/api", "open")
     assert env.gathered == [("shop", "api", True, None)]
@@ -1008,7 +1009,8 @@ def test_review_failure_keeps_run_done(monkeypatch):
     monkeypatch.setattr(main.logger, "warning", lambda *args: warnings.append(args))
     env.add("manual")
     env.consume()
-    assert env.doc().lastRun.status == "done" and len(env.redis.docs) == 3
+    assert env.doc().lastRun.status == "done"
+    assert len(env.redis.docs) == 3
     assert ("review failed: {}", "RuntimeError") in warnings
 
 
@@ -1033,7 +1035,8 @@ def test_deep_run_reviews_after_announce(monkeypatch):
     monkeypatch.setattr(main, "_review_after_run", review_after_run)
     env.add("manual")
     env.consume()
-    assert seen and seen[0][-1] == "analysis.finished"
+    assert seen
+    assert seen[0][-1] == "analysis.finished"
 
 
 def test_run_skips_review_when_queue_not_empty(monkeypatch):
@@ -1124,7 +1127,8 @@ def test_sweep_yields_when_queue_not_empty(monkeypatch):
     env = _reviewing(Env(monkeypatch), monkeypatch)
     env.add("incident")
     listed, _ = _sweep(env, monkeypatch, [_summary("api")])
-    assert listed == [] and env.gathered == []
+    assert listed == []
+    assert env.gathered == []
 
     # A job queued mid-tick stops the sweep before the next app.
     env = _reviewing(Env(monkeypatch, apps={"api": _app("api"), "web": _app("web")}), monkeypatch)
@@ -1152,17 +1156,20 @@ def test_sweep_skips_inflight_app(monkeypatch):
 def test_sweep_skips_gone_or_moved_apps(monkeypatch):
     env = _reviewing(Env(monkeypatch, apps={"api": _app("api", namespace="elsewhere")}), monkeypatch)
     _sweep(env, monkeypatch, [_summary("api"), _summary("ghost")])
-    assert env.gathered == [] and not any(k.startswith("analyzer:inflight:") for k in env.redis.store)
+    assert env.gathered == []
+    assert not any(k.startswith("analyzer:inflight:") for k in env.redis.store)
 
 
 def test_sweep_disabled_when_interval_zero_or_ai_disabled(monkeypatch):
     env = _reviewing(Env(monkeypatch, cfg=AnalyzerConfig(enabled=False)), monkeypatch)
     listed, _ = _sweep(env, monkeypatch, [_summary("api")])
-    assert listed == [] and env.gathered == []
+    assert listed == []
+    assert env.gathered == []
     env = _reviewing(Env(monkeypatch), monkeypatch)
     monkeypatch.setattr(main, "ANALYZER_REVIEW_INTERVAL_SEC", 0)
     listed, _ = _sweep(env, monkeypatch, [_summary("api")])
-    assert listed == [] and env.gathered == []
+    assert listed == []
+    assert env.gathered == []
 
 
 def test_sweep_deletes_app_after_two_missing_listings(monkeypatch):
@@ -1172,25 +1179,30 @@ def test_sweep_deletes_app_after_two_missing_listings(monkeypatch):
     env.redis.zsets["analyzer:index"] = {"shop/gone": 1_800_000_000_000, "shop/api": 1_800_000_000_000}
     env.redis.hashes["analyzer:review"] = {"shop/gone": "3:1800000000", "shop/api": "3:1800000000"}
     _, missing = _sweep(env, monkeypatch, [_summary("api")])
-    assert gone in env.redis.store and missing == {"shop/gone": 1}
+    assert gone in env.redis.store
+    assert missing == {"shop/gone": 1}
     _, missing = _sweep(env, monkeypatch, [_summary("api")], missing=missing)
-    assert gone not in env.redis.store and missing == {}
+    assert gone not in env.redis.store
+    assert missing == {}
     assert "shop/gone" not in env.redis.zsets["analyzer:index"]
     assert "shop/gone" not in env.redis.hashes["analyzer:review"]
     # Back in the listing before the second miss: nothing is deleted.
     _, missing = _sweep(env, monkeypatch, [_summary("web")], missing={})
     _, missing = _sweep(env, monkeypatch, [_summary("api"), _summary("web")], missing=missing)
-    assert missing == {} and "shop/api" in env.redis.zsets["analyzer:index"]
+    assert missing == {}
+    assert "shop/api" in env.redis.zsets["analyzer:index"]
 
 
 def test_sweep_skips_tick_when_exporter_unavailable(monkeypatch):
     env = _reviewing(Env(monkeypatch), monkeypatch)
     env.redis.hashes["analyzer:review"] = {"shop/old": "3:1"}
     _, missing = _sweep(env, monkeypatch, [], fail=exporter.ExporterUnavailable(503))
-    assert missing == {} and env.gathered == []
+    assert missing == {}
+    assert env.gathered == []
     # Any other failure ends the tick before the cleanup too (review_loop logs it).
+    boom = RuntimeError("boom")
     with pytest.raises(RuntimeError):
-        _sweep(env, monkeypatch, [], fail=RuntimeError("boom"))
+        _sweep(env, monkeypatch, [], fail=boom)
     assert env.redis.hashes["analyzer:review"] == {"shop/old": "3:1"}
 
 
@@ -1203,16 +1215,21 @@ def test_sweep_forgets_the_last_app_after_two_empty_listings(monkeypatch):
     env.redis.hashes["analyzer:review"] = {"shop/gone": "3:1800000000"}
     # One empty listing deletes nothing, and the app listed again resets the count.
     _, missing = _sweep(env, monkeypatch, [])
-    assert gone in env.redis.store and missing == {"shop/gone": 1} and env.gathered == []
+    assert gone in env.redis.store
+    assert missing == {"shop/gone": 1}
+    assert env.gathered == []
     _, missing = _sweep(env, monkeypatch, [_summary("gone")], missing=missing)
     _, missing = _sweep(env, monkeypatch, [], missing=missing)
-    assert gone in env.redis.store and missing == {"shop/gone": 1}
+    assert gone in env.redis.store
+    assert missing == {"shop/gone": 1}
     assert "shop/gone" in env.redis.hashes["analyzer:review"]
     # A failed listing does not count: only the second successful empty one cleans up.
     _sweep(env, monkeypatch, [], missing=missing, fail=exporter.ExporterUnavailable(503))
-    assert gone in env.redis.store and missing == {"shop/gone": 1}
+    assert gone in env.redis.store
+    assert missing == {"shop/gone": 1}
     _, missing = _sweep(env, monkeypatch, [], missing=missing)
-    assert gone not in env.redis.store and missing == {}
+    assert gone not in env.redis.store
+    assert missing == {}
     assert "shop/gone" not in env.redis.zsets["analyzer:index"]
     assert "shop/gone" not in env.redis.hashes["analyzer:review"]
 
@@ -1238,7 +1255,7 @@ def test_sweep_review_failure_logged_and_next_app_reviewed(monkeypatch):
 def test_review_log_has_no_names(monkeypatch):
     def every_family(name):
         inputs = _single_replica_inputs(name)
-        inputs.complete.add("I")
+        inputs.complete |= {"I", "V"}
         return inputs
 
     env = _reviewing(Env(monkeypatch, apps={"secret-app": _app("secret-app", namespace="secret-ns")}), monkeypatch,
@@ -1247,7 +1264,8 @@ def test_review_log_has_no_names(monkeypatch):
     monkeypatch.setattr(main.logger, "info", lambda fmt, *args: lines.append(fmt.format(*args)))
     _sweep(env, monkeypatch, [_summary("secret-app", namespace="secret-ns")])
     review_lines = [line for line in lines if line.startswith("review ")]
-    assert len(review_lines) == 1 and "gets=0 findings=1" in review_lines[0]
+    assert len(review_lines) == 1
+    assert "gets=0 findings=1" in review_lines[0]
     assert review_lines[0].endswith("incomplete=")
     assert not any("secret" in line for line in lines)
     assert any(line == "sweep due=1 reviewed=1 removed=0" for line in lines)
@@ -1268,4 +1286,5 @@ def test_review_loop_survives_errors(monkeypatch):
     monkeypatch.setattr(main, "review_tick", tick)
     with pytest.raises(Drained):
         asyncio.run(main.review_loop(env.state, sleep=sleep))
-    assert len(ticks) == 2 and ticks[0] is ticks[1], "the missing-app counts survive across ticks"
+    assert len(ticks) == 2, "the missing-app counts survive across ticks"
+    assert ticks[0] is ticks[1], "the missing-app counts survive across ticks"

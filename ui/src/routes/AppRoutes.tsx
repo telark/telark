@@ -1,6 +1,15 @@
 import React, { lazy, Suspense, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import type { AppDispatch } from '../store';
 import { ProtectedRoute, AuthLayout } from '../features/auth/components';
+import {
+  ensureAuthConfigThunk,
+  selectAuthConfigState,
+  selectProtectionPlansEnabled,
+  selectRbacEnabled,
+} from '../features/auth/store/slices/authConfigSlice';
+import { useCategoryTabs } from '../features/access-and-permissions/categories/hooks';
 import { FeatureErrorBoundary } from '../components/error-boundary';
 import FullPageLoader from '../components/display/views/FullPageLoader';
 import { NoPermissionCard } from '../components/shared';
@@ -61,12 +70,27 @@ const ProtectionPlanDetailsView = lazy(
 const AppRoutes: React.FC = () => {
   const isAuthenticated = isSignedIn();
   const location = useLocation();
+  const dispatch: AppDispatch = useDispatch();
+  const { initialized: configLoaded } = useSelector(selectAuthConfigState);
+  const plansEnabled = useSelector(selectProtectionPlansEnabled);
+  const rbacEnabled = useSelector(selectRbacEnabled);
+  const hasCategories = useCategoryTabs().tabs.length > 0;
+  // Signed-out pages may render before the config answers; they drop out once it says single-admin.
+  const publicAccessRoutes = rbacEnabled || !configLoaded;
   useEffect(() => {
     (document.getElementById(APP_CONFIGS.LAYOUT.CONTENT_ID) ?? window).scrollTo({
       top: 0,
       behavior: 'instant',
     });
   }, [location.pathname]);
+  // The sign-in page loads the config for a fresh sign-in, a reload loads it here.
+  useEffect(() => {
+    if (isAuthenticated && !configLoaded) dispatch(ensureAuthConfigThunk());
+  }, [dispatch, isAuthenticated, configLoaded]);
+
+  // Held until the config answers, so no route or menu entry flips after it has mounted.
+  if (isAuthenticated && !configLoaded)
+    return <FullPageLoader minHeight={HEADER_LAYOUT.MIN_HEIGHT} />;
 
   return (
     <Suspense
@@ -88,10 +112,12 @@ const AppRoutes: React.FC = () => {
           }
         >
           <Route path={APP_ROUTES.LOGIN} element={<Login />} />
-          <Route path={APP_ROUTES.REGISTER} element={<Register />} />
-          <Route path={APP_ROUTES.AUTH_REQUEST} element={<AuthRequest />} />
+          {publicAccessRoutes && <Route path={APP_ROUTES.REGISTER} element={<Register />} />}
+          {publicAccessRoutes && <Route path={APP_ROUTES.AUTH_REQUEST} element={<AuthRequest />} />}
         </Route>
-        <Route path={APP_ROUTES.GOOGLE_CALLBACK} element={<GoogleCallback />} />
+        {publicAccessRoutes && (
+          <Route path={APP_ROUTES.GOOGLE_CALLBACK} element={<GoogleCallback />} />
+        )}
         <Route
           path={APP_ROUTES.HOME}
           element={
@@ -180,102 +206,112 @@ const AppRoutes: React.FC = () => {
             </ProtectedRoute>
           }
         />
-        <Route
-          path={APP_ROUTES.ROLES}
-          element={
-            <ProtectedRoute>
-              <PermissionGate
-                requiredScope={viewRoles.scope}
-                requiredLevel={viewRoles.level}
-                fallback={noAccess(MENU_LABELS.ROLES, viewRoles)}
-              >
-                <FeatureErrorBoundary featureName="Roles">
-                  <RolesMainPage />
+        {rbacEnabled && (
+          <>
+            <Route
+              path={APP_ROUTES.ROLES}
+              element={
+                <ProtectedRoute>
+                  <PermissionGate
+                    requiredScope={viewRoles.scope}
+                    requiredLevel={viewRoles.level}
+                    fallback={noAccess(MENU_LABELS.ROLES, viewRoles)}
+                  >
+                    <FeatureErrorBoundary featureName="Roles">
+                      <RolesMainPage />
+                    </FeatureErrorBoundary>
+                  </PermissionGate>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path={APP_ROUTES.USERS}
+              element={
+                <ProtectedRoute>
+                  <PermissionGate
+                    requiredScope={viewUsers.scope}
+                    requiredLevel={viewUsers.level}
+                    fallback={noAccess(MENU_LABELS.USERS, viewUsers)}
+                  >
+                    <FeatureErrorBoundary key={APP_ROUTES.USERS} featureName="Users">
+                      <UsersMainPage />
+                    </FeatureErrorBoundary>
+                  </PermissionGate>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path={APP_ROUTES.GROUPS}
+              element={
+                <ProtectedRoute>
+                  <PermissionGate
+                    requiredScope={viewGroups.scope}
+                    requiredLevel={viewGroups.level}
+                    fallback={noAccess(MENU_LABELS.GROUPS, viewGroups)}
+                  >
+                    <FeatureErrorBoundary key={APP_ROUTES.GROUPS} featureName="Groups">
+                      <GroupsMainPage />
+                    </FeatureErrorBoundary>
+                  </PermissionGate>
+                </ProtectedRoute>
+              }
+            />
+          </>
+        )}
+        {/* No permission gate: each type's tab shows its own no-access state. Without RBAC or plans no type remains. */}
+        {hasCategories && (
+          <Route
+            path={APP_ROUTES.CATEGORIES}
+            element={
+              <ProtectedRoute>
+                <FeatureErrorBoundary
+                  key={APP_ROUTES.CATEGORIES}
+                  featureName={MENU_LABELS.CATEGORIES}
+                >
+                  <CategoriesPage />
                 </FeatureErrorBoundary>
-              </PermissionGate>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path={APP_ROUTES.USERS}
-          element={
-            <ProtectedRoute>
-              <PermissionGate
-                requiredScope={viewUsers.scope}
-                requiredLevel={viewUsers.level}
-                fallback={noAccess(MENU_LABELS.USERS, viewUsers)}
-              >
-                <FeatureErrorBoundary key={APP_ROUTES.USERS} featureName="Users">
-                  <UsersMainPage />
-                </FeatureErrorBoundary>
-              </PermissionGate>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path={APP_ROUTES.GROUPS}
-          element={
-            <ProtectedRoute>
-              <PermissionGate
-                requiredScope={viewGroups.scope}
-                requiredLevel={viewGroups.level}
-                fallback={noAccess(MENU_LABELS.GROUPS, viewGroups)}
-              >
-                <FeatureErrorBoundary key={APP_ROUTES.GROUPS} featureName="Groups">
-                  <GroupsMainPage />
-                </FeatureErrorBoundary>
-              </PermissionGate>
-            </ProtectedRoute>
-          }
-        />
-        {/* No route gate: each type's tab shows its own no-access state. */}
-        <Route
-          path={APP_ROUTES.CATEGORIES}
-          element={
-            <ProtectedRoute>
-              <FeatureErrorBoundary
-                key={APP_ROUTES.CATEGORIES}
-                featureName={MENU_LABELS.CATEGORIES}
-              >
-                <CategoriesPage />
-              </FeatureErrorBoundary>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path={APP_ROUTES.PROTECTION_PLANS}
-          element={
-            <ProtectedRoute>
-              <PermissionGate
-                requiredScope={viewPlans.scope}
-                requiredLevel={viewPlans.level}
-                action={viewPlans.deny}
-                fallback={noAccess(MENU_LABELS.PROTECTION_PLANS, viewPlans)}
-              >
-                <FeatureErrorBoundary featureName="Protection Plans">
-                  <ProtectionPlansMainPage />
-                </FeatureErrorBoundary>
-              </PermissionGate>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path={APP_ROUTES.PROTECTION_PLAN_DETAILS}
-          element={
-            <ProtectedRoute>
-              <PermissionGate
-                requiredScope={viewPlans.scope}
-                requiredLevel={viewPlans.level}
-                action={viewPlans.deny}
-                fallback={noAccess(MENU_LABELS.PROTECTION_PLANS, viewPlans)}
-              >
-                <FeatureErrorBoundary featureName="Protection Plan Details">
-                  <ProtectionPlanDetailsView />
-                </FeatureErrorBoundary>
-              </PermissionGate>
-            </ProtectedRoute>
-          }
-        />
+              </ProtectedRoute>
+            }
+          />
+        )}
+        {plansEnabled && (
+          <>
+            <Route
+              path={APP_ROUTES.PROTECTION_PLANS}
+              element={
+                <ProtectedRoute>
+                  <PermissionGate
+                    requiredScope={viewPlans.scope}
+                    requiredLevel={viewPlans.level}
+                    action={viewPlans.deny}
+                    fallback={noAccess(MENU_LABELS.PROTECTION_PLANS, viewPlans)}
+                  >
+                    <FeatureErrorBoundary featureName="Protection Plans">
+                      <ProtectionPlansMainPage />
+                    </FeatureErrorBoundary>
+                  </PermissionGate>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path={APP_ROUTES.PROTECTION_PLAN_DETAILS}
+              element={
+                <ProtectedRoute>
+                  <PermissionGate
+                    requiredScope={viewPlans.scope}
+                    requiredLevel={viewPlans.level}
+                    action={viewPlans.deny}
+                    fallback={noAccess(MENU_LABELS.PROTECTION_PLANS, viewPlans)}
+                  >
+                    <FeatureErrorBoundary featureName="Protection Plan Details">
+                      <ProtectionPlanDetailsView />
+                    </FeatureErrorBoundary>
+                  </PermissionGate>
+                </ProtectedRoute>
+              }
+            />
+          </>
+        )}
         <Route
           path={`${APP_ROUTES.SETTINGS}/*`}
           element={

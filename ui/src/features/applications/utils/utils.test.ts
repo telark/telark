@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_VALUE, UTILS_TEXTS } from '../../../constants';
 import {
   buildApplication,
-  buildApplicationRollback,
   buildApplicationSnapshot,
   buildApplicationWith,
   buildChangeLogEntry,
@@ -12,7 +11,6 @@ import { APPLICATIONS_UI } from '../constants';
 import type { ApplicationCoverage, ApplicationSnapshotSummary } from '../models';
 import { buildCoverageIndex, getApplicationCoverage, getApplicationProtection } from './coverage';
 import { getManifestErrorCopy } from './manifestError';
-import { syncBlockedTooltip } from './syncTooltip';
 import {
   formatBytes,
   formatBytesPair,
@@ -27,56 +25,6 @@ import {
   applicationSnapshotStableKey,
   mergeApplicationSnapshotSources,
 } from './mergeApplicationSnapshotSources';
-import {
-  classifyRollbackStatus,
-  formatRollbackNamespaceRef,
-  formatRollbackStatusLabel,
-  hasActiveRollback,
-} from './rollbacks';
-
-describe('rollback status', () => {
-  it.each([
-    ['', 'unknown'],
-    ['Aborted', 'aborted'],
-    ['canceled', 'aborted'],
-    ['Failed', 'failed'],
-    ['error', 'failed'],
-    ['success', 'success'],
-    ['completed', 'success'],
-    ['pending', 'pending'],
-    ['in_progress', 'inProgress'],
-    ['running', 'inProgress'],
-    ['started', 'inProgress'],
-    ['weird', 'unknown'],
-  ])('classifyRollbackStatus(%j) is %j', (raw, expected) => {
-    expect(classifyRollbackStatus(raw)).toBe(expected);
-  });
-
-  it.each([
-    ['in_progress', 'In Progress'],
-    ['  ', 'Unknown'],
-    ['DONE', 'Done'],
-  ])('formatRollbackStatusLabel(%j) is %j', (raw, expected) => {
-    expect(formatRollbackStatusLabel(raw)).toBe(expected);
-  });
-
-  it.each([
-    ['payments', 'ns/payments'],
-    ['', `ns/${EMPTY_VALUE}`],
-    [undefined, `ns/${EMPTY_VALUE}`],
-  ])('formatRollbackNamespaceRef(%j) is %j', (raw, expected) => {
-    expect(formatRollbackNamespaceRef(raw)).toBe(expected);
-  });
-
-  it.each([
-    [[], false],
-    [undefined, false],
-    [[buildApplicationRollback({ status: 'success' })], false],
-    [[buildApplicationRollback({ status: 'in_progress' })], true],
-  ])('hasActiveRollback(%j) is %s', (rollbacks, expected) => {
-    expect(hasActiveRollback(rollbacks)).toBe(expected);
-  });
-});
 
 describe('quantities', () => {
   it.each([
@@ -170,7 +118,6 @@ describe('application mapper', () => {
       envVarKeys: [],
       resources: [],
       snapshots: [],
-      rollbacks: [],
       resourceCount: 0,
       namespaces: { total: 0, items: [] },
       health: { status: 'unknown', readyReplicas: 0 },
@@ -306,16 +253,5 @@ describe('mergeApplicationSnapshotSources', () => {
   it('keys a snapshot by its path, or by its identity without one', () => {
     expect(applicationSnapshotStableKey(summary({ path: '/a' }))).toBe('/a');
     expect(applicationSnapshotStableKey(summary({ path: '' }))).toBe('payments|2|a');
-  });
-});
-
-describe('syncBlockedTooltip', () => {
-  const DENIED = APPLICATIONS_UI.CARD.ACTIONS.EDIT_PERMISSION_DENIED_TOOLTIP;
-  it.each([
-    { allowed: false, syncing: true, expected: DENIED },
-    { allowed: true, syncing: true, expected: APPLICATIONS_UI.CARD.ACTIONS.SYNC_DISABLED_TOOLTIP },
-    { allowed: true, syncing: false, expected: undefined },
-  ])('allowed $allowed, syncing $syncing', ({ allowed, syncing, expected }) => {
-    expect(syncBlockedTooltip(allowed, DENIED, syncing)).toBe(expected);
   });
 });

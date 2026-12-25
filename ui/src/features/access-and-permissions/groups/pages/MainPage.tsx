@@ -5,7 +5,6 @@ import {
   useGroupListInteractions,
   useGroupPanelState,
   useGroupListPageConfig,
-  useBulkDeleteGroups,
   useGroupFilters,
 } from '../hooks';
 import { usePermission, ACTION_PERMISSIONS } from '../../../auth/hooks';
@@ -14,9 +13,24 @@ import { CATEGORIES_CONSTANTS } from '../../categories/constants';
 import { applyGroupFilters, mapCategoriesToFilterOptions } from '../utils';
 import { SLIDE_OUT } from '../../../../constants';
 import { noop } from '../../../../utils/helpers/noop';
+import { EntityListPage } from '../../shared/components/list-page/EntityListPage';
+import { buildGroupFilterFields } from '../config/groupFilterConfig';
+import {
+  CreateGroupPanel,
+  EditGroupPanel,
+  ViewGroupPanel,
+  AttachRolePanel,
+  AttachMemberPanel,
+} from '../panels';
+import { AddCategoryPanel } from '../../categories/panels';
+import type { AppDispatch } from '../../../../store';
 import type { Group } from '../models';
+import { useBulkDelete } from '../../shared/hooks/useBulkDelete';
+import { GROUPS_CONSTANTS } from '../constants';
+import { deleteGroupThunk } from '../store';
 import GroupsEmptyPage from './GroupsEmptyPage';
-import GroupsListPage from './GroupsListPage';
+
+const deleteGroup = (dispatch: AppDispatch, id: string) => dispatch(deleteGroupThunk(id)).unwrap();
 
 const MainPage: React.FC = () => {
   const canCreateGroup = usePermission(
@@ -67,15 +81,15 @@ const MainPage: React.FC = () => {
   const {
     sortKey,
     sortOrder,
-    selectedGroups,
+    selected: selectedGroups,
     currentPage,
     pageSize,
     setCurrentPage,
     setPageSize,
-    setSelectedGroups,
+    setSelected: setSelectedGroups,
     handleSort,
-    sortedGroups,
-    paginatedGroups,
+    sorted: sortedGroups,
+    paginated: paginatedGroups,
     selectedCount,
     bulkMode,
     toggleBulkMode,
@@ -113,10 +127,11 @@ const MainPage: React.FC = () => {
   });
 
   const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
-  const { isDeleting, handleBulkDelete } = useBulkDeleteGroups({
-    selectedGroups,
-    groups,
-    setSelectedGroups,
+  const { isDeleting, handleBulkDelete } = useBulkDelete({
+    selected: selectedGroups,
+    setSelected: setSelectedGroups,
+    deleteOne: deleteGroup,
+    texts: GROUPS_CONSTANTS.LABELS.ACTIONS,
   });
 
   const handleBulkDeleteClick = useCallback(() => {
@@ -157,9 +172,7 @@ const MainPage: React.FC = () => {
   const handleViewPanelEdit = useCallback(
     (group: Group) => {
       closeViewPanel();
-      setTimeout(() => {
-        openEditPanel(group);
-      }, SLIDE_OUT.HANDOFF_DELAY_MS);
+      setTimeout(() => openEditPanel(group), SLIDE_OUT.HANDOFF_DELAY_MS);
     },
     [closeViewPanel, openEditPanel],
   );
@@ -206,6 +219,8 @@ const MainPage: React.FC = () => {
     onClearAllFilters: handleFilterReset,
   });
 
+  const filterFields = useMemo(() => buildGroupFilterFields(categoryOptions), [categoryOptions]);
+
   if (shouldShowEmpty) {
     return (
       <GroupsEmptyPage
@@ -227,41 +242,70 @@ const MainPage: React.FC = () => {
   };
 
   return (
-    <GroupsListPage
+    <EntityListPage
       pageConfig={augmentedPageConfig}
-      createPanelOpen={createPanelOpen}
-      editPanelOpen={editPanelOpen}
-      viewPanelOpen={viewPanelOpen}
-      attachRolePanelOpen={attachRolePanelOpen}
-      attachMemberPanelOpen={attachMemberPanelOpen}
-      viewingGroup={viewingGroup}
-      editingGroup={editingGroup}
-      attachingRoleGroup={attachingRoleGroup}
-      attachingMemberGroup={attachingMemberGroup}
-      createForm={createForm}
-      editForm={editForm}
-      filterPanelOpen={filterPanelOpen}
-      appliedFilters={appliedFilters}
-      categoryOptions={categoryOptions}
-      bulkDeleteModalOpen={bulkDeleteModalOpen}
-      selectedCount={selectedCount}
-      isDeleting={isDeleting}
-      addCategoryPanelOpen={addCategoryPanelOpen}
-      onCloseCreatePanel={closeCreatePanel}
-      onCloseEditPanel={closeEditPanel}
-      onCloseViewPanel={closeViewPanel}
-      onCloseAttachRolePanel={closeAttachRolePanel}
-      onCloseAttachMemberPanel={closeAttachMemberPanel}
-      onCloseFilterPanel={closeFilterPanel}
-      onCloseAddCategoryPanel={closeAddCategoryPanel}
-      onCloseBulkDeleteModal={handleCloseBulkDeleteModal}
-      onConfirmBulkDelete={handleConfirmBulkDelete}
-      onViewPanelEdit={canEditGroup ? handleViewPanelEdit : undefined}
-      canDeleteGroup={canDeleteGroup}
-      handleFilterChange={handleFilterChange}
-      handleFilterApply={handleFilterApply}
-      handleFilterReset={handleFilterReset}
-    />
+      filter={{
+        open: filterPanelOpen,
+        onClose: closeFilterPanel,
+        fields: filterFields,
+        value: appliedFilters,
+        onFilterChange: handleFilterChange,
+        onApply: handleFilterApply,
+        onReset: handleFilterReset,
+      }}
+      bulkDelete={{
+        open: bulkDeleteModalOpen,
+        onClose: handleCloseBulkDeleteModal,
+        onConfirm: handleConfirmBulkDelete,
+        title: GROUPS_CONSTANTS.LABELS.ACTIONS.BULK_DELETE_MODAL_TITLE,
+        resourceName: GROUPS_CONSTANTS.LABELS.ACTIONS.BULK_DELETE_RESOURCE(selectedCount),
+        confirmText: GROUPS_CONSTANTS.LABELS.ACTIONS.DELETE_MODAL_OK,
+        cancelText: GROUPS_CONSTANTS.LABELS.MODAL.CANCEL,
+        loading: isDeleting,
+      }}
+    >
+      {createPanelOpen && (
+        <CreateGroupPanel open={createPanelOpen} onClose={closeCreatePanel} form={createForm} />
+      )}
+      {editPanelOpen && editingGroup && (
+        <EditGroupPanel
+          open={editPanelOpen}
+          onClose={closeEditPanel}
+          editingGroup={editingGroup}
+          form={editForm}
+        />
+      )}
+      {addCategoryPanelOpen && (
+        <AddCategoryPanel
+          open={addCategoryPanelOpen}
+          onClose={closeAddCategoryPanel}
+          scope={CATEGORIES_CONSTANTS.SCOPES.GROUPS}
+        />
+      )}
+      {viewPanelOpen && viewingGroup && (
+        <ViewGroupPanel
+          open={viewPanelOpen}
+          onClose={closeViewPanel}
+          group={viewingGroup}
+          onEdit={canEditGroup ? () => handleViewPanelEdit(viewingGroup) : undefined}
+          canDelete={canDeleteGroup}
+        />
+      )}
+      {attachRolePanelOpen && attachingRoleGroup && (
+        <AttachRolePanel
+          open={attachRolePanelOpen}
+          onClose={closeAttachRolePanel}
+          group={attachingRoleGroup}
+        />
+      )}
+      {attachMemberPanelOpen && attachingMemberGroup && (
+        <AttachMemberPanel
+          open={attachMemberPanelOpen}
+          onClose={closeAttachMemberPanel}
+          group={attachingMemberGroup}
+        />
+      )}
+    </EntityListPage>
   );
 };
 

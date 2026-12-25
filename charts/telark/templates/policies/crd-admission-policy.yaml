@@ -12,21 +12,12 @@ A cluster admin can always delete this policy. The point is not to make the
 resources unwritable, it is to make writing them a deliberate, audited act
 rather than a side effect of holding namespace edit.
 */}}
-{{- $guard := (include "telark.modeValues" $ | fromYaml).app.security.crdGuard }}
+{{- $guard := (include "telark.values" $ | fromYaml).crds.guard }}
 {{- if $guard.enabled }}
 {{- $ns := $.Values.app.namespace }}
 {{- $extra := $guard.extraAllowedUsers }}
 {{- $exporter := printf "system:serviceaccount:%s:%s" $ns (include "telark.serviceAccountName" (dict "root" $ "serviceConfig" $.Values.services.exporter)) }}
-{{- $discovery := printf "system:serviceaccount:%s:%s" $ns (include "telark.serviceAccountName" (dict "root" $ "serviceConfig" $.Values.services.discovery)) }}
-{{/*
-The exporter owns every one of these resources. Discovery owns nothing outright:
-it only patches the status of applications, so it is admitted for that
-subresource alone rather than for the group. Widening it to the group would state that discovery
-may rewrite sessions, passkeys and roles, which is not true and must not become
-true by accident.
-*/}}
 {{- $ownersAll := concat (list $exporter) $extra }}
-{{- $ownersApplications := concat (list $exporter $discovery) $extra }}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -51,15 +42,6 @@ spec:
     # as YAML lists and be rejected as the wrong type.
     - name: ownersAll
       expression: {{ toJson $ownersAll | squote }}
-    - name: ownersApplications
-      expression: {{ toJson $ownersApplications | squote }}
-    # The allow list narrows to the resource being written, so admitting discovery
-    # for application status does not admit it for specs, sessions, passkeys or roles.
-    # subResource is absent on plain writes, so it needs has().
-    - name: allowed
-      expression: >-
-        request.resource.resource == 'applications' && has(request.subResource) && request.subResource == 'status'
-        ? variables.ownersApplications : variables.ownersAll
     # People create auth requests themselves: the auth-request policy rules that write, and every other one stays here.
     - name: authRequestCreate
       expression: >-
@@ -73,7 +55,7 @@ spec:
     # userInfo is set by the API server from the authenticated request, so it is
     # the one field a caller cannot forge. DELETE carries no object, only
     # oldObject, which is why nothing here reads request.object.
-    - expression: variables.authRequestCreate || variables.namespaceEnding || request.userInfo.username in variables.allowed
+    - expression: variables.authRequestCreate || variables.namespaceEnding || request.userInfo.username in variables.ownersAll
       reason: Forbidden
       messageExpression: '"writes to " + request.resource.resource + "." + request.resource.group + " are reserved to {{ $.Values.app.name }}; use its API so the role model applies"'
 ---
@@ -93,6 +75,7 @@ spec:
     - Audit
     {{- end }}
   # No namespaceSelector: discovery reads applications cluster-wide, so a write in any namespace must be refused.
+{{- if $.Values.features.rbac.enabled }}
 ---
 {{- /*
 The OIDC trust Secret pins the keys identity tokens are verified against, so
@@ -157,4 +140,64 @@ spec:
     namespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: {{ $ns }}
+{{- else }}
+---
+{{- /*
+Only the exporter may set the admin password hash. Clearing it (the reset) stays open, so namespace
+edit can force a new initial password: visible, not impossible.
+*/}}
+{{- $credentialSecret := include "telark.adminCredentialSecretName" $ }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $.Values.app.name }}-admin-credential-guard
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: security
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["secrets"]
+        resourceNames: [{{ $credentialSecret | quote }}]
+        operations: ["CREATE", "UPDATE"]
+  variables:
+    - name: allowed
+      expression: {{ toJson $ownersAll | squote }}
+    - name: setsHash
+      expression: "has(object.data) && 'passwordHash' in object.data && size(object.data.passwordHash) > 0"
+    # A write keeping the stored hash (a Helm upgrade) is not a credential change.
+    - name: keepsHash
+      expression: >-
+        variables.setsHash && oldObject != null && has(oldObject.data) && 'passwordHash' in oldObject.data
+        && object.data.passwordHash == oldObject.data.passwordHash
+  validations:
+    - expression: >-
+        request.userInfo.username in variables.allowed
+        || !variables.setsHash || variables.keepsHash
+      reason: Forbidden
+      messageExpression: '"the admin password hash is reserved to {{ $.Values.app.name }}; clear it to reset the password"'
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $.Values.app.name }}-admin-credential-guard-binding
+  labels:
+    {{- include "telark.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: security
+spec:
+  policyName: {{ $.Values.app.name }}-admin-credential-guard
+  validationActions:
+    {{- if $guard.enforce }}
+    - Deny
+    {{- else }}
+    - Audit
+    {{- end }}
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ $ns }}
+{{- end }}
 {{- end }}

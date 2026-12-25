@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/plans"
-	planseps "github.com/telark/telark/internal/rest/endpoints/plans"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	planseps "github.com/telark/telark/internal/api/endpoints/plans"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/plans"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/validation"
@@ -91,7 +91,7 @@ func requireNil(t *testing.T, patch map[string]any, key string) {
 // asserted the bypass this replaces.
 func TestResolveApprovalMode(t *testing.T) {
 	automatic, required := strptr(plans.ApprovalModeAutomatic), strptr(plans.ApprovalModeRequired)
-	prod := dataconstants.CategoryIDEnvProduction
+	prod := apiconstants.CategoryIDEnvProduction
 	cases := []struct {
 		name  string
 		req   *string
@@ -110,7 +110,10 @@ func TestResolveApprovalMode(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			testutil.Equal(t, "mode", protection.ResolveApprovalMode(c.req, c.env, c.owner), c.want)
+			testutil.Equal(t, "mode", protection.ResolveApprovalMode(c.req, c.env, c.owner, false), c.want)
+			// Single-admin mode: whatever the request, the environment or the caller, no approval is required.
+			testutil.Equal(t, "single-admin mode", protection.ResolveApprovalMode(c.req, c.env, c.owner, true),
+				plans.ApprovalModeAutomatic)
 		})
 	}
 	testutil.Equal(t, "effective empty", protection.EffectiveApprovalMode(constants.EmptyString), plans.ApprovalModeAutomatic)
@@ -224,6 +227,10 @@ func TestBuildApprovePatchActiveAndScheduled(t *testing.T) {
 	requireNil(t, scheduled, protection.FieldStartedAt)
 	requireNil(t, scheduled, protection.FieldStartedBy)
 	requireNil(t, approvalOf(t, scheduled), protection.FieldApprovalComment)
+
+	plan.Health = plans.HealthRecordingOnly
+	recording := protection.BuildApprovePatch(plan, plans.PhaseActive, approver, nil, decidedAt)
+	testutil.Equal(t, "health deployed without Kyverno", recording[protection.FieldHealth], any(plans.HealthRecordingOnly))
 }
 
 func TestBuildRejectPatch(t *testing.T) {
@@ -433,8 +440,8 @@ func TestValidateDecision(t *testing.T) {
 func TestContributorAutomaticOnProductionIsParked(t *testing.T) {
 	plan := &plans.ProtectionPlan{
 		CreatedBy:      requester,
-		EnvironmentRef: dataconstants.CategoryIDEnvProduction,
-		ApprovalMode:   protection.ResolveApprovalMode(strptr(plans.ApprovalModeAutomatic), dataconstants.CategoryIDEnvProduction, false),
+		EnvironmentRef: apiconstants.CategoryIDEnvProduction,
+		ApprovalMode:   protection.ResolveApprovalMode(strptr(plans.ApprovalModeAutomatic), apiconstants.CategoryIDEnvProduction, false, false),
 	}
 	protection.InitialPhase(plan, testNow)
 	testutil.Equal(t, labelPhase, plan.Phase, plans.PhasePendingApproval)
@@ -508,4 +515,10 @@ func TestRecordEditorKeepsStateAndAppendsEditor(t *testing.T) {
 	testutil.Equal(t, labelHistoryLen, len(recorded.History), len(previous.History)+singleEvent)
 	testutil.Equal(t, labelLastEvent, recorded.History[len(recorded.History)-1].By, approver)
 	testutil.Equal(t, "previous untouched", len(previous.History), singleEvent)
+}
+
+// The mode reaches the update path through the service, and a service built without it stays strict.
+func TestServiceCarriesSingleAdminMode(t *testing.T) {
+	testutil.Equal(t, "unset", protection.NewService(protection.ServiceDeps{}).SingleAdmin(), false)
+	testutil.Equal(t, "single-admin", protection.NewService(protection.ServiceDeps{SingleAdmin: true}).SingleAdmin(), true)
 }

@@ -1,27 +1,28 @@
-## What
+<!-- Found a security issue? Don't open a pull request: report it privately (https://github.com/telark/telark/blob/main/SECURITY.md). -->
 
-<!-- What does this change do, and why? Link the issue it closes. -->
+## Summary
+
+<!-- What changes and why, in a few sentences. Add tradeoffs or follow-ups reviewers should know. -->
 
 Closes #
 
-## Type
+## How it was tested
 
-- [ ] Feature
-- [ ] Fix
-- [ ] Refactor / chore
-- [ ] Docs
-- [ ] Chart / infra
+<!-- Commands, Kubernetes version or local cluster, manual steps. -->
+
+## User impact
+
+<!-- Breaking change, upgrade step, new or changed chart value, CLI flag or API field. Write "None" if there is none. -->
+
+## Screenshots
+
+<!-- UI changes only: before and after. Delete this section otherwise. -->
 
 ## Checklist
 
-- [ ] The change is scoped: every changed line traces to the goal above.
-- [ ] `make lint` passes (golangci per service, zero errors; no `//nolint` workarounds).
-- [ ] `make test` passes.
-- [ ] Chart changes: `make helm-lint` is clean, `helm template` renders, and `make values-docs` shows no drift.
-- [ ] UI changes: `npm run check-all-and-build` passes in `ui/`, and screenshots are attached for visible changes.
-- [ ] No chart or service version bumps; no `replace` directives.
-- [ ] Docs updated if behavior or values changed.
-
-## Notes for reviewers
-
-<!-- Anything non-obvious: tradeoffs, follow-ups, migration/upgrade impact. -->
+- [ ] One focused change, with [Conventional Commit](https://github.com/telark/telark/blob/main/CONVENTIONS.md#commits-branches-prs) messages
+- [ ] New or changed code has tests, and `make lint` and `make test` pass
+- [ ] Docs updated for any user-facing change
+- [ ] Chart changes: `make helm-lint`, `make helm-validate` and `make values-docs` are clean
+- [ ] UI changes: `npm run check-all-and-build` passes in `ui/`
+- [ ] No version bumps or `replace` directives

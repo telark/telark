@@ -7,24 +7,30 @@ import (
 	"net/url"
 	"testing"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/services/discovery/internal/core/images"
 	"github.com/telark/telark/services/discovery/internal/core/imageusage"
 	imageshandler "github.com/telark/telark/services/discovery/internal/handlers/images"
 )
 
 const (
-	compareURL = "/api/v1/images/repository/compare?"
-	etagHeader = "ETag"
+	compareURL  = "/api/v1/inventory/repository/compare?"
+	etagHeader  = "ETag"
+	unavailable = "image inventory unavailable, retry later"
 )
 
 func target(repository, a, b, workload string) string {
 	return compareURL + url.Values{"name": {repository}, "a": {a}, "b": {b}, "workload": {workload}}.Encode()
 }
 
-func serve(t *testing.T, s *imageusage.Sampler, target, ifNoneMatch string) *httptest.ResponseRecorder {
+func serve(t *testing.T, e *env, s *imageusage.Sampler, target, ifNoneMatch string) *httptest.ResponseRecorder {
 	t.Helper()
 	imageshandler.InitUsage(s)
-	t.Cleanup(func() { imageshandler.InitUsage(nil) })
+	imageshandler.InitService(images.New(images.Settings{Redis: e.rdb, Excluded: e.sees}))
+	t.Cleanup(func() {
+		imageshandler.InitUsage(nil)
+		imageshandler.InitService(nil)
+	})
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, http.NoBody)
 	r.Header.Set("If-None-Match", ifNoneMatch)
 	w := httptest.NewRecorder()
@@ -36,7 +42,7 @@ func TestCompareVersions(t *testing.T) {
 	e := newEnv(t)
 	e.seed(t, webSeries(one), span(before, enough, steady(mem100)))
 	e.seed(t, webSeries(two), span(after, enough, steady(mem120)))
-	w := serve(t, e.sampler(), target(nginx, digest(one), digest(two), webRef), "")
+	w := serve(t, e, e.sampler(), target(nginx, digest(one), digest(two), webRef), "")
 	var answer struct {
 		Message string                 `json:"message"`
 		Data    imageusage.CompareData `json:"data"`
@@ -46,7 +52,7 @@ func TestCompareVersions(t *testing.T) {
 		verdict(t, &answer.Data, memory).Outcome != higher || w.Header().Get(etagHeader) == "" {
 		t.Fatalf("status %d, body %s", w.Code, w.Body.String())
 	}
-	again := serve(t, e.sampler(), target(nginx, digest(one), digest(two), webRef), "W/"+w.Header().Get(etagHeader))
+	again := serve(t, e, e.sampler(), target(nginx, digest(one), digest(two), webRef), "W/"+w.Header().Get(etagHeader))
 	if again.Code != http.StatusNotModified || again.Body.Len() != none {
 		t.Errorf("status %d with %d bytes for a matching If-None-Match, want 304 without a body", again.Code, again.Body.Len())
 	}
@@ -55,7 +61,7 @@ func TestCompareVersions(t *testing.T) {
 func TestCompareVersionsReadsOneVersion(t *testing.T) {
 	e := newEnv(t)
 	e.seed(t, webSeries(one), span(after, enough, steady(mem100)))
-	w := serve(t, e.sampler(), target(nginx, digest(one), "", ""), "")
+	w := serve(t, e, e.sampler(), target(nginx, digest(one), "", ""), "")
 	var answer struct {
 		Data imageusage.CompareData `json:"data"`
 	}
@@ -81,15 +87,21 @@ func TestCompareVersionsRefusals(t *testing.T) {
 		"a workload that does not run both": {target(nginx, digest(one), digest(two), webRef), (*env).sampler, http.StatusNotFound,
 			"workload does not run the versions asked for"},
 		"before the sampler exists": {target(nginx, digest(one), digest(two), ""), func(*env) *imageusage.Sampler { return nil },
-			http.StatusServiceUnavailable, "image inventory unavailable, retry later"},
+			http.StatusServiceUnavailable, unavailable},
 		"Valkey down": {target(nginx, digest(one), digest(two), ""), func(e *env) *imageusage.Sampler {
 			e.failOn("smembers", imagedata.UsageRepositoryKeyPrefix)
 			return e.sampler()
-		}, http.StatusServiceUnavailable, "image inventory unavailable, retry later"},
+		}, http.StatusServiceUnavailable, unavailable},
+		"the scans unreadable": {target(nginx, digest(one), "", ""), func(e *env) *imageusage.Sampler {
+			e.seed(t, webSeries(one), span(after, enough, steady(mem100)))
+			e.failOn("hmget", imagedata.RepositoryKey(nginx))
+			return e.sampler()
+		}, http.StatusServiceUnavailable, unavailable},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			w := serve(t, tc.arrange(newEnv(t)), tc.target, "")
+			e := newEnv(t)
+			w := serve(t, e, tc.arrange(e), tc.target, "")
 			var answer struct {
 				Message string `json:"message"`
 			}

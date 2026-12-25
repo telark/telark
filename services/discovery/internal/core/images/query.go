@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	imagedata "github.com/telark/telark/internal/data/images"
+	imagedata "github.com/telark/telark/internal/api/images"
 	kimages "github.com/telark/telark/internal/kcore/images"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
@@ -50,12 +50,18 @@ func visible(raw string, excluded map[string]bool) (imagedata.RepositorySummary,
 	return row, ok && len(row.Namespaces) > constants.DefaultInitValue
 }
 
+// shown is the one check of what a caller may see of a repository: a visible row, collected under the current mark.
+func shown(row, collected string, excluded map[string]bool, mark string) (imagedata.RepositorySummary, bool) {
+	summary, ok := visible(row, excluded)
+	return summary, ok && collected == mark
+}
+
 // List fails closed: without the excluded namespaces or Valkey it returns an error, never a partial list.
 // A list collected under other excluded namespaces reads as not collected yet.
 func (c *Collector) List(ctx context.Context) (*ListData, error) {
 	data := &ListData{Enabled: c.settings.Interval > constants.DefaultInitValue, Repositories: []imagedata.RepositorySummary{}}
 	if !data.Enabled {
-		return data, nil
+		return data, c.listScans(ctx, data)
 	}
 	excluded, mark, err := c.excluded(ctx)
 	if err != nil {
@@ -67,7 +73,7 @@ func (c *Collector) List(ctx context.Context) (*ListData, error) {
 	}
 	// Collected under another excluded list: nothing is shown until a pass has left the current one out.
 	if meta.Excluded != mark {
-		return data, nil
+		return data, c.listScans(ctx, data)
 	}
 	rows, err := c.settings.Redis.HGetAll(ctx, imagedata.SummaryKey).Result()
 	if err != nil {
@@ -86,7 +92,7 @@ func (c *Collector) List(ctx context.Context) (*ListData, error) {
 	if err := c.listHealth(ctx, data.Repositories); err != nil {
 		return nil, err
 	}
-	return data, nil
+	return data, c.listScans(ctx, data)
 }
 
 // Repository returns nil for a repository the inventory does not hold, one whose namespaces are all excluded, and
@@ -108,8 +114,8 @@ func (c *Collector) Repository(ctx context.Context, name string) (*RepositoryDat
 	if err := cmp.Or(versions.Err(), history.Err()); err != nil {
 		return nil, fmt.Errorf(string(constants.ErrImagesRead), err)
 	}
-	summary, ok := visible(row.Val(), excluded)
-	if !ok || collected.Val() != mark {
+	summary, ok := shown(row.Val(), collected.Val(), excluded, mark)
+	if !ok {
 		return nil, nil
 	}
 	collectedAt, _ := meta.Int64()
@@ -137,7 +143,7 @@ func (c *Collector) Repository(ctx context.Context, name string) (*RepositoryDat
 	if err := c.versionHealth(ctx, data); err != nil {
 		return nil, err
 	}
-	return data, nil
+	return data, c.repositoryScans(ctx, data)
 }
 
 // order sorts newest first by version when every version has a tag that parses and all share one flavor, and by

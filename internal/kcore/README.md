@@ -1,17 +1,16 @@
 # kcore
 
-Kubernetes building blocks shared by the [Telark](https://github.com/telark/telark) services: client setup, dynamic informers, custom-resource reads and writes (including the status subresource), manifests for snapshots and rollback, and metrics.
+Kubernetes access for Telark's services. An internal package, changed together with the services.
 
-An internal package of the Telark Go module (`github.com/telark/telark/internal/kcore`): only the Telark services import it, and it changes together with them.
+- `k8sclient`: in-cluster clients with rate limits, typed lists, the apiserver reachability check
+- `informers`: dynamic informers and listers
+- `crds/api`: custom-resource reads and writes, and the API view of one
+- `manifest`: manifests cleaned for snapshots, and server-side apply
+- `resources`: core, workload and group reads
+- `images`: image digests from pods
+- `kubelet`: the only way to read a kubelet, with short-lived tokens of a dedicated ServiceAccount
+- `metrics`: pod metrics from metrics-server
+- `resilience`: retries, timeouts, a rate limiter and a circuit breaker
+- `shared`, `constants`: helpers and constants
 
-| Package | Contents |
-|---|---|
-| `k8sclient` | In-cluster clients with rate limits |
-| `informers` | Dynamic informers and listers |
-| `crds` | Custom-resource CRUD, status subresource writes, and `view` (API view of a CR: spec, projected status, `id` from `metadata.name`) |
-| `manifest` | Fetch and clean manifests for snapshots and rollback |
-| `resources`, `ops` | Typed access to core Kubernetes resources and write operations |
-| `metrics` | Pod metrics from metrics-server |
-| `resilience`, `health`, `shared`, `constants` | Retries, worker pools, health checks, helpers |
-
-Depends on [`data`](../data).
+Depends on [`api`](../api).

@@ -1,8 +1,6 @@
 """Central place for all text and constant values used across the local analyzer."""
 
-# -----------------------------------------------------------------------------
 # Environment variable names and their defaults (parsed only in config.py)
-# -----------------------------------------------------------------------------
 ENV_REDIS_HOST = "REDIS_HOST"
 ENV_REDIS_PORT = "REDIS_PORT"
 ENV_REDIS_URL = "REDIS_URL"
@@ -22,29 +20,11 @@ ENV_API_PORT = "API_PORT"
 ENV_AUTH_SERVICE_URL = "AUTH_SERVICE_URL"
 ENV_EXPORTER_SERVICE_URL = "EXPORTER_SERVICE_URL"
 ENV_SERVICE_TOKEN_FILE = "TELARK_SERVICE_TOKEN_FILE"
-ENV_ANALYZER_MAX_STEPS = "ANALYZER_MAX_STEPS"
-ENV_ANALYZER_MAX_TOOL_CALLS = "ANALYZER_MAX_TOOL_CALLS"
-ENV_ANALYZER_TOOL_RESULT_MAX_BYTES = "ANALYZER_TOOL_RESULT_MAX_BYTES"
-ENV_ANALYZER_WALL_SEC = "ANALYZER_WALL_SEC"
-ENV_ANALYZER_LOOP_TIMEOUT_SEC = "ANALYZER_LOOP_TIMEOUT_SEC"
-ENV_ANALYZER_EMIT_TIMEOUT_SEC = "ANALYZER_EMIT_TIMEOUT_SEC"
-ENV_ANALYZER_CHARS_PER_TOKEN = "ANALYZER_CHARS_PER_TOKEN"
 ENV_ANALYZER_CONTEXT_TOKENS = "ANALYZER_CONTEXT_TOKENS"
-ENV_ANALYZER_QUEUE_MAX = "ANALYZER_QUEUE_MAX"
-ENV_ANALYZER_AUTO_COOLDOWN_SEC = "ANALYZER_AUTO_COOLDOWN_SEC"
-ENV_ANALYZER_MANUAL_COOLDOWN_SEC = "ANALYZER_MANUAL_COOLDOWN_SEC"
-ENV_ANALYZER_CONFIG_POLL_SEC = "ANALYZER_CONFIG_POLL_SEC"
 ENV_ANALYZER_MODE = "ANALYZER_MODE"
 ENV_ANALYZER_NUM_THREAD = "ANALYZER_NUM_THREAD"
-ENV_ANALYZER_NARRATE_TIMEOUT_SEC = "ANALYZER_NARRATE_TIMEOUT_SEC"
 ENV_ANALYZER_REVIEW_INTERVAL_SEC = "ANALYZER_REVIEW_INTERVAL_SEC"
-ENV_ANALYZER_REVIEW_TICK_SEC = "ANALYZER_REVIEW_TICK_SEC"
 ENV_ANALYZER_REVIEW_APPS_PER_MIN = "ANALYZER_REVIEW_APPS_PER_MIN"
-ENV_ANALYZER_REVIEW_WORKLOADS_MAX = "ANALYZER_REVIEW_WORKLOADS_MAX"
-ENV_ANALYZER_USAGE_MIN_SAMPLES = "ANALYZER_USAGE_MIN_SAMPLES"
-ENV_ANALYZER_USAGE_MIN_SPAN_SEC = "ANALYZER_USAGE_MIN_SPAN_SEC"
-ENV_ANALYZER_CHANGE_VELOCITY_PER_DAY = "ANALYZER_CHANGE_VELOCITY_PER_DAY"
-ENV_ANALYZER_CHANGE_RISK_MIN_SPAN_SEC = "ANALYZER_CHANGE_RISK_MIN_SPAN_SEC"
 ENV_ANALYZER_PRODUCTION_PATTERN = "ANALYZER_PRODUCTION_PATTERN"
 ENV_CORS_ALLOWED_ORIGINS = "CORS_ALLOWED_ORIGINS"
 ENV_SESSION_COOKIE_HOST_PREFIX = "SESSION_COOKIE_HOST_PREFIX"
@@ -69,40 +49,38 @@ DEFAULT_API_PORT = 8080
 DEFAULT_AUTH_SERVICE_URL = "http://telark-auth-service:8080"
 DEFAULT_EXPORTER_SERVICE_URL = "http://telark-exporter-service:8080"
 DEFAULT_SERVICE_TOKEN_FILE = "/var/run/secrets/telark.io/serviceaccount/token"
-DEFAULT_ANALYZER_MAX_STEPS = 8
-DEFAULT_ANALYZER_MAX_TOOL_CALLS = 8
-DEFAULT_ANALYZER_TOOL_RESULT_MAX_BYTES = 2048
-DEFAULT_ANALYZER_WALL_SEC = 480
-DEFAULT_ANALYZER_LOOP_TIMEOUT_SEC = 120
-DEFAULT_ANALYZER_EMIT_TIMEOUT_SEC = 180
-DEFAULT_ANALYZER_CHARS_PER_TOKEN = 3.5
+ANALYZER_MAX_STEPS = 8
+ANALYZER_MAX_TOOL_CALLS = 8
+ANALYZER_TOOL_RESULT_MAX_BYTES = 2048
+ANALYZER_WALL_SEC = 480
+ANALYZER_LOOP_TIMEOUT_SEC = 120
+ANALYZER_EMIT_TIMEOUT_SEC = 180
+ANALYZER_CHARS_PER_TOKEN = 3.5
 DEFAULT_ANALYZER_CONTEXT_TOKENS = 4096
-DEFAULT_ANALYZER_QUEUE_MAX = 100
-DEFAULT_ANALYZER_AUTO_COOLDOWN_SEC = 600
-DEFAULT_ANALYZER_MANUAL_COOLDOWN_SEC = 60
-DEFAULT_ANALYZER_CONFIG_POLL_SEC = 30
+ANALYZER_QUEUE_MAX = 100
+ANALYZER_AUTO_COOLDOWN_SEC = 600
+ANALYZER_MANUAL_COOLDOWN_SEC = 60
+ANALYZER_CONFIG_POLL_SEC = 30
 # fast: rules + one short narration; deep: the multi-step tool loop (>= 4 vCPU or GPU).
 MODE_FAST = "fast"
 MODE_DEEP = "deep"
 ANALYZER_MODES = (MODE_FAST, MODE_DEEP)
 DEFAULT_ANALYZER_MODE = MODE_FAST
 DEFAULT_ANALYZER_NUM_THREAD = 2
-DEFAULT_ANALYZER_NARRATE_TIMEOUT_SEC = 45
+ANALYZER_NARRATE_TIMEOUT_SEC = 45
 # Recommendations: 0 disables the sweep (an analysis run still reviews its app).
 DEFAULT_ANALYZER_REVIEW_INTERVAL_SEC = 7200
-DEFAULT_ANALYZER_REVIEW_TICK_SEC = 120
+ANALYZER_REVIEW_TICK_SEC = 120
 DEFAULT_ANALYZER_REVIEW_APPS_PER_MIN = 20
-DEFAULT_ANALYZER_REVIEW_WORKLOADS_MAX = 10
-DEFAULT_ANALYZER_USAGE_MIN_SAMPLES = 12
-DEFAULT_ANALYZER_USAGE_MIN_SPAN_SEC = 43200
-DEFAULT_ANALYZER_CHANGE_VELOCITY_PER_DAY = 20.0
-DEFAULT_ANALYZER_CHANGE_RISK_MIN_SPAN_SEC = 259200
+ANALYZER_REVIEW_WORKLOADS_MAX = 10
+ANALYZER_USAGE_MIN_SAMPLES = 12
+ANALYZER_USAGE_MIN_SPAN_SEC = 43200
+ANALYZER_CHANGE_VELOCITY_PER_DAY = 20.0
+ANALYZER_CHANGE_RISK_MIN_SPAN_SEC = 259200
 DEFAULT_ANALYZER_PRODUCTION_PATTERN = r"(^|[-_.])(prod|production|prd)($|[-_.])"
 
-# -----------------------------------------------------------------------------
-# Frozen contract, copied verbatim from the Go sources
-# internal/data/insights/constants.go:5-33
-# -----------------------------------------------------------------------------
+# Frozen contract: what Go shares is copied verbatim from internal/api/insights/constants.go;
+# the consumer group, the events and the model pattern are the analyzer's own.
 STREAM_JOBS = "insights:jobs"
 CONSUMER_GROUP = "analyzer"
 STREAM_MAX_LEN = 1000
@@ -135,7 +113,7 @@ EVENT_RESYNC = "resync"
 # Must stay identical to spec.ai.model's pattern in the TelarkConfig CRD.
 MODEL_NAME_PATTERN = r"^[a-z0-9][a-z0-9._-]*(:[a-z0-9._-]+)?$"
 
-# internal/data/insights/types.go:3-14
+# Triggers: internal/api/insights/types.go; the runtime states are the analyzer's own.
 TRIGGER_MANUAL = "manual"
 TRIGGER_INCIDENT = "incident"
 TRIGGER_RECOVERY = "recovery"
@@ -147,7 +125,7 @@ RUNTIME_STATE_PULLING = "pulling"
 RUNTIME_STATE_UNSUPPORTED = "unsupported"
 RUNTIME_STATE_READY = "ready"
 
-# internal/data/resources/application/insights.go (constants block)
+# internal/api/resources/application/insights.go; evidence types, triage actions and caps are the analyzer's own.
 INSIGHT_KIND_CRASHLOOP = "crashloop"
 INSIGHT_KIND_OOM = "oom"
 INSIGHT_KIND_IMAGE_PULL = "image_pull"
@@ -202,10 +180,10 @@ MAX_RECOMMENDATIONS_PER_APP = 40
 MAX_INSIGHT_PARAMS = 16
 MAX_INSIGHT_PARAM_LENGTH = 120
 
-# internal/data/constants/builtin.go:5
+# internal/api/constants/builtin.go:5
 DEFAULT_ANALYZER_MODEL = "granite4:350m-h"
 
-# '/api/v1/' + internal/rest/endpoints/insights/def.go:7-11
+# '/api/v1/' + internal/api/endpoints/insights/def.go:7-11
 API_V1_PREFIX = "/api/v1/"
 ANALYZE_PATH = API_V1_PREFIX + "insights/applications/{namespace}/{name}/analyze"
 EVENTS_PATH = API_V1_PREFIX + "insights/events"
@@ -213,10 +191,10 @@ RUNTIME_PATH = API_V1_PREFIX + "insights/runtime"
 RUNTIME_VALIDATE_PATH = API_V1_PREFIX + "insights/runtime/validate"
 RUNTIME_PULL_PATH = API_V1_PREFIX + "insights/runtime/pull"
 RUNTIME_MODELS_PATH = API_V1_PREFIX + "insights/runtime/models"
-# internal/rest/endpoints/insights/def.go Triage
+# internal/api/endpoints/insights/def.go Triage
 TRIAGE_PATH = API_V1_PREFIX + "insights/applications/{namespace}/{name}/insights/{id}/triage"
 
-# The Go response envelope, internal/rest/response/base.go:16,26,29-34
+# The Go response envelope, internal/api/response/base.go (OperationSuccess, OperationError, GenericResponse)
 ENVELOPE_STATUS = "status"
 ENVELOPE_OPERATION = "operation"
 ENVELOPE_MESSAGE = "message"
@@ -226,21 +204,15 @@ OPERATION_ERROR = "Error"
 # Error responses carry data {code}; the UI maps the code to its message.
 ENVELOPE_CODE = "code"
 
-# -----------------------------------------------------------------------------
 # Lifetimes and timeouts
-# -----------------------------------------------------------------------------
 DOCUMENT_TTL_S = 604800
 INFLIGHT_TTL_S = 540
 JOB_MAX_AGE_S = 1800
 READY_PING_TIMEOUT_S = 2
 SHUTDOWN_GRACE_S = 5
 
-# -----------------------------------------------------------------------------
 # Insight lifecycle (code-owned; the model only proposes)
-# -----------------------------------------------------------------------------
 INSIGHT_ID_TEMPLATE = "{namespace}|{name}|{subject}|{workload_namespace}"
-# The id before it named the workload's namespace: merge moves such a card to its new id.
-LEGACY_INSIGHT_ID_TEMPLATE = "{namespace}|{name}|{subject}"
 # A recommendation's id adds the rule and the workload namespace: it never collides with an incident id.
 RECOMMENDATION_ID_TEMPLATE = "{namespace}|{name}|{subject}|{reason}|{workload_namespace}"
 TRIAGE_ERROR_NOT_FOUND = "insight_not_found"
@@ -253,9 +225,7 @@ MIN_REFS_FOR_CONFIDENCE = 2
 MAX_EVIDENCE_PER_INSIGHT = 4
 COOLDOWN_VALUE = "1"
 
-# -----------------------------------------------------------------------------
 # lastRun.error codes
-# -----------------------------------------------------------------------------
 RUN_ERROR_RUNTIME_UNREACHABLE = "runtime_unreachable"
 RUN_ERROR_MODEL_NOT_INSTALLED = "model_not_installed"
 RUN_ERROR_MODEL_UNSUPPORTED = "model_unsupported"
@@ -272,16 +242,12 @@ RUN_ERROR_RUN_IN_PROGRESS = "run_in_progress"
 RUN_ERROR_JOB_DROPPED = "job_dropped"
 RUN_ERROR_INTERNAL = "internal_error"
 
-# -----------------------------------------------------------------------------
 # Redis keys and time formats
-# -----------------------------------------------------------------------------
 RFC3339_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 JSON_COMPACT_SEPARATORS = (",", ":")
 STREAM_ID_SEPARATOR = "-"
 
-# -----------------------------------------------------------------------------
 # API server
-# -----------------------------------------------------------------------------
 API_HOST = "0.0.0.0"
 
 # Dev only: behind nginx the UI is same-origin, so the default (none) adds no CORS headers.
@@ -359,9 +325,7 @@ SSE_RECHECK_PINGS = 4
 SSE_RECHECK_S = SSE_PING_S * SSE_RECHECK_PINGS
 SSE_MAX_STREAMS_PER_USER = 8
 
-# -----------------------------------------------------------------------------
 # Exporter (the sole CRD reader), called with the service token
-# -----------------------------------------------------------------------------
 CONFIG_PATH = "/api/v1/config"
 APPLICATION_GET_PATH = "/api/v1/applications/{name}"
 APPLICATIONS_LIST_PATH = "/api/v1/applications"
@@ -380,9 +344,7 @@ AI_FIELD_MODEL = "model"
 AI_FIELD_AUTO_ANALYZE = "autoAnalyze"
 LOG_CONFIG_FETCH_FAILED = "failed to read the analyzer config from TelarkConfig, keeping the last good value: {}"
 
-# -----------------------------------------------------------------------------
 # Ollama runtime (an external runtime: no service token, no envelope)
-# -----------------------------------------------------------------------------
 OLLAMA_TAGS_PATH = "/api/tags"
 OLLAMA_SHOW_PATH = "/api/show"
 OLLAMA_CHAT_PATH = "/api/chat"
@@ -410,9 +372,7 @@ OLLAMA_MEMORY_MARKER = "requires more system memory"
 OLLAMA_NO_SPACE_MARKER = "no space left"
 OLLAMA_PULL_INCOMPLETE = "pull stream ended without success"
 
-# -----------------------------------------------------------------------------
 # Authorization
-# -----------------------------------------------------------------------------
 AUTHZ_PERMISSIONS_PATH = "/api/v1/auth/permissions"
 AUTHZ_TIMEOUT_SECONDS = 5.0
 
@@ -427,7 +387,7 @@ ROLE_STATUS_ACTIVE = "Active"
 
 # x-ware authz.RuleKey (rule.go:5-7): lower('<scope>.<action>.deny').
 RULE_KEY_TEMPLATE = "{scope}.{action}.deny"
-# internal/data/resources/role/rules.go
+# internal/api/resources/role/rules.go
 ACTION_CONTROL_AI_INSIGHTS = "controlainsights"
 ACTION_ANALYZE_INSIGHTS = "analyzeinsights"
 ACTION_TRIAGE_INSIGHTS = "triageinsights"
@@ -456,9 +416,7 @@ MSG_AUTHZ_UNAVAILABLE = "unable to verify permissions"
 
 LOG_AUTHZ_RESOLVE_FAILED = "authz: failed to resolve permissions: {}"
 
-# -----------------------------------------------------------------------------
 # Tools (read-only; arguments are validated by the pydantic models in models.py)
-# -----------------------------------------------------------------------------
 TOOL_GET_APP_OVERVIEW = "get_app_overview"
 TOOL_GET_CHANGE_HISTORY = "get_change_history"
 TOOL_GET_WORKLOAD_STATUS = "get_workload_status"
@@ -530,9 +488,7 @@ DEPLOYMENT_POD_NAME_PATTERN = _NAME_PREFIX + _SAFE + "{{1,10}}-" + _SAFE + "{{5}
 DAEMONSET_POD_NAME_PATTERN = _NAME_PREFIX + _SAFE + "{{5}}$"
 STATEFULSET_POD_NAME_PATTERN = r"^{name}-\d+$"
 
-# -----------------------------------------------------------------------------
 # Kubernetes helpers (helpers.py): quantities, selectors, image references, probes
-# -----------------------------------------------------------------------------
 QUANTITY_PATTERN = r"([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)([a-zA-Z]*)"
 QUANTITY_EPSILON = 1e-9
 CPU_MILLI_PER_CORE = 1000
@@ -573,9 +529,7 @@ PROBE_HANDLER_FIELDS = {
     "exec": ("command",),
 }
 
-# -----------------------------------------------------------------------------
 # In-cluster API (GET only, the pod's service-account token and CA)
-# -----------------------------------------------------------------------------
 SA_TOKEN_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 SA_CA_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 K8S_API_BASE = "https://kubernetes.default.svc"
@@ -599,9 +553,7 @@ EVENT_NAMESPACES_MAX = 5
 PODS_MAX = 5
 SNAPSHOT_IDS_MAX = 3
 
-# -----------------------------------------------------------------------------
 # Analysis loop budget (design Caps: the per-request fit check and the wall reserve)
-# -----------------------------------------------------------------------------
 NUM_PREDICT_LOOP = 400
 NUM_PREDICT_EMIT = 1024
 PER_STEP_GROWTH = 735
@@ -620,9 +572,7 @@ STRIKE_TOOL_ERRORS = (
     TOOL_ERROR_UNKNOWN_NAMESPACE,
 )
 
-# -----------------------------------------------------------------------------
 # Fast mode: rules (rules.py) decide every insight from the gathered tool results
-# -----------------------------------------------------------------------------
 FAST_STATUS_MAX = 3
 FAST_HISTORY_LIMIT = 5
 FAST_EVENTS_SINCE_MIN = 60
@@ -659,9 +609,7 @@ CORRELATION_DETAIL_TEMPLATE = ": {field} {old}\u2192{new}"
 CORRELATION_SUFFIX_TEMPLATE = " It began {}."
 CHANGE_PARAM_TEMPLATE = "{field} {old}\u2192{new}"
 
-# -----------------------------------------------------------------------------
 # Incident messages (messages.py): sub-reason, params, server title/summary
-# -----------------------------------------------------------------------------
 REASON_SEPARATOR = "."
 REASON_FAILED_CREATE = "FailedCreate"
 REASON_PREEMPTED = "Preempted"
@@ -934,9 +882,7 @@ NARRATE_WORD_PATTERN = r"\b{}"
 TIMING_GATHER = "gather"
 TIMING_RULES = "rules"
 
-# -----------------------------------------------------------------------------
 # Review (review.py gathers read-only, recommendations.py decides, insights.py merges)
-# -----------------------------------------------------------------------------
 K8S_SERVICES_PATH = "/api/v1/namespaces/{namespace}/services"
 K8S_PDB_PATH = "/apis/policy/v1/namespaces/{namespace}/poddisruptionbudgets"
 K8S_HPA_PATH = "/apis/autoscaling/v2/namespaces/{namespace}/horizontalpodautoscalers"
@@ -958,6 +904,7 @@ FAMILY_DOCUMENT = "D"
 FAMILY_PLANS = "X"
 FAMILY_EVENTS = "E"
 FAMILY_IMAGES = "I"
+FAMILY_SCANS = "V"
 # family -> the per-namespace list path
 NAMESPACE_LISTS = {
     FAMILY_SERVICES: K8S_SERVICES_PATH,
@@ -977,7 +924,7 @@ USAGE_SAMPLE_TIME = "t"
 USAGE_SAMPLE_CONTAINERS = "containers"
 USAGE_CPU_MILLI = "cpu_m"
 USAGE_MEM_BYTES = "mem_b"
-# Discovery's image inventory (read-only here): mirrors internal/data/images' keys and record fields.
+# Discovery's image inventory (read-only here): mirrors internal/api/images' keys and record fields.
 IMAGES_WORKLOAD_TEMPLATE = "{namespace}/{kind}/{name}"
 IMAGES_WC_KEY = "images:wc:" + IMAGES_WORKLOAD_TEMPLATE
 IMAGES_META_KEY = "images:meta"
@@ -989,7 +936,7 @@ IMAGES_TAG_MOVED_WINDOW_S = 7 * 86400
 IMAGES_STALE_S = 1800
 IMAGES_MOVED_LOOKBACK_S = 86400
 IMAGES_SHORT_DIGEST = 12
-# Discovery's usage rollups and its before-and-after verdicts (read-only here): mirror internal/data/images' usage keys.
+# Discovery's usage rollups and its before-and-after verdicts (read-only here): mirror internal/api/images' usage keys.
 IMAGES_USAGE_HOURLY_KEY = "images:ru:h:{repository}|{digest}|{namespace}|{kind}|{name}|{container}"
 IMAGES_USAGE_META_KEY = "images:ru:meta"
 IMAGES_USAGE_LAST_SAMPLE = "lastSampleAt"
@@ -1010,10 +957,18 @@ VARINT_SHIFT = 7
 BASE64_QUANTUM = 4
 IMAGES_VERDICT_HIGHER = "higher"
 IMAGES_VERDICT_LOWER = "lower"
+# The vulnerability scans (read-only here): mirror internal/api/images' scan keys.
+IMAGES_REPOSITORY_KEY = "images:repo:{repository}"
+IMAGES_SCAN_SUMMARY_KEY = "images:vuln"
+IMAGES_SCAN_META_KEY = "images:scanmeta"
+IMAGES_SCAN_SETTINGS_KEY = "images:scanconf"
+IMAGES_SCAN_LAST_CHECK = "dbCheckedAt"
+IMAGES_SCAN_SCANNED = "scanned"
+# The scanner checks its database at least every 168 hours: a day past that, it is gone and its summaries are old.
+IMAGES_SCAN_STALE_S = 8 * 86400
+IMAGES_VERSION_CHANGE_WINDOW_S = 7 * 86400
 
-# -----------------------------------------------------------------------------
 # Recommendations (recommendations.py): the 62 v1 rules and their server texts
-# -----------------------------------------------------------------------------
 NEAR_LIMIT_RATIO = 0.9
 OVERPROVISION_RATIO = 0.3
 UNDERPROVISION_RATIO = 1.2
@@ -1031,8 +986,6 @@ OOM_HISTORY_WINDOW_S = 604800
 NO_STARTUP_WINDOW_S = 3600
 CHANGE_RATE_WINDOW_S = 604800
 CHANGE_RATE_WINDOW_DAYS = 7
-ROLLBACKS_WINDOW_S = 604800
-FREQUENT_ROLLBACKS_MIN = 2
 SHORT_GRACE_MAX_S = 1
 RECOMMENDATION_WORKLOAD_KINDS = ("deployment", "statefulset")
 HOSTNAME_TOPOLOGY_KEY = "kubernetes.io/hostname"
@@ -1220,6 +1173,16 @@ RECOMMENDATION_TEXT = {
     "images.memory_improvement": ("{workload} uses less memory since its image changed",
         "Container {containers} of {workload} uses {after} per replica on image {to}, against {before} on {from} "
         "({change}% less). This is observed with the new version, at {level} confidence."),
+    "images.critical_vulnerabilities": ("{workload} runs an image with critical vulnerabilities that have a fix",
+        "Container {containers} of {workload} runs an image with critical vulnerabilities that a newer package version "
+        "fixes: {critical} in {image}."),
+    "images.version_adds_vulnerabilities": ("{workload}'s new image version added vulnerabilities",
+        "Container {containers} of {workload} changed image version. {to} has {critical} critical and {high} high "
+        "vulnerabilities, against {criticalBefore} critical and {highBefore} high in {from}."),
+    "images.safer_version_in_cluster": ("A safer version of {workload}'s image already runs in the cluster",
+        "Container {containers} of {workload} runs version {version} with {critical} critical and {high} high "
+        "vulnerabilities, while version {saferVersion} of the same image, already running in the cluster, has "
+        "{saferCritical} critical and {saferHigh} high."),
     "images.pull_policy_mismatch": ("{workload}'s nodes may run different builds",
         "Container {containers} of {workload} pulls {image} only when missing ({pullPolicy}), so each node keeps "
         "whichever build it pulled first."),
@@ -1235,8 +1198,6 @@ RECOMMENDATION_TEXT = {
     "change_risk.high_velocity": ("{app} changes very often",
         "{app} changed {velocity} times a day on average over the last 7 days; frequent changes are the most "
         "common source of incidents."),
-    "change_risk.frequent_rollbacks": ("{app} was rolled back {rollbacks} times this week",
-        "{app} was rolled back {rollbacks} times in the last 7 days, so changes reach it before they are ready."),
     "protection.production_uncovered": ("Production app {app} has no protection plan",
         "{app} runs in {namespaces}, which looks like production, but no protection plan covers it."),
     "protection.production_audit_only": ("Production app {app} is only audited",
@@ -1291,9 +1252,7 @@ RECOMMENDATION_TEXT = {
         "ports, so it admits traffic from anywhere."),
 }
 
-# -----------------------------------------------------------------------------
 # Worker (one asyncio task; jobs strictly sequential)
-# -----------------------------------------------------------------------------
 GROUP_START_ID = "0"
 STREAM_NEW_MESSAGES = ">"
 REDIS_BUSYGROUP = "BUSYGROUP"
@@ -1333,7 +1292,8 @@ INFLIGHT_RETRY_S = 0.5
 REVIEW_RECORD_TEMPLATE = "{generation}:{epoch}"
 REVIEW_RECORD_SEPARATOR = ":"
 REVIEW_FAMILIES = frozenset({FAMILY_WORKLOADS, FAMILY_SERVICES, FAMILY_PDBS, FAMILY_HPAS, FAMILY_NETPOLS, FAMILY_USAGE,
-                             FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_EVENTS, FAMILY_IMAGES})
+                             FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_EVENTS, FAMILY_IMAGES,
+                             FAMILY_SCANS})
 FAMILIES_SEPARATOR = ","
 INDEX_SCORE_MAX = "+inf"
 SWEEP_MISSING_LISTINGS = 2
@@ -1345,14 +1305,10 @@ LOG_SWEEP = "sweep due={} reviewed={} removed={}"
 LOG_SWEEP_FAILED = "sweep tick failed: {}"
 LOG_SWEEP_LIST_FAILED = "sweep: application list unavailable, tick skipped: {}"
 
-# -----------------------------------------------------------------------------
 # In-process SSE fan-out
-# -----------------------------------------------------------------------------
 SSE_QUEUE_MAX = 32
 
-# -----------------------------------------------------------------------------
 # Model runtime state, pulls and validation
-# -----------------------------------------------------------------------------
 PULL_PROGRESS_INTERVAL_S = 1
 LOG_PULL_FAILED = "model pull failed: {}"
 LOG_PRUNE_FAILED = "model delete failed: {}"

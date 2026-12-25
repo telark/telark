@@ -10,6 +10,7 @@ import (
 	"github.com/telark/telark/internal/kcore/resources/core"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
+	reportsutil "github.com/telark/telark/services/exporter/internal/utils/reports"
 )
 
 type SnapshotStorageMetrics struct {
@@ -78,6 +79,18 @@ func walkStorageStats(snapshotsPath string) (usedBytes uint64, count int) {
 	return usedBytes, count
 }
 
+func walkStorage(snapshotsPath string) StorageUsage {
+	usage := StorageUsage{UpdatedAt: time.Now().Unix()}
+	usage.SnapshotBytes, usage.Snapshots = walkStorageStats(snapshotsPath)
+	reports := envmanager.GetReportsPath()
+	bytes, _, err := reportsutil.Usage(reports)
+	if err != nil {
+		lg.Warn(fmt.Sprintf(string(constants.WarnReportsStorageWalk), reports, err))
+	}
+	usage.ReportBytes = bytes
+	return usage
+}
+
 // A walk of the volume can take longer than the request timeout, so requests
 // read the last published value and only the refresher (or a first-request
 // kick) walks. TryLock is the singleflight: a tick or kick that lands during a
@@ -87,15 +100,13 @@ func publishStorageStats(snapshotsPath string) {
 		return
 	}
 	started := time.Now()
-	usedBytes, count := walkStorageStats(snapshotsPath)
+	usage := walkStorage(snapshotsPath)
 	storageStats.mu.Lock()
-	storageStats.usedBytes = usedBytes
-	storageStats.count = count
-	storageStats.updatedAt = time.Now().Unix()
+	storageStats.current = usage
 	storageStats.mu.Unlock()
 	storageStats.walk.Unlock()
 	storageStats.walks.Add(constants.DefaultIncrementValue)
-	lg.Info(fmt.Sprintf(string(constants.InfSnapshotStatsRefreshed), count, usedBytes, time.Since(started)))
+	lg.Info(fmt.Sprintf(string(constants.InfSnapshotStatsRefreshed), usage.Snapshots, usage.SnapshotBytes, time.Since(started)))
 }
 
 func RefreshStorageStats() {
@@ -128,31 +139,30 @@ func StartStorageStatsRefresher(ctx context.Context) {
 
 // Before the first walk has published, callers get zeros with UpdatedAt 0 and
 // the walk is kicked off in the background rather than awaited.
-func currentStorageStats() (usedBytes uint64, count int, updatedAt int64) {
+func CurrentStorageUsage() StorageUsage {
 	if envmanager.GetSnapshotStatsRefreshInterval() <= constants.DefaultInitValue {
-		usedBytes, count = walkStorageStats(envmanager.GetSnapshotsPath())
-		return usedBytes, count, time.Now().Unix()
+		return walkStorage(envmanager.GetSnapshotsPath())
 	}
 	storageStats.mu.Lock()
 	defer storageStats.mu.Unlock()
-	if storageStats.updatedAt == constants.DefaultInitValue {
+	if storageStats.current.UpdatedAt == constants.DefaultInitValue {
 		go publishStorageStats(envmanager.GetSnapshotsPath())
 	}
-	return storageStats.usedBytes, storageStats.count, storageStats.updatedAt
+	return storageStats.current
 }
 
 func BuildSnapshotInfos() SnapshotInfos {
-	usedBytes, snapshotCount, updatedAt := currentStorageStats()
+	usage := CurrentStorageUsage()
 	totalBytes := snapshotPVCTotalBytes()
-	availableBytes := snapshotAvailableBytes(totalBytes, usedBytes)
-	consumedPercent := snapshotPercent(usedBytes, totalBytes)
+	availableBytes := AvailableBytes(totalBytes, usage.SnapshotBytes+usage.ReportBytes)
+	consumedPercent := snapshotPercent(usage.SnapshotBytes, totalBytes)
 	availablePercent := snapshotPercent(availableBytes, totalBytes)
 	return SnapshotInfos{
 		TotalPVCSpace:  snapshotStorageMetrics(totalBytes, constants.DefaultInitValue),
-		ConsumedSpace:  snapshotStorageMetrics(usedBytes, consumedPercent),
+		ConsumedSpace:  snapshotStorageMetrics(usage.SnapshotBytes, consumedPercent),
 		AvailableSpace: snapshotStorageMetrics(availableBytes, availablePercent),
-		TotalSnapshots: snapshotCount,
-		UpdatedAt:      updatedAt,
+		TotalSnapshots: usage.Snapshots,
+		UpdatedAt:      usage.UpdatedAt,
 	}
 }
 
@@ -170,7 +180,7 @@ func snapshotPVCTotalBytes() uint64 {
 	return uint64(pvcTotalBytes)
 }
 
-func snapshotAvailableBytes(totalBytes uint64, usedBytes uint64) uint64 {
+func AvailableBytes(totalBytes uint64, usedBytes uint64) uint64 {
 	if usedBytes >= totalBytes {
 		return uint64(constants.DefaultInitValue)
 	}
@@ -213,8 +223,9 @@ func GetStorageInfo() (pvcAvailable string, pvcTotal string, pvcUsedPercent stri
 	}
 	pvcTotal = FormatBytes(uint64(pvcTotalBytes))
 
-	usedBytes, _, _ := currentStorageStats()
-	pvcAvailable = FormatBytes(snapshotAvailableBytes(uint64(pvcTotalBytes), usedBytes))
+	usage := CurrentStorageUsage()
+	usedBytes := usage.SnapshotBytes + usage.ReportBytes
+	pvcAvailable = FormatBytes(AvailableBytes(uint64(pvcTotalBytes), usedBytes))
 
 	var usedPercent uint64
 	if pvcTotalBytes > int64(constants.DefaultInitValue) {

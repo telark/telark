@@ -4,20 +4,19 @@ import (
 	"fmt"
 	"net/http"
 
-	globalerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
-	metadata "github.com/telark/telark/internal/data/metadata/base"
+	globalerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/crds/api"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )
 
-func GenericDeleteCustomResource(w http.ResponseWriter, md metadata.Metadata, name string) {
+func GenericDeleteCustomResource(w http.ResponseWriter, md v1alpha1.Metadata, name string) {
 	if name == constants.EmptyString {
 		msg := fmt.Sprintf(string(globalerrors.ErrRestRequiredParam), constants.NameParam)
-		responseutils.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError, msg, nil, nil)
+		response.LogAndSendResponse(w, http.StatusBadRequest, response.OperationError, msg, nil, nil)
 		return
 	}
 
@@ -32,7 +31,7 @@ func GenericDeleteCustomResource(w http.ResponseWriter, md metadata.Metadata, na
 		result := api.DeleteCustomResourceByName(name, md)
 		if result.Status == http.StatusOK {
 			msg := fmt.Sprintf(string(messages.SuccessDeleteRes), name, md.Kind)
-			responseutils.LogAndSendResponse(
+			response.LogAndSendResponse(
 				w,
 				result.Status,
 				response.OperationSuccess,
@@ -52,7 +51,7 @@ func GenericDeleteCustomResource(w http.ResponseWriter, md metadata.Metadata, na
 		}
 	} else {
 		errorMsg := fmt.Sprintf(string(globalerrors.ErrDeleteRes), name, "resource not found")
-		responseutils.LogAndSendResponse(
+		response.LogAndSendResponse(
 			w,
 			http.StatusNotFound,
 			response.OperationNotFound,

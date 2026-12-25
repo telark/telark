@@ -3,15 +3,18 @@ Kyverno's webhooks outlive an uninstall and sit in front of every API write. Its
 hooks (kyverno.webhooksCleanup) can't remove them: delete-webhooks deletes a ValidatingAdmissionPolicy
 instead of each validating webhook (kyverno cmd/readiness-checker/main.go, v1.20.0).
 Stop the controllers first, or they re-create the webhooks as soon as they are gone.
+An upgrade that turns the bundled Kyverno off leaves the same webhooks: the hook then runs after Helm removed Kyverno.
 */}}
-{{- $values := include "telark.modeValues" . | fromYaml }}
-{{- if $values.kyverno.enabled }}
+{{- $values := include "telark.values" . | fromYaml }}
+{{- $turnedOff := and (not $values.kyverno.enabled) (eq (include "telark.kyvernoLeftWebhooks" .) "true") }}
+{{- if or $values.kyverno.enabled $turnedOff }}
+{{- $event := ternary "post-upgrade" "pre-delete" $turnedOff }}
 {{- $ns := .Values.app.namespace }}
 {{- $name := printf "%s-kyverno-webhook-cleanup" (include "telark.fullname" .) }}
-{{- $kyverno := printf "app.kubernetes.io/part-of=%s" (ternary .Release.Name (printf "%s-kyverno" .Release.Name) (contains "kyverno" .Release.Name) | trunc 63 | trimSuffix "-") }}
+{{- $kyverno := printf "app.kubernetes.io/part-of=%s" (include "telark.kyvernoFullname" .) }}
 {{- $securityContext := dict "allowPrivilegeEscalation" false "readOnlyRootFilesystem" true "capabilities" (dict "drop" (list "ALL")) }}
 {{- /* An account of its own: a release whose Kyverno never came up has no Kyverno account, and the Job would wait for it forever. */}}
-{{- $rbacHook := dict "helm.sh/hook" "pre-delete" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded,hook-failed" }}
+{{- $rbacHook := dict "helm.sh/hook" $event "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded,hook-failed" }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -31,6 +34,15 @@ metadata:
     {{- include "telark.labels" . | nindent 4 }}
   annotations: {{- toYaml $rbacHook | nindent 4 }}
 rules:
+  {{- if $turnedOff }}
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["services"]
+    resourceNames: {{- include "telark.kyvernoServices" . | nindent 6 }}
+    verbs: ["get", "list", "watch"]
+  {{- else }}
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["list", "watch"]
@@ -43,6 +55,7 @@ rules:
       - kyverno-cleanup-controller
       - kyverno-reports-controller
     verbs: ["get", "delete"]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -117,11 +130,15 @@ metadata:
   labels:
     {{- include "telark.labels" . | nindent 4 }}
   annotations:
-    helm.sh/hook: pre-delete
+    helm.sh/hook: {{ $event }}
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 spec:
   backoffLimit: 2
   ttlSecondsAfterFinished: 600
+  {{- if $turnedOff }}
+  # Below Helm's 5-minute default, so the upgrade ends with this Job's own reason.
+  activeDeadlineSeconds: 240
+  {{- end }}
   template:
     spec:
       serviceAccountName: {{ $name }}
@@ -133,16 +150,30 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
+        {{- if $turnedOff }}
+        - name: wait-for-kyverno-pods
+          image: {{ $values.app.image.kubectl }}
+          args: ["wait", "--for=delete", "pod", "-n", {{ $ns | quote }}, "-l", {{ printf "%s,app.kubernetes.io/component in (admission-controller,background-controller,cleanup-controller,reports-controller)" $kyverno | quote }}, "--timeout=120s", "--cache-dir=/tmp"]
+          securityContext: {{- toYaml $securityContext | nindent 12 }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+        # A Service of these names still there belongs to a Kyverno that runs: the Job stops before it deletes anything.
+        - name: check-kyverno-services
+          image: {{ $values.app.image.kubectl }}
+          args: ["wait", "--for=delete", "service", {{ include "telark.kyvernoServices" . | fromYamlArray | join "\", \"" | printf "\"%s\"" }}, "-n", {{ $ns | quote }}, "--timeout=30s", "--cache-dir=/tmp"]
+          securityContext: {{- toYaml $securityContext | nindent 12 }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+        {{- else }}
         # A foreground delete returns once the pods are gone, and passes when nothing matches, where kubectl scale fails.
         - name: stop-kyverno
           image: {{ $values.app.image.kubectl }}
           args: ["delete", "deployment", "-n", {{ $ns | quote }}, "-l", {{ $kyverno | quote }}, "--cascade=foreground", "--ignore-not-found", "--timeout=120s", "--cache-dir=/tmp"]
           securityContext: {{- toYaml $securityContext | nindent 12 }}
           volumeMounts: [{ name: tmp, mountPath: /tmp }]
+        {{- end }}
       containers:
         - name: delete-webhooks
           image: {{ $values.app.image.kubectl }}
-          args: ["delete", "validatingwebhookconfigurations,mutatingwebhookconfigurations", "-l", "webhook.kyverno.io/managed-by=kyverno", "--ignore-not-found", "--cache-dir=/tmp"]
+          args: ["delete", "validatingwebhookconfigurations,mutatingwebhookconfigurations", "-l", {{ ternary "telark.io/bundled-kyverno=true" "webhook.kyverno.io/managed-by=kyverno" $turnedOff | quote }}, "--ignore-not-found", "--cache-dir=/tmp"]
           resources:
             requests:
               memory: {{ $values.app.shared.resources.requests.memory }}

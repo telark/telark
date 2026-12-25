@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	metadata "github.com/telark/telark/internal/data/metadata/v1alpha1"
+	metadata "github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/services/exporter/internal/informers"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -66,7 +66,7 @@ func TestRunApplicationsServesTheStoreOnceSynced(t *testing.T) {
 	}
 }
 
-// Discovery patches status and kubectl writes specs past this service: each write
+// kubectl writes past this service: each write
 // the watch sees reports a change, and the records listed at start report none.
 func TestRunApplicationsReportsEachWriteAfterTheSync(t *testing.T) {
 	md := metadata.ApplicationMetadata
@@ -92,7 +92,7 @@ func TestRunApplicationsReportsEachWriteAfterTheSync(t *testing.T) {
 			return err
 		},
 		"status patch": func() error {
-			written.Object["status"] = map[string]any{"rollbacks": []any{}}
+			written.Object["status"] = map[string]any{"snapshots": []any{}}
 			_, err := apps.UpdateStatus(ctx, written, metav1.UpdateOptions{})
 			return err
 		},

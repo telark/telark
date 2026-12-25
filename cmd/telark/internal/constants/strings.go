@@ -21,6 +21,8 @@ const (
 	UnknownValue     = "unknown"
 )
 
+const KyvernoLegacyKindWarning = `^kyverno\.io/\S+ (ClusterPolicy|Policy|CleanupPolicy|ClusterCleanupPolicy|PolicyException) is deprecated `
+
 const (
 	LabelPartOf    = "app.kubernetes.io/part-of"
 	LabelVersion   = "app.kubernetes.io/version"

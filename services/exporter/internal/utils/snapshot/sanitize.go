@@ -24,8 +24,8 @@ var serviceSpecFieldsToStrip = map[string]struct{}{
 
 var secretDataFields = []string{"data", "stringData"}
 
-// Stored snapshots keep the real values so a rollback restores them; only what
-// leaves the service to a session is masked, keys included so the shape stays readable.
+// Stored snapshots keep the real values; only what leaves the service to a session
+// is masked, keys included so the shape stays readable.
 func RedactSecrets(items []map[string]any) {
 	for _, res := range items {
 		kind, ok := res[constants.FieldKind].(string)

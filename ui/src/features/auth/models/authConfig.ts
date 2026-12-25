@@ -1,7 +1,14 @@
+// Which optional features this install runs. Absent or unreadable counts as off.
+export interface AuthConfigCapabilities {
+  rbac: boolean;
+  protectionPlans: boolean;
+}
+
 export interface AuthConfigData {
   selfRegistrationEnabled: boolean;
   oidcEnabled: boolean;
   googleClientID?: string;
+  capabilities?: Partial<AuthConfigCapabilities>;
 }
 
 export interface AuthConfigResponse {

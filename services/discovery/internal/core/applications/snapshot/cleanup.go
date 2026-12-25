@@ -3,7 +3,8 @@ package snapshot
 import (
 	"fmt"
 
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
 )
@@ -17,7 +18,7 @@ func DiscardSnapshots(snaps []application.ApplicationSnapshot, del DeleteSnapsho
 		return
 	}
 	scope := config.DefaultSnapshotScope()
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	for i := range snaps {
 		s := snaps[i]
 		if err := del(s.ID, scope, s.Namespace, s.Generation); err != nil {

@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	imagedata "github.com/telark/telark/internal/data/images"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	imagedata "github.com/telark/telark/internal/api/images"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/discovery/internal/registry"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -87,6 +87,8 @@ type (
 		work      *imagedata.RegistryWork
 		workErr   error
 		reportErr error
+		pullable  *imagedata.ScanPulls
+		pullsErr  error
 		reports   []*imagedata.RegistryReport
 	}
 
@@ -128,6 +130,8 @@ func (*recorder) Info(string) { /* The reader logs no info in a cycle. */ }
 func (r *recorder) Warn(msg string) { r.warns = append(r.warns, msg) }
 
 func (h *hub) RegistryWork() (*imagedata.RegistryWork, error) { return h.work, h.workErr }
+
+func (h *hub) RegistryPulls([]string) (*imagedata.ScanPulls, error) { return h.pullable, h.pullsErr }
 
 func (h *hub) ReportRegistry(report *imagedata.RegistryReport) error {
 	h.reports = append(h.reports, report)

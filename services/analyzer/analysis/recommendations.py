@@ -1,13 +1,8 @@
-"""The deterministic v1 recommendation rules. Pure: reads review.ReviewInputs, calls nothing.
+"""Pure recommendation rules over review.ReviewInputs. A rule runs only when its input families are complete and returns
+the keys it evaluated with a finding or None (None resolves its card; unevaluated stay). Secrets: shape-tested only."""
 
-Each rule declares the input families it needs; it runs only when all of them are
-complete, and returns the keys it evaluated with a finding or None. A key that was
-evaluated and not found resolves its card; a key that was not evaluated (an unread
-workload, too few usage samples, an unhealthy PDB) leaves its card untouched.
-Container-level findings are aggregated per workload in `params.containers`, except
-the four usage rules, which state one container's numbers (one card per container
-and resource). Secret values are read only to test their shape and never copied.
-"""
+# Container findings aggregate per workload in params.containers, except the four usage rules: one card per
+# container and resource.
 
 from __future__ import annotations
 
@@ -18,13 +13,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from analysis import messages
-from analysis.review import ReviewInputs, WorkloadInput, sufficient
-from core.config import (
+from analysis.review import ReviewInputs, Scan, WorkloadInput, sufficient
+from core.config import ANALYZER_PRODUCTION_PATTERN
+from core.constants import (
     ANALYZER_CHANGE_RISK_MIN_SPAN_SEC,
     ANALYZER_CHANGE_VELOCITY_PER_DAY,
-    ANALYZER_PRODUCTION_PATTERN,
-)
-from core.constants import (
     AND_SEPARATOR,
     CAPABILITY_ALL,
     CONDITION_FALSE_STATUS,
@@ -63,20 +56,19 @@ from core.constants import (
     EVIDENCE_TYPE_METRIC,
     EVIDENCE_TYPE_OBJECT,
     EVIDENCE_TYPE_PLAN,
-    EVIDENCE_TYPE_SNAPSHOT,
     EVIDENCE_TYPE_SPEC,
     FAMILY_APP,
     FAMILY_DOCUMENT,
     FAMILY_EVENTS,
     FAMILY_HPAS,
     FAMILY_IMAGES,
+    FAMILY_SCANS,
     FAMILY_NETPOLS,
     FAMILY_PDBS,
     FAMILY_PLANS,
     FAMILY_SERVICES,
     FAMILY_USAGE,
     FAMILY_WORKLOADS,
-    FREQUENT_ROLLBACKS_MIN,
     FULL_PERCENT,
     HOST_NAMESPACE_FIELDS,
     HOST_NAMESPACES_PLURAL_TEMPLATE,
@@ -89,6 +81,7 @@ from core.constants import (
     IMAGES_TAG_MOVED_WINDOW_S,
     IMAGES_VERDICT_HIGHER,
     IMAGES_VERDICT_LOWER,
+    IMAGES_VERSION_CHANGE_WINDOW_S,
     INSIGHT_CATEGORY_RECOMMENDATION,
     INSIGHT_KIND_OOM,
     INSIGHT_SEVERITY_CRITICAL,
@@ -106,8 +99,6 @@ from core.constants import (
     LIMIT_HEADROOM,
     LIST_SEPARATOR,
     MAX_EVIDENCE_PER_INSIGHT,
-    MAX_INSIGHT_PARAM_LENGTH,
-    MAX_INSIGHT_PARAMS,
     MEM_STEP_B,
     MOVING_TAG_POLICIES,
     NAMESPACE_LISTS,
@@ -117,7 +108,6 @@ from core.constants import (
     OVERPROVISION_MIN_CPU_M,
     OVERPROVISION_MIN_MEM_B,
     OVERPROVISION_RATIO,
-    PARAM_ELLIPSIS,
     PERCENT_SUFFIX,
     PLAN_MODE_AUDIT,
     PLAN_PHASE_ACTIVE,
@@ -141,13 +131,11 @@ from core.constants import (
     REF_METRIC_WORKLOAD,
     REF_OBJECT,
     REF_PLAN,
-    REF_SNAPSHOT,
     REF_SPEC,
     REQUEST_HEADROOM,
     RESOURCE_CPU,
     RESOURCE_MEMORY,
     RFC3339_FORMAT,
-    ROLLBACKS_WINDOW_S,
     ROOT_MODE_EXPLICIT,
     ROOT_MODE_UNVERIFIED,
     SECRET_NAME_SEGMENTS,
@@ -186,7 +174,7 @@ from core.helpers import (
     round_up,
     selector_matches,
 )
-from core.models import EvidenceRef
+from core.models import EvidenceRef, Insight
 from tools.k8s_tools import owned_event, workload_matchers
 
 
@@ -237,7 +225,6 @@ class _Ctx:
     covering: list[dict] = field(default_factory=list)
 
 
-# ---- small readers -----------------------------------------------------------------------------------------
 def _spec(wl: WorkloadInput) -> dict:
     return wl.obj.get("spec") or {}
 
@@ -298,23 +285,11 @@ def _container_refs(wl: WorkloadInput, names: list[str], suffix: str) -> list[Ev
     return [_spec_ref(wl, f"containers/{n}/{suffix}") for n in names]
 
 
-def _bound(params: dict) -> dict[str, str]:
-    out = {}
-    for key, value in params.items():
-        if value is None or value == "":
-            continue
-        text = str(value)
-        if len(text) > MAX_INSIGHT_PARAM_LENGTH:
-            text = text[:MAX_INSIGHT_PARAM_LENGTH - len(PARAM_ELLIPSIS)] + PARAM_ELLIPSIS
-        out[key] = text
-    return dict(list(out.items())[:MAX_INSIGHT_PARAMS])
-
-
 def _finding(reason: str, subject: str, namespace: str, severity: str, confidence: str, evidence: list[EvidenceRef],
              params: dict, key: str = "") -> Finding:
     return Finding(reason=reason, kind=reason.partition(REASON_SEPARATOR)[0], subject=subject, key=key or subject,
                    namespace=namespace, severity=severity, confidence=confidence,
-                   evidence=evidence[:MAX_EVIDENCE_PER_INSIGHT], params=_bound(params))
+                   evidence=evidence[:MAX_EVIDENCE_PER_INSIGHT], params=messages.bounded(params, params))
 
 
 def _wl_finding(reason: str, wl: WorkloadInput, severity: str, confidence: str, evidence: list[EvidenceRef],
@@ -325,6 +300,13 @@ def _wl_finding(reason: str, wl: WorkloadInput, severity: str, confidence: str, 
 
 def _none(wl: WorkloadInput) -> Result:
     return [(wl.subject, None)]
+
+
+def _names_finding(reason: str, wl: WorkloadInput, severity: str, confidence: str, names: list[str],
+                   suffix: str) -> Result:
+    if not names:
+        return _none(wl)
+    return _wl_finding(reason, wl, severity, confidence, _container_refs(wl, names, suffix), containers=_join(names))
 
 
 def _hpa(ctx: _Ctx, wl: WorkloadInput) -> dict | None:
@@ -359,7 +341,6 @@ def _prod_severity(ctx: _Ctx, wl: WorkloadInput) -> str:
     return INSIGHT_SEVERITY_WARNING if _wl_production(ctx, wl) else INSIGHT_SEVERITY_INFO
 
 
-# ---- reliability ---------------------------------------------------------------------------------------------
 def _single_replica(ctx: _Ctx, wl: WorkloadInput) -> Result:
     if wl.kind not in RECOMMENDATION_WORKLOAD_KINDS or _replicas(wl) == 0:
         return _none(wl)
@@ -436,27 +417,21 @@ def _no_readiness_probe(ctx: _Ctx, wl: WorkloadInput) -> Result:
     if targets and not served:
         served = [c for c in _containers(wl) if not _declared_ports(c)]
     names = [c.get("name") for c in served if not c.get("readinessProbe")]
-    if not names:
-        return _none(wl)
-    return _wl_finding("reliability.no_readiness_probe", wl, INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH,
-                       _container_refs(wl, names, "readinessProbe"), containers=_join(names))
+    return _names_finding("reliability.no_readiness_probe", wl, INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH,
+                          names, "readinessProbe")
 
 
 def _no_liveness_probe(ctx: _Ctx, wl: WorkloadInput) -> Result:
     names = [c.get("name") for c in _containers(wl) if not c.get("livenessProbe")]
-    if not names:
-        return _none(wl)
-    return _wl_finding("reliability.no_liveness_probe", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
-                       _container_refs(wl, names, "livenessProbe"), containers=_join(names))
+    return _names_finding("reliability.no_liveness_probe", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
+                          names, "livenessProbe")
 
 
 def _liveness_same_as_readiness(ctx: _Ctx, wl: WorkloadInput) -> Result:
     names = [c.get("name") for c in _containers(wl)
              if (sig := probe_signature(c.get("livenessProbe"))) and sig == probe_signature(c.get("readinessProbe"))]
-    if not names:
-        return _none(wl)
-    return _wl_finding("reliability.liveness_same_as_readiness", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
-                       _container_refs(wl, names, "livenessProbe"), containers=_join(names))
+    return _names_finding("reliability.liveness_same_as_readiness", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
+                          names, "livenessProbe")
 
 
 def _restarts(wl: WorkloadInput) -> int:
@@ -514,11 +489,11 @@ def _replicas_same_node(ctx: _Ctx, wl: WorkloadInput) -> Result:
                        replicas=len(running), node=next(iter(nodes)))
 
 
-def _percent_or_count(value, replicas: int) -> int | None:
+def _percent_or_count(value, replicas: int, rounding=math.floor) -> int | None:
     if isinstance(value, int):
         return value
     if isinstance(value, str) and value.endswith(PERCENT_SUFFIX) and value[:-1].isdigit():
-        return math.floor(replicas * int(value[:-1]) / FULL_PERCENT)
+        return rounding(replicas * int(value[:-1]) / FULL_PERCENT)
     return None
 
 
@@ -548,7 +523,6 @@ def _short_grace_period(ctx: _Ctx, wl: WorkloadInput) -> Result:
                        [_spec_ref(wl, "terminationGracePeriodSeconds")], grace=grace)
 
 
-# ---- resources -----------------------------------------------------------------------------------------------
 _RESOURCES = (RESOURCE_CPU, RESOURCE_MEMORY)
 
 
@@ -578,10 +552,8 @@ def _no_requests(ctx: _Ctx, wl: WorkloadInput) -> Result:
 def _no_memory_limit(ctx: _Ctx, wl: WorkloadInput) -> Result:
     names = [c.get("name") for c in _containers(wl)
              if RESOURCE_MEMORY not in (_resources(wl, c.get("name")).get("limits") or {})]
-    if not names:
-        return _none(wl)
-    return _wl_finding("resources.no_memory_limit", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
-                       _container_refs(wl, names, "resources/limits"), containers=_join(names))
+    return _names_finding("resources.no_memory_limit", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
+                          names, "resources/limits")
 
 
 def _limits_without_requests(ctx: _Ctx, wl: WorkloadInput) -> Result:
@@ -721,7 +693,6 @@ def _oom_history(ctx: _Ctx, wl: WorkloadInput) -> Result:
     return _none(wl)
 
 
-# ---- scaling -------------------------------------------------------------------------------------------------
 def _hpa_bounds(hpa: dict) -> tuple[int, int]:
     spec = hpa.get("spec") or {}
     return spec.get("minReplicas", 1), spec.get("maxReplicas", 0)
@@ -790,7 +761,6 @@ def _no_hpa_sustained_load(ctx: _Ctx, wl: WorkloadInput) -> Result:
                        usage=format_cpu(math.ceil(p95)), request=format_cpu(request), samples=len(series[0]))
 
 
-# ---- security --------------------------------------------------------------------------------------------------
 def _is_privileged(c: dict) -> bool:
     return (c.get("securityContext") or {}).get("privileged") is True
 
@@ -804,10 +774,8 @@ def _node_agent(wl: WorkloadInput, severity: str) -> str:
 
 def _privileged(ctx: _Ctx, wl: WorkloadInput) -> Result:
     names = [c.get("name") for c in _all_containers(wl) if _is_privileged(c)]
-    if not names:
-        return _none(wl)
-    return _wl_finding("security.privileged", wl, _node_agent(wl, INSIGHT_SEVERITY_CRITICAL), CONFIDENCE_HIGH,
-                       _container_refs(wl, names, "securityContext/privileged"), containers=_join(names))
+    return _names_finding("security.privileged", wl, _node_agent(wl, INSIGHT_SEVERITY_CRITICAL), CONFIDENCE_HIGH,
+                          names, "securityContext/privileged")
 
 
 def _privilege_escalation(ctx: _Ctx, wl: WorkloadInput) -> Result:
@@ -843,10 +811,8 @@ def _runs_as_root(ctx: _Ctx, wl: WorkloadInput) -> Result:
 def _writable_root_fs(ctx: _Ctx, wl: WorkloadInput) -> Result:
     names = [c.get("name") for c in _all_containers(wl)
              if (c.get("securityContext") or {}).get("readOnlyRootFilesystem") is not True]
-    if not names:
-        return _none(wl)
-    return _wl_finding("security.writable_root_fs", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
-                       _container_refs(wl, names, "securityContext"), containers=_join(names))
+    return _names_finding("security.writable_root_fs", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
+                          names, "securityContext")
 
 
 def _capability(name: str) -> str:
@@ -960,7 +926,6 @@ def _plaintext_secret_env(ctx: _Ctx, wl: WorkloadInput) -> Result:
                        envVars=_join(list(dict.fromkeys(env_vars))[:ENV_VARS_MAX]))
 
 
-# ---- images / config ---------------------------------------------------------------------------------------------
 def _moving(image: str) -> bool:
     parts = image_parts(image)
     return parts is not None and not parts[3] and parts[2] in ("", IMAGE_TAG_LATEST)
@@ -997,7 +962,6 @@ def _duplicate_env(ctx: _Ctx, wl: WorkloadInput) -> Result:
     return _none(wl)
 
 
-# ---- networking ------------------------------------------------------------------------------------------------
 def _app_services(ctx: _Ctx) -> list[tuple[str, dict]]:
     """(namespace, Service) of every Service the app groups, as the namespace list shows it now."""
     out = []
@@ -1040,25 +1004,32 @@ def _service_selector_mismatch(ctx: _Ctx, target: tuple[str, dict]) -> Result:
                                        INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH, selector=text))]
 
 
+def _port_mismatch(namespace: str, svc: dict, wl: WorkloadInput) -> Finding | None:
+    containers = _containers(wl)
+    declared = [p for c in containers for p in _declared_ports(c)]
+    for target_port in _targets(svc):
+        if any(_port_matches(target_port, c) for c in containers):
+            continue
+        named = isinstance(target_port, str)
+        if not named and not declared:
+            continue
+        ports = _join(p.get("name") or p.get("containerPort") for p in declared) if declared else "no ports"
+        severity, confidence = ((INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH) if named
+                                else (INSIGHT_SEVERITY_INFO, CONFIDENCE_MEDIUM))
+        return _service_finding("networking.service_port_mismatch", namespace, svc, severity, confidence,
+                                workload=wl.name, targetPort=target_port, ports=ports)
+    return None
+
+
 def _service_port_mismatch(ctx: _Ctx, target: tuple[str, dict]) -> Result:
     namespace, svc = target
     subject = SUBJECT_SERVICE_TEMPLATE.format(name=_name(svc))
     for wl in ctx.inputs.workloads.values():
         if wl.namespace != namespace or svc not in _selecting_services(ctx, wl):
             continue
-        containers = _containers(wl)
-        declared = [p for c in containers for p in _declared_ports(c)]
-        for target_port in _targets(svc):
-            if any(_port_matches(target_port, c) for c in containers):
-                continue
-            named = isinstance(target_port, str)
-            if not named and not declared:
-                continue
-            ports = _join(p.get("name") or p.get("containerPort") for p in declared) if declared else "no ports"
-            severity, confidence = ((INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH) if named
-                                    else (INSIGHT_SEVERITY_INFO, CONFIDENCE_MEDIUM))
-            return [(subject, _service_finding("networking.service_port_mismatch", namespace, svc, severity,
-                                               confidence, workload=wl.name, targetPort=target_port, ports=ports))]
+        finding = _port_mismatch(namespace, svc, wl)
+        if finding is not None:
+            return [(subject, finding)]
     return [(subject, None)]
 
 
@@ -1070,7 +1041,6 @@ def _no_network_policy(ctx: _Ctx, wl: WorkloadInput) -> Result:
                        [_spec_ref(wl, "labels")])
 
 
-# ---- app level -----------------------------------------------------------------------------------------------
 def _app_subject(ctx: _Ctx) -> str:
     return SUBJECT_APPLICATION_TEMPLATE.format(name=ctx.app_name)
 
@@ -1097,18 +1067,6 @@ def _high_velocity(ctx: _Ctx, target) -> Result:
     ref = EvidenceRef(type=EVIDENCE_TYPE_CHANGE, ref=REF_GENERATION.format(generation=latest.get("generation")))
     return _app_finding(ctx, "change_risk.high_velocity", INSIGHT_SEVERITY_INFO, CONFIDENCE_MEDIUM, [ref],
                         velocity=VELOCITY_FORMAT.format(rate))
-
-
-def _frequent_rollbacks(ctx: _Ctx, target) -> Result:
-    now = ctx.now.timestamp()
-    recent = [r for r in ctx.inputs.app.get("rollbacks") or []
-              if (t := iso_epoch(r.get("triggeredAt"))) is not None and t >= now - ROLLBACKS_WINDOW_S]
-    if len(recent) < FREQUENT_ROLLBACKS_MIN:
-        return [(_app_subject(ctx), None)]
-    latest = max(recent, key=lambda r: iso_epoch(r.get("triggeredAt")))
-    ref = EvidenceRef(type=EVIDENCE_TYPE_SNAPSHOT, ref=REF_SNAPSHOT.format(id=latest.get("targetSnapshotId")))
-    return _app_finding(ctx, "change_risk.frequent_rollbacks", INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH, [ref],
-                        rollbacks=len(recent))
 
 
 def _excludes_every_workload(plan: dict, workloads: list[tuple[str, str, str]]) -> bool:
@@ -1257,7 +1215,95 @@ _ANY_CONFIDENCE = (CONFIDENCE_LOW, CONFIDENCE_MEDIUM, CONFIDENCE_HIGH)
 _FIRM_CONFIDENCE = (CONFIDENCE_MEDIUM, CONFIDENCE_HIGH)
 
 
-# ---- v1 rules, continued ------------------------------------------------------------------------------------
+def _unscanned(wl: WorkloadInput, unknown: bool) -> Result:
+    # Evaluated and not found resolves a card, which would call a version without a scan clean.
+    return [] if unknown else _none(wl)
+
+
+def _scan_records(ctx: _Ctx, wl: WorkloadInput) -> list[tuple[dict, Scan | None]]:
+    return [(r, ctx.inputs.scans.get(str(r.get("digest"))))
+            for r in ctx.inputs.images.get((wl.namespace, wl.subject), []) if _has_texts(r, "container", "image")]
+
+
+def _critical_vulnerabilities(ctx: _Ctx, wl: WorkloadInput) -> Result:
+    records = _scan_records(ctx, wl)
+    hits = [(r, scan) for r, scan in records if scan is not None and scan.fixable_critical > 0]
+    if not hits:
+        return _unscanned(wl, any(scan is None for _, scan in records))
+    names = _image_names([r for r, _ in hits])
+    worst, scan = max(hits, key=lambda hit: (hit[1].fixable_critical, hit[0]["container"]))
+    return _wl_finding("images.critical_vulnerabilities", wl, INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH,
+                       _container_refs(wl, names, "image"), containers=_join(names), image=worst["image"],
+                       critical=scan.fixable_critical)
+
+
+def _version_adds_vulnerabilities(ctx: _Ctx, wl: WorkloadInput) -> Result:
+    """Counts only: an image that swapped one finding for another of the same severity is not seen."""
+    now, hits, unknown = ctx.now.timestamp(), [], False
+    for r, scan in _scan_records(ctx, wl):
+        if (not _has_texts(r, "digest", "prevDigest") or not isinstance(r.get("changedAt"), int)
+                or abs(now - r["changedAt"]) > IMAGES_VERSION_CHANGE_WINDOW_S):
+            continue
+        before = ctx.inputs.scans.get(r["prevDigest"])
+        # Counts matched against two databases differ by what was disclosed in between, not by the version.
+        if scan is None or before is None or scan.database_at != before.database_at:
+            unknown = True
+        elif not before.end_of_life and (scan.critical > before.critical or scan.high > before.high):
+            hits.append((r, before, scan))
+    if not hits:
+        return _unscanned(wl, unknown)
+    names = _image_names([r for r, _, _ in hits])
+    worst, before, scan = max(hits, key=lambda hit: (hit[2].critical - hit[1].critical, hit[2].high - hit[1].high,
+                                                     hit[0]["container"]))
+    return _wl_finding("images.version_adds_vulnerabilities", wl, INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH,
+                       _container_refs(wl, names, "image"), containers=_join(names),
+                       criticalBefore=before.critical, highBefore=before.high, critical=scan.critical, high=scan.high,
+                       **{"from": _short_digest(worst["prevDigest"]), "to": _short_digest(worst["digest"])})
+
+
+def _safer_version(ctx: _Ctx, record: dict, scan: Scan) -> tuple[dict | None, bool]:
+    """The running version of the same repository with the fewest findings, neither count above this one's, and
+    whether one could not be compared yet (matched against another database)."""
+    safer, unknown = [], False
+    for version in ctx.inputs.versions.get(str(record.get("repository")), []):
+        other = ctx.inputs.scans.get(version["digest"])
+        if other is None or other.end_of_life:
+            continue
+        if other.database_at != scan.database_at:
+            unknown = True
+        elif (other.critical <= scan.critical and other.high <= scan.high
+              and (other.critical, other.high) != (scan.critical, scan.high)):
+            safer.append((other.critical, other.high, version["digest"], version))
+    return (min(safer, key=lambda s: s[:3])[3] if safer else None), unknown
+
+
+def _version_label(version: dict, current_tag: str) -> str:
+    tags = version.get("tags")
+    named = [t for t in tags if isinstance(t, str) and t and t != current_tag] if isinstance(tags, list) else []
+    return named[0] if named else _short_digest(version["digest"])
+
+
+def _safer_version_in_cluster(ctx: _Ctx, wl: WorkloadInput) -> Result:
+    hits, unknown = [], False
+    for r, scan in _scan_records(ctx, wl):
+        if scan is None:
+            unknown = True
+            continue
+        version, pending = _safer_version(ctx, r, scan)
+        unknown = unknown or pending
+        if version is not None:
+            hits.append((r, scan, version))
+    if not hits:
+        return _unscanned(wl, unknown)
+    names = _image_names([r for r, _, _ in hits])
+    worst, scan, version = max(hits, key=lambda hit: (hit[1].critical, hit[1].high, hit[0]["container"]))
+    other, tag = ctx.inputs.scans[version["digest"]], worst["tag"] if _has_texts(worst, "tag") else ""
+    return _wl_finding("images.safer_version_in_cluster", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_MEDIUM,
+                       _container_refs(wl, names, "image"), containers=_join(names),
+                       version=tag or _short_digest(worst["digest"]), critical=scan.critical, high=scan.high,
+                       saferVersion=_version_label(version, tag), saferCritical=other.critical, saferHigh=other.high)
+
+
 def _revision_history_zero(ctx: _Ctx, wl: WorkloadInput) -> Result:
     if wl.kind != WORKLOAD_DEPLOYMENT or _spec(wl).get("revisionHistoryLimit") != 0:
         return _none(wl)
@@ -1274,10 +1320,8 @@ def _deployment_paused(ctx: _Ctx, wl: WorkloadInput) -> Result:
 
 def _liveness_single_failure(ctx: _Ctx, wl: WorkloadInput) -> Result:
     names = [c.get("name") for c in _containers(wl) if (c.get("livenessProbe") or {}).get("failureThreshold") == 1]
-    if not names:
-        return _none(wl)
-    return _wl_finding("reliability.liveness_single_failure", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
-                       _container_refs(wl, names, "livenessProbe"), containers=_join(names))
+    return _names_finding("reliability.liveness_single_failure", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
+                          names, "livenessProbe")
 
 
 def _probe_port_undeclared(ctx: _Ctx, wl: WorkloadInput) -> Result:
@@ -1294,14 +1338,6 @@ def _probe_port_undeclared(ctx: _Ctx, wl: WorkloadInput) -> Result:
     return _none(wl)
 
 
-def _required_available(value, replicas: int) -> int | None:
-    if isinstance(value, int):
-        return value
-    if isinstance(value, str) and value.endswith(PERCENT_SUFFIX) and value[:-1].isdigit():
-        return math.ceil(replicas * int(value[:-1]) / FULL_PERCENT)
-    return None
-
-
 def _pdb_blocks_at_min_scale(ctx: _Ctx, wl: WorkloadInput) -> Result:
     hpa = _hpa(ctx, wl)
     if hpa is None:
@@ -1309,7 +1345,7 @@ def _pdb_blocks_at_min_scale(ctx: _Ctx, wl: WorkloadInput) -> Result:
     low = _hpa_bounds(hpa)[0]
     for pdb in _matching_pdbs(ctx, wl):
         spec, status = pdb.get("spec") or {}, pdb.get("status") or {}
-        required = _required_available(spec.get("minAvailable"), low)
+        required = _percent_or_count(spec.get("minAvailable"), low, math.ceil)
         blocking_now = (status.get("disruptionsAllowed") == 0
                         and status.get("currentHealthy", 0) >= status.get("expectedPods", 1) > 0)
         if required is not None and required >= low and not blocking_now:
@@ -1336,19 +1372,15 @@ def _hpa_inactive(ctx: _Ctx, wl: WorkloadInput) -> Result:
 def _seccomp_unset(ctx: _Ctx, wl: WorkloadInput) -> Result:
     names = [c.get("name") for c in _all_containers(wl) if not _is_privileged(c)
              and (_sc(c, wl, "seccompProfile") or {}).get("type") in (None, SECCOMP_UNCONFINED)]
-    if not names:
-        return _none(wl)
-    return _wl_finding("security.seccomp_unset", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
-                       _container_refs(wl, names, "securityContext/seccompProfile"), containers=_join(names))
+    return _names_finding("security.seccomp_unset", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
+                          names, "securityContext/seccompProfile")
 
 
 def _capabilities_not_dropped(ctx: _Ctx, wl: WorkloadInput) -> Result:
     names = [c.get("name") for c in _all_containers(wl) if not _is_privileged(c) and CAPABILITY_ALL not in
              [_capability(d) for d in ((c.get("securityContext") or {}).get("capabilities") or {}).get("drop") or []]]
-    if not names:
-        return _none(wl)
-    return _wl_finding("security.capabilities_not_dropped", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
-                       _container_refs(wl, names, "securityContext/capabilities"), containers=_join(names))
+    return _names_finding("security.capabilities_not_dropped", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
+                          names, "securityContext/capabilities")
 
 
 def _host_port(ctx: _Ctx, wl: WorkloadInput) -> Result:
@@ -1366,19 +1398,15 @@ def _host_port(ctx: _Ctx, wl: WorkloadInput) -> Result:
 
 def _run_as_root_group(ctx: _Ctx, wl: WorkloadInput) -> Result:
     names = [c.get("name") for c in _all_containers(wl) if _sc(c, wl, "runAsGroup") == 0]
-    if not names:
-        return _none(wl)
-    return _wl_finding("security.run_as_root_group", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
-                       _container_refs(wl, names, "securityContext"), containers=_join(names))
+    return _names_finding("security.run_as_root_group", wl, INSIGHT_SEVERITY_INFO, CONFIDENCE_HIGH,
+                          names, "securityContext")
 
 
 def _proc_mount_unmasked(ctx: _Ctx, wl: WorkloadInput) -> Result:
     names = [c.get("name") for c in _all_containers(wl)
              if (c.get("securityContext") or {}).get("procMount") == PROC_MOUNT_UNMASKED]
-    if not names:
-        return _none(wl)
-    return _wl_finding("security.proc_mount_unmasked", wl, INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH,
-                       _container_refs(wl, names, "securityContext/procMount"), containers=_join(names))
+    return _names_finding("security.proc_mount_unmasked", wl, INSIGHT_SEVERITY_WARNING, CONFIDENCE_HIGH,
+                          names, "securityContext/procMount")
 
 
 def _pull_policy_never(ctx: _Ctx, wl: WorkloadInput) -> Result:
@@ -1440,13 +1468,13 @@ def _network_policy_allows_all(ctx: _Ctx, wl: WorkloadInput) -> Result:
     return _none(wl)
 
 
-# ---- registry and evaluation ---------------------------------------------------------------------------------
 def _rule(families: str, scope: str, fn: Callable) -> Rule:
     return Rule(frozenset(families), scope, fn)
 
 
-W, S, P, H, N, U, A, D, X, I = (FAMILY_WORKLOADS, FAMILY_SERVICES, FAMILY_PDBS, FAMILY_HPAS, FAMILY_NETPOLS,
-                                FAMILY_USAGE, FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_IMAGES)
+W, S, P, H, N, U, A, D, X, I, V = (FAMILY_WORKLOADS, FAMILY_SERVICES, FAMILY_PDBS, FAMILY_HPAS, FAMILY_NETPOLS,
+                                   FAMILY_USAGE, FAMILY_APP, FAMILY_DOCUMENT, FAMILY_PLANS, FAMILY_IMAGES,
+                                   FAMILY_SCANS)
 RULES: dict[str, Rule] = {
     "reliability.single_replica": _rule(W + H, SCOPE_WORKLOAD, _single_replica),
     "reliability.no_pdb": _rule(W + P + H, SCOPE_WORKLOAD, _no_pdb),
@@ -1491,7 +1519,6 @@ RULES: dict[str, Rule] = {
     "networking.service_port_mismatch": _rule(W + S, SCOPE_SERVICE, _service_port_mismatch),
     "networking.no_network_policy": _rule(W + N, SCOPE_WORKLOAD, _no_network_policy),
     "change_risk.high_velocity": _rule(A, SCOPE_APP, _high_velocity),
-    "change_risk.frequent_rollbacks": _rule(A, SCOPE_APP, _frequent_rollbacks),
     "protection.production_uncovered": _rule(A + X, SCOPE_APP, _production_uncovered),
     "protection.production_audit_only": _rule(A + X, SCOPE_APP, _production_audit_only),
     "consistency.image_skew": _rule(W, SCOPE_WORKLOAD, _image_skew),
@@ -1523,6 +1550,9 @@ RULES: dict[str, Rule] = {
     "images.memory_improvement": _rule(W + I, SCOPE_WORKLOAD, _version_change(
         "images.memory_improvement", "memory", IMAGES_VERDICT_LOWER, _FIRM_CONFIDENCE, INSIGHT_SEVERITY_INFO,
         _ceil_mem)),
+    "images.critical_vulnerabilities": _rule(W + I + V, SCOPE_WORKLOAD, _critical_vulnerabilities),
+    "images.version_adds_vulnerabilities": _rule(W + I + V, SCOPE_WORKLOAD, _version_adds_vulnerabilities),
+    "images.safer_version_in_cluster": _rule(W + I + V, SCOPE_WORKLOAD, _safer_version_in_cluster),
 }
 USAGE_RULES = (RECOMMENDATION_MEMORY_NEAR_LIMIT, RECOMMENDATION_CPU_NEAR_LIMIT, RECOMMENDATION_OVERPROVISIONED,
                RECOMMENDATION_UNDERPROVISIONED)
@@ -1557,6 +1587,22 @@ def card_key(reason: str, subject: str, params: dict[str, str]) -> str:
     return subject
 
 
+def _subject_gone(inputs: ReviewInputs, rule: Rule, card: Insight, present: set[tuple[str, str, str]]) -> bool:
+    namespace = card.params.get("namespace", "")
+    kind, _, name = card.subject.partition("/")
+    if rule.scope == SCOPE_SERVICE:
+        return namespace in inputs.excluded or (
+            FAMILY_SERVICES in inputs.complete and namespace in inputs.namespaces
+            and not any(_name(s) == name for s in inputs.items(FAMILY_SERVICES, namespace) or []))
+    if rule.scope == SCOPE_WORKLOAD:
+        if (namespace, kind, name) not in present:
+            return True
+        wl = inputs.workloads.get((namespace, card.subject))
+        return (wl is not None and card.reason in USAGE_RULES
+                and card.params.get("container") not in [c.get("name") for c in _containers(wl)])
+    return False
+
+
 def _gone(ctx: _Ctx) -> set[tuple[str, str, str]]:
     """Keys of active cards whose subject no longer exists in a complete read: evaluated, and not found."""
     inputs = ctx.inputs
@@ -1567,21 +1613,9 @@ def _gone(ctx: _Ctx) -> set[tuple[str, str, str]]:
         if (card.category != INSIGHT_CATEGORY_RECOMMENDATION or card.status not in (INSIGHT_STATUS_OPEN, INSIGHT_STATUS_UPDATED)
                 or rule is None or not rule.families <= inputs.complete):
             continue
-        namespace = card.params.get("namespace", "")
-        kind, _, name = card.subject.partition("/")
-        if rule.scope == SCOPE_SERVICE:
-            gone = namespace in inputs.excluded or (
-                FAMILY_SERVICES in inputs.complete and namespace in inputs.namespaces
-                and not any(_name(s) == name for s in inputs.items(FAMILY_SERVICES, namespace) or []))
-        elif rule.scope == SCOPE_WORKLOAD:
-            gone = (namespace, kind, name) not in present
-            wl = inputs.workloads.get((namespace, card.subject))
-            if not gone and wl is not None and card.reason in USAGE_RULES:
-                gone = card.params.get("container") not in [c.get("name") for c in _containers(wl)]
-        else:
-            gone = False
-        if gone:
-            out.add((card.reason, namespace, card_key(card.reason, card.subject, card.params)))
+        if _subject_gone(inputs, rule, card, present):
+            out.add((card.reason, card.params.get("namespace", ""),
+                     card_key(card.reason, card.subject, card.params)))
     return out
 
 
@@ -1592,8 +1626,12 @@ def _rule_results(ctx: _Ctx, rule: Rule, targets: list) -> Iterator[tuple[str, s
         # A workload in a namespace beyond the listed ones: 'no PDB there' would only mean 'not read'.
         if rule.scope == SCOPE_WORKLOAD and any(ctx.inputs.items(f, target.namespace) is None for f in lists):
             continue
-        namespace = (target.namespace if rule.scope == SCOPE_WORKLOAD
-                     else target[0] if rule.scope == SCOPE_SERVICE else ctx.primary)
+        if rule.scope == SCOPE_WORKLOAD:
+            namespace = target.namespace
+        elif rule.scope == SCOPE_SERVICE:
+            namespace = target[0]
+        else:
+            namespace = ctx.primary
         for key, finding in rule.fn(ctx, target):
             yield namespace, key, finding
 

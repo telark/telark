@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/telark/telark/internal/data/logger"
+	"github.com/telark/telark/internal/api/logger"
 )
 
 const (

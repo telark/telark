@@ -9,20 +9,21 @@ import (
 	"os"
 	"strconv"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	"github.com/telark/telark/internal/data/messages"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/resources/core"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 	"github.com/telark/telark/services/exporter/internal/utils/artifact"
 	reportsutil "github.com/telark/telark/services/exporter/internal/utils/reports"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
+	snaputil "github.com/telark/telark/services/exporter/internal/utils/snapshot"
 )
 
-var lg = constants.GetLogger(constants.PrefixMain)
+var lg = logger.GetLogger(constants.PrefixMain)
 
 func CreatePlanReport(w http.ResponseWriter, body []byte) {
 	var req reportseps.CreatePlanReportRequest
@@ -36,7 +37,7 @@ func CreatePlanReport(w http.ResponseWriter, body []byte) {
 		sendStoreError(w, err, dataerrors.ErrCreateRes, req.Meta.ID)
 		return
 	}
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessRecordResCreated), meta, nil)
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessRecordResCreated), meta, nil)
 }
 
 func ListPlanReports(w http.ResponseWriter, planID string) {
@@ -49,7 +50,7 @@ func ListPlanReports(w http.ResponseWriter, planID string) {
 		sendStoreError(w, err, dataerrors.ErrGetRes, planID)
 		return
 	}
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessListRes), metas, nil)
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessListRes), metas, nil)
 }
 
 func ListReports(w http.ResponseWriter, query url.Values) {
@@ -64,7 +65,7 @@ func ListReports(w http.ResponseWriter, query url.Values) {
 		return
 	}
 	w.Header().Set(reportseps.HeaderTotalCount, strconv.Itoa(total))
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessListRes), metas, nil)
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessListRes), metas, nil)
 }
 
 func ListKeptReports(w http.ResponseWriter) {
@@ -73,11 +74,11 @@ func ListKeptReports(w http.ResponseWriter) {
 		sendStoreError(w, err, dataerrors.ErrListRes, constants.ReportsKeptSubdir)
 		return
 	}
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessListRes), kept, nil)
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessListRes), kept, nil)
 }
 
-// Same shape as the snapshot infos, so the UI reads both volumes alike. A capacity it can't read
-// is zero, and the percentages are then left out.
+// Same shape as the snapshot infos, so the UI reads both alike: both share one claim, so what is available
+// counts the snapshots too. A capacity it can't read is zero, and the percentages are then left out.
 func ReadReportsStorage(w http.ResponseWriter) {
 	root := envmanager.GetReportsPath()
 	used, count, err := reportsutil.Usage(root)
@@ -85,10 +86,7 @@ func ReadReportsStorage(w http.ResponseWriter) {
 		lg.Warn(fmt.Sprintf(string(constants.WarnReportsStorageWalk), root, err))
 	}
 	total := reportsPVCBytes()
-	free := uint64(constants.DefaultInitValue)
-	if total > used {
-		free = total - used
-	}
+	free := snaputil.AvailableBytes(total, used+snaputil.CurrentStorageUsage().SnapshotBytes)
 	resp := map[string]any{
 		constants.FieldTotalPVCSpace:  storageSpace(total, uint64(constants.DefaultInitValue)),
 		constants.FieldConsumedSpace:  storageSpace(used, total),
@@ -97,7 +95,7 @@ func ReadReportsStorage(w http.ResponseWriter) {
 		constants.FieldPVCName:        envmanager.GetReportsPVCName(),
 		constants.FieldPVCNamespace:   envmanager.GetReportsPVCNamespace(),
 	}
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.InfReportsStorageRetrieved), resp, nil)
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(constants.InfReportsStorageRetrieved), resp, nil)
 }
 
 func reportsPVCBytes() uint64 {
@@ -128,7 +126,7 @@ func DeletePlanReport(w http.ResponseWriter, planID, reportID string) {
 		sendStoreError(w, err, dataerrors.ErrDeleteRes, reportID)
 		return
 	}
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessOperation), nil, nil)
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessOperation), nil, nil)
 }
 
 // The whole body is in memory before any header goes out, so a read failure
@@ -153,7 +151,7 @@ func PutPlanReportLedger(w http.ResponseWriter, planID string, body []byte) {
 		sendStoreError(w, err, dataerrors.ErrUpdateRes, planID)
 		return
 	}
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessUpdate), nil, nil)
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessUpdate), nil, nil)
 }
 
 func GetPlanReportLedger(w http.ResponseWriter, planID string) {
@@ -162,7 +160,7 @@ func GetPlanReportLedger(w http.ResponseWriter, planID string) {
 		sendStoreError(w, err, dataerrors.ErrGetRes, planID)
 		return
 	}
-	responseutils.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessOperation), json.RawMessage(raw), nil)
+	response.LogAndSendResponse(w, http.StatusOK, response.OperationSuccess, string(messages.SuccessOperation), json.RawMessage(raw), nil)
 }
 
 func sendStoreError(w http.ResponseWriter, err error, failure dataerrors.Error, id string) {

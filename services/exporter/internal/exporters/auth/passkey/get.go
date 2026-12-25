@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/telark/telark/internal/data/messages"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/messages"
+	"github.com/telark/telark/internal/api/response"
 	passkeyutils "github.com/telark/telark/services/exporter/internal/utils/auth/passkey"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )
@@ -29,7 +28,7 @@ func GetPasskeyByCredentialID(w http.ResponseWriter, credentialID, userID string
 	passkeyMap, _ := sharedutils.FilterData(resource)
 
 	msg := fmt.Sprintf(string(messages.SuccessGetRes), resource.GetName(), resource.GetKind())
-	responseutils.LogAndSendResponse(
+	response.LogAndSendResponse(
 		w,
 		http.StatusOK,
 		response.OperationSuccess,

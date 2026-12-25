@@ -1,13 +1,8 @@
-"""Local analyzer entry point: one uvicorn server and, on the same event loop, the
-config poll, the one worker task that consumes insights:jobs and the review sweep.
+"""Entry point: one uvicorn server plus, on its loop, the config poll, the insights:jobs worker and the review sweep.
+Redis isn't awaited at startup (readiness reports it); timeout_graceful_shutdown keeps SSE from holding a rollout."""
 
-A fast run writes twice: the rule cards as soon as they are known (lastRun still
-running), then the narrated prose, the observed resolves and the finished run; its
-setup review then writes the recommendations (lastReviewAt, never lastRun).
-
-uvicorn handles SIGTERM; timeout_graceful_shutdown keeps open SSE streams from
-holding a rollout. Redis is not awaited at startup: readiness reports it.
-"""
+# A fast run writes twice: the rule cards while lastRun is still running, then the narrated result. The setup review
+# writes lastReviewAt, never lastRun.
 
 from __future__ import annotations
 
@@ -47,10 +42,8 @@ from api.api_server import create_app, valid_app
 from core import exporter
 from core.app_logger import configure, logger
 from core.config import (
-    ANALYZER_CONFIG_POLL_SEC,
     ANALYZER_REVIEW_APPS_PER_MIN,
     ANALYZER_REVIEW_INTERVAL_SEC,
-    ANALYZER_REVIEW_TICK_SEC,
     API_PORT,
     LOG_LEVEL,
     OLLAMA_HOST,
@@ -62,6 +55,8 @@ from core.config import (
     REDIS_USERNAME,
 )
 from core.constants import (
+    ANALYZER_CONFIG_POLL_SEC,
+    ANALYZER_REVIEW_TICK_SEC,
     API_ERROR_INVALID_APP,
     API_HOST,
     APP_CATCHUP_ATTEMPTS,
@@ -156,7 +151,7 @@ from core.constants import (
 )
 from core.events import Broadcaster
 from core.exporter import AppNotFound, ExporterUnavailable
-from core.helpers import app_ref, now_rfc3339, primary_namespace, stream_id_ms
+from core.helpers import app_ref, epoch_ms, now_rfc3339, primary_namespace, stream_id_ms
 from core.models import AnalyzerConfig, AppInsights, Job, LastRun, MergeStats, RecStats, Run
 from providers.ollama import InsufficientMemory
 from providers.runtime import Runtime
@@ -171,10 +166,6 @@ _RUNTIME_ERRORS = {
     RUNTIME_STATE_ABSENT: RUN_ERROR_RUNTIME_UNREACHABLE,
     RUNTIME_STATE_UNREACHABLE: RUN_ERROR_RUNTIME_UNREACHABLE,
 }
-
-
-def _now_ms() -> int:
-    return int(time.time() * MS_PER_S)
 
 
 def _publish(state, name: str, job: Job, **data) -> None:
@@ -443,16 +434,14 @@ async def execute(state, job: Job, run_id: str, cfg: AnalyzerConfig, sleep: Slee
                       startedAt=now_rfc3339())
     try:
         return await _run(state, job, running, cfg, sleep)
-    except (RedisError, ExporterUnavailable) as e:
-        logger.warning(LOG_RUN_FAILED, RUN_ERROR_STORAGE_UNAVAILABLE, type(e).__name__)
-        await _fail(state, job, running, RUN_ERROR_STORAGE_UNAVAILABLE)
-        return RUN_ERROR_STORAGE_UNAVAILABLE
     # One bad job must not end the worker task. CancelledError is not an Exception: on SIGTERM the
     # message stays pending and XAUTOCLAIM re-delivers it after the restart.
     except Exception as e:
-        logger.warning(LOG_RUN_FAILED, RUN_ERROR_INTERNAL, type(e).__name__)
-        await _fail(state, job, running, RUN_ERROR_INTERNAL)
-        return RUN_ERROR_INTERNAL
+        storage = isinstance(e, (RedisError, ExporterUnavailable))
+        code = RUN_ERROR_STORAGE_UNAVAILABLE if storage else RUN_ERROR_INTERNAL
+        logger.warning(LOG_RUN_FAILED, code, type(e).__name__)
+        await _fail(state, job, running, code)
+        return code
     finally:
         await state.store.release_inflight(job.namespace, job.name, run_id)
 
@@ -517,7 +506,7 @@ async def _drop_dead_consumers(r, live: str) -> None:
 
 
 async def worker_loop(
-    state, sleep: Sleep = asyncio.sleep, clock_ms: Callable[[], int] = _now_ms, consumer: str | None = None
+    state, sleep: Sleep = asyncio.sleep, clock_ms: Callable[[], int] = epoch_ms, consumer: str | None = None
 ) -> None:
     """The one worker task: jobs strictly sequential; idles while disabled, and in deep mode while a model pulls."""
     consumer = consumer or socket.gethostname()
@@ -597,7 +586,7 @@ async def _cleanup(state, listed: dict[str, dict], known: set[str], missing: dic
 async def _review_one(state, key: str, cfg: AnalyzerConfig, ns_cache: dict) -> bool:
     """One sweep review under the app's inflight lock; False when another run holds it or the app is gone."""
     namespace, _, name = key.partition(APP_KEY_SEPARATOR)
-    review_id = REVIEW_ID_TEMPLATE.format(_now_ms())
+    review_id = REVIEW_ID_TEMPLATE.format(epoch_ms())
     taken, _holder = await state.store.acquire_inflight(namespace, name, review_id)
     if not taken:
         return False
@@ -642,7 +631,7 @@ async def review_tick(state, missing: dict[str, int], clock: Callable[[], float]
             reviewed += await _review_one(state, key, cfg, ns_cache)
         except (RedisError, ExporterUnavailable) as e:
             logger.warning(LOG_REVIEW_FAILED, type(e).__name__)
-    await state.store.gc_index(_now_ms())
+    await state.store.gc_index(epoch_ms())
     logger.info(LOG_SWEEP, len(due), reviewed, removed)
 
 
@@ -688,16 +677,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     state.runtime = Runtime(state.ollama_client, state.broadcaster)
     tasks = [asyncio.create_task(config_poll(state)), asyncio.create_task(worker_loop(state)),
              asyncio.create_task(review_loop(state))]
-    yield
-    if state.runtime.pull_task:
-        tasks.append(state.runtime.pull_task)
-    for task in tasks:
-        task.cancel()
-    await asyncio.gather(*tasks, return_exceptions=True)
-    for client in (state.ollama_client, state.exporter_client, k8s_http):
-        if client:
-            await client.aclose()
-    await state.redis.aclose()
+    try:
+        yield
+    finally:
+        if state.runtime.pull_task:
+            tasks.append(state.runtime.pull_task)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        for client in (state.ollama_client, state.exporter_client, k8s_http):
+            if client:
+                await client.aclose()
+        await state.redis.aclose()
 
 
 def redis_options() -> dict:

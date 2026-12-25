@@ -106,7 +106,9 @@ func (f *FakeCluster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == versionPath:
 		writeJSON(w, http.StatusOK, version.Info{GitVersion: cmp.Or(f.cluster.Version, DefaultVersion)})
 	case discovers(r.URL.Path, path):
-		f.discover(w, r.URL.Path, path)
+		discover(w, r.URL.Path, path)
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, portForwardPath):
+		f.forward(w, r)
 	case r.Method == http.MethodGet:
 		f.read(w, r, path)
 	case path.resource == reviewsResource:

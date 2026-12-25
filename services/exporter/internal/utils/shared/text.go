@@ -6,10 +6,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	"github.com/telark/telark/internal/data/text"
-	"github.com/telark/telark/internal/rest/response"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/response"
+	"github.com/telark/telark/internal/api/text"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 
@@ -111,7 +110,7 @@ func CheckRangeOrRespond(w http.ResponseWriter, body map[string]any, path string
 		return true
 	}
 	message := fmt.Sprintf(string(constants.ErrFieldOutOfRange), path, minValue, maxValue)
-	responseutils.SendResponse(w, http.StatusBadRequest, response.OperationError, message, nil)
+	response.SendResponse(w, http.StatusBadRequest, response.OperationError, message, nil)
 	return false
 }
 

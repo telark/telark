@@ -18,9 +18,7 @@ import {
 import {
   APPLICATIONS_ERROR_MESSAGES,
   APPLICATIONS_PAGE_SIZE,
-  APPLICATIONS_SYNC_ACTIVE_POLL_MS,
   APPLICATIONS_UI,
-  SYNC_STATUS_VALUE,
 } from '../../constants';
 import { POLL_INTERVAL_MS } from '../../../../constants';
 import logger from '../../../../logging';
@@ -58,8 +56,6 @@ const ApplicationsGlobalView: React.FC = memo(() => {
   const { applications, loaded, error, appliedFilters, currentPage } = useSelector(
     (s: RootState) => s.applications,
   );
-  const syncing = useSelector((s: RootState) => s.applications.syncing);
-  const syncStatus = useSelector((s: RootState) => s.applications.syncStatus);
   const excludedNamespaces = useSelector(
     (s: RootState) => s.globalconfig.data?.excludedNamespaces ?? NO_EXCLUDED_NAMESPACES,
   );
@@ -187,12 +183,6 @@ const ApplicationsGlobalView: React.FC = memo(() => {
     () => paginatedNames.length > 0 && paginatedNames.every((name) => selectedNames.includes(name)),
     [paginatedNames, selectedNames],
   );
-  const anySelectedSyncing = useMemo(() => {
-    const activeSyncNames = new Set(Object.keys(syncing || {}));
-    return selectedNames.some(
-      (name) => activeSyncNames.has(name) || syncStatus?.[name] === SYNC_STATUS_VALUE.SYNCING,
-    );
-  }, [selectedNames, syncing, syncStatus]);
 
   const handleToggleSelect = useCallback(
     (name: string, checked: boolean) => {
@@ -219,17 +209,10 @@ const ApplicationsGlobalView: React.FC = memo(() => {
     );
   }, [handleLoadApplications]);
 
-  const anySyncing = useMemo(
-    () =>
-      Object.keys(syncing || {}).length > 0 ||
-      Object.values(syncStatus || {}).includes(SYNC_STATUS_VALUE.SYNCING),
-    [syncing, syncStatus],
+  useEffect(
+    () => pollWhileVisible(() => void loadApplicationsSilent(dispatch), POLL_INTERVAL_MS),
+    [dispatch],
   );
-
-  useEffect(() => {
-    const intervalMs = anySyncing ? APPLICATIONS_SYNC_ACTIVE_POLL_MS : POLL_INTERVAL_MS;
-    return pollWhileVisible(() => void loadApplicationsSilent(dispatch), intervalMs);
-  }, [anySyncing, dispatch]);
 
   if (loaded && !error && visibleApplications.length === 0) {
     return (
@@ -281,7 +264,6 @@ const ApplicationsGlobalView: React.FC = memo(() => {
           dispatch(setSelectedNames(Array.from(set)));
         }}
         allPageSelected={allPageSelected}
-        anySelectedSyncing={anySelectedSyncing}
         onClearSelection={() => dispatch(setSelectedNames([]))}
         healthQuickFilter={healthQuickFilter}
         healthCounts={healthCounts}

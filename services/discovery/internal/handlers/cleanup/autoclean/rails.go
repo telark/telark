@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	tcfghelper "github.com/telark/telark/services/discovery/internal/helpers/telarkconfig"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
@@ -44,20 +44,6 @@ func railResourcesEmpty(app *appresource.Application) railResult {
 			fmt.Sprintf("len(Resources)=%d", len(app.Resources)))
 	}
 	return pass(constants.RailResourcesEmpty)
-}
-
-func railNoActiveRollback(app *appresource.Application) railResult {
-	if app == nil {
-		return pass(constants.RailNoActiveRollback)
-	}
-	for i := range app.Rollbacks {
-		s := app.Rollbacks[i].Status
-		if s == constants.RollbackStatusPending || s == constants.RollbackStatusInProgress {
-			return block(constants.RailNoActiveRollback,
-				fmt.Sprintf("rollback %s status=%s", app.Rollbacks[i].ID, s))
-		}
-	}
-	return pass(constants.RailNoActiveRollback)
 }
 
 func railNamespaceExists(ctx context.Context, kube *kubernetes.Clientset, app *appresource.Application) railResult {
@@ -147,12 +133,8 @@ func railRedisKeyAbsent(
 	return pass(railName)
 }
 
-func railNoForceSync(ctx context.Context, rdb redis.Cmdable, appName string) railResult {
-	if r := railRedisKeyAbsent(ctx, rdb, constants.RailNoForceSync, constants.KeyPrefixLockApp+appName); !r.pass {
-		return r
-	}
-	return railRedisKeyAbsent(ctx, rdb, constants.RailNoForceSync,
-		constants.ForceSyncDedupKeyPrefix+appName)
+func railNoAppLock(ctx context.Context, rdb redis.Cmdable, appName string) railResult {
+	return railRedisKeyAbsent(ctx, rdb, constants.RailNoAppLock, constants.KeyPrefixLockApp+appName)
 }
 
 func railNoCoalesceBuffer(ctx context.Context, rdb redis.Cmdable, appName string) railResult {

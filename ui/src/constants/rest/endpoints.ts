@@ -30,14 +30,6 @@ export const Endpoints = {
       path: APPLICATION_PATHS.RESET(name),
       method: 'POST',
     }),
-    TRIGGER_ROLLBACK: (name: string) => ({
-      path: APPLICATION_PATHS.ROLLBACKS(name),
-      method: 'POST',
-    }),
-    ABORT_ROLLBACK: (name: string, rollbackId: string) => ({
-      path: `${APPLICATION_PATHS.ROLLBACK(name, rollbackId)}/abort`,
-      method: 'POST',
-    }),
     DISCOVERY_STATUS: {
       path: API_PATHS.DISCOVERY_STATUS,
       method: 'GET',
@@ -94,6 +86,18 @@ export const Endpoints = {
       path: `${API_PATHS.IMAGES}/repository/compare`,
       method: 'GET',
     },
+    SCAN: {
+      path: `${API_PATHS.IMAGES}/scan`,
+      method: 'POST',
+    },
+    SCAN_FINDINGS: {
+      path: `${API_PATHS.IMAGES}/scan/findings`,
+      method: 'GET',
+    },
+    SCAN_DIFF: {
+      path: `${API_PATHS.IMAGES}/scan/diff`,
+      method: 'GET',
+    },
     APPLICATION: {
       path: `${API_PATHS.IMAGES}/application`,
       method: 'GET',
@@ -141,12 +145,6 @@ export const Endpoints = {
       method: 'GET',
     }),
   },
-  SYNC: {
-    APPLICATION: (name: string) => ({
-      path: APPLICATION_PATHS.SYNC(name),
-      method: 'POST',
-    }),
-  },
   NAMESPACES: {
     GET: {
       path: API_PATHS.CLUSTER_NAMESPACES,
@@ -163,6 +161,14 @@ export const Endpoints = {
         path: AUTH_PATHS.LOGIN.FINISH,
         method: 'POST',
       },
+      PASSWORD: {
+        path: AUTH_PATHS.LOGIN.PASSWORD,
+        method: 'POST',
+      },
+    },
+    ADMIN_PASSWORD: {
+      path: AUTH_PATHS.ADMIN_PASSWORD,
+      method: 'PUT',
     },
     REGISTER: {
       START: {

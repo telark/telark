@@ -74,8 +74,8 @@ export const PANEL_TABS_THEME = {
   horizontalMargin: '0 0 14px 0',
 } as const;
 
-// A raised white selection on the track; the shadow draws its hairline too (user decision,
-// 2026-11-05: the one button-like control with a shadow).
+// A raised white selection on the track; the shadow draws its hairline too (the one
+// button-like control with a shadow).
 export const SEGMENTED_THEME = {
   controlHeight: 38,
   trackPadding: 3,
@@ -92,8 +92,8 @@ export const SEGMENTED_THEME = {
   boxShadowTertiary: `0 0 0 1px ${DEFAULT_COLORS.SURFACE_BORDER}, 0 1px 2px ${withAlpha(DEFAULT_COLORS.TEXT_ON_SURFACE, 0.08)}`,
 } as const;
 
-// Date and time pickers and their popups. Selection keeps the brand green of colorPrimary (user
-// decision, 2026-10-22), and hover and range take a 10% tint of it.
+// Date and time pickers and their popups. Selection keeps the brand green of colorPrimary, and hover
+// and range take a 10% tint of it.
 export const DATE_PICKER_THEME = {
   cellHoverBg: withAlpha(DEFAULT_COLORS.SUCCESS, 0.1),
   cellActiveWithRangeBg: withAlpha(DEFAULT_COLORS.SUCCESS, 0.1),
@@ -348,7 +348,7 @@ export const FILTER_PANEL = {
     fontWeight: 600,
     border: `1px solid ${DEFAULT_COLORS.SUCCESS}`,
     backgroundColor: DEFAULT_COLORS.SUCCESS,
-    // White on SUCCESS is 2.1:1, so dark text as on the SUCCESS pill (user decision, 2026-10-17).
+    // White on SUCCESS is 2.1:1, so dark text as on the SUCCESS pill.
     color: DEFAULT_COLORS.TEXT_ON_SURFACE,
   },
   BUTTON_INACTIVE: {

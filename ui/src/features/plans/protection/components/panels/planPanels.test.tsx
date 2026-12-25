@@ -112,6 +112,13 @@ describe('create plan panel', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('says the plan will only record when no policy engine is installed', async () => {
+    await openCreate({ enforcementAvailable: false });
+
+    expect(await screen.findByText(FORM.RECORDING_ONLY_WARNING)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: T.SUBMIT.audit })).toBeInTheDocument();
+  });
+
   it('asks before enforcing at once', async () => {
     const prepare = mockPrepare({ ...created, mode: 'enforce' });
     const { user } = await openCreate({}, FILLED);

@@ -1,16 +1,16 @@
 package authz
 
 import (
-	roledata "github.com/telark/telark/internal/data/resources/role"
-	"github.com/telark/telark/internal/rest/base"
-	autheps "github.com/telark/telark/internal/rest/endpoints/auth"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
-	statuseps "github.com/telark/telark/internal/rest/endpoints/status"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	autheps "github.com/telark/telark/internal/api/endpoints/auth"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	statuseps "github.com/telark/telark/internal/api/endpoints/status"
+	roledata "github.com/telark/telark/internal/api/resources/role"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/internal/x-ware/authz"
 )
 
-func Requirements() map[string]authz.Requirement {
+func Requirements(rbacEnabled bool) map[string]authz.Requirement {
 	requirements := map[string]authz.Requirement{}
 
 	addStatus(requirements)
@@ -19,8 +19,42 @@ func Requirements() map[string]authz.Requirement {
 	addCleanup(requirements)
 	addIdentityProvider(requirements)
 	addEnrollLinks(requirements)
+	if !rbacEnabled {
+		disableRBACOnly(requirements)
+	}
+	addAdminPassword(requirements, rbacEnabled)
 
 	return requirements
+}
+
+// Kept by name so a route added later is off in single-admin mode until listed here.
+func disableRBACOnly(r map[string]authz.Requirement) {
+	kept := map[string]bool{
+		router.Key(base.Get, statuseps.HealthCheck):    true,
+		router.Key(base.Get, statuseps.ReadinessCheck): true,
+		router.Key(base.Get, statuseps.LivenessCheck):  true,
+		router.Key(base.Get, autheps.Config):           true,
+		router.Key(base.Post, autheps.Logout):          true,
+		router.Key(base.Get, autheps.GetMyPermissions): true,
+	}
+	for key, requirement := range r {
+		if !kept[key] {
+			requirement.Disabled = authz.DisabledRBAC
+			r[key] = requirement
+		}
+	}
+}
+
+// Single-admin mode only: the login proves the password, and the change needs the admin's session and its password.
+func addAdminPassword(r map[string]authz.Requirement, rbacEnabled bool) {
+	login := authz.Public
+	change := authz.Administer(roledata.ScopeAll)
+	if rbacEnabled {
+		login.Disabled = authz.DisabledSingleAdmin
+		change.Disabled = authz.DisabledSingleAdmin
+	}
+	r[router.Key(base.Post, autheps.LoginPassword)] = login
+	r[router.Key(base.Update, autheps.ChangeAdminPassword)] = change
 }
 
 // The exporter takes these settings from auth only (Internal in its configFields), and

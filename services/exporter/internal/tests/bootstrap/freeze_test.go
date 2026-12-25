@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	authdata "github.com/telark/telark/internal/api/auth"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	xauthz "github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/bootstrap"
 	"github.com/telark/telark/services/exporter/internal/constants"
@@ -185,32 +185,21 @@ func TestLinkRegistrationPassesTheFreeze(t *testing.T) {
 	writesAnswer(t, "the link once the run froze the account anew", pinnedID, link, http.StatusConflict, frozen)
 }
 
-// An auth replica from before the stamp sends none: its writes on the pinned account pass only when no freeze holds
-// and none ended within the grace, and an end that doesn't parse never lets one in.
-func TestUnstampedWritesWaitOutAFreeze(t *testing.T) {
-	frozen := string(constants.ErrBootstrapFrozen)
-	client, generation := frozenAccount(t)
-	writesAnswer(t, "while frozen", pinnedID, authdata.Stamp{}, http.StatusConflict, frozen)
+// A write on the pinned account without its generation is stale, whether a freeze holds, ended or never began.
+func TestUnstampedWritesAreStale(t *testing.T) {
+	stale := string(constants.ErrBootstrapStale)
+	_, generation := frozenAccount(t)
+	writesAnswer(t, "while frozen", pinnedID, authdata.Stamp{}, http.StatusConflict, stale)
 	freezeCall(t, http.MethodDelete, fmt.Sprintf(generationBody, generation))
-	writesAnswer(t, "right after the thaw", pinnedID, authdata.Stamp{}, http.StatusConflict, frozen)
-
-	ended := func(expiresAt string) {
-		status := storedStatus(t, client)
-		status.Freeze.ExpiresAt = expiresAt
-		setStatus(t, client, status)
-	}
-	ended(stamp(time.Now().Add(-constants.BootstrapUnstampedGrace - time.Second)))
-	writesPassTheFence(t, "after the grace", authdata.Stamp{}, http.StatusOK)
-	ended(garbledStamp)
-	writesAnswer(t, "an unreadable end", pinnedID, authdata.Stamp{}, http.StatusConflict, frozen)
-	writesAnswer(t, "an unreadable end, stamped", pinnedID, stampOf(generation), http.StatusConflict, frozen)
+	writesAnswer(t, "after the thaw", pinnedID, authdata.Stamp{}, http.StatusConflict, stale)
 }
 
-// An account never frozen takes unstamped writes, and before any pin nothing is fenced.
+// Another account takes any write, and before any pin nothing is fenced.
 func TestOnlyThePinnedAccountIsFenced(t *testing.T) {
 	installFake(t, append(directory(t), configWith(t, pinned()), active(pinnedID, pinnedEmail, true).seed(t),
 		active(otherID, otherEmail, false).seed(t))...)
-	writesPassTheFence(t, "pinned, never frozen", authdata.Stamp{}, http.StatusOK)
+	writesAnswer(t, "pinned, never frozen, unstamped", pinnedID, authdata.Stamp{}, http.StatusConflict,
+		string(constants.ErrBootstrapStale))
 	writesAnswer(t, "another account with a stamp", otherID, stampOf(three), http.StatusOK, constants.EmptyString)
 
 	installFake(t, append(directory(t), configWith(t, nil), active(pinnedID, pinnedEmail, false).seed(t))...)
@@ -236,7 +225,7 @@ func TestFreezeWaitsForAWriteInFlight(t *testing.T) {
 	entered, held := make(chan struct{}), make(chan struct{})
 	release := sync.OnceFunc(func() { close(held) })
 	t.Cleanup(release)
-	client.PrependReactor(verbCreate, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbCreate, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		close(entered)
 		<-held
 		return false, nil, nil
@@ -450,7 +439,9 @@ func TestFirstPasskeyAnchorsWithThePin(t *testing.T) {
 	equal(t, pinnedLabel, status.UserID, pinnedID)
 	equal(t, anchoredLabel, len(status.Passkeys), one)
 	equal(t, "public key", status.Passkeys[none].PublicKey, "AQID")
-	equal(t, "a later passkey with no co-sign", postPasskey(t, pinnedID).Code, http.StatusConflict)
+	unsigned := postPasskey(t, pinnedID)
+	equal(t, "a later passkey with no co-sign", unsigned.Code, http.StatusConflict)
+	equal(t, "co-sign refusal", message(t, unsigned), string(constants.ErrBootstrapUnsigned))
 	equal(t, "anchored after it", len(storedStatus(t, client).Passkeys), one)
 }
 
@@ -534,7 +525,7 @@ func TestFirstPasskeyPinsWithoutTheAnchor(t *testing.T) {
 	equal(t, pinnedLabel, status.Pinned(), true)
 	equal(t, anchoredLabel, len(status.Passkeys), none)
 
-	client.ReactionChain = reactions
+	setReactions(client, reactions)
 	if err := bootstrap.SeedAnchor(); err != nil {
 		t.Fatal(err)
 	}
@@ -563,7 +554,7 @@ func TestReplacementNeedsItsAnchor(t *testing.T) {
 func TestKeepNeedsItsPasskeyAtTheDeletes(t *testing.T) {
 	client, _, after := recoveryAccount(t)
 	lists := none
-	client.PrependReactor(verbList, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbList, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		lists++
 		return lists > one, &unstructured.UnstructuredList{}, nil
 	})

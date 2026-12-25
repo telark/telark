@@ -14,9 +14,9 @@ import (
 
 	"github.com/gorilla/mux"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	bootstrapeps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	bootstrapeps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/auth/internal/constants"
 	authhandler "github.com/telark/telark/services/auth/internal/handlers/auth"
 	bootstraphandler "github.com/telark/telark/services/auth/internal/handlers/bootstrap"
@@ -167,7 +167,7 @@ func TestApprovalFinishAnswersWhatWentWrong(t *testing.T) {
 		{name: "passkeys unreadable", run: finishBroken((*testutil.FakeExporter).FailNextPasskeyRead),
 			want: http.StatusServiceUnavailable},
 		{name: "short challenge planted", run: func(t *testing.T, _ *testutil.FakeExporter) int {
-			short := base64.RawURLEncoding.EncodeToString(make([]byte, dataconstants.ChallengeRandomBytes))
+			short := base64.RawURLEncoding.EncodeToString(make([]byte, apiconstants.ChallengeRandomBytes))
 			plantChallenge(t, constants.RedisKeyPrefixBootstrapAssert+pendingRequest+constants.ColonSeparator+testutil.ChallengeDigest(t, short))
 			return finishApproval(t, pendingRequest, approvalBody(t, priv, flagVerified, short, approveAction))
 		}, want: http.StatusUnauthorized},

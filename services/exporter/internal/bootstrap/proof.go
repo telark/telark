@@ -9,9 +9,9 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
-	authdata "github.com/telark/telark/internal/data/auth"
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
-	eps "github.com/telark/telark/internal/rest/endpoints/bootstrap"
+	authdata "github.com/telark/telark/internal/api/auth"
+	eps "github.com/telark/telark/internal/api/endpoints/bootstrap"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	envmanager "github.com/telark/telark/services/exporter/internal/managers/envs"
 )
@@ -121,9 +121,6 @@ func signedBy(publicKey string, parsed *protocol.ParsedCredentialAssertionData) 
 // A passkey's stored public key, as auth saved it: base64 of the COSE key.
 func coseKey(publicKey string) (any, error) {
 	raw, err := base64.StdEncoding.DecodeString(publicKey)
-	if err == nil {
-		raw, err = authdata.COSEKeyOnly(raw)
-	}
 	if err != nil {
 		return nil, err
 	}

@@ -78,10 +78,8 @@ export const useSessionRevoke = ({
     setSessionToRevoke(null);
   }, []);
 
-  // The current session's name can be unknown (its lookup failed). The revoked
-  // device may then have been this one, and only the server can say whether
-  // this session survived. isExpired, not isValid: a transient network failure
-  // must not sign the user out.
+  // With this session's name unknown, only the server can say whether it survived. isExpired,
+  // not isValid: a transient network failure must not sign the user out.
   const reportRevokeOutcome = useCallback(async () => {
     if (currentSessionName === null && (await validateSession()).isExpired) {
       await handleUserLogout(navigate, message);

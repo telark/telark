@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/telark/telark/internal/rest/base"
-	autheps "github.com/telark/telark/internal/rest/endpoints/auth"
-	"github.com/telark/telark/internal/rest/router"
+	"github.com/telark/telark/internal/api/base"
+	autheps "github.com/telark/telark/internal/api/endpoints/auth"
+	"github.com/telark/telark/internal/api/router"
 	"github.com/telark/telark/services/auth/internal/constants"
 	"github.com/telark/telark/services/auth/internal/ratelimit"
 	"github.com/telark/telark/services/auth/internal/tests/testutil"
@@ -30,4 +30,14 @@ func TestFailsOpenWithoutRedis(t *testing.T) {
 		rt.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, router.Pattern(autheps.StartLogin), nil))
 		testutil.Equal(t, "start", rec.Code, http.StatusOK)
 	}
+}
+
+// Without a Redis client the password login can't be counted, so it answers 503 instead of an unbounded guess.
+func TestPasswordLoginFailsClosedWithoutRedis(t *testing.T) {
+	rt := router.NewRouter([]router.Route{router.CreateRoute(base.Post, autheps.LoginPassword,
+		func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })})
+	rt.Use(ratelimit.New())
+	rec := httptest.NewRecorder()
+	rt.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, router.Pattern(autheps.LoginPassword), nil))
+	testutil.Equal(t, "password login", rec.Code, http.StatusServiceUnavailable)
 }

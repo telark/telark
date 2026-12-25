@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/telark/telark/internal/data/policies"
+	"github.com/telark/telark/internal/api/policies"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/applications"
 )
 

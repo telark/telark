@@ -11,9 +11,10 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	insightsdata "github.com/telark/telark/internal/data/insights"
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/resources/application"
+	insightsdata "github.com/telark/telark/internal/api/insights"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/discovery/cache"
 )
@@ -45,17 +46,6 @@ func (x *Index) Run(ctx context.Context, rdb *redis.Client, listPlans PlanLister
 			x.syncLogged(ctx, rdb, true)
 		}
 	}
-}
-
-// Reads the members written since the last refresh (minus an overlap) and re-fetches only
-// those whose score moved.
-func (x *Index) Refresh(ctx context.Context, rdb *redis.Client) error {
-	return x.sync(ctx, rdb, false)
-}
-
-// Walks the whole membership: drops apps removed from the index and apps whose document expired.
-func (x *Index) Resync(ctx context.Context, rdb *redis.Client) error {
-	return x.sync(ctx, rdb, true)
 }
 
 // Read-your-writes: a write acknowledged before the reader's request arrived is in every index
@@ -128,7 +118,7 @@ func (x *Index) runEnvironments(ctx context.Context, listPlans PlanLister) {
 	for {
 		list, err := listPlans()
 		if err != nil {
-			constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+			logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 				fmt.Sprintf(string(constants.WarnInsightsIndexPlansFailed), err),
 			)
 		} else {
@@ -146,7 +136,7 @@ func (x *Index) syncLogged(ctx context.Context, rdb *redis.Client, full bool) {
 	ctx, cancel := context.WithTimeout(ctx, constants.InsightsIndexSyncTimeout)
 	defer cancel()
 	if err := x.sync(ctx, rdb, full); err != nil {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 			fmt.Sprintf(string(constants.WarnInsightsIndexSyncFailed), err),
 		)
 	}
@@ -189,7 +179,7 @@ func (x *Index) syncLocked(ctx context.Context, rdb *redis.Client, full bool) er
 	}
 	apps, rows, changes := x.apply(scores, fetched, removed, started)
 	x.settings.Notifier.observe(ctx, rdb, changes)
-	constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Debug(fmt.Sprintf(
+	logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Debug(fmt.Sprintf(
 		string(constants.LogInsightsIndexSynced), full, len(fetched), apps, rows, time.Since(started),
 	))
 	return nil

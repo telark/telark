@@ -1,11 +1,5 @@
-"""Insight document store and the code-owned insight lifecycle.
-
-One JSON document per app at analyzer:{ns}:{name}, indexed in the analyzer:index
-ZSET for discovery's Insights page. Discovery's read route serves the same key, so the
-document stays readable while the analyzer is off or absent. The model only proposes
-incidents and the rules only propose recommendations: ids, statuses, timestamps,
-triage and every resolve are decided here.
-"""
+"""Insight store: one JSON document per app at analyzer:{ns}:{name}, indexed in analyzer:index and readable by discovery
+while the analyzer is off. Code decides ids, statuses, timestamps, triage and resolves; the model and rules propose."""
 
 from __future__ import annotations
 
@@ -19,8 +13,9 @@ from pydantic import ValidationError
 
 from analysis.messages import bounded, render_recommendation
 from analysis.recommendations import card_key
-from core.config import ANALYZER_AUTO_COOLDOWN_SEC, ANALYZER_MANUAL_COOLDOWN_SEC
 from core.constants import (
+    ANALYZER_AUTO_COOLDOWN_SEC,
+    ANALYZER_MANUAL_COOLDOWN_SEC,
     CONFIDENCE_LOW,
     CONSUMER_GROUP,
     COOLDOWN_VALUE,
@@ -37,7 +32,6 @@ from core.constants import (
     INSIGHT_STATUS_RESOLVED,
     INSIGHT_STATUS_UPDATED,
     JSON_COMPACT_SEPARATORS,
-    LEGACY_INSIGHT_ID_TEMPLATE,
     MAX_INSIGHT_SUMMARY_LENGTH,
     MAX_INSIGHT_TITLE_LENGTH,
     MAX_RECOMMENDATIONS_PER_APP,
@@ -160,16 +154,6 @@ def insight_id(namespace: str, name: str, subject: str, workload_namespace: str)
     return hashlib.sha256(key.encode()).hexdigest()[:INSIGHT_ID_LENGTH]
 
 
-def _legacy_card(cards: dict[str, Insight], namespace: str, name: str, subject: str,
-                 workload_namespace: str) -> Insight | None:
-    """This workload's card under the id without its namespace; a card naming another namespace is not it."""
-    key = LEGACY_INSIGHT_ID_TEMPLATE.format(namespace=namespace, name=name, subject=subject)
-    card = cards.get(hashlib.sha256(key.encode()).hexdigest()[:INSIGHT_ID_LENGTH])
-    if card is None or card.params.get("namespace", workload_namespace) != workload_namespace:
-        return None
-    return card
-
-
 def _canonical(subject: str) -> str:
     kind, _, name = subject.partition(SUBJECT_SEPARATOR)
     return SUBJECT_TEMPLATE.format(kind=kind.lower(), name=name)
@@ -224,7 +208,7 @@ def merge(doc: AppInsights, valid: list[Emitted], now: str, truncated: bool, nam
             "evidence": list(e.evidence),
             "lastSeenAt": now,
         }
-        card = cards.get(iid) or _legacy_card(cards, namespace, name, e.subject, workload_namespace)
+        card = cards.get(iid)
         if card is None:
             card = Insight(id=iid, subject=e.subject, status=INSIGHT_STATUS_OPEN, firstSeenAt=now, runs=1, **fields)
             doc.insights.append(card)
@@ -328,7 +312,6 @@ def stamp_review(doc: AppInsights, now: str) -> None:
     doc.version += 1
 
 
-# ---- recommendations and triage -------------------------------------------------------------------------------
 def recommendation_id(namespace: str, name: str, key: str, reason: str, workload_namespace: str) -> str:
     raw = RECOMMENDATION_ID_TEMPLATE.format(namespace=namespace, name=name, subject=key, reason=reason,
                                             workload_namespace=workload_namespace)
@@ -370,9 +353,7 @@ def _resolve_unfound(cards: dict[str, Insight], found: set[str], evaluated: set[
 def merge_recommendations(doc: AppInsights, findings: list, evaluated: set[tuple[str, str, str]], now: str,
                           namespace: str, name: str) -> RecStats:
     """Apply one review: create, refresh, update, reopen, and resolve what a complete read no longer finds.
-
-    `findings` come most severe first; a key that was not evaluated leaves its card untouched. The cap keeps the
-    MAX_RECOMMENDATIONS_PER_APP most severe; a dismissed card is kept up to date and takes no place under it."""
+    `findings`: most severe first. Unevaluated keys stay; the cap keeps the most severe; dismissed ones take no slot."""
     stats = RecStats()
     cards = {c.id: c for c in doc.insights if c.category == INSIGHT_CATEGORY_RECOMMENDATION}
     ids = [recommendation_id(namespace, name, f.key, f.reason, f.namespace) for f in findings]

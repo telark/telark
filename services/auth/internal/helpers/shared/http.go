@@ -8,15 +8,15 @@ import (
 	"net/http"
 	"strings"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	restresponse "github.com/telark/telark/internal/rest/response"
-	requestutils "github.com/telark/telark/internal/rest/utils/request"
-	responseutils "github.com/telark/telark/internal/rest/utils/response"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/logger"
+	requestutils "github.com/telark/telark/internal/api/request"
+	restresponse "github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
 
 var (
-	lg = constants.GetLogger(constants.LoggerPrefixHelper)
+	lg = logger.GetLogger(constants.LoggerPrefixHelper)
 
 	ErrBackendUnavailable = errors.New(string(dataerrors.ErrAuthzResolverUnavailable))
 )
@@ -34,7 +34,7 @@ func SendJSONResponse(w http.ResponseWriter, statusCode int, data any) {
 // status is overridden so a stale 401/500 cannot log the user out.
 func SendErrorResponse(w http.ResponseWriter, statusCode int, err error) {
 	if errors.Is(err, ErrBackendUnavailable) {
-		responseutils.SendResponse(w, http.StatusServiceUnavailable, restresponse.OperationUnavailable, err.Error(), nil)
+		restresponse.SendResponse(w, http.StatusServiceUnavailable, restresponse.OperationUnavailable, err.Error(), nil)
 		return
 	}
 	if errors.Is(err, requestutils.ErrRequestBodyTooLarge) {

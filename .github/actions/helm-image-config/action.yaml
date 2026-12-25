@@ -22,8 +22,6 @@ runs:
     - name: Read image config from helm values
       id: image
       shell: bash
-      # Inputs reach yq through env, never string interpolation, so a value
-      # carrying shell or yq syntax cannot escape into the expression.
       env:
         VALUES_FILE: ${{ inputs.values-file }}
         SERVICE: ${{ inputs.service }}

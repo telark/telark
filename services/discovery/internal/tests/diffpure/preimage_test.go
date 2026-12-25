@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/changes"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
@@ -70,9 +70,12 @@ func TestDiffApplicationsHealthOnlyChangeSnapshotsLiveWithoutPreImage(t *testing
 	fresh := base
 	fresh.Health = appresource.Health{Status: healthyStatus}
 
-	history, snaps, outcome := diff.DiffApplications(
-		ctx, noopBaseline, recordingCreate(&created), emptyManifest, rdb, &stored, fresh, nil,
-	)
+	history, snaps, outcome := diff.DiffApplications(ctx, diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               rdb,
+	}, &stored, fresh, nil)
 	testutil.Equal(t, outcomeField, outcome, diff.OutcomeAuthored)
 	testutil.Equal(t, generationField, history.Generation, sealedGeneration)
 	testutil.Equal(t, "live snapshot written", created, singleSnapshot)
@@ -109,7 +112,12 @@ func TestDiffApplicationsHealthOnlyEntryIsUnattributed(t *testing.T) {
 	fresh := base
 	fresh.Health = appresource.Health{Status: healthyStatus}
 
-	history, _, outcome := diff.DiffApplications(ctx, noopBaseline, recordingCreate(&created), emptyManifest, rdb, &stored, fresh, nil)
+	history, _, outcome := diff.DiffApplications(ctx, diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               rdb,
+	}, &stored, fresh, nil)
 	testutil.Equal(t, outcomeField, outcome, diff.OutcomeAuthored)
 	entry := diff.LastChangeLogEntry(history)
 	testutil.Equal(t, "changedBy", entry.ChangedBy, constants.EmptyString)
@@ -137,15 +145,35 @@ func TestDiffApplicationsDeferredChangeConvergesAfterTicks(t *testing.T) {
 	ports := base
 	ports.Ports = []int{httpPort}
 
-	_, _, outcome := diff.DiffApplications(ctx, noopBaseline, recordingCreate(&created), emptyManifest, rdb, &stored, fresh, nil)
+	_, _, outcome := diff.DiffApplications(ctx, diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               rdb,
+	}, &stored, fresh, nil)
 	testutil.Equal(t, "first tick", outcome, diff.OutcomeDeferred)
-	_, _, outcome = diff.DiffApplications(ctx, noopBaseline, recordingCreate(&created), emptyManifest, rdb, &stored, ports, nil)
+	_, _, outcome = diff.DiffApplications(ctx, diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               rdb,
+	}, &stored, ports, nil)
 	testutil.Equal(t, "another change set restarts the wait", outcome, diff.OutcomeDeferred)
-	_, _, outcome = diff.DiffApplications(ctx, noopBaseline, recordingCreate(&created), emptyManifest, rdb, &stored, fresh, nil)
+	_, _, outcome = diff.DiffApplications(ctx, diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               rdb,
+	}, &stored, fresh, nil)
 	testutil.Equal(t, "second tick of the images change", outcome, diff.OutcomeDeferred)
 	testutil.Equal(t, "nothing written while deferred", created, constants.DefaultInitValue)
 
-	history, snaps, outcome := diff.DiffApplications(ctx, noopBaseline, recordingCreate(&created), emptyManifest, rdb, &stored, fresh, nil)
+	history, snaps, outcome := diff.DiffApplications(ctx, diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               rdb,
+	}, &stored, fresh, nil)
 	testutil.Equal(t, "converged", outcome, diff.OutcomeAuthored)
 	testutil.Equal(t, generationField, history.Generation, sealedGeneration)
 	testutil.Equal(t, "live snapshot written", created, singleSnapshot)
@@ -176,9 +204,12 @@ func TestDiffApplicationsStampsPrewrittenSnapshotsWithEntryClass(t *testing.T) {
 			ChangeClass: appresource.ChangeClassTopology, Severity: historyshared.SeverityLow,
 		}},
 	}
-	history, snaps, _ := diff.DiffApplications(
-		context.Background(), noopBaseline, recordingCreate(&created), emptyManifest, newRedis(t), stored, fresh, opts,
-	)
+	history, snaps, _ := diff.DiffApplications(context.Background(), diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               newRedis(t),
+	}, stored, fresh, opts)
 	entry := diff.LastChangeLogEntry(history)
 	if entry == nil {
 		t.Fatal("no entry authored")
@@ -212,9 +243,12 @@ func TestDiffApplicationsNewAppForgetsPreviousIncarnation(t *testing.T) {
 	created := constants.DefaultInitValue
 	fresh := appresource.Application{Name: rediscovered}
 
-	history, _, outcome := diff.DiffApplications(
-		ctx, noopBaseline, recordingCreate(&created), emptyManifest, rdb, nil, fresh, nil,
-	)
+	history, _, outcome := diff.DiffApplications(ctx, diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: emptyManifest,
+		Redis:               rdb,
+	}, nil, fresh, nil)
 	testutil.Equal(t, outcomeField, outcome, diff.OutcomeAuthored)
 	testutil.Equal(t, generationField, history.Generation, constants.DefaultAddValue)
 	for _, key := range stale {
@@ -274,14 +308,24 @@ func TestFlushWithoutPreImageRecordsTheImageChangeOnce(t *testing.T) {
 	fresh.History = appresource.ApplicationHistory{}
 
 	opts, live := flushOpts(constants.TwoValue, deploymentRunning(recreatedImage), nil)
-	history, snaps, _ := diff.DiffApplications(ctx, noopBaseline, recordingCreate(&created), live, rdb, &stored, fresh, opts)
+	history, snaps, _ := diff.DiffApplications(ctx, diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: live,
+		Redis:               rdb,
+	}, &stored, fresh, opts)
 	published := fresh
 	published.History, published.Snapshots = history, snaps
 
 	old, cur := deploymentRunning(deletedImage), deploymentRunning(recreatedImage)
 	opts, fromSnapshot := flushOpts(history.Generation+constants.DefaultAddValue, old,
 		[]manifestdiff.ManifestPair{{Old: &old, New: &cur}})
-	history, _, _ = diff.DiffApplications(ctx, noopBaseline, recordingCreate(&created), fromSnapshot, rdb, &published, fresh, opts)
+	history, _, _ = diff.DiffApplications(ctx, diff.DiffDeps{
+		ReadBaseline:        noopBaseline,
+		CreateSnapshot:      recordingCreate(&created),
+		GetSnapshotManifest: fromSnapshot,
+		Redis:               rdb,
+	}, &published, fresh, opts)
 
 	recorded := constants.DefaultInitValue
 	for _, entry := range history.ChangeLog {

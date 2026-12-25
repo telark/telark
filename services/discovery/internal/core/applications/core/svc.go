@@ -11,9 +11,10 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/logger"
+	"github.com/telark/telark/internal/api/resources/application"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/internal/kcore/resources/workload"
-	"github.com/telark/telark/internal/rest/response"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/applications/history/diff"
 	"github.com/telark/telark/services/discovery/internal/core/applications/metrics"
@@ -68,7 +69,7 @@ func historyAndSnapshotsForApp(
 ) (h application.ApplicationHistory, snaps []application.ApplicationSnapshot, outcome diff.Outcome, stored *application.Application) {
 	defer func() {
 		if r := recover(); r != nil {
-			constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+			logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 				fmt.Sprintf(string(constants.ErrApplicationHistoryDiffPanic), app.Name, r),
 			)
 			h = diff.NewApplicationHistory()
@@ -84,16 +85,12 @@ func historyAndSnapshotsForApp(
 		}
 	}
 	dopts := buildDiffOpts(app, opts)
-	h, snaps, outcome = diff.DiffApplications(
-		ctx,
-		workload.ReadMetricsBaseline,
-		opts.CreateSnapshot,
-		opts.GetSnapshotManifest,
-		opts.RedisClient,
-		stored,
-		*app,
-		dopts,
-	)
+	h, snaps, outcome = diff.DiffApplications(ctx, diff.DiffDeps{
+		ReadBaseline:        workload.ReadMetricsBaseline,
+		CreateSnapshot:      opts.CreateSnapshot,
+		GetSnapshotManifest: opts.GetSnapshotManifest,
+		Redis:               opts.RedisClient,
+	}, stored, *app, dopts)
 	if stored == nil && opts.GetSnapshotManifest != nil && len(snaps) > constants.DefaultInitValue {
 		diff.HydrateApplicationFromV1Snapshots(ctx, app, snaps, opts.GetSnapshotManifest)
 	}
@@ -102,15 +99,13 @@ func historyAndSnapshotsForApp(
 
 func buildDiffOpts(app *application.Application, opts GetApplicationsOptions) *diff.DiffOptions {
 	hasPrewritten := isPrewrittenForApp(app.Name, opts)
-	if !opts.FromCoalescingFlush && !opts.FromForceSync && !hasPrewritten {
+	if !opts.FromCoalescingFlush && !hasPrewritten {
 		return nil
 	}
 	dopts := &diff.DiffOptions{
 		ManifestPairs:       opts.ManifestPairs,
 		FromCoalescingFlush: opts.FromCoalescingFlush,
-		FromForceSync:       opts.FromForceSync,
 		DeleteSnapshot:      opts.DeleteSnapshot,
-		Rollback:            opts.Rollback,
 	}
 	if hasPrewritten {
 		dopts.PrewrittenGeneration = opts.PrewrittenSnapshotGeneration
@@ -164,7 +159,8 @@ func GetApplications(
 				outcomes[i] = diff.OutcomeDeferred
 			}
 		}
-		PublishApplications(opts.NatsClient, apps, outcomes)
+		// A shutdown that cancels the job must not drop an update the diff already recorded.
+		PublishApplications(context.WithoutCancel(ctx), opts.UpdatesClient, apps, outcomes)
 	}
 
 	return response.GenericResponse{
@@ -205,7 +201,7 @@ func buildApplications(
 				if errors.Is(err, ErrNotJobTarget) {
 					continue
 				}
-				constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+				logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 					fmt.Sprintf(string(constants.WarnHistoryStoredLookupFailed), name, err))
 				continue
 			}
@@ -224,7 +220,7 @@ func validAppName(name string) bool {
 		return true
 	}
 	if _, warned := invalidAppNamesWarned.LoadOrStore(name, struct{}{}); !warned {
-		constants.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
+		logger.GetLogger(constants.LoggerPrefixDiscoveryManager).Warn(
 			fmt.Sprintf(string(constants.WarnHistoryAppNameInvalid), name))
 	}
 	return false

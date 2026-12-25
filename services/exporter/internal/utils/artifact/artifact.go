@@ -2,11 +2,13 @@ package artifact
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -63,7 +65,8 @@ func CopyTree(src string, dst string) (int, error) {
 		}
 		target := filepath.Join(dst, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, constants.SnapshotDirPerm)
+			// The walk reaches a directory before its contents, so refusing a linked one here keeps every write in dst.
+			return ensureDir(target)
 		}
 		if !d.Type().IsRegular() || strings.HasSuffix(d.Name(), constants.SnapshotTempFileSuffix) {
 			return nil
@@ -77,6 +80,20 @@ func CopyTree(src string, dst string) (int, error) {
 	return copied, err
 }
 
+func ensureDir(path string) error {
+	if err := os.MkdirAll(path, constants.SnapshotDirPerm); err != nil {
+		return err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf(string(constants.ErrCopyTreeNotDir), path)
+	}
+	return nil
+}
+
 func copyIfNewer(path, target string, d fs.DirEntry) (bool, error) {
 	info, err := d.Info()
 	if err != nil {
@@ -85,7 +102,7 @@ func copyIfNewer(path, target string, d fs.DirEntry) (bool, error) {
 	if existing, statErr := os.Stat(target); statErr == nil && !info.ModTime().After(existing.ModTime()) {
 		return false, nil
 	}
-	src, err := os.Open(filepath.Clean(path))
+	src, err := os.OpenFile(filepath.Clean(path), os.O_RDONLY|syscall.O_NOFOLLOW, constants.DefaultInitValue)
 	if err != nil {
 		return false, err
 	}

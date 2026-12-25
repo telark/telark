@@ -100,6 +100,16 @@ linters:
         linters:
           - gosec
         text: G204
+      # The scanner's engine runs the one binary its image holds: no shell, and every reference is parsed first.
+      - path: (^|/)services/discovery/internal/scanner/engine/trivy\.go$
+        linters:
+          - gosec
+        text: G204
+      # The release test harness starts its own builds, the binaries in KUBEBUILDER_ASSETS, go, docker and one constant script.
+      - path: (^|/)internal/releases/tests/harness/cluster\.go$
+        linters:
+          - gosec
+        text: G(204|702)
 formatters:
   enable:
     - goimports

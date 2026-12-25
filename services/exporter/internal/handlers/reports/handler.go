@@ -6,9 +6,9 @@ import (
 	"io"
 	"net/http"
 
-	dataerrors "github.com/telark/telark/internal/data/errors"
-	reportseps "github.com/telark/telark/internal/rest/endpoints/reports"
-	"github.com/telark/telark/internal/rest/response"
+	reportseps "github.com/telark/telark/internal/api/endpoints/reports"
+	dataerrors "github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	reportsexp "github.com/telark/telark/services/exporter/internal/exporters/reports"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"

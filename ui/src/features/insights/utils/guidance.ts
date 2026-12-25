@@ -1,6 +1,6 @@
 import { EMPTY_VALUE } from '../../../constants';
 import {
-  CHANGE_ROLLBACK_STEP,
+  CHANGE_RESTORE_STEP,
   GENERIC_GUIDANCE,
   INSIGHT_GUIDANCE,
   KIND_FALLBACK_GUIDANCE,
@@ -32,7 +32,7 @@ export const resolveInsightGuidance = (insight: Insight): ResolvedGuidance | nul
   };
   const steps = base.steps.map((step) => formatTemplate(step, params));
   if (!isRecommendation(insight) && params.generation) {
-    steps.push(formatTemplate(CHANGE_ROLLBACK_STEP, params));
+    steps.push(formatTemplate(CHANGE_RESTORE_STEP, params));
   }
   return { cause: formatTemplate(base.cause, params), steps };
 };

@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"strings"
 
-	dataconstants "github.com/telark/telark/internal/data/constants"
+	"github.com/telark/telark/internal/api/constants"
 )
 
 // Whatever Redis holds is attacker controllable: entries that drive authorization are signed with a key of their signer alone, which never
@@ -15,7 +15,7 @@ import (
 func SignRedisEntry(key, binding, payload string) (string, bool) {
 	mac, ok := entryMAC(key, binding, payload)
 	if !ok {
-		return dataconstants.EmptyString, false
+		return constants.EmptyString, false
 	}
 	return mac + signatureSeparator + payload, true
 }
@@ -25,16 +25,16 @@ func SignRedisEntry(key, binding, payload string) (string, bool) {
 func VerifyRedisEntry(key, binding, entry string) (string, bool) {
 	mac, payload, found := strings.Cut(entry, signatureSeparator)
 	if !found {
-		return dataconstants.EmptyString, false
+		return constants.EmptyString, false
 	}
 
 	expected, ok := entryMAC(key, binding, payload)
 	if !ok {
-		return dataconstants.EmptyString, false
+		return constants.EmptyString, false
 	}
 
 	if subtle.ConstantTimeCompare([]byte(mac), []byte(expected)) != constantTimeEq {
-		return dataconstants.EmptyString, false
+		return constants.EmptyString, false
 	}
 
 	return payload, true
@@ -44,8 +44,8 @@ func VerifyRedisEntry(key, binding, entry string) (string, bool) {
 // entry as unusable rather than trusting it blindly.
 func entryMAC(key, binding, payload string) (string, bool) {
 	key = strings.TrimSpace(key)
-	if key == dataconstants.EmptyString {
-		return dataconstants.EmptyString, false
+	if key == constants.EmptyString {
+		return constants.EmptyString, false
 	}
 
 	// The binding is folded to a fixed width first: concatenating it with the

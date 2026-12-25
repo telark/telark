@@ -1,9 +1,4 @@
 export const HTTP_HEADERS = {
-  CONTENT_TYPE: {
-    JSON: 'application/json',
-    FORM_DATA: 'multipart/form-data',
-    URL_ENCODED: 'application/x-www-form-urlencoded',
-  },
   CUSTOM: {
     SILENT_404: 'X-Silent-404',
     SILENT_NETWORK: 'X-Silent-Network',
@@ -15,10 +10,10 @@ export const HTTP_HEADERS = {
   },
   STANDARD: {
     AUTHORIZATION: 'Authorization',
-    CONTENT_TYPE: 'Content-Type',
     ACCEPT: 'Accept',
     IF_NONE_MATCH: 'If-None-Match',
     RETRY_AFTER: 'retry-after',
+    CONTENT_DISPOSITION: 'content-disposition',
     ETAG: 'etag',
     ORIGIN: 'Origin',
     ACCESS_CONTROL_REQUEST_METHOD: 'Access-Control-Request-Method',

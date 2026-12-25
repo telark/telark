@@ -1,8 +1,8 @@
 import React from 'react';
-import { APPLICATION_CHANGE_CLASS, APPLICATIONS_UI } from '../../../constants';
+import { APPLICATIONS_UI } from '../../../constants';
 import { APPLICATION_CHANGE_LINE_PALETTE } from '../../../constants/sectionLayout';
 import type { ApplicationChange } from '../../../models/application';
-import { hasText, rollbackText } from './utils';
+import { hasText } from './utils';
 import { FONT_WEIGHT, SPACING, FONT_SIZE, LINE_HEIGHT } from '../../../../../constants';
 
 type ChangeLinePalette =
@@ -48,8 +48,6 @@ const ChangeLine: React.FC<{
   /** One line, ellipsized: a collapsed History entry. */
   clamped?: boolean;
 }> = ({ change, first, palette, clamped = false }) => {
-  const preferDescription =
-    change.changeType === APPLICATION_CHANGE_CLASS.ROLLBACK && Boolean(change.description);
   return (
     <div
       style={{
@@ -63,7 +61,7 @@ const ChangeLine: React.FC<{
           : { overflowWrap: palette.wrap }),
       }}
     >
-      {preferDescription ? rollbackText(change) : <ChangeDiff change={change} palette={palette} />}
+      <ChangeDiff change={change} palette={palette} />
     </div>
   );
 };

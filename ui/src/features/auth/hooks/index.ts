@@ -13,7 +13,7 @@ export {
 
 export { useCrossTabLogout } from './useCrossTabLogout';
 
-export { useSessionsList, type UseSessionsListResult } from './useSessionsList';
+export { useSessionsList } from './useSessionsList';
 
 export { usePasskeyPanelState } from './passkeys/passkeyPanelState';
 export { usePasskeyActions } from './passkeys/passkeyActions';

@@ -3,9 +3,9 @@ package session
 import (
 	"net/http"
 
-	authdata "github.com/telark/telark/internal/data/auth"
-	dataconstants "github.com/telark/telark/internal/data/constants"
-	"github.com/telark/telark/internal/rest/response"
+	authdata "github.com/telark/telark/internal/api/auth"
+	apiconstants "github.com/telark/telark/internal/api/constants"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"
 )
@@ -22,17 +22,17 @@ func ResolveSessionRef(ref string) string {
 // UI sends its raw token and peers send the session name, and SessionRef maps both
 // to the name, so neither a token nor its digest reaches a URL or an access log.
 func RefFromRequest(w http.ResponseWriter, r *http.Request) (string, bool) {
-	header := r.Header.Get(dataconstants.HeaderSessionToken)
-	if header == dataconstants.EmptyString {
+	header := r.Header.Get(apiconstants.HeaderSessionToken)
+	if header == apiconstants.EmptyString {
 		sharedutils.LogByStatusAndSend(w, http.StatusBadRequest, response.OperationError,
 			string(constants.ErrSessionSelfRefWithoutToken), nil, nil)
-		return dataconstants.EmptyString, false
+		return apiconstants.EmptyString, false
 	}
 	ref := authdata.SessionRef(header)
 	if ref == authdata.SessionRefSelf {
 		sharedutils.LogByStatusAndSend(w, http.StatusBadRequest, response.OperationError,
 			string(constants.ErrSessionRefNotAName), nil, nil)
-		return dataconstants.EmptyString, false
+		return apiconstants.EmptyString, false
 	}
 	return ref, true
 }

@@ -10,12 +10,11 @@ import (
 	"strings"
 
 	"github.com/telark/telark/cmd/telark/internal/constants"
+	"github.com/telark/telark/cmd/telark/internal/kube"
 	"github.com/telark/telark/cmd/telark/internal/output"
-	"github.com/telark/telark/internal/data/metadata/base"
-	"github.com/telark/telark/internal/data/metadata/v1alpha1"
-	"github.com/telark/telark/internal/data/resources/authrequest"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
+	"github.com/telark/telark/internal/api/resources/authrequest"
 	"golang.org/x/crypto/nacl/box"
-	authenticationv1 "k8s.io/api/authentication/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/fields"
@@ -28,7 +27,7 @@ import (
 )
 
 var (
-	requestsResource = schema.GroupVersionResource{Group: base.Group, Version: base.V1Alpha1, Resource: v1alpha1.PluralAuthRequests}
+	requestsResource = schema.GroupVersionResource{Group: v1alpha1.Group, Version: v1alpha1.V1Alpha1, Resource: v1alpha1.PluralAuthRequests}
 	errResetPruned   = errors.New(constants.ErrResetPruned)
 	errNotConfirmed  = errors.New(constants.ErrResetNotSure)
 )
@@ -39,14 +38,10 @@ func (o *options) enroll(ctx context.Context, stdin io.Reader, w io.Writer) erro
 	if err != nil {
 		return err
 	}
-	if err := served(core, fmt.Sprintf(constants.OldEnrollCommand, o.kube.Namespace, o.email)); err != nil {
+	username, err := kube.Username(ctx, core)
+	if err != nil {
 		return err
 	}
-	review, err := core.AuthenticationV1().SelfSubjectReviews().Create(ctx, &authenticationv1.SelfSubjectReview{}, metav1.CreateOptions{})
-	if err != nil {
-		return fmt.Errorf(constants.ErrWhoAmI, err)
-	}
-	username := review.Status.UserInfo.Username
 	// crypto/rand never fails since Go 1.24, so neither does the key.
 	public, private, _ := box.GenerateKey(rand.Reader)
 	requests := objects.Resource(requestsResource).Namespace(o.kube.Namespace)
@@ -163,7 +158,7 @@ func (e *enrollment) line(status authrequest.Status) {
 	_, _ = fmt.Fprintf(e.out, constants.MsgRequestStep+constants.NewLine, status.Phase, status.Reason)
 }
 
-// Without app.auth.passkey.origin, auth starts its URLs with a placeholder the reader replaces.
+// Without features.rbac.passkey.origin, auth starts its URLs with a placeholder the reader replaces.
 func (e *enrollment) urls(urlFormat, url, timeFormat, at string) {
 	_, _ = fmt.Fprintf(e.out, urlFormat, url)
 	_, _ = fmt.Fprintf(e.out, timeFormat, at)

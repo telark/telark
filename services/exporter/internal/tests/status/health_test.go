@@ -9,7 +9,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
-	"github.com/telark/telark/internal/rest/response"
+	"github.com/telark/telark/internal/api/response"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	statushandler "github.com/telark/telark/services/exporter/internal/handlers/status"
 	"github.com/telark/telark/services/exporter/internal/informers"

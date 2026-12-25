@@ -1,13 +1,9 @@
 app:
-  mode: standard
-  auth:
-    bootstrap:
-      admin: ""
-    request:
-      waitHours: 24
-  security: {}
-  upgrade:
-    startValkeyEmpty: false
+  tier: free
+features:
+  rbac:
+    enabled: false
+    adminEmail: ""
 crds:
   enabled: true
   reference: ""
@@ -18,34 +14,13 @@ extra:
   enabled: false
 exporter:
   enabled: false
-  claim: telark-exporter-snapshots-pvc
-redisClients: false
+  claim: telark-exporter-pvc
 pullSecret: ""
-valkey:
+kyverno:
   enabled: false
-  auth: {}
-  persistence:
-    size: 2Gi
-    storageClass: ""
-nats:
-  config:
-    jetstream:
-      fileStore:
-        pvc:
-          enabled: true
-          size: 1Gi
-          storageClassName: ""
-  container:
-    image:
-      repository: nats
-      tag: 2.12.15-scratch
-  podTemplate:
-    merge:
-      spec:
-        automountServiceAccountToken: false
-  serviceAccount:
-    enabled: true
-  service:
-    enabled: true
 ollama:
   enabled: false
+services:
+  registry:
+    enabled: false
+    apiServerEndpoints: []

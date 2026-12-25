@@ -1,8 +1,7 @@
 import { STATUS_COLORS } from '../../../../constants';
 import type { ApplicationChangeLogEntry } from '../../models';
 
-// The flags, not the class: a rollback is a recovery, and a health drop inside
-// another change is an incident.
+// The flags, not the class: a health drop inside another change is an incident.
 export function getChangeLogDotColor(
   entry: Pick<ApplicationChangeLogEntry, 'isIncident' | 'isRecovery'>,
 ): string {

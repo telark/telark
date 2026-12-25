@@ -1,8 +1,5 @@
-"""The analyzer's Ollama client (httpx only).
-
-Every function takes the shared `httpx.AsyncClient(base_url=OLLAMA_HOST)`.
-Ollama is an external runtime, not a Telark peer: no service token, no envelope.
-"""
+"""The analyzer's Ollama client (httpx only). Every function takes the shared `httpx.AsyncClient(base_url=OLLAMA_HOST)`.
+Ollama is an external runtime, not a Telark peer: no service token, no envelope."""
 
 from __future__ import annotations
 

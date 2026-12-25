@@ -1,8 +1,8 @@
 package session
 
 import (
-	authdata "github.com/telark/telark/internal/data/auth"
-	"github.com/telark/telark/internal/data/text"
+	authdata "github.com/telark/telark/internal/api/auth"
+	"github.com/telark/telark/internal/api/text"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	authutils "github.com/telark/telark/services/exporter/internal/utils/auth/shared"
 	sharedutils "github.com/telark/telark/services/exporter/internal/utils/shared"

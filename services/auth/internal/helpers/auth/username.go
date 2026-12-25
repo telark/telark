@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/telark/telark/internal/data/text"
+	"github.com/telark/telark/internal/api/text"
 	"github.com/telark/telark/services/auth/internal/constants"
 )
 

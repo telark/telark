@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"slices"
 
-	userresource "github.com/telark/telark/internal/data/resources/user"
-	userclient "github.com/telark/telark/internal/rest/clients/users"
+	userclient "github.com/telark/telark/internal/api/clients/users"
+	userresource "github.com/telark/telark/internal/api/resources/user"
 	"github.com/telark/telark/services/auth/internal/constants"
 	"github.com/telark/telark/services/auth/internal/helpers/shared"
 )

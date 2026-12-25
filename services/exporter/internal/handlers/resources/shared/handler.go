@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/telark/telark/internal/data/errors"
-	metadata "github.com/telark/telark/internal/data/metadata/base"
+	"github.com/telark/telark/internal/api/errors"
+	"github.com/telark/telark/internal/api/metadata/v1alpha1"
 	"github.com/telark/telark/services/exporter/internal/cache"
 	"github.com/telark/telark/services/exporter/internal/constants"
 	sharedexp "github.com/telark/telark/services/exporter/internal/exporters/shared"
@@ -15,7 +15,7 @@ import (
 
 func CreateResourceWithCacheInvalidation(
 	optimizer *performance.Optimizer,
-	md metadata.Metadata,
+	md v1alpha1.Metadata,
 	resourceType string,
 ) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -34,13 +34,13 @@ func CreateResourceWithCacheInvalidation(
 	}
 }
 
-func GetResourceWithCacheInvalidation(md metadata.Metadata) func(http.ResponseWriter, *http.Request) {
+func GetResourceWithCacheInvalidation(md v1alpha1.Metadata) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sharedexp.GetOrListResource(w, r, md, constants.OpGet)
 	}
 }
 
-func ListResourceWithCacheInvalidation(md metadata.Metadata) func(http.ResponseWriter, *http.Request) {
+func ListResourceWithCacheInvalidation(md v1alpha1.Metadata) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sharedexp.GetOrListResource(w, r, md, constants.OpList)
 	}
@@ -48,7 +48,7 @@ func ListResourceWithCacheInvalidation(md metadata.Metadata) func(http.ResponseW
 
 func PatchResourceWithCacheInvalidation(
 	optimizer *performance.Optimizer,
-	md metadata.Metadata,
+	md v1alpha1.Metadata,
 	resourceType string,
 ) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -70,9 +70,9 @@ func PatchResourceWithCacheInvalidation(
 
 func DeleteResourceWithCacheInvalidation(
 	optimizer *performance.Optimizer,
-	md metadata.Metadata,
+	md v1alpha1.Metadata,
 	resourceType string,
-	deleteFunc func(http.ResponseWriter, metadata.Metadata, string),
+	deleteFunc func(http.ResponseWriter, v1alpha1.Metadata, string),
 ) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		resourceName, err := sharedutils.GetPathParam(w, r, constants.NameParam)

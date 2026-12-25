@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/telark/telark/internal/data/plans"
-	"github.com/telark/telark/internal/data/policies"
-	globalshared "github.com/telark/telark/internal/data/shared"
+	"github.com/telark/telark/internal/api/plans"
+	"github.com/telark/telark/internal/api/policies"
+	globalshared "github.com/telark/telark/internal/api/shared"
 	"github.com/telark/telark/services/discovery/internal/constants"
 	"github.com/telark/telark/services/discovery/internal/core/plans/protection/applications"
 	protpolicies "github.com/telark/telark/services/discovery/internal/core/plans/protection/policies"
@@ -119,7 +119,7 @@ func ReconcileForActive(ctx context.Context, deps Deps, planList []plans.Protect
 		return
 	}
 	if snaps.kindMissing {
-		deps.Logger.Error(logPolicyKindMissing)
+		deps.Logger.Info(logPolicyKindMissing)
 	}
 	sweepOrphans(ctx, deps, planList, snaps.current)
 

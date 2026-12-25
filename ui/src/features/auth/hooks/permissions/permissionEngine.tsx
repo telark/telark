@@ -12,11 +12,6 @@ const EDIT_GROUP_DENY = 'groups.editgroup.deny';
 export const ACTION_PERMISSIONS = {
   applications: {
     view: { scope: 'applications' as const, level: 'ReadOnly' as PermissionLevel },
-    viewRollbacks: {
-      scope: 'applications' as const,
-      level: 'ReadOnly' as PermissionLevel,
-      deny: 'applications.viewapplicationsrollbacks.deny',
-    },
     viewSnapshots: {
       scope: 'applications' as const,
       level: 'ReadOnly' as PermissionLevel,
@@ -32,20 +27,10 @@ export const ACTION_PERMISSIONS = {
       level: 'Contributor' as PermissionLevel,
       deny: 'applications.editapplication.deny',
     },
-    forceSync: {
-      scope: 'applications' as const,
-      level: 'Contributor' as PermissionLevel,
-      deny: 'applications.forceapplicationsync.deny',
-    },
     delete: {
       scope: 'applications' as const,
       level: 'Owner' as PermissionLevel,
       deny: 'applications.deleteapplication.deny',
-    },
-    rollback: {
-      scope: 'applications' as const,
-      level: 'Contributor' as PermissionLevel,
-      deny: 'applications.rollbackapplication.deny',
     },
   },
   insights: {
@@ -225,7 +210,11 @@ export const ACTION_PERMISSIONS = {
       level: 'Admin' as PermissionLevel,
       deny: 'settings.editoidcconfig.deny',
     },
-    editRegistrySecret: { scope: 'settings' as const, level: 'Owner' as PermissionLevel },
+    editImageSettings: {
+      scope: 'settings' as const,
+      level: 'Owner' as PermissionLevel,
+      deny: 'settings.editimagesettings.deny',
+    },
   },
   // The exporter serves the bootstrap pin and its auth requests to Admins on ALL.
   bootstrap: {

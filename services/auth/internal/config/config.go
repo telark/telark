@@ -24,18 +24,23 @@ type ServiceConfig struct {
 	IdleTimeout       time.Duration
 }
 
+type Capabilities struct {
+	RBAC            bool `json:"rbac"`
+	ProtectionPlans bool `json:"protectionPlans"`
+}
+
 type WebAuthnConfig struct {
-	RPID             string
-	RPName           string
-	RPOrigin         string
-	ChallengeTimeout int64
-	SessionExpiry    int64
+	RPID          string
+	RPName        string
+	RPOrigin      string
+	SessionExpiry int64
 }
 
 var (
 	globalConfig    *Config
 	errGlobalConfig error
 	configOnce      sync.Once
+	capabilities    Capabilities
 )
 
 // sync.Once publishes both results to every later caller, so a first load that
@@ -49,14 +54,6 @@ func LoadConfig() (*Config, error) {
 
 func loadConfigInternal() (*Config, error) {
 	rpName, err := getEnvOrFail(constants.EnvRPName)
-	if err != nil {
-		return nil, err
-	}
-
-	challengeTimeout, err := getEnvAsInt64OrDefault(
-		constants.EnvChallengeTimeout,
-		constants.DefaultChallengeTimeout,
-	)
 	if err != nil {
 		return nil, err
 	}
@@ -79,15 +76,44 @@ func loadConfigInternal() (*Config, error) {
 			IdleTimeout:       constants.DefaultIdleTimeout,
 		},
 		WebAuthn: WebAuthnConfig{
-			RPID:             os.Getenv(constants.EnvRPID),
-			RPName:           rpName,
-			RPOrigin:         os.Getenv(constants.EnvRPOrigin),
-			ChallengeTimeout: challengeTimeout,
-			SessionExpiry:    sessionExpiry,
+			RPID:          os.Getenv(constants.EnvRPID),
+			RPName:        rpName,
+			RPOrigin:      os.Getenv(constants.EnvRPOrigin),
+			SessionExpiry: sessionExpiry,
 		},
 	}
 
 	return cfg, nil
+}
+
+// No default: a missing or mistyped flag would silently pick a mode, so the boot stops instead.
+func LoadCapabilities() error {
+	rbac, err := boolEnvOrFail(constants.EnvRBACEnabled)
+	if err != nil {
+		return err
+	}
+	plans, err := boolEnvOrFail(constants.EnvProtectionPlansEnabled)
+	if err != nil {
+		return err
+	}
+	capabilities = Capabilities{RBAC: rbac, ProtectionPlans: plans}
+	return nil
+}
+
+func boolEnvOrFail(key string) (bool, error) {
+	raw, err := getEnvOrFail(key)
+	if err != nil {
+		return false, err
+	}
+	value, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf(string(constants.ErrInvalidEnvVarValue), key, raw)
+	}
+	return value, nil
+}
+
+func GetCapabilities() Capabilities {
+	return capabilities
 }
 
 func getEnvOrDefault(key, defaultValue string) string {

@@ -1,3 +1,4 @@
+{{- define "telark-crds.crd.protectionplans" -}}
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
@@ -395,3 +396,7 @@ spec:
                           comment:
                             type: string
                             maxLength: 500
+{{- end -}}
+{{- if .Values.features.protectionPlans.enabled }}
+{{ include "telark-crds.crd.protectionplans" $ }}
+{{- end }}

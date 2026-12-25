@@ -175,47 +175,6 @@ spec:
                         type: string
                       path:
                         type: string
-                rollbacks:
-                  type: array
-                  default: []
-                  items:
-                    type: object
-                    required:
-                      - id
-                      - targetSnapshotId
-                      - targetGeneration
-                      - targetPath
-                      - triggeredBy
-                      - triggeredAt
-                      - status
-                      - namespace
-                    properties:
-                      id:
-                        type: string
-                      targetSnapshotId:
-                        type: string
-                      targetGeneration:
-                        type: integer
-                      targetPath:
-                        type: string
-                      triggeredBy:
-                        type: string
-                      triggeredAt:
-                        type: string
-                        format: date-time
-                      completedAt:
-                        type: string
-                        format: date-time
-                      status:
-                        type: string
-                        enum: [pending, in_progress, success, failed, aborted]
-                      error:
-                        type: string
-                        default: ""
-                      restoredGeneration:
-                        type: integer
-                      namespace:
-                        type: string
                 metrics:
                   type: object
                   properties:
@@ -278,36 +237,6 @@ spec:
                                     type: string
                           usage:
                             {{- include "usageBlockSchema" . | nindent 28 }}
-                lastForceSync:
-                  type: object
-                  properties:
-                    jobId:
-                      type: string
-                    phase:
-                      type: string
-                      enum:
-                        - queued
-                        - running
-                        - completed
-                        - failed
-                    requestedAt:
-                      type: string
-                      format: date-time
-                      nullable: true
-                    startedAt:
-                      type: string
-                      format: date-time
-                      nullable: true
-                    completedAt:
-                      type: string
-                      format: date-time
-                      nullable: true
-                    requestedBy:
-                      type: string
-                    reason:
-                      type: string
-                    error:
-                      type: string
                 history:
                   type: object
                   properties:
@@ -340,7 +269,6 @@ spec:
                               - config
                               - incident
                               - recovery
-                              - rollback
                               - drift
                               - ""
                           severity:
@@ -375,7 +303,6 @@ spec:
                                     - added
                                     - removed
                                     - updated
-                                    - rollback
                                 oldValue:
                                   type: string
                                   nullable: true

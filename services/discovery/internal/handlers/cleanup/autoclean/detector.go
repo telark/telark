@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	appresource "github.com/telark/telark/internal/data/resources/application"
+	"github.com/telark/telark/internal/api/logger"
+	appresource "github.com/telark/telark/internal/api/resources/application"
 	"github.com/telark/telark/services/discovery/internal/clients"
 	"github.com/telark/telark/services/discovery/internal/config"
 	"github.com/telark/telark/services/discovery/internal/constants"
@@ -41,7 +42,7 @@ func NewDetector(
 }
 
 func (d *Detector) Run(ctx context.Context) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	lg.Info(fmt.Sprintf(string(constants.LogAutoCleanupDetectorStarted),
 		int(d.cfg.CycleInterval/time.Second),
 		d.cfg.EmptyCyclesRequired,
@@ -62,7 +63,7 @@ func (d *Detector) Run(ctx context.Context) {
 }
 
 func (d *Detector) runCycle(ctx context.Context) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	if d.leaderFn != nil && !d.leaderFn(ctx) {
 		return
 	}
@@ -82,7 +83,7 @@ func (d *Detector) runCycle(ctx context.Context) {
 }
 
 func (d *Detector) evaluateApp(ctx context.Context, app *appresource.Application) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	name := app.Name
 
 	if r := railResourcesEmpty(app); !r.pass && !hiddenPlatformApp(app) && !namespacesGone(ctx, d.kube, app) &&
@@ -92,10 +93,9 @@ func (d *Detector) evaluateApp(ctx context.Context, app *appresource.Application
 	}
 
 	rails := []railResult{
-		railNoActiveRollback(app),
 		railNamespaceIncluded(ctx, app),
 		railNamespaceExists(ctx, d.kube, app),
-		railNoForceSync(ctx, d.rdb, name),
+		railNoAppLock(ctx, d.rdb, name),
 		railNoCoalesceBuffer(ctx, d.rdb, name),
 		railNoGenerationLock(ctx, d.rdb, name),
 		railNoAnalyzerInflight(ctx, d.rdb, name),
@@ -114,7 +114,7 @@ func (d *Detector) evaluateApp(ctx context.Context, app *appresource.Application
 }
 
 func (d *Detector) handleNonEmpty(ctx context.Context, appName string, r railResult) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	s, err := loadStreak(ctx, d.rdb, appName)
 	if err == nil && s.Count > constants.DefaultInitValue {
 		_ = clearStreak(ctx, d.rdb, appName)
@@ -123,7 +123,7 @@ func (d *Detector) handleNonEmpty(ctx context.Context, appName string, r railRes
 }
 
 func (d *Detector) advanceStreakAndMaybeFire(ctx context.Context, app *appresource.Application) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	name := app.Name
 
 	s, err := loadStreak(ctx, d.rdb, name)
@@ -163,7 +163,7 @@ func (d *Detector) fireCleanup(
 	s streakState,
 	firstSeen string,
 ) {
-	lg := constants.GetLogger(constants.LoggerPrefixDiscoveryManager)
+	lg := logger.GetLogger(constants.LoggerPrefixDiscoveryManager)
 	name := app.Name
 	nsNames := namespaceNames(app)
 	snapCount := len(app.Snapshots)

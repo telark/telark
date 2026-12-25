@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/telark/telark/internal/data/resources/telarkconfig"
+	"github.com/telark/telark/internal/api/resources/telarkconfig"
 	"github.com/telark/telark/services/exporter/internal/constants"
 )
 

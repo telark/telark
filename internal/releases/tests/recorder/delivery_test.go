@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -102,6 +105,14 @@ func TestOverflowIsBoundedAndTold(t *testing.T) {
 	r.is(fmt.Sprintf("write shop/deployments.apps MODIFIED big %s>9999", last))
 }
 
+func long(prefix string, count int) []*unstructured.Unstructured {
+	out := make([]*unstructured.Unstructured, none, count)
+	for i := range count {
+		out = append(out, object(fmt.Sprintf("%s-%0240d", prefix, i), v1))
+	}
+	return out
+}
+
 // A lost close would keep the exporter waiting for the stream, and a lost relist or first list would hide its gap
 // if the stream opened again from the time of the loss.
 func TestLostOpenAndCloseAreMadeUpFor(t *testing.T) {
@@ -113,17 +124,10 @@ func TestLostOpenAndCloseAreMadeUpFor(t *testing.T) {
 	r.Listed(config, nil, v1, at(three))
 	_ = r.take()
 	r.overflow(ten)
-	long := func(prefix string) []*unstructured.Unstructured {
-		out := make([]*unstructured.Unstructured, none, small)
-		for i := range small {
-			out = append(out, object(fmt.Sprintf("%s-%0240d", prefix, i), v1))
-		}
-		return out
-	}
-	r.Listed(config, long("c"), "9", at(relistAt))
+	r.Listed(config, long("c", small), "9", at(relistAt))
 	r.StopNamespace(gone.Namespace, at(stopAt))
 	fresh := kinformers.Stream{Resource: config.Resource, Namespace: "fresh"}
-	r.Listed(fresh, long("f"), "9", at(freshAt))
+	r.Listed(fresh, long("f", small), "9", at(freshAt))
 	_, told := r.recover()
 	got := map[string]string{}
 	for _, rec := range told {
@@ -270,6 +274,139 @@ func TestRun(t *testing.T) {
 	})
 }
 
+type batches struct {
+	outbox
+
+	sent [][]string
+}
+
+func (b *batches) Send(ctx context.Context, entries []string) error {
+	b.sent = append(b.sent, entries)
+	return b.outbox.Send(ctx, entries)
+}
+
+func TestABatchIsLimitedInBytes(t *testing.T) {
+	const limit = 1 << 20
+	r := scoped(t)
+	for i := range eight {
+		at := kinformers.Stream{Resource: config.Resource, Namespace: strconv.Itoa(i)}
+		r.Listed(at, long(nameA, ten*small), v1, start)
+	}
+	to := &batches{}
+	r.Flush(t.Context(), to)
+	for i, batch := range to.sent {
+		size := len(strings.Join(batch, ""))
+		if size > limit {
+			t.Errorf("batch %d holds %d bytes", i, size)
+		}
+		if next := i + one; next < len(to.sent) && size+len(to.sent[next][none]) <= limit {
+			t.Errorf("batch %d ends at %d bytes with room for more", i, size)
+		}
+	}
+	r.to.entries = to.entries
+	recs := r.take()
+	if want := eight * ten * small / releases.BaselineChunk; len(recs) != want {
+		t.Errorf("%d records sent, want %d", len(recs), want)
+	}
+	for i := range recs {
+		if want := uint64(i + two); recs[i].Seq != want {
+			t.Fatalf("record %d sent in place of %d", recs[i].Seq, want)
+		}
+	}
+}
+
+type impatient struct {
+	outbox
+
+	cancel context.CancelFunc
+	calls  int
+}
+
+func (i *impatient) Send(ctx context.Context, entries []string) error {
+	if i.calls++; i.calls == ten {
+		i.cancel()
+	}
+	return i.outbox.Send(ctx, entries)
+}
+
+func logged(t *testing.T, run func()) string {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = file
+	defer func() { os.Stdout = stdout }()
+	run()
+	out, err := os.ReadFile(file.Name())
+	if err := errors.Join(err, file.Close()); err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+// A record over the size limit would be refused again each time it is announced. Its number stays missing.
+func TestARefusedRecordIsNotAnnouncedAgain(t *testing.T) {
+	huge := strings.Repeat("n", releases.MaxRecordBytes)
+	const last = "write shop/deployments.apps ADDED a >3"
+	cases := map[string]struct {
+		refused func(r *rig)
+		want    []string
+	}{
+		releases.KindScope:  {func(r *rig) { r.Scope(releases.Scope{Excluded: []string{huge}}, at(two)) }, []string{last}},
+		releases.KindPolicy: {func(r *rig) { r.Policy(releases.Policy{Name: huge}, at(two)) }, []string{last}},
+		releases.KindOpen: {func(r *rig) {
+			r.Listed(config, []*unstructured.Unstructured{object(huge, v1)}, v1, at(two))
+		}, []string{last}},
+		releases.KindWrite: {func(r *rig) {
+			r.apps = []string{huge}
+			r.Event(shop, watch.Added, object(nameS, v2), at(two))
+			r.apps = nil
+		}, []string{last, "loss since 2", "scope", "open shop/deployments.apps lost-records since 2 a@3 s@2"}},
+	}
+	for kind, tc := range cases {
+		t.Run(kind, func(t *testing.T) {
+			r := scoped(t)
+			r.Listed(shop, nil, v1, at(one))
+			_ = r.take()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			to := &impatient{cancel: cancel}
+			out := logged(t, func() {
+				tc.refused(r)
+				r.Event(shop, watch.Added, object(nameA, v3), at(three))
+				r.Flush(ctx, to)
+			})
+			if ctx.Err() != nil {
+				t.Fatal("the same record is announced without end")
+			}
+			r.to.entries = to.entries
+			if recs := r.is(tc.want...); recs[none].Seq != four {
+				t.Errorf("the write has number %d, want 4 after the hole", recs[none].Seq)
+			}
+			limit := fmt.Sprintf("bytes, limit %d", releases.MaxRecordBytes)
+			if strings.Count(out, "The "+kind+" record") != one || !strings.Contains(out, limit) || strings.Contains(out, huge) {
+				t.Errorf("logged %.300q, want one line with the limit and no name", out)
+			}
+		})
+	}
+}
+
+// The CRD takes 200 excluded namespaces of 63 characters, and discovery adds its own.
+func TestTheLargestScopeIsSentOnce(t *testing.T) {
+	r := newRig(t)
+	largest := releases.Scope{Resources: scope.Resources}
+	for i := range small + one {
+		largest.Excluded = append(largest.Excluded, fmt.Sprintf("%063d", i))
+	}
+	r.Scope(largest, at(none))
+	if recs := r.is("scope"); !reflect.DeepEqual(*recs[none].Scope, largest) {
+		t.Errorf("read %d excluded namespaces, want %d", len(recs[none].Scope.Excluded), len(largest.Excluded))
+	}
+	r.is()
+}
+
 func valkey(t *testing.T) (*miniredis.Miniredis, *redis.Client) {
 	t.Helper()
 	mr := miniredis.RunT(t)
@@ -299,12 +436,50 @@ func TestValkey(t *testing.T) {
 	}
 }
 
+type unanswered struct{ redis.Hook }
+
+func (unanswered) DialHook(next redis.DialHook) redis.DialHook          { return next }
+func (unanswered) ProcessHook(next redis.ProcessHook) redis.ProcessHook { return next }
+
+func (unanswered) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return func(ctx context.Context, cmds []redis.Cmder) error {
+		return errors.Join(next(ctx, cmds), os.ErrDeadlineExceeded)
+	}
+}
+
+// A send that times out may still be stored. It is repeated as it was, so the exporter knows it by its number.
+func TestAStoredSendWithoutAnAnswerIsRepeated(t *testing.T) {
+	mr, client := valkey(t)
+	deaf := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -one})
+	t.Cleanup(func() { _ = deaf.Close() })
+	deaf.AddHook(unanswered{})
+	r := scoped(t)
+	r.Listed(shop, nil, v1, at(one))
+	r.Flush(t.Context(), recorder.NewValkey(deaf))
+	r.Event(shop, watch.Added, object(nameA, v2), at(two))
+	r.Flush(t.Context(), recorder.NewValkey(client))
+	stored, err := client.XRange(t.Context(), releases.Stream, "-", "+").Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range stored {
+		r.to.entries = append(r.to.entries, fmt.Sprint(entry.Values[releases.FieldRec]))
+	}
+	recs := r.is("open shop/deployments.apps start", "open shop/deployments.apps start",
+		"write shop/deployments.apps ADDED a >2")
+	if first, again, next := recs[none].Seq, recs[one].Seq, recs[two].Seq; again != first || next != first+one {
+		t.Errorf("records numbered %d, %d and %d, want the first one twice and no hole", first, again, next)
+	}
+}
+
 func TestValkeyRefusesInsteadOfDropping(t *testing.T) {
 	mr, client := valkey(t)
 	to := recorder.NewValkey(client)
-	fill := make([]string, releases.StreamMaxLen)
-	if err := to.Send(t.Context(), fill); err != nil {
-		t.Fatal(err)
+	// Filled in memory: in one send, the client's read timeout would have to cover every one of these entries.
+	for range releases.StreamMaxLen {
+		if _, err := mr.XAdd(releases.Stream, "*", []string{releases.FieldRec, ""}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := to.Send(t.Context(), []string{"x"}); !errors.Is(err, recorder.ErrStreamFull) {
 		t.Errorf("full stream: %v, want %v", err, recorder.ErrStreamFull)

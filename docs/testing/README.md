@@ -7,7 +7,7 @@
 | Check | Needs | CI job |
 |---|---|---|
 | Go build, vet, unit tests (per service and shared package) | Go | `go`, test leg |
-| Release test harness ([below](#release-test-harness)) | Go, Docker, API server binaries, the subcharts from `make deps` | `go`, test leg of `internal` |
+| Release test harness ([below](#release-test-harness)) | Go, Docker, API server binaries, the subcharts from `make deps` | `release-harness` |
 | `golangci-lint` (per service and shared package) | golangci-lint | `go`, lint leg |
 | Helm lint, `VALUES.md` drift, kubeconform | Helm, Go (helm-docs), kubeconform, network access to chart repos and schemas | `helm` |
 | Analyzer syntax check, pytest, coverage | Python 3.15 | `analyzer` |
@@ -108,17 +108,28 @@ What makes a Go test flaky, hang or pass for the wrong reason:
 - the exporter starts again with releases on, after a normal stop and after a kill;
 - while a release key is missing or replaced by another one, changes are recorded without their values, the exporter names the Secret, and the ledger holds the period. Once the right key is back in its Secret, values are stored again without a restart. This runs for both keys, with Telark's own Secrets and with the user's (`existingSecret`), side by side in two releases of the chart. The test changes the mounted files itself, so the times it logs leave out the kubelet's delay;
 - the test's marker values and Telark's keys are never readable in the stream, in Valkey's disk file or in the logs;
+- markers planted in a ConfigMap, a variable, an annotation, a map key, a Secret and an exec command are never readable in the exporter's folders, in Valkey, in the logs or in the audit listener's answers, also after a crash, a missing key, a damaged file and an audit batch it can't decode (`TestNoMarkerLeaks`);
 - the chart's rights are enough for what these tests make both services do. The roles, service accounts, Valkey users, Secrets and the services' variables come from `charts/telark`, rendered at test time. A request that RBAC forbids, or a command that Valkey denies, fails the test and is named in its output.
 
-It takes about 4 minutes, most of it waiting for the services' key checks every 30 seconds. It needs Docker, the subcharts (`make deps`) and the Kubernetes 1.34.1 binaries. From the repository root:
+The audited test (`TestAuditedServer`) also sends the API server's audit events to the exporter, set up with what the `telark` command prints. It writes objects of several kinds while discovery, the exporter or Valkey are stopped and killed, then compares the ledger with what really happened, and checks that a write made while events were missing still names its writer.
+
+The package takes about 8 minutes, nearly all of it the audited test: the exporter gives the API server 5 minutes to deliver before it judges a write. That is close to `go test`'s default limit of 10 minutes, so pass `-timeout`. It needs Docker, the subcharts (`make deps`) and the Kubernetes 1.34.1 binaries. From the repository root:
 
 ```sh
 make deps
 export KUBEBUILDER_ASSETS="$(go run sigs.k8s.io/controller-runtime/tools/setup-envtest@latest use 1.34.1 -p path)"
-go test -count=1 -v ./internal/releases/tests/harness/
+go test -count=1 -timeout 20m -v ./internal/releases/tests/harness/
 ```
 
-Without `KUBEBUILDER_ASSETS` the tests that need the API server are skipped. In CI (`CI` is set) they fail instead.
+Without `KUBEBUILDER_ASSETS` the tests that need the API server are skipped. With `TELARK_HARNESS_REQUIRED` set they fail instead: only the CI job `Go · release harness` sets it. That job runs the command above without `-race` or coverage, and the `internal` test leg skips these tests.
+
+The audited test logs `replay with TELARK_HARNESS_SEED=... TELARK_HARNESS_ROUNDS=...`; set both to replay a failed run.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `TELARK_HARNESS_SEED` | decides the order of the writes and of the stops | the current time |
+| `TELARK_HARNESS_ROUNDS` | how many times something is stopped; 8 stops each of discovery, the exporter, both together and Valkey, each normally and by a kill | 4 |
+| `TELARK_HARNESS_WAIT` | `1` waits out a stopped discovery as in a cluster (10 minutes) instead of signing it off: raise `-timeout` | off |
 
 Each test removes its containers, network, processes and files, also when the test process is killed. If Docker or the machine stops first, some can stay. These commands find them:
 

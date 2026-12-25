@@ -116,7 +116,7 @@ app:
       seccompProfile:
         type: RuntimeDefault
 
-# Optional features, all off by default.
+# Optional features: only releases is on by default.
 features:
   # false: one built-in admin with a password. true: users, groups and roles, started by the bootstrap account below.
   rbac:
@@ -136,7 +136,7 @@ features:
     enabled: false
   # Records every change to the watched objects; naming authors needs an audit input (audit below).
   releases:
-    enabled: false            # needs a single exporter replica
+    enabled: true             # needs a single exporter replica
     retentionDays: 400        # a full year plus time to export it; maxDiskMi can cut it short
     maxDiskMi: 256            # the ledger's share of app.persistence.size
     storeFieldValues: true    # encrypted; false: new changes show the field name (encrypted too) and "changed" only

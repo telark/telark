@@ -14,7 +14,7 @@ func (e *Engine) Resume(head uint64) *Resume {
 	e.last = head
 	r := &Resume{
 		Floor: e.last + one, Seq: e.last, Held: e.oldest(), First: e.first, Position: e.position, Heard: e.heard, Marked: e.marked,
-		Silent: e.silent, Overload: Span{Start: e.overload.start, End: e.overload.end},
+		Silent: e.silent, Overload: Span{Start: e.overload.start, End: e.overload.end}, Outside: e.leftOut(),
 	}
 	if r.Held.IsZero() {
 		r.Held = e.now

@@ -106,6 +106,20 @@ func (e *Env) Exporter(records bool) *Exporter {
 	return x
 }
 
+func (x *Exporter) Start(t testing.TB) {
+	t.Helper()
+	x.Container.Start(t)
+	if last := len(x.downs) - one; last >= none {
+		x.downs[last].To = time.Now()
+	}
+}
+
+func (x *Exporter) Stop(t testing.TB, signal string) {
+	t.Helper()
+	x.downs = append(x.downs, Downtime{From: time.Now()})
+	x.Container.Stop(t, signal)
+}
+
 func (e *Env) Discovery() *Container {
 	e.t.Helper()
 	return e.service("discovery", discoveryService, nil)
@@ -144,6 +158,8 @@ func (e *Env) build(name string) string {
 	build := command(e.t.Context(), "go", "build", "-o", path, "github.com/telark/telark/services/"+name)
 	build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux",
 		"GOARCH="+docker(e.t, "version", "--format", "{{.Server.Arch}}"))
+	building.Lock()
+	defer building.Unlock()
 	if out, err := build.CombinedOutput(); err != nil {
 		e.t.Fatalf("build %s: %v\n%s", name, err, out)
 	}
@@ -204,6 +220,12 @@ func (c *Container) Stop(t testing.TB, signal string) {
 func (c *Container) Logs(t testing.TB) []byte {
 	t.Helper()
 	return []byte(docker(t, "logs", c.name))
+}
+
+// Say writes to the log of the running container, as its own process does.
+func (c *Container) Say(t testing.TB, text string) {
+	t.Helper()
+	docker(t, "exec", c.name, "sh", "-c", `printf '%s\n' "$0" >/proc/1/fd/1`, text)
 }
 
 func (v *Valkey) SaveDisk(t testing.TB) string {

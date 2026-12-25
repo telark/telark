@@ -18,7 +18,7 @@ func (d *decision) surplus() {
 	}
 	extra := d.extra()
 	for _, w := range d.group.writes {
-		if !w.past && !w.at.After(d.mark) && d.engine.passed(d.stream, noText, w.at) && d.unknown(w.uid, w.link.previous) {
+		if !w.past && !w.at.After(d.mark) && d.engine.passed(d.stream, w.at) && d.unknown(w.uid, w.link.previous) {
 			d.miss(w.uid, w.link.previous, nil)
 		}
 	}
@@ -76,15 +76,19 @@ func (d *decision) unseen(in *event) {
 		return
 	}
 	id := in.uid + rowVersion + in.Version
-	if in.made() && d.stream.missed(id, in) {
+	switch {
+	case in.ended():
+		// Its version is the deletion's, which tellDeletes looks for.
+	case in.made() && d.stream.missed(id, in):
 		d.group.lost[id] = struct{}{}
 		d.miss(in.uid, in.Version, in)
-	} else if d.unknown(in.uid, in.Version) {
+	case d.unknown(in.uid, in.Version):
 		var maker *event
 		if in.made() {
 			maker = in
 		}
 		d.miss(in.uid, in.Version, maker)
+	default:
 	}
 	// A retried request's first value may be a stale cached version, never one the watch missed.
 	if in.Policy != nil && !in.flagged && d.unknown(in.uid, in.Policy.Old) {
@@ -193,7 +197,7 @@ func (in *event) deleted(started bool) bool {
 	if in.failed() {
 		return false
 	}
-	return in.Gone && in.item == nil || !started && (in.kind == kindBulk || in.kind == kindDelete && in.Version == noText)
+	return in.Gone && in.item == nil || in.ended() || !started && (in.kind == kindBulk || in.kind == kindDelete && in.Version == noText)
 }
 
 func (d *decision) ending(uid string) (start, end bool) {
@@ -297,7 +301,7 @@ func (e *Engine) compared(r row, g *group, sign string) (told, changed bool) {
 	}
 	stored := e.loaded[r.id]
 	if e.opts.Replay {
-		return stored != nil, revises(r, stored, before, sign)
+		return stored != nil, e.revises(r, stored, before, sign)
 	}
 	if told || stored == nil {
 		return told, true
@@ -308,15 +312,33 @@ func (e *Engine) compared(r row, g *group, sign string) (told, changed bool) {
 
 // revises reports a row the late events of a replay changed. What was pieced together otherwise than when it was first
 // judged proves nothing, and neither does what an import does not hold.
-func revises(r row, stored *model.Verdict, before, sign string) bool {
+func (e *Engine) revises(r row, stored *model.Verdict, before, sign string) bool {
 	if !explained(r.verdict.Outcome) {
-		return false
+		return stored != nil && requested(&r.verdict, stored)
 	}
 	if stored == nil {
 		return r.verdict.Outcome != model.OutcomeWithdrawn
 	}
 	was := signOf(stored)
-	return was != sign && (was == before || !explained(stored.Outcome))
+	// A guess by the count gives way to an exact key, whatever the replay would have guessed.
+	guessed := stored.Basis == model.BasisCount
+	exact := guessed && r.verdict.Outcome == model.OutcomeProven
+	if guessed && r.verdict.Basis == model.BasisCount && !e.adds(&r.verdict, stored) {
+		return false
+	}
+	return was != sign && (was == before || exact || !explained(stored.Outcome))
+}
+
+// requested reports that it is now known who asked for a deletion, though not who ended it.
+func requested(v, stored *model.Verdict) bool {
+	return stored.Outcome == v.Outcome && stored.Requester == noText && v.Requester != noText
+}
+
+// adds reports whether a guess by the count holds something of a late event, not only another share of the events known before.
+func (e *Engine) adds(v, stored *model.Verdict) bool {
+	return slices.ContainsFunc(e.late, func(in *model.Event) bool {
+		return in.ID == v.Audit || slices.Contains(v.Candidates, in.User) && !slices.Contains(stored.Candidates, in.User)
+	})
 }
 
 func explained(outcome string) bool {
@@ -360,10 +382,20 @@ func (d *decision) release(horizon time.Time) {
 			last = oldest
 		}
 	}
+	needed := g.named()
+	held, replaced := map[string]struct{}{}, map[string]struct{}{}
+	for _, w := range g.writes {
+		held[w.row()], replaced[w.replaces()] = struct{}{}, struct{}{}
+	}
 	g.writes = slices.DeleteFunc(g.writes, func(w *write) bool {
-		gone := w.frozen && !w.at.After(last) && e.passed(d.stream, noText, w.at)
+		_, named := needed[w.row()]
+		// Two clocks may put a write before the one it replaced, which has to go first.
+		_, follows := held[w.replaces()]
+		gone := w.frozen && !named && !follows && !w.at.After(last) && e.passed(d.stream, w.at)
 		if gone {
-			g.forget(w)
+			delete(held, w.row())
+			delete(replaced, w.replaces())
+			g.forget(w, replaced)
 			e.remember(w)
 		}
 		return gone
@@ -371,7 +403,29 @@ func (d *decision) release(horizon time.Time) {
 	e.keys -= before - len(g.writes) - len(g.events)
 }
 
+// named are the versions the held events name. Where the API server's clock is far ahead, these are older than the events.
+func (g *group) named() map[string]struct{} {
+	rows := map[string]struct{}{}
+	for _, in := range g.events {
+		rows[in.uid+rowVersion+in.Version] = struct{}{}
+		if in.Policy != nil {
+			rows[in.uid+rowVersion+in.Policy.Old] = struct{}{}
+		}
+	}
+	return rows
+}
+
+// proving reports an event that a write not final yet rests on, however old the API server's clock says it is.
+func (d *decision) proving(in *event) bool {
+	return slices.ContainsFunc(d.group.writes, func(w *write) bool {
+		return !w.frozen && slices.ContainsFunc(d.claims[w], func(c claim) bool { return c.event == in && c.level > levelLoose })
+	})
+}
+
 func (d *decision) done(in *event, horizon time.Time) bool {
+	if d.proving(in) {
+		return false
+	}
 	if w, taken := d.taken[in]; taken && !in.shared() {
 		// It may also be a possible maker of a later write that is still judged.
 		return w.frozen && !in.Stage.After(horizon.Add(-d.engine.margin())) && d.engine.ripe(d.stream, in)
@@ -389,11 +443,16 @@ func (d *decision) done(in *event, horizon time.Time) bool {
 	return true
 }
 
-// forget keeps the newest version let go of: the next write replaces it.
-func (g *group) forget(w *write) {
+func (w *write) replaces() string { return w.uid + rowVersion + w.link.previous }
+
+// forget keeps the newest version let go of, which the next write replaces, and those replaced by a write still held.
+func (g *group) forget(w *write, replaced map[string]struct{}) {
 	k := g.learn(w.uid, noText, w.at)
 	// A list may have shown a newer one, which the next write replaces.
-	maps.DeleteFunc(k.versions, func(_ string, at time.Time) bool { return !at.After(w.at) })
+	maps.DeleteFunc(k.versions, func(version string, at time.Time) bool {
+		_, needed := replaced[w.uid+rowVersion+version]
+		return !needed && !at.After(w.at)
+	})
 	k.versions[w.version] = w.at
 	k.ending = k.ending || w.marked
 	k.deleted = k.deleted || w.event == releases.EventDeleted

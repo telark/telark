@@ -34,6 +34,7 @@ func (l *Loader) Amend(late []*model.Event, now time.Time) []model.Entry {
 	}
 	// The first Tick tells what holds without the late events, so the second one shows what they add.
 	e.Tick(now)
+	e.late = late
 	for _, ev := range late {
 		e.Event(ev, false)
 	}

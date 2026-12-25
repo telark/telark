@@ -19,6 +19,9 @@ const (
 	inside  = "x"
 	folder  = "a"
 
+	noList   = 0o300
+	noChange = 0o500
+
 	none = 0
 	one  = 1
 	two  = 2
@@ -78,6 +81,68 @@ func TestWriteFileReportsPathsItCannotUse(t *testing.T) {
 		t.Error("a folder was replaced by a file")
 	}
 	wantAlone(t, dir)
+}
+
+// The null device takes what is written, but no kernel syncs it, which stands in for a disk that fails then.
+func TestWriteFileKeepsTheOldFileIfTheSyncFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), target)
+	if err := durable.WriteFile(path, writeText(oldText, nil)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(os.DevNull, path+".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := durable.WriteFile(path, writeText(newText, nil)); err == nil {
+		t.Fatal("a write that was not synced was reported as stored")
+	}
+	wantText(t, path, oldText)
+	wantAlone(t, filepath.Dir(path))
+	if err := durable.WriteFile(path, writeText(newText, nil)); err != nil {
+		t.Fatal(err)
+	}
+	wantText(t, path, newText)
+}
+
+func TestFolderWithoutPermission(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, folder)
+	path := filepath.Join(dir, target)
+	keep := func() error {
+		kept, err := durable.Keep(path)
+		if (kept == "") != (err != nil) {
+			t.Errorf("Keep = %q, %v", kept, err)
+		}
+		return err
+	}
+	if err := errors.Join(durable.MakeDir(root, dir), durable.WriteFile(path, writeText(oldText, nil))); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(dir, durable.DirMode); err != nil {
+			t.Error(err)
+		}
+	})
+	for name, c := range map[string]struct {
+		mode fs.FileMode
+		act  func() error
+	}{
+		"Keep":    {noChange, keep},
+		"MakeDir": {noList, func() error { return durable.MakeDir(root, dir) }},
+	} {
+		if err := os.Chmod(dir, c.mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.act(); !errors.Is(err, fs.ErrPermission) {
+			t.Errorf("%s = %v, want no permission", name, err)
+		}
+		if err := os.Chmod(dir, durable.DirMode); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.act(); err != nil {
+			t.Errorf("%s again = %v", name, err)
+		}
+		wantText(t, path, oldText)
+	}
 }
 
 func TestWriteAtDropsWhatFollowed(t *testing.T) {

@@ -385,7 +385,7 @@ func TestUnsignedPasskeyIsRefusedOnceAnchored(t *testing.T) {
 	t.Run("the anchor unreadable", func(t *testing.T) {
 		client, _ := anchoredAccount(t, asStored)
 		reads := none
-		client.PrependReactor(verbGet, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+		prepend(client, verbGet, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 			reads++
 			return reads > one, nil, errDown
 		})

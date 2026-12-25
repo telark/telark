@@ -19,6 +19,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/watch"
 )
 
@@ -31,11 +32,19 @@ const (
 	entryWrite  = "write"
 	gapRestart  = "restart"
 	gapObject   = "changed-while-not-watched"
-	uintBits    = 64
-	one         = 1
+	gapDowntime = "exporter-down"
+	outAudit    = "audit-gap"
+	outWatch    = "watch-gap"
+	rowDeleted  = "@deleted"
+	// The audit policy asks for no bodies of this kind, so nothing proves who wrote it, or that a write was missed.
+	metadataOnly = "configmaps"
+	uintBits     = 64
+	one          = 1
 
 	// The clocks of the test and of the containers, and the way of an event to the test's own watch.
 	clockSkew = 2 * time.Second
+	// The exporter knows that it still ran from its journal, which it saves this often when nothing comes in.
+	journalSave = 30 * time.Second
 )
 
 var errWatchEnded = errors.New("the test's own watch ended, so nobody knows what was written")
@@ -43,7 +52,7 @@ var errWatchEnded = errors.New("the test's own watch ended, so nobody knows what
 // Watch follows the namespace until the test ends. It has to start before the first write.
 func (e *Env) Watch(namespace string, kinds ...schema.GroupVersionResource) *Truth {
 	e.t.Helper()
-	truth := &Truth{}
+	truth := &Truth{hands: map[string]Hands{}}
 	for _, kind := range kinds {
 		client := e.Dynamic.Resource(kind).Namespace(namespace)
 		from := must(client.List(e.t.Context(), metav1.ListOptions{}))(e.t).GetResourceVersion()
@@ -76,6 +85,21 @@ func (r *Truth) follow(events watch.Interface, resource string, done <-chan stru
 	}
 }
 
+// Wrote notes who made a version of an object.
+func (r *Truth) Wrote(object *unstructured.Unstructured, hands Hands) {
+	r.note(string(object.GetUID())+"@"+object.GetResourceVersion(), hands)
+}
+
+// Deleted notes who ended an object: only the watch knows the version of that.
+func (r *Truth) Deleted(uid types.UID, hands Hands) { r.note(string(uid)+rowDeleted, hands) }
+
+func (r *Truth) note(what string, hands Hands) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hands[what] = hands
+}
+
+// Changes fails if a write was made by someone the test does not know.
 func (r *Truth) Changes(t testing.TB) []Change {
 	t.Helper()
 	r.mu.Lock()
@@ -83,13 +107,30 @@ func (r *Truth) Changes(t testing.TB) []Change {
 	if r.failed != nil {
 		t.Fatal(r.failed)
 	}
-	return slices.Clone(r.changes)
+	out := slices.Clone(r.changes)
+	for i := range out {
+		hands, known := r.hands[out[i].rows()[none]]
+		if !known {
+			t.Fatalf("nobody noted who made %+v", out[i])
+		}
+		out[i].Hands = hands
+	}
+	return out
+}
+
+// rows are the names a verdict can have for the write. An audit event does not hold the version of a deletion.
+func (c *Change) rows() []string {
+	if c.Event == releases.EventDeleted {
+		return []string{c.UID + rowDeleted, row(c.UID, c.Version)}
+	}
+	return []string{row(c.UID, c.Version)}
 }
 
 // History reads the volume as it is. A line still being written is left out, so only a stopped exporter shows all.
 func (x *Exporter) History(t testing.TB, namespace string) *History {
 	t.Helper()
 	h := &History{Entries: x.Entries(t), Frames: readLines[Frame](t, x.journal())}
+	h.Downs = slices.DeleteFunc(slices.Clone(x.downs), func(d Downtime) bool { return d.To.IsZero() })
 	h.Entries = slices.DeleteFunc(h.Entries, func(e Entry) bool {
 		return e.Record != nil && e.Record.Namespace != namespace || e.Gap != nil && e.Gap.Resource != "" && e.Gap.Namespace != namespace
 	})
@@ -135,12 +176,45 @@ func (h *History) Watched(resource string) []string {
 	return out
 }
 
+// Unjudged are the writes in the ledger that have no verdict yet. A status alone gets none: it is only counted.
+func (h *History) Unjudged() []string {
+	verdicts := h.verdicts()
+	var out []string
+	for what := range h.written() {
+		if len(verdicts[what]) == none {
+			out = append(out, what)
+		}
+	}
+	return out
+}
+
+func (h *History) verdicts() map[string][]*Verdict {
+	out := map[string][]*Verdict{}
+	for _, e := range h.Entries {
+		if e.Verdict != nil {
+			out[e.Verdict.Row] = append(out[e.Verdict.Row], e.Verdict)
+		}
+	}
+	return out
+}
+
+func (h *History) written() map[string]bool {
+	out := map[string]bool{}
+	for _, e := range h.Entries {
+		if e.Type == entryWrite {
+			out[row(e.Record.Write.UID, version(e.Record.Write.Version, none))] = true
+		}
+	}
+	return out
+}
+
 // Compare says where the exporter's volume and the API server differ: each write is there once, or inside a gap that is
-// told, and no gap is told where nothing was missed.
+// told, no gap is told where nothing was missed, and who is named made the write.
 func (h *History) Compare(changes []Change) []string {
 	told := h.recorded()
 	stops, gaps, wrong := h.gaps()
-	known := map[string]bool{}
+	wrong = append(wrong, h.authors(changes, told)...)
+	known := h.listed()
 	for uid := range gaps {
 		known[uid] = true
 	}
@@ -166,11 +240,79 @@ func (h *History) Compare(changes []Change) []string {
 	return append(wrong, h.stops(stops)...)
 }
 
+func (h *History) listed() map[string]bool {
+	out := map[string]bool{}
+	for _, e := range h.Entries {
+		if e.Type != entryStream {
+			continue
+		}
+		for _, o := range e.Record.Objects {
+			out[o.UID] = true
+		}
+	}
+	return out
+}
+
+func (h *History) authors(changes []Change, told map[string]int) []string {
+	verdicts, written := h.verdicts(), h.written()
+	var wrong []string
+	for _, c := range changes {
+		var all []*Verdict
+		for _, name := range c.rows() {
+			all = append(all, verdicts[name]...)
+		}
+		what, problem := row(c.UID, c.Version), ""
+		switch {
+		case len(all) > none:
+			problem = h.named(&c, all)
+		case written[what] || told[what] == none && c.Resource != metadataOnly:
+			problem = "no verdict"
+		default:
+		}
+		if problem != "" {
+			wrong = append(wrong, fmt.Sprintf("%s %s %s at version %d (%s): %s", c.Event, c.Resource, c.Name, c.Version, c.UID, problem))
+		}
+	}
+	return wrong
+}
+
+// named wants the true user in the last verdict, at least as a possible one if the audit log can't prove more, and no other
+// author in any. Who removes the last finalizer is no author, and an audit event is lost only while the exporter is down.
+func (h *History) named(c *Change, verdicts []*Verdict) string {
+	if at := slices.IndexFunc(verdicts, c.contradicts); at >= none {
+		return fmt.Sprintf("made by %+v, but the verdict is %+v", c.Hands, *verdicts[at])
+	}
+	last := verdicts[len(verdicts)-one]
+	lost := last.Outcome == outAudit && slices.ContainsFunc(h.Downs, func(d Downtime) bool {
+		return !c.At.Before(d.From.Add(-clockSkew)) && !c.At.After(d.To.Add(clockSkew))
+	})
+	possible := (!c.Sure || c.Resource == metadataOnly) && slices.Contains(last.Candidates, c.Author)
+	if last.Author == "" && !lost && !possible {
+		return fmt.Sprintf("made by %s, but nobody is named: %+v", c.Author, *last)
+	}
+	return ""
+}
+
+func (c *Change) contradicts(v *Verdict) bool {
+	if v.Author != "" && c.Requester != "" && v.Outcome != outWatch {
+		return true
+	}
+	return v.Author != "" && v.Author != c.Author || v.Requester != "" && v.Requester != c.Requester
+}
+
 func (h *History) gaps() (stops map[string][]*Gap, gaps map[string][]*objectGap, wrong []string) {
 	stops, gaps = map[string][]*Gap{}, map[string][]*objectGap{}
+	left := slices.Clone(h.Downs)
 	for _, e := range h.Entries {
 		switch {
 		case e.Gap == nil:
+		case e.Gap.Kind == gapDowntime:
+			at := slices.IndexFunc(left, e.Gap.during)
+			if at < none {
+				wrong = append(wrong, fmt.Sprintf("the exporter ran in the gap %+v", *e.Gap))
+				continue
+			}
+			left = slices.Delete(left, at, at+one)
 		case e.Gap.Kind == gapRestart:
 			stops[e.Gap.Resource] = append(stops[e.Gap.Resource], e.Gap)
 		case e.Gap.Kind == gapObject:
@@ -179,7 +321,15 @@ func (h *History) gaps() (stops map[string][]*Gap, gaps map[string][]*objectGap,
 			wrong = append(wrong, fmt.Sprintf("entry %d is an unexpected gap: %+v", e.Seq, *e.Gap))
 		}
 	}
+	for _, d := range left {
+		wrong = append(wrong, fmt.Sprintf("no gap tells that the exporter was down from %s to %s", d.From, d.To))
+	}
 	return stops, gaps, wrong
+}
+
+func (g *Gap) during(d Downtime) bool {
+	return !g.Start.Before(d.From.Add(-journalSave-clockSkew)) && !g.Start.After(d.From.Add(clockSkew)) &&
+		!g.End.Before(d.From) && !g.End.After(d.To.Add(clockSkew))
 }
 
 func (c *Change) judge(told map[string]int, stops []*Gap, gaps []*objectGap, known bool) string {
@@ -291,7 +441,7 @@ func readTree[T any](t testing.TB, dir string) []T {
 	return out
 }
 
-// readLines reads "<hash> <json>" lines.
+// readLines reads "<hash> <json>" lines. A value that was erased or damaged leaves a blank one.
 func readLines[T any](t testing.TB, path string) []T {
 	t.Helper()
 	raw, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
@@ -302,6 +452,9 @@ func readLines[T any](t testing.TB, path string) []T {
 	for line := range bytes.Lines(raw) {
 		if !bytes.HasSuffix(line, []byte("\n")) {
 			break
+		}
+		if len(bytes.TrimSpace(line)) == none {
+			continue
 		}
 		var next T
 		_, text, _ := bytes.Cut(line, []byte(" "))

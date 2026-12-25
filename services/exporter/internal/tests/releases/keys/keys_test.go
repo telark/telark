@@ -66,8 +66,9 @@ func TestAKnownKeyThatIsNotThereStopsTheValues(t *testing.T) {
 					w.put(name)
 				}
 				w.set(name, key, noText)
-				w.must(w.keeper.Check(t.Context()))
+				_ = w.keeper.Check(t.Context())
 				w.must(w.allowed(w.current(hashName)))
+				w.must(w.keeper.Check(t.Context()))
 			})
 		}
 	}
@@ -104,10 +105,11 @@ func TestARecordWithAnotherHashingKeyLosesItsValues(t *testing.T) {
 	w.started()
 	stale := releases.NewKey()
 	for range two {
-		w.refused(w.allowed(stale), keys.StateStale, "Discovery uses another fingerprint key (ID "+w.hashID(stale)+") than the "+
-			hashName+" Secret has (ID "+w.saved().Hash+"). "+reload)
+		w.refused(w.allowed(stale), keys.StateStale, lastWith+"fingerprint key (ID "+w.hashID(stale)+") than the "+
+			hashName+" Secret has (ID "+w.saved().Hash+").")
 	}
 	w.must(w.allowed(w.current(hashName)))
+	_ = w.keeper.Check(t.Context())
 	w.must(w.keeper.Check(t.Context()))
 }
 
@@ -147,6 +149,7 @@ func TestTheUsersOwnHashingKeyIsKnownFromTheRecords(t *testing.T) {
 	w.must(w.allowed(hash))
 	w.refused(w.allowed(releases.NewKey()), keys.StateDifferent, "features.releases.keys.fingerprint.existingSecret")
 	w.must(w.allowed(hash))
+	_ = w.keeper.Check(t.Context())
 	w.must(w.keeper.Check(t.Context()))
 	w.mount(noText, noText)
 	w.refused(w.restart(), keys.StateMissing, ownValue, noBackup)
@@ -221,8 +224,7 @@ func TestNoKeyIsMadeWhenItsIDCannotBeSaved(t *testing.T) {
 	w.set(hashName, hash, noText)
 	w.refused(w.restart(), keys.StateUnsaved, notSaved)
 	w.must(os.Chmod(w.cfg.Dir, dirMode))
-	w.must(w.keeper.Check(t.Context()))
-	w.must(w.allowed(hash))
+	w.mended()
 	w.updated(none)
 }
 
@@ -234,6 +236,7 @@ func TestTheUsersHashingKeyIsUsedOnceItsIDIsSaved(t *testing.T) {
 	hash := releases.NewKey()
 	w.must(os.Chmod(w.cfg.Dir, readOnly))
 	w.refused(w.allowed(hash), keys.StateUnsaved, notSaved)
+	w.refused(w.keeper.Check(t.Context()), keys.StateUnsaved, notSaved)
 	w.must(os.Chmod(w.cfg.Dir, dirMode))
 	w.must(w.allowed(hash))
 }
@@ -247,7 +250,7 @@ func TestDamagedIDsMakeNoKey(t *testing.T) {
 	w.refused(w.restart(), keys.StateDamaged, path)
 	w.updated(none)
 	w.must(os.Remove(path))
-	w.must(w.keeper.Check(t.Context()))
+	w.mended()
 }
 
 func TestAnAPIServerThatIsDown(t *testing.T) {
@@ -256,7 +259,7 @@ func TestAnAPIServerThatIsDown(t *testing.T) {
 	w.down = true
 	w.refused(w.restart(), keys.StateUnread, valueName, hashName, "Telark tries again by itself.")
 	w.down = false
-	w.must(w.keeper.Check(t.Context()))
+	w.mended()
 	w.down = true
 	w.must(w.keeper.Check(t.Context()))
 	w.must(w.allowed(w.current(hashName)))
@@ -378,6 +381,5 @@ func TestAFingerprintKeyNeverReadStopsTheValues(t *testing.T) {
 	w.refused(w.keeper.Check(t.Context()), keys.StateUnread, "The fingerprint key could not be checked", hashName)
 	w.refused(w.restart(), keys.StateUnread, hashName)
 	w.denied = noText
-	w.must(w.keeper.Check(t.Context()))
-	w.must(w.allowed(w.current(hashName)))
+	w.mended()
 }

@@ -283,7 +283,7 @@ func installFake(t *testing.T, seeds ...seed) *dynamicfake.FakeDynamicClient {
 	for _, s := range seeds {
 		create(t, client, s)
 	}
-	client.PrependReactor(verbPatch, v1alpha1.TelarkConfigMetadata.Plural, compareAndSwap(client))
+	prepend(client, verbPatch, v1alpha1.TelarkConfigMetadata.Plural, compareAndSwap(client))
 	k8sclient.SetDynamicClient(client)
 	t.Cleanup(func() { k8sclient.SetDynamicClient(nil) })
 	// Notices go out on the async pool: a test's own land before the next test points the store elsewhere.
@@ -389,7 +389,7 @@ func compareAndSwap(client *dynamicfake.FakeDynamicClient) k8stesting.ReactionFu
 func pruneBootstrap(t *testing.T, client *dynamicfake.FakeDynamicClient) {
 	t.Helper()
 	cas := compareAndSwap(client)
-	client.PrependReactor(verbPatch, v1alpha1.TelarkConfigMetadata.Plural, func(action k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbPatch, v1alpha1.TelarkConfigMetadata.Plural, func(action k8stesting.Action) (bool, runtime.Object, error) {
 		handled, obj, err := cas(action)
 		if err != nil || !handled {
 			return handled, obj, err

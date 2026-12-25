@@ -232,6 +232,30 @@ func TestRefusedBodies(t *testing.T) {
 	}
 }
 
+// The reason of a refusal is logged, so it may not repeat what the body holds.
+func TestARefusalRepeatsNothingOfItsBody(t *testing.T) {
+	head := `{"kind":"EventList","apiVersion":"audit.k8s.io/v1","items":[`
+	for name, body := range map[string]string{
+		"not JSON":        secretValue,
+		"a text":          strconv.Quote(secretValue),
+		"another kind":    `{"kind":` + strconv.Quote(secretValue) + `}`,
+		"another version": `{"kind":"EventList","apiVersion":` + strconv.Quote(secretValue) + `}`,
+		"kind of a type":  `{"kind":{"` + secretValue + `":1}}`,
+		"broken key":      `{"` + secretValue + `"1`,
+		"broken item":     head + secretValue,
+		"cut item":        head + `{"requestObject":"` + secretValue,
+		"broken end":      head + `{"requestObject":"` + secretValue + `"}}`,
+		"more after it":   head + `]}` + strconv.Quote(secretValue),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := audit.Decode(strings.NewReader(body), model.InputWebhook, "")
+			if err == nil || strings.Contains(err.Error(), secretValue) {
+				t.Errorf("the refusal is %v", err)
+			}
+		})
+	}
+}
+
 func TestRefusedLines(t *testing.T) {
 	broken := errors.New("connection lost")
 	if _, _, err := audit.DecodeLines(iotest.ErrReader(broken), model.InputFile, importer); !errors.Is(err, broken) {

@@ -26,7 +26,9 @@ type Env struct {
 	Dynamic dynamic.Interface
 	// Writer is another user, whose name the audit log has.
 	Writer kubernetes.Interface
-	Keys   Keys
+	// Users are the clients of both, by the name the audit log has.
+	Users map[string]dynamic.Interface
+	Keys  Keys
 	// ValueSecret and HashSecret are the Secrets the chart mounts for the two keys.
 	ValueSecret string
 	HashSecret  string
@@ -80,7 +82,12 @@ type Exporter struct {
 	Ledger    string
 	Snapshots string
 	Reports   string
+
+	downs []Downtime
 }
+
+// Downtime is from the stop of the exporter until it was ready again.
+type Downtime struct{ From, To time.Time }
 
 // Entry is what these tests read of a ledger entry. The exporter's own types cannot be imported here.
 type Entry struct {
@@ -118,20 +125,24 @@ type Period struct {
 
 // Event is an audit event as the ledger holds it.
 type Event struct {
-	ID       string `json:"id"`
-	Verb     string `json:"vb"`
-	User     string `json:"us"`
-	Resource string `json:"r"`
-	Name     string `json:"n"`
+	ID        string `json:"id"`
+	Verb      string `json:"vb"`
+	User      string `json:"us"`
+	Resource  string `json:"r"`
+	Namespace string `json:"ns"`
+	Name      string `json:"n"`
 }
 
 // Verdict is what the exporter says of a write or of an audit event.
 type Verdict struct {
-	Row     string   `json:"row"`
-	Audit   string   `json:"a"`
-	Outcome string   `json:"o"`
-	Author  string   `json:"by"`
-	Notes   []string `json:"nt"`
+	Row       string `json:"row"`
+	Audit     string `json:"a"`
+	Outcome   string `json:"o"`
+	Author    string `json:"by"`
+	Requester string `json:"req"`
+	// Candidates are the users of whom one made the write, if it is not sure which.
+	Candidates []string `json:"c"`
+	Notes      []string `json:"nt"`
 }
 
 type Access struct {
@@ -157,12 +168,22 @@ type Change struct {
 	Version  uint64
 	Event    string
 	At       time.Time
+	Hands
+}
+
+// Hands are the users of a write. Requester is set only for the end of an object that a finalizer had kept.
+type Hands struct {
+	Author, Requester string
+	// Sure is false for a patch and for a deletion that a finalizer holds back: without the admission policy, the audit log
+	// can't always tell either from a request that changed nothing.
+	Sure bool
 }
 
 // Truth is every write in one namespace, whatever happens to Telark meanwhile.
 type Truth struct {
 	mu      sync.Mutex
 	changes []Change
+	hands   map[string]Hands
 	failed  error
 }
 
@@ -195,6 +216,7 @@ type Open struct {
 type History struct {
 	Entries []Entry
 	Frames  []Frame
+	Downs   []Downtime
 }
 
 type objectGap struct {

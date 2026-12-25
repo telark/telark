@@ -321,7 +321,7 @@ func TestConcurrentRunsOpenOneRequest(t *testing.T) {
 func TestContendedStatusIsAConflict(t *testing.T) {
 	client := installFake(t, append(directory(t), configWith(t, pinned()), active(pinnedID, pinnedEmail, true).seed(t))...)
 	var patches atomic.Int32
-	client.PrependReactor(verbPatch, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbPatch, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		patches.Add(1)
 		return true, nil, apierrors.NewConflict(configGVR.GroupResource(), v1alpha1.TelarkConfigSingleton, errStale)
 	})
@@ -460,7 +460,7 @@ func TestARecoveryEndsOnlyAfterItsPurge(t *testing.T) {
 	for name, end := range ends {
 		t.Run(name+", the delete fails", func(t *testing.T) {
 			client, after := signedInRecovery(t)
-			client.PrependReactor(verbDelete, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+			prepend(client, verbDelete, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 				return true, nil, errDown
 			})
 			end(t, http.StatusInternalServerError)
@@ -472,7 +472,7 @@ func TestARecoveryEndsOnlyAfterItsPurge(t *testing.T) {
 		t.Run(name+", the delete comes first", func(t *testing.T) {
 			client, after := signedInRecovery(t)
 			var seen []string
-			client.PrependReactor(verbDelete, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+			prepend(client, verbDelete, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 				requests := storedStatus(t, client).Requests
 				i := slices.IndexFunc(requests, func(r telarkconfig.BootstrapRequest) bool { return r.ID == requestID })
 				seen = append(seen, requests[i].State)
@@ -515,7 +515,7 @@ func TestKeepOnAnEndedRecoveryDropsThatPasskey(t *testing.T) {
 // account every passkey and the recovery open.
 func TestKeepDeletesPasskeysLast(t *testing.T) {
 	client, before, after := recoveryAccount(t)
-	client.PrependReactor(verbDelete, v1alpha1.SessionMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbDelete, v1alpha1.SessionMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errDown
 	})
 	act(t, requestID, complete, fmt.Sprintf(keepBody, after), http.StatusInternalServerError)

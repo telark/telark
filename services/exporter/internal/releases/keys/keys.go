@@ -1,6 +1,7 @@
 package keys
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,7 +24,11 @@ var lg = logger.NewCustomLogger(logPrefix)
 
 // Open checks the keys once. A key that cannot be used stops the values only, so it is logged and not returned.
 func Open(ctx context.Context, cfg Config) *Keeper {
-	k := &Keeper{cfg: cfg, value: Problem{State: StateUnread}, hash: Problem{State: StateUnread}}
+	k := &Keeper{
+		cfg: cfg, checking: make(chan struct{}, one), rights: map[string]time.Time{},
+		facts: map[string]map[string]Fact{}, heard: map[string]time.Time{},
+		value: Problem{State: StateUnread}, hash: Problem{State: StateUnread},
+	}
 	_ = k.Check(ctx)
 	return k
 }
@@ -44,10 +49,14 @@ func (k *Keeper) Run(ctx context.Context) {
 
 // Check fills a Secret that never had a key, and returns why no values are stored, if so.
 func (k *Keeper) Check(ctx context.Context) error {
-	k.checking.Lock()
-	defer k.checking.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
+	select {
+	case k.checking <- struct{}{}:
+		defer func() { <-k.checking }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	// Until the file with the IDs is read, the hashing key stays unchecked.
 	hash := Problem{State: StateUnread}
 	value := k.load()
@@ -56,13 +65,18 @@ func (k *Keeper) Check(ctx context.Context) error {
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if k.cfg.HashSecret == noText && k.hash.State == StateUnsaved {
+		// Only the next record can name this key again.
+		hash = k.hash
+	}
 	k.value, k.hash = settle(&k.value, value), settle(&k.hash, hash)
 	now := time.Now().UTC()
-	hashEnd := now
-	if k.record.State != noText && !k.matched.IsZero() {
-		k.record, hashEnd = Problem{}, k.matched
+	// A Secret that cannot be read can hold the unknown key by now.
+	if value.State == noText || value.State == StateDifferent {
+		k.judge(now)
+		k.decide(now)
 	}
-	k.follow(now, k.judge(now), hashEnd)
+	k.follow(now)
 	k.savePeriods()
 	return k.report()
 }
@@ -83,8 +97,12 @@ func (k *Keeper) Status() []Problem {
 }
 
 func (k *Keeper) problems() []Problem {
-	all := []Problem{k.value, k.seal, k.hash, k.record}
-	for i := range all {
+	all := []Problem{k.value, k.hash}
+	for i, of := range []Problem{k.sealing(), k.fingerprint()} {
+		if last := k.told(of.Key); all[i].State == noText && !last.At.IsZero() {
+			all[i] = of.fromRecord(last.ID)
+			all[i].last = last.At
+		}
 		if at := k.open(all[i].Key); at >= none {
 			all[i].Since, all[i].Exact = k.periods[at].Start, k.periods[at].Exact
 		}
@@ -92,25 +110,32 @@ func (k *Keeper) problems() []Problem {
 	return slices.DeleteFunc(all, func(p Problem) bool { return p.text == noText })
 }
 
-// wrong tells the problems in one text, and where to go on without a backup.
-func (k *Keeper) wrong() error {
+// trouble tells the problems in one text without the times of records, and in an error that says all.
+func (k *Keeper) trouble() (string, error) {
 	var lost string
 	found := k.problems()
-	texts := make([]string, none, len(found))
+	texts, lasting := make([]string, none, len(found)), make([]string, none, len(found))
 	for _, p := range found {
-		since := textAtLeast
+		text, since := p.text, textAtLeast
 		if p.Exact {
 			since = textSince
 		}
-		texts = append(texts, p.text+fmt.Sprintf(since, p.Since.Format(timeFormat)))
+		if !p.Since.IsZero() {
+			text += fmt.Sprintf(since, p.Since.Format(timeFormat))
+		}
+		lasting = append(lasting, text)
+		if !p.last.IsZero() {
+			text += fmt.Sprintf(textLast, p.last.Format(timeFormat))
+		}
+		texts = append(texts, text)
 		if p.KnownID != noText && slices.Contains([]string{StateMissing, StateDifferent, StateUnusable}, p.State) {
 			lost = fmt.Sprintf(textLost, k.lostPage())
 		}
 	}
 	if len(texts) == none {
-		return nil
+		return noText, nil
 	}
-	return errors.New(strings.Join(texts, space) + lost + textUntil)
+	return strings.Join(lasting, space), errors.New(strings.Join(texts, space) + lost + textUntil)
 }
 
 func (k *Keeper) lostPage() string {
@@ -122,49 +147,53 @@ func (k *Keeper) lostPage() string {
 
 // report logs what changed since the last time.
 func (k *Keeper) report() error {
-	before, err := k.told, k.wrong()
-	k.told = noText
-	if err != nil {
-		k.told = err.Error()
-	}
-	switch k.told {
-	case before:
-	case noText:
+	same, err := k.trouble()
+	switch {
+	case same == k.logged:
+	case err == nil:
 		lg.Info(logAgain)
 	default:
-		lg.Error(k.told)
+		lg.Error(err.Error())
 	}
+	k.logged = same
 	return err
 }
 
 // Allow returns why the values of a record may not be stored. A record made without a key has none, and still tells of it.
 func (k *Keeper) Allow(ctx context.Context, rec *releases.Record, vals []releases.Sealed) error {
-	id := noText
+	id, named := noText, len(vals) > none || withoutKey(rec)
 	if len(vals) > none {
 		// Discovery seals all values of a record with one key.
 		id = vals[none].KeyID
-	} else if !withoutKey(rec) {
-		return nil
 	}
-	if k.unknown(id) {
-		_ = k.Check(ctx)
+	if k.ask(id, rec) {
+		short, cancel := context.WithTimeout(ctx, askTimeout)
+		_ = k.Check(short)
+		cancel()
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.value.State != noText || k.hash.State != noText {
-		key := k.value.Key
-		if k.value.State == noText {
-			key = k.hash.Key
-		}
-		if k.cover(key, rec.At) {
-			k.savePeriods()
-		}
-		return k.wrong()
+	now := time.Now().UTC()
+	if named {
+		k.learn(rec, now)
 	}
-	if err := k.allowHash(rec); err != nil {
-		return err
+	if k.hear(rec, id, named, now); !named {
+		return nil
 	}
-	return k.allowSeal(id, rec.At)
+	stopped := k.stopped()
+	if k.value.State != noText {
+		k.cover(k.value.Key, rec.At)
+	} else {
+		k.cover(k.hash.Key, rec.At)
+	}
+	// While the known IDs cannot be read, no record tells of a key.
+	if k.value.State != StateDamaged {
+		stored := k.hearHash(rec, now) && !stopped
+		if k.hearSeal(id, rec.At, now, stored) && stored {
+			return nil
+		}
+	}
+	return cmp.Or(k.report(), errWrongKey)
 }
 
 // withoutKey looks at the values alone: with their storage off, only the name of a hidden field lacks the key.
@@ -172,36 +201,6 @@ func withoutKey(rec *releases.Record) bool {
 	return rec.Write != nil && slices.ContainsFunc(rec.Write.Changes, func(c releases.Change) bool {
 		return c.NoOld == releases.WhyNoKey || c.NoNew == releases.WhyNoKey
 	})
-}
-
-func (k *Keeper) allowHash(rec *releases.Record) error {
-	var err error
-	if k.known.Hash == noText && rec.HashKeyID != noText {
-		err = k.save(ids{Value: k.known.Value, Hash: rec.HashKeyID})
-	}
-	if rec.HashKeyID != noText && rec.HashKeyID == k.known.Hash {
-		k.recordSeen, k.matched = true, first(k.matched, rec.At)
-		return nil
-	}
-	k.matched = time.Time{}
-	if err != nil {
-		return k.blame(&k.record, k.fingerprint().failed(err), rec.At)
-	}
-	return k.blame(&k.record, k.fingerprint().fromRecord(rec.HashKeyID), rec.At)
-}
-
-// blame notes a problem that a record written at this time tells of.
-func (k *Keeper) blame(problem *Problem, found Problem, at time.Time) error {
-	changed := *problem != found
-	if changed {
-		*problem = found
-		now := time.Now().UTC()
-		k.follow(now, now, now)
-	}
-	if k.cover(found.Key, at) || changed {
-		k.savePeriods()
-	}
-	return k.report()
 }
 
 func (k *Keeper) fingerprint() Problem {
@@ -389,7 +388,6 @@ func (k *Keeper) load() Problem {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.known, k.loaded = known, true
-	k.resume()
 	return Problem{}
 }
 

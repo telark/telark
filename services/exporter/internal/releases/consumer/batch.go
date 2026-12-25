@@ -44,9 +44,16 @@ func (c *Consumer) add(ctx context.Context, b *batch, rec *releases.Record) {
 	if c.cfg.Keys.Allow(ctx, rec, vals) != nil {
 		vals = nil
 	}
-	in := input{record: rec}
+	in, told := input{record: rec}, false
+	if rec.Kind == releases.KindOpen {
+		// What its producer tells after a list says something new of the writes before it.
+		clear(b.told)
+	}
+	if rec.Write != nil {
+		vals, told = c.told(b, rec, vals)
+	}
 	switch {
-	case rec.Write != nil && c.told(b, rec):
+	case told:
 		// The entry of the other producer's record already says it.
 	case rec.Write != nil && rec.Write.StatusOnly:
 		b.journal.Writes = append(b.journal.Writes, rec)
@@ -60,14 +67,43 @@ func (c *Consumer) add(ctx context.Context, b *batch, rec *releases.Record) {
 	b.inputs = append(b.inputs, in)
 }
 
-func (c *Consumer) told(b *batch, rec *releases.Record) bool {
+// told reports whether an entry of another record already says all of this one, and leaves out the values erased since that one. A
+// value opens only through the record it came with, so the first values the exporter can open get a second entry of the write.
+func (c *Consumer) told(b *batch, rec *releases.Record, vals []releases.Sealed) ([]releases.Sealed, bool) {
 	key := writeKey{
 		group: rec.Group, resource: rec.Resource, namespace: rec.Namespace, name: rec.Write.Name,
 		uid: rec.Write.UID, version: rec.Write.Version, previous: rec.Write.Previous,
 	}
-	_, twice := b.told[key]
-	b.told[key] = struct{}{}
-	return twice || c.engine.Told(rec)
+	before, twice := b.told[key]
+	if !twice && c.engine.Told(rec) {
+		before, twice = c.engine.Telling(rec), true
+	}
+	if twice {
+		vals = slices.DeleteFunc(vals, func(v releases.Sealed) bool {
+			v.Epoch = min(v.Epoch, before.Epoch)
+			return c.markers.Covers(&v.Place)
+		})
+		if len(vals) == none || !c.better(b, before.Ref, vals[none].KeyID) {
+			return nil, true
+		}
+	}
+	b.told[key] = before.With(rec)
+	return vals, false
+}
+
+// better reports whether values under a key are worth more than the one stored. With an unknown key they are, if there is none.
+func (c *Consumer) better(b *batch, ref, keyID string) bool {
+	known, found := c.valueOf(b, ref)
+	return !found || c.cfg.Keys.Holds(keyID) && !c.cfg.Keys.Holds(known.KeyID)
+}
+
+func (c *Consumer) valueOf(b *batch, ref string) (releases.Sealed, bool) {
+	if i := slices.IndexFunc(b.values, func(v releases.Sealed) bool { return v.Hash == ref }); i >= none {
+		return b.values[i], true
+	}
+	// One that cannot be read is as good as none.
+	v, found, err := c.cfg.Values.Get(ref)
+	return v, found && err == nil
 }
 
 // hear takes an event. One that is out of scope or late only tells the engine how far its input has come.
@@ -83,7 +119,7 @@ func (c *Consumer) hear(b *batch, ev *model.Event) {
 	case c.engine.Late(ev):
 		b.late = append(b.late, ev)
 	case ev.Subresource == model.SubStatus:
-		b.journal.Events = append(b.journal.Events, ev)
+		// The journal holds it once the engine took it.
 	default:
 		in.entry = &model.Entry{Type: model.EntryAudit, Event: ev}
 	}
@@ -142,6 +178,7 @@ func (c *Consumer) judge(b *batch) error {
 			c.engine.Event(in.event, in.entry != nil)
 		}
 	}
+	b.journal.Events = append(b.journal.Events, c.engine.Unstored()...)
 	b.out = c.engine.Tick(b.now)
 	return nil
 }

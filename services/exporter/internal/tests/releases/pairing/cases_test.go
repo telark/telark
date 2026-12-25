@@ -167,7 +167,7 @@ func rewriteCases() []scenario {
 }
 
 func subresourceCases() []scenario {
-	scale := []releases.Write{modified(v10, v11, bumped(model.SubScale))}
+	scale := []releases.Write{modified(v10, v11, rescaled())}
 	status := modified(v10, v11, bumped(model.SubStatus))
 	status.StatusOnly = true
 	return []scenario{
@@ -177,6 +177,16 @@ func subresourceCases() []scenario {
 		{name: "scale/RR policy off: PATCH rule 5", listed: true, writes: scale,
 			events: []model.Event{ev(eventA, alice, model.VerbPatch, sub(model.SubScale), resp(objUID, v11))},
 			want:   []want{{row: row11, outcome: model.OutcomeApproximate, author: alice}}},
+		{name: "scale/RR policy off: a manager that scaled before moves no entry, author Unknown", listed: true,
+			writes: []releases.Write{modified(v10, v11)},
+			events: []model.Event{ev(eventA, alice, model.VerbPatch, sub(model.SubScale), resp(objUID, v11))},
+			want:   []want{{row: row11, outcome: model.OutcomeApproximate, candidates: []string{alice}}}},
+		{name: "scale/RR policy off: a patch of the object did not write the entry of a scale", listed: true, writes: scale,
+			events: []model.Event{ev(eventA, alice, model.VerbPatch, resp(objUID, v11))},
+			want:   []want{{row: row11, outcome: model.OutcomeAuditGap}}},
+		{name: "scale/RR policy off: a request made after the write was seen changed nothing", listed: true, writes: scale,
+			events: []model.Event{ev(eventB, bob, model.VerbPatch, sub(model.SubScale), resp(objUID, v11), at(afterSkew))},
+			want:   []want{{row: row11, outcome: model.OutcomeAuditGap}}},
 		{name: "scale/Meta policy off: count", listed: true, writes: scale,
 			events: []model.Event{ev(eventA, alice, model.VerbPatch, sub(model.SubScale))},
 			want:   []want{{row: row11, outcome: model.OutcomeApproximate, candidates: []string{alice}}}},

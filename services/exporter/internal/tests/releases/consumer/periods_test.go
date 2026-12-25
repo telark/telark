@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -19,7 +20,10 @@ import (
 	"github.com/telark/telark/services/exporter/internal/releases/model"
 )
 
-const readOnly = 0o500
+const (
+	readOnly = 0o500
+	v9       = "9"
+)
 
 // told is the periods in the ledger, checked against how many of them have an end.
 func (w *world) told(all, ended int) []*model.Period {
@@ -37,6 +41,14 @@ func (w *world) told(all, ended int) []*model.Period {
 		w.t.Fatalf("periods in the ledger = %+v, want %d", found, all)
 	}
 	return found
+}
+
+// letGo wants nothing offered to the ledger any more.
+func (w *world) letGo() {
+	w.t.Helper()
+	if left := w.cfg.Keys.Pending(); len(left) != none {
+		w.t.Errorf("still offered: %+v", left)
+	}
 }
 
 // again is the exporter after a restart.
@@ -66,9 +78,7 @@ func TestAPeriodWithoutValuesIsToldAtItsStartAndItsEnd(t *testing.T) {
 	if opened.ID != ended.ID || !opened.Start.Equal(ended.Start) || opened.Start.Before(before) || !ended.End.After(ended.Start) {
 		t.Errorf("start %+v and end %+v do not tell of the same period", opened, ended)
 	}
-	if left := w.cfg.Keys.Pending(); len(left) != none {
-		t.Errorf("still offered: %+v", left)
-	}
+	w.letGo()
 }
 
 func TestAPeriodTheKeeperCannotLetGoOfIsToldOnce(t *testing.T) {
@@ -88,9 +98,7 @@ func TestAPeriodTheKeeperCannotLetGoOfIsToldOnce(t *testing.T) {
 	w.must(os.Chmod(dir, dirMode))
 	w.cycle(t0)
 	w.told(one, none)
-	if left := w.cfg.Keys.Pending(); len(left) != none {
-		t.Errorf("still offered: %+v", left)
-	}
+	w.letGo()
 }
 
 func TestAFullLedgerTellsSessionsAndPeriodsLater(t *testing.T) {
@@ -146,10 +154,145 @@ func TestAValueOfAnUnknownKeyIsKeptAndToldOnce(t *testing.T) {
 		}
 	}
 	w = w.again(t0)
-	w.restore()
+	// The next record of this producer, whose first one is in the ledger.
+	w.seqs[first] = one
+	w.mount(mountedKey)
+	w.proven(time.Now().UTC())
 	for range two {
 		w.cycle(t0)
 		w.told(two, one)
+	}
+}
+
+// proven is a record with the right keys, and the two checks that end a problem after it.
+func (w *world) proven(at time.Time) {
+	w.t.Helper()
+	w.send(first, valued(write(at, v11, v12)))
+	w.cycle(t0)
+	_ = w.cfg.Keys.Check(w.t.Context())
+	w.must(w.cfg.Keys.Check(w.t.Context()))
+}
+
+func TestAPeriodTheFullLedgerMissedIsToldOnce(t *testing.T) {
+	t.Parallel()
+	w := start(t)
+	now := time.Now().UTC()
+	other := valued(write(now.Add(-time.Minute), v10, v11))
+	other.HashKeyID = "other"
+	records := []releases.Record{valued(write(now.Add(-time.Hour), v9, v10)), other, valued(write(now.Add(-time.Second), v11, v12))}
+	w.send(first, records[none])
+	w.cycle(t0)
+	w.send(first, records[one])
+	w.send(first, records[two])
+	w.full(t0)
+	_ = w.cfg.Keys.Check(t.Context())
+	w.must(w.cfg.Keys.Check(t.Context()))
+	// What the ledger could not take comes again after a restart.
+	w = w.again(t0)
+	for _, rec := range records {
+		w.send(first, rec)
+	}
+	for range two {
+		w.cycle(t0)
+		_ = w.cfg.Keys.Check(t.Context())
+	}
+	found := w.told(one, one)[none]
+	if !found.Start.Equal(other.At) || !found.End.Equal(records[two].At) || !found.Exact {
+		t.Errorf("period = %+v, want it from %s to %s", found, other.At, records[two].At)
+	}
+}
+
+// unknownKey is a value of a key the exporter does not know, that key in place of the right one, and the right one again.
+func unknownKey(rec releases.Record, other string) []func(w *world) {
+	return []func(w *world){
+		func(w *world) { w.send(first, rec) },
+		func(w *world) {
+			w.mount(other)
+			if w.cfg.Keys.Check(w.t.Context()) == nil {
+				w.t.Error("the other key was not noticed")
+			}
+		},
+		func(w *world) { w.mount(mountedKey); w.proven(rec.At.Add(time.Second)) },
+	}
+}
+
+func (w *world) goOn(steps []func(w *world)) {
+	for _, step := range steps {
+		step(w)
+		w.send(first, progress(t0))
+		w.cycle(t0)
+	}
+	w.cycle(t0)
+}
+
+func TestACrashAnywhereTellsOfAnUnknownKeyOnce(t *testing.T) {
+	t.Parallel()
+	other := releases.NewKey()
+	rec := valued(write(time.Now().UTC(), v10, v11))
+	rec.Values[none].KeyID = keyID(other)
+	steps := unknownKey(rec, other)
+	w := start(t)
+	var crashes []crash
+	now := crash{}
+	keep := func(name string, files map[string][]byte) {
+		crashes = append(crashes, crash{
+			name: fmt.Sprintf("step %d/%d %s", now.step, len(crashes), name), step: now.step, files: files, stream: w.stream(),
+			seqs: maps.Clone(w.seqs),
+		})
+	}
+	w.used = func() int64 {
+		now.files = read(t, w.dir)
+		keep("before an append", now.files)
+		return none
+	}
+	w.command = func(name string) error {
+		if name != "xdel" {
+			return nil
+		}
+		files := read(t, w.dir)
+		keep("before the deletion", files)
+		for _, late := range []string{periods, journal} {
+			files = maps.Clone(files)
+			delete(files, late)
+			if before, ok := now.files[late]; ok {
+				files[late] = before
+			}
+			keep("before "+late, files)
+		}
+		return nil
+	}
+	for i := range steps {
+		now.step = i
+		w.goOn(steps[i : i+one])
+	}
+	w.used, w.command = func() int64 { return none }, func(string) error { return nil }
+	w.toldOf(&rec)
+	for _, c := range crashes {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t, restored(t, c.files))
+			w.seqs = maps.Clone(c.seqs)
+			for _, entry := range c.stream {
+				w.add(entry)
+			}
+			w.open(t0)
+			w.cycle(t0)
+			w.goOn(steps[c.step+one:])
+			w.toldOf(&rec)
+		})
+	}
+}
+
+// toldOf wants the start and the end of one period since this record, whose value is stored.
+func (w *world) toldOf(rec *releases.Record) {
+	w.t.Helper()
+	found := w.told(two, one)
+	if found[none].ID != found[one].ID || !found[none].Start.Equal(rec.At) || !found[one].Start.Equal(rec.At) || !found[one].Exact {
+		w.t.Errorf("periods = %+v, want one since %s", found, rec.At)
+	}
+	w.letGo()
+	if _, stored, err := w.values.Get(secretHash); err != nil || !stored {
+		w.t.Errorf("the value is stored = %v, %v", stored, err)
 	}
 }
 

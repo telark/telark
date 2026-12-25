@@ -33,7 +33,7 @@ const (
 	garbage    = "not a key"
 	ownValue   = "features.releases.keys.value.existingSecret"
 	notSaved   = "cannot be saved"
-	reload     = "Once the right key is in the Secret, restart discovery. No restart of the exporter is needed."
+	reload     = "Discovery and the exporter read the Secret again by themselves within about 3 minutes, no restart is needed."
 	restore    = "Restore this Secret from your backup. " + reload
 	version    = "0.4.0"
 	lostPage   = "docs/lost-release-key.md"
@@ -64,6 +64,8 @@ type world struct {
 	down   bool
 	// denied is a Secret the exporter may not read.
 	denied string
+	// producer is who made the next records.
+	producer string
 }
 
 func newWorld(t *testing.T) *world {
@@ -172,6 +174,12 @@ func (w *world) restart() error {
 	return w.keeper.Check(w.t.Context())
 }
 
+// again is a crash: what is not on the volume is lost.
+func (w *world) again() {
+	w.t.Helper()
+	w.keeper = keys.Open(w.t.Context(), w.cfg)
+}
+
 func (w *world) started() {
 	w.t.Helper()
 	w.must(w.restart())
@@ -183,8 +191,8 @@ func (w *world) allowed(hashingKey string) error {
 	return w.record(w.hashID(hashingKey), w.knownValue(), time.Now())
 }
 
-// record is a write of discovery with one value, or without any if discovery has no value key.
-func (w *world) record(hashKeyID, valueKeyID string, at time.Time) error {
+// allow takes a write of discovery with one value, or without any if discovery has no value key.
+func (w *world) allow(hashKeyID, valueKeyID string, at time.Time) error {
 	w.t.Helper()
 	change := releases.Change{Path: "data.mode", Op: releases.OpAdd}
 	var vals []releases.Sealed
@@ -193,20 +201,53 @@ func (w *world) record(hashKeyID, valueKeyID string, at time.Time) error {
 	} else {
 		vals = []releases.Sealed{{Value: releases.Value{KeyID: valueKeyID}}}
 	}
-	rec := releases.Record{HashKeyID: hashKeyID, At: at.UTC(), Write: &releases.Write{Changes: []releases.Change{change}}}
+	rec := releases.Record{
+		Kind: releases.KindWrite, Producer: w.producer, HashKeyID: hashKeyID, At: at.UTC(),
+		Write: &releases.Write{Changes: []releases.Change{change}},
+	}
 	return w.keeper.Allow(w.t.Context(), &rec, vals)
 }
 
-// knownValue is the ID of the value key in use, or any if the volume does not tell.
-func (w *world) knownValue() string {
+// hears takes a record without values.
+func (w *world) hears(kind, hashKeyID string) {
+	w.t.Helper()
+	w.must(w.keeper.Allow(w.t.Context(), &releases.Record{Kind: kind, Producer: w.producer, HashKeyID: hashKeyID, At: time.Now().UTC()}, nil))
+	_ = w.keeper.Pending()
+}
+
+// fromRecord is what a text says of the record that told of a problem.
+func fromRecord(at time.Time) string {
+	return " That record is from " + at.UTC().Format("2006-01-02 15:04:05 MST") + ", and this changes with its next one."
+}
+
+// record is one whose batch is in the ledger. The consumer asks for the periods before that, which saves what it told.
+func (w *world) record(hashKeyID, valueKeyID string, at time.Time) error {
+	w.t.Helper()
+	err := w.allow(hashKeyID, valueKeyID, at)
+	_ = w.keeper.Pending()
+	return err
+}
+
+// known are the IDs of the keys in use, if the volume tells.
+func (w *world) known() saved {
 	w.t.Helper()
 	var got saved
 	raw, err := os.ReadFile(filepath.Join(w.cfg.Dir, idsFile))
 	if err != nil || json.Unmarshal(raw, &got) != nil {
-		return "any"
+		return saved{}
 	}
-	return got.Value
+	return got
 }
+
+// volume is the file with the periods and what the producers told.
+func (w *world) volume() string {
+	w.t.Helper()
+	raw, err := os.ReadFile(filepath.Join(w.cfg.Dir, "release-key-periods.json"))
+	w.must(err)
+	return string(raw)
+}
+
+func (w *world) knownValue() string { return cmp.Or(w.known().Value, "any") }
 
 func (w *world) hashID(text string) string {
 	w.t.Helper()
@@ -252,9 +293,23 @@ func (w *world) refused(err error, state string, texts ...string) {
 	}
 	w.noKey(err)
 	// The same key again: another one would be another problem.
-	if w.record(cmp.Or(problems[none].FoundID, "any"), w.knownValue(), time.Now()) == nil {
+	hash := cmp.Or(w.known().Hash, "any")
+	if problems[none].Key == keys.KeyFingerprint {
+		hash = cmp.Or(problems[none].FoundID, hash)
+	}
+	if w.record(hash, w.knownValue(), time.Now()) == nil {
 		w.t.Error("values are still stored")
 	}
+}
+
+// mended wants no problem left once the exporter can read the keys. Until the next record, the last one had another key.
+func (w *world) mended() {
+	w.t.Helper()
+	if w.keeper.Check(w.t.Context()) == nil {
+		w.t.Error("the problem is over before a record with the right key")
+	}
+	w.must(w.allowed(w.current(hashName)))
+	w.must(w.keeper.Check(w.t.Context()))
 }
 
 func (w *world) noKey(err error) {

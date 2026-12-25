@@ -86,44 +86,52 @@ func TestAKeyThatStaysOldIsFound(t *testing.T) {
 	}
 }
 
-// pods renders the chart without its subcharts, which a checkout does not have.
-func pods(t *testing.T, value, hash string) map[string]corev1.PodSpec {
+// objects renders the chart without its subcharts, which a checkout does not have.
+func objects(t *testing.T, given map[string]any) ([]string, error) {
 	t.Helper()
 	loaded, err := loader.Load(path.Join(repository, "charts/telark"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	loaded.SetDependencies()
-	own := func(name string) map[string]any { return map[string]any{"existingSecret": name} }
-	values, err := util.ToRenderValues(loaded, map[string]any{"features": map[string]any{"releases": map[string]any{
-		"enabled": true, "keys": map[string]any{"value": own(value), "fingerprint": own(hash)},
-	}}}, common.ReleaseOptions{Name: namespace, Namespace: namespace, IsInstall: true}, common.DefaultCapabilities)
+	values, err := util.ToRenderValues(loaded, given,
+		common.ReleaseOptions{Name: namespace, Namespace: namespace, IsInstall: true}, common.DefaultCapabilities)
 	if err != nil {
 		t.Fatal(err)
 	}
 	files, err := engine.Render(loaded, values)
+	var found []string
+	for file, text := range files {
+		if path.Ext(file) == ".yaml" {
+			found = append(found, strings.Split(text, documents)...)
+		}
+	}
+	return found, err
+}
+
+func pods(t *testing.T, value, hash string) map[string]corev1.PodSpec {
+	t.Helper()
+	own := func(name string) map[string]any { return map[string]any{"existingSecret": name} }
+	rendered, err := objects(t, map[string]any{"features": map[string]any{"releases": map[string]any{
+		"enabled": true, "keys": map[string]any{"value": own(value), "fingerprint": own(hash)},
+	}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := map[string]corev1.PodSpec{}
-	for file, text := range files {
-		if path.Ext(file) != ".yaml" {
+	for _, document := range rendered {
+		if !strings.Contains(document, "containers:") {
 			continue
 		}
-		for document := range strings.SplitSeq(text, documents) {
-			if !strings.Contains(document, "containers:") {
-				continue
-			}
-			// Every kind but a CronJob has its pod where a Deployment has it.
-			var object appsv1.Deployment
-			var cron batchv1.CronJob
-			if err := errors.Join(yaml.Unmarshal([]byte(document), &object), yaml.Unmarshal([]byte(document), &cron)); err != nil {
-				t.Fatalf("%s: %v", file, err)
-			}
-			found[object.Name] = object.Spec.Template.Spec
-			if len(object.Spec.Template.Spec.Containers) == none {
-				found[object.Name] = cron.Spec.JobTemplate.Spec.Template.Spec
-			}
+		// Every kind but a CronJob has its pod where a Deployment has it.
+		var object appsv1.Deployment
+		var cron batchv1.CronJob
+		if err := errors.Join(yaml.Unmarshal([]byte(document), &object), yaml.Unmarshal([]byte(document), &cron)); err != nil {
+			t.Fatal(err)
+		}
+		found[object.Name] = object.Spec.Template.Spec
+		if len(object.Spec.Template.Spec.Containers) == none {
+			found[object.Name] = cron.Spec.JobTemplate.Spec.Template.Spec
 		}
 	}
 	return found

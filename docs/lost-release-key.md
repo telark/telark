@@ -30,7 +30,7 @@ Restoring the Secret fixes it, and nothing stored before is lost.
    ```
 
    From another backup, copy `current`, and `previous` if there is one, into the Secret. Restore your own Secret at its source, such as your secret store.
-3. **Wait.** No restart is needed. Telark looks for the keys every 30 seconds, and Kubernetes needs a moment to update the mounted Secret, so allow about 2 minutes. The exporter then logs `the release keys are usable again: values are stored`.
+3. **Wait.** No restart is needed. Telark looks for the keys every 30 seconds, and Kubernetes can take a minute or two to update the mounted Secret, so allow about 3 minutes. The exporter then logs `the release keys are usable again: values are stored`.
 
 If the log then says the key is a different one, the backup is older than the key. Try a newer backup.
 

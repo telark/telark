@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -160,6 +161,9 @@ func TestRefusedRequests(t *testing.T) {
 	l := start(t, target, nil)
 	body := list(encode(t, event()))
 	tooLarge := `{"kind":"EventList","items":["` + strings.Repeat("x", ingest.MaxBodyBytes) + `"]}`
+	// A list of small items: under -race the decoder spends a minute on one value the size of the limit.
+	item := `"` + strings.Repeat("y", 4<<10) + `"`
+	oversized := list(slices.Repeat([]string{item}, ingest.MaxBodyBytes/len(item)+one)...)
 	cases := map[string]struct {
 		path, token, kind, body string
 		headers                 []header
@@ -177,7 +181,7 @@ func TestRefusedRequests(t *testing.T) {
 		"compressed": {ingest.PathWebhook, webhookToken, jsonType, body,
 			[]header{{"Content-Encoding", "gzip"}}, http.StatusUnsupportedMediaType},
 		"not a list":               {ingest.PathWebhook, webhookToken, jsonType, "{}", nil, http.StatusBadRequest},
-		"over the body limit":      {ingest.PathWebhook, webhookToken, jsonType, tooLarge, nil, http.StatusRequestEntityTooLarge},
+		"over the body limit":      {ingest.PathWebhook, webhookToken, jsonType, oversized, nil, http.StatusRequestEntityTooLarge},
 		"line over the body limit": {ingest.PathImport, importToken, linesType, tooLarge, []header{named}, http.StatusRequestEntityTooLarge},
 		"another path":             {"/other", webhookToken, jsonType, body, nil, http.StatusNotFound},
 		"post to the health check": {ingest.PathHealth, webhookToken, jsonType, body, nil, http.StatusMethodNotAllowed},

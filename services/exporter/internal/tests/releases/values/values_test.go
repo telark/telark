@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -33,6 +35,7 @@ const (
 	eraseText = "Erase = %d, %v"
 	halfLine  = 20
 	roomy     = 1 << 30
+	noList    = 0o300
 
 	none = 0
 	one  = 1
@@ -355,6 +358,114 @@ func TestFailedPutKeepsTheRest(t *testing.T) {
 		t.Errorf("the failed write left %d bytes, want %d", len(readAll(t, dir)), size)
 	}
 	wantKept(t, s, append(put(t, s, start, "later"), kept...)...)
+}
+
+// A value that could not be blanked counts as stored, until an erase that gets through.
+func TestFailedEraseCanRunAgain(t *testing.T) {
+	if !testutil.InChild(t) {
+		return
+	}
+	dir := t.TempDir()
+	s := open(t, dir)
+	vals := put(t, s, start, stays, "asked-for")
+	raw := readAll(t, dir)
+	limitFiles(t, halfLine)
+	if _, err := s.Erase(only(vals[one])); !errors.Is(err, syscall.EFBIG) || strings.Contains(err.Error(), vals[one].Data) {
+		t.Errorf("Erase on a disk that refuses it: %v", err)
+	}
+	if readAll(t, dir) != raw {
+		t.Error("a failed erase changed the file")
+	}
+	wantKept(t, s, vals...)
+	limitFiles(t, roomy)
+	if n, err := s.Erase(only(vals[one])); err != nil || n != one {
+		t.Errorf(eraseText, n, err)
+	}
+	if strings.Contains(readAll(t, dir), vals[one].Data) {
+		t.Error("the value can still be read")
+	}
+	s = reopen(t, s, dir)
+	wantGone(t, s, vals[one])
+	wantKept(t, s, vals[none])
+}
+
+func TestShortLineThatCannotBeBlanked(t *testing.T) {
+	if !testutil.InChild(t) {
+		return
+	}
+	dir := t.TempDir()
+	s := open(t, dir)
+	vals := put(t, s, start, stays)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw := readAll(t, dir) + other + newline
+	if err := os.WriteFile(filepath.Join(dir, firstFile), []byte(raw), durable.FileMode); err != nil {
+		t.Fatal(err)
+	}
+	limitFiles(t, halfLine)
+	if _, err := values.Open(dir); !errors.Is(err, syscall.EFBIG) {
+		t.Errorf("Open on a disk that refuses it: %v", err)
+	}
+	if readAll(t, dir) != raw {
+		t.Error("a failed start changed the file")
+	}
+	limitFiles(t, roomy)
+	s = open(t, dir)
+	wantKept(t, s, append(put(t, s, start, "later"), vals...)...)
+	if strings.Contains(readAll(t, dir), newline+other+newline) {
+		t.Error("the damaged line is still there")
+	}
+}
+
+// A failed read is not the end of the file: nothing may be cut there.
+func TestDayFileThatCannotBeRead(t *testing.T) {
+	const unreadable = "/proc/self/mem"
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux has a file that opens for writing and refuses to be read")
+	}
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, firstFile)
+	if err := os.Symlink(unreadable, path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := values.Open(dir); !errors.Is(err, syscall.EIO) || errors.Is(err, syscall.EINVAL) {
+		t.Errorf("Open = %v, want only the failed read", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	s := open(t, dir)
+	wantKept(t, s, put(t, s, start, stays)...)
+}
+
+func TestUnsyncedFolderIsNoStoredValue(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	s := open(t, dir)
+	allow := func() {
+		if err := os.Chmod(dir, durable.DirMode); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(allow)
+	if err := os.Chmod(dir, noList); err != nil {
+		t.Fatal(err)
+	}
+	v := newValue("asked-for")
+	if err := s.Put(start, []releases.Sealed{v}); !errors.Is(err, fs.ErrPermission) || strings.Contains(err.Error(), v.Data) {
+		t.Errorf("Put = %v, want no permission", err)
+	}
+	wantGone(t, s, v)
+	allow()
+	if err := s.Put(start, []releases.Sealed{v}); err != nil {
+		t.Fatal(err)
+	}
+	if text := readAll(t, dir); strings.Count(text, v.Data) != one {
+		t.Errorf("stored %q, want the value once", text)
+	}
+	wantKept(t, reopen(t, s, dir), v)
 }
 
 // The kernel then refuses a write halfway, as a full disk does.

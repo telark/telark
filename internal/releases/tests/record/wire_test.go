@@ -2,6 +2,7 @@ package record
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -94,8 +95,9 @@ func TestEncodeDropsChangesOverTheLimit(t *testing.T) {
 	if write.Truncated || write.Changes == nil {
 		t.Error("the caller's write was changed")
 	}
-	if _, err := releases.Encode(key, releases.Record{Reason: long}); !errors.Is(err, releases.ErrTooLarge) {
-		t.Errorf("a record over the limit: %v, want %v", err, releases.ErrTooLarge)
+	if _, err := releases.Encode(key, releases.Record{Reason: long}); !errors.Is(err, releases.ErrTooLarge) ||
+		!strings.HasSuffix(err.Error(), fmt.Sprintf(" bytes, limit %d", releases.MaxRecordBytes)) {
+		t.Errorf("a record over the limit: %v, want %v with the size and the limit", err, releases.ErrTooLarge)
 	}
 	if _, err := releases.Encode("", releases.Record{}); !errors.Is(err, releases.ErrUnsigned) {
 		t.Errorf("a record without a key: %v, want %v", err, releases.ErrUnsigned)

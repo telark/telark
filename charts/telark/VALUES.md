@@ -123,7 +123,7 @@ Kubernetes: `>=1.34.0-0`
 | features.releases.audit.ingest.service.type | string | `"ClusterIP"` |  |
 | features.releases.audit.ingest.tls.secretName | string | `""` |  |
 | features.releases.audit.ingest.webhookToken.existingSecret | string | `""` |  |
-| features.releases.enabled | bool | `false` |  |
+| features.releases.enabled | bool | `true` |  |
 | features.releases.hiddenNames | list | `[]` |  |
 | features.releases.hiddenPatterns | list | `[]` |  |
 | features.releases.keys.fingerprint.existingSecret | string | `""` |  |

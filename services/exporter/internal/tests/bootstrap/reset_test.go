@@ -176,7 +176,7 @@ func TestResetRunsOncePerAuthRequest(t *testing.T) {
 func TestResetNeedsItsMarkStored(t *testing.T) {
 	client := resettable(t, pinned())
 	asked := askReset(t, pinnedEmail, constants.EmptyString)
-	client.PrependReactor(verbPatch, v1alpha1.AuthRequestMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbPatch, v1alpha1.AuthRequestMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		stored, err := client.Tracker().Get(gvrOf(v1alpha1.AuthRequestMetadata), v1alpha1.AuthRequestMetadata.Namespace, asked)
 		return true, stored, err
 	})
@@ -238,7 +238,7 @@ func TestResetReportsWhatFailed(t *testing.T) {
 			failing(client, c.verb, c.resource)
 			status, _ := reset(t, asked)
 			equal(t, statusLabel, status, http.StatusInternalServerError)
-			client.ReactionChain = client.ReactionChain[one:]
+			setReactions(client, client.ReactionChain[one:])
 			stored := storedStatus(t, client)
 			equal(t, anchoredLabel, len(stored.Passkeys), two)
 			equal(t, generationLabel, stored.Generation, int64(none))

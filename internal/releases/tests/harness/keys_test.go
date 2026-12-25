@@ -28,7 +28,7 @@ const (
 	keysAgain   = "the release keys are usable again: values are stored"
 	missingKey  = "The %s key is missing: %s no longer has the key with the ID %s."
 	otherKey    = "The %s key is not the one in use until now: %s has the key with the ID %s instead of %s."
-	absentKey   = "Discovery has no %s key: %s does not exist or has no valid key in \"current\"."
+	absentKey   = "The last record of a discovery replica was made without a %s key: %s must have the key with the ID %s."
 	keepsOn     = "Until then Telark keeps recording changes, without their values."
 	telarkPlace = "the %s Secret"
 	ownPlace    = "the features.releases.keys.%s.existingSecret Secret"
@@ -39,6 +39,15 @@ const (
 type write struct {
 	version string
 	at      time.Time
+}
+
+// outage is a time without values because of one key, from the first write in it on.
+type outage struct {
+	key      string
+	began    time.Time
+	first    time.Time
+	restored time.Time
+	readable time.Time
 }
 
 // install is one release of the chart, with an object only its test writes.
@@ -52,7 +61,8 @@ type install struct {
 	// bare are the writes recorded without a value.
 	bare []write
 	// kept are the versions whose value was stored and could be opened.
-	kept []string
+	kept    []string
+	outages []*outage
 }
 
 func TestKeysComeBackWithoutARestart(t *testing.T) {
@@ -125,13 +135,14 @@ func (k *install) lists() int {
 func (k *install) telarksKeys() {
 	k.Helper()
 	other := map[string]string{valueKey: releases.NewKey(), hashKey: releases.NewKey()}
-	k.set(valueKey, content(other[valueKey]))
-	k.set(hashKey, content(other[hashKey]))
-	k.awaitValues(false)
+	replaced := k.lack(valueKey, content(other[valueKey]))
 	k.says(fmt.Sprintf(otherKey, valueKey, k.places[valueKey], k.id(valueKey, other[valueKey]), k.id(valueKey, k.env.Keys.Value)))
+	k.set(hashKey, content(other[hashKey]))
 	k.says(fmt.Sprintf(otherKey, hashKey, k.places[hashKey], k.id(hashKey, other[hashKey]), k.id(hashKey, k.env.Keys.Hash)))
+	replaced.restored = time.Now()
 	k.set(hashKey, content(k.env.Keys.Hash))
 	k.restore(valueKey)
+	replaced.readable = time.Now()
 	k.says(keysAgain)
 
 	k.lose(valueKey, nil)
@@ -151,11 +162,11 @@ func (k *install) usersKeys() {
 	k.says(keysAgain)
 
 	// A new discovery has no key to go on with.
-	k.discovery.Stop(k.T, term)
-	k.startDiscovery()
-	k.awaitValues(false)
-	k.says(fmt.Sprintf(absentKey, hashKey, k.places[hashKey]))
+	absent := k.lack(hashKey, map[string]string{})
+	k.says(fmt.Sprintf(absentKey, hashKey, k.places[hashKey], k.id(hashKey, k.env.Keys.Hash)))
+	absent.restored = time.Now()
 	k.restore(hashKey)
+	absent.readable = time.Now()
 	k.says(keysAgain)
 
 	other := releases.NewKey()
@@ -170,6 +181,26 @@ func (k *install) usersKeys() {
 	k.says(fmt.Sprintf(otherKey, valueKey, k.places[valueKey], k.id(valueKey, other), k.id(valueKey, k.env.Keys.Value)))
 	k.restore(valueKey)
 	k.says(keysAgain)
+}
+
+// restartDiscovery makes discovery use what changed at once, before the next check of the exporter.
+func (k *install) restartDiscovery(change func()) time.Time {
+	k.Helper()
+	k.discovery.Stop(k.T, term)
+	at := time.Now()
+	change()
+	k.startDiscovery()
+	return at
+}
+
+// lack starts discovery without the right key.
+func (k *install) lack(key string, left map[string]string) *outage {
+	k.Helper()
+	o := &outage{key: key, began: k.restartDiscovery(func() { k.set(key, left) })}
+	k.outages = append(k.outages, o)
+	o.first = time.Now()
+	k.awaitValues(false)
+	return o
 }
 
 func content(key string) map[string]string { return map[string]string{releases.KeyFileCurrent: key} }
@@ -357,5 +388,27 @@ func (k *install) checkPeriods() {
 		}) {
 			k.Errorf("no period without values covers the write at %s", w.at.UTC().Format(time.TimeOnly))
 		}
+	}
+	for _, o := range k.outages {
+		k.checkOutage(o, periods)
+	}
+}
+
+// checkOutage wants one period from the first write without a value until the key was back.
+func (k *install) checkOutage(o *outage, periods []*harness.Period) {
+	k.Helper()
+	found := slices.DeleteFunc(slices.Clone(periods), func(p *harness.Period) bool {
+		return p.Key != o.key || p.End.Before(o.began) || p.Start.After(o.readable)
+	})
+	if len(found) != one {
+		k.Errorf("the outage of the %s key has %d periods, want one", o.key, len(found))
+		return
+	}
+	p := found[none]
+	if p.Start.Before(o.began.Add(-skew)) || p.Start.After(o.first.Add(skew)) {
+		k.Errorf("the %s key: the period starts at %s, want %s to %s", o.key, p.Start, o.began, o.first)
+	}
+	if p.End.Before(o.restored.Add(-skew)) || p.End.After(o.readable.Add(skew)) {
+		k.Errorf("the %s key: the period ends at %s, want %s to %s", o.key, p.End, o.restored, o.readable)
 	}
 }

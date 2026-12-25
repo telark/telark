@@ -139,7 +139,7 @@ func TestIDsNameTheKeysThatOpenValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := keys.IDs()
-	if len(ids) != 2 || !slices.Contains(ids, keys.ID()) || !keys.Holds(ids[0]) || !keys.Holds(ids[1]) || ids[0] == ids[1] {
+	if len(ids) != two || !slices.Contains(ids, keys.ID()) || !keys.Holds(ids[none]) || !keys.Holds(ids[one]) || ids[none] == ids[one] {
 		t.Errorf("IDs = %q, want those of the current and the older key", ids)
 	}
 }

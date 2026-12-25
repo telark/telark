@@ -91,3 +91,101 @@ func TestAccessEventIsNoWatchGap(t *testing.T) {
 		t.Run(name, func(t *testing.T) { check(t, run(c), c) })
 	}
 }
+
+// Most events of a cluster are of what discovery does not watch. They take no room, or they would push out those a write needs.
+func TestForeignEventsTakeNoRoom(t *testing.T) {
+	const crowd = 20
+	opts := pairing.Defaults(true)
+	opts.MaxKeys = crowd
+	b := newBench(opts, configMap, listedObject())
+	for i := range crowd {
+		b.beat(base.Add(-time.Duration(i) * time.Second))
+	}
+	b.beat(base)
+	b.write(modified(v10, v11), base.Add(time.Second))
+	b.feed(ev(eventA, alice, model.VerbPatch, pol(v10, objUID)))
+	b.goOn(base.Add(time.Minute), base.Add(time.Hour))
+	matches(t, collect(b.out).verdicts[row11], want{row: row11, outcome: model.OutcomeProven, author: alice})
+	if got := b.engine.Unmatched(); got != none {
+		t.Errorf("unmatched = %d, want none of the foreign ones", got)
+	}
+}
+
+// The scope is told apart from the events: one that came before it, or after its namespace was just left out, still has a write.
+func TestEventAroundAChangeOfScope(t *testing.T) {
+	scope := func(excluded ...string) *releases.Record {
+		return &releases.Record{Kind: releases.KindScope, At: t0, Scope: &releases.Scope{Resources: []string{configMap}, Excluded: excluded}}
+	}
+	for _, before := range []bool{false, true} {
+		b := &bench{engine: pairing.New(pairing.Defaults(true), t0), resource: configMap, seqs: map[string]uint64{}}
+		request := ev(eventA, alice, model.VerbPatch, pol(v10, objUID))
+		if before {
+			b.feed(request)
+		}
+		b.record(scope(), true)
+		b.list(producer, releases.OpenStart, time.Time{}, t0, true, listedObject())
+		b.beat(base)
+		b.write(modified(v10, v11), base.Add(time.Second))
+		if !before {
+			b.record(scope(namespace), true)
+			b.feed(request)
+		}
+		b.goOn(base.Add(time.Minute), base.Add(time.Hour))
+		if got := collect(b.out).verdicts[row11]; got.Outcome != model.OutcomeProven || got.Author != alice {
+			t.Errorf("before the scope = %t: %s by %q, want proven by alice", before, got.Outcome, got.Author)
+		}
+	}
+}
+
+// The audit event of the first write of a namespace taken in again may come before the scope that says so, and wait over restarts.
+func TestEventBeforeItsNamespaceIsTakenIn(t *testing.T) {
+	start := func() *bench {
+		b := &bench{engine: pairing.New(pairing.Defaults(true), t0), resource: configMap, seqs: map[string]uint64{}}
+		b.scope(namespace)
+		b.beat(t0)
+		b.tick(t0)
+		b.feed(ev(eventA, alice, model.VerbPatch, pol(v10, objUID)))
+		return b
+	}
+	takenIn := func(t *testing.T, b *bench, restart func()) {
+		b.scope()
+		b.list(producer, releases.OpenStart, time.Time{}, t0, true, listedObject())
+		b.beat(base)
+		b.write(modified(v10, v11), base.Add(time.Second))
+		restart()
+		b.goOn(base.Add(time.Minute), base.Add(time.Hour))
+		if got := collect(b.out).verdicts[row11]; got.Outcome != model.OutcomeProven || got.Author != alice {
+			t.Errorf("%s by %q, want proven by alice", got.Outcome, got.Author)
+		}
+	}
+	takenIn(t, start(), func() {})
+	eachRestart(t, func(t *testing.T, indexed, torn bool) {
+		b := start()
+		b.again(t0, indexed, torn)
+		takenIn(t, b, func() {
+			b.again(base.Add(two*time.Second), indexed, torn)
+			b.again(base.Add(two*time.Second), indexed, torn)
+		})
+	})
+}
+
+// The scope that takes the namespace in was stored right before the exporter stopped. The next start has to know the event as well.
+func TestEventTakenInWhileLoadingIsKept(t *testing.T) {
+	b := &bench{engine: pairing.New(pairing.Defaults(true), t0), resource: configMap, seqs: map[string]uint64{}}
+	b.scope(namespace)
+	b.beat(t0)
+	b.feed(ev(eventA, alice, model.VerbPatch, pol(v10, objUID)))
+	b.disk.restarts = restarts{ticks: []int{two, four}, torn: true}
+	b.tick(t0)
+	b.scope()
+	b.list(producer, releases.OpenStart, time.Time{}, t0, true, listedObject())
+	b.write(modified(v10, v11), base.Add(time.Second))
+	for range three {
+		b.beat(base)
+		b.tick(base)
+	}
+	b.goOn(base.Add(time.Minute), base.Add(time.Hour))
+	if got := collect(b.out).verdicts[row11]; got.Outcome != model.OutcomeProven || got.Author != alice {
+		t.Errorf("%s by %q, want proven by alice", got.Outcome, got.Author)
+	}
+}

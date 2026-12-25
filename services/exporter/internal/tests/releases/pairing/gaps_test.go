@@ -20,6 +20,8 @@ const (
 	during  = 7 * time.Minute
 	always  = 30 * day
 
+	settled = 30 * time.Minute
+
 	lostRecords = 3
 )
 
@@ -44,6 +46,8 @@ type gapCase struct {
 	rows    []want
 	// whole records hold all a producer tells, in the order they arrive; heard are audit events by the time they do.
 	whole bool
+	// joins is a namespace left out until a producer says otherwise.
+	joins bool
 	heard []heard
 }
 
@@ -83,11 +87,18 @@ func lostGap(name string, start, end time.Duration) model.Gap {
 	return model.Gap{Kind: model.GapSequence, Producer: name, Start: after(start), End: after(end), Lost: lostRecords}
 }
 
-// joins reports a producer whose first list is one of the records.
-func (c gapCase) joins(name string) bool {
+// comes reports a producer whose first list is one of the records.
+func (c gapCase) comes(name string) bool {
 	return slices.ContainsFunc(c.records, func(r told) bool {
 		return r.name == name && (r.rec.Reason == releases.OpenStart || r.rec.Reason == releases.OpenNamespace)
 	})
+}
+
+func (c gapCase) leftOut() []string {
+	if c.joins {
+		return []string{namespace}
+	}
+	return nil
 }
 
 // timeline adds the progress each producer tells every minute, but while its own watch is down.
@@ -111,19 +122,28 @@ func (c gapCase) timeline(end time.Duration) []told {
 	return all
 }
 
+// stride is the time to the next tick. Once settled, every restart is over and little comes in anymore.
+func stride(step, at time.Duration) time.Duration {
+	if at < settled {
+		return step
+	}
+	return max(step, time.Minute)
+}
+
 func (c gapCase) run(step time.Duration) result { return c.runWith(step, restarts{}) }
 
 func (c gapCase) runWith(step time.Duration, at restarts) result {
-	b := &bench{engine: pairing.New(pairing.Defaults(true), t0), resource: configMap, seqs: map[string]uint64{}}
+	b := &bench{engine: pairing.New(pairing.Defaults(true), t0), resource: configMap, seqs: map[string]uint64{}, when: map[model.Gap]time.Time{}}
+	b.scope(c.leftOut()...)
 	for _, name := range []string{producer, other} {
-		if _, watches := c.until[name]; watches && !c.joins(name) {
+		if _, watches := c.until[name]; watches && !c.comes(name) {
 			b.list(name, releases.OpenStart, time.Time{}, t0, true, listedObject())
 		}
 	}
 	end := max(3*time.Hour, 3*step)
 	records, events, late := c.timeline(end), c.events, c.heard
 	b.disk.restarts = at
-	for at := time.Duration(none); at <= end; at += step {
+	for at := time.Duration(none); at <= end; at += stride(step, at) {
 		b.beat(after(at))
 		for ; len(events) > none && !events[none].Stage.After(after(at)); events = events[one:] {
 			b.feed(events[none])
@@ -143,7 +163,9 @@ func (c gapCase) runWith(step time.Duration, at restarts) result {
 		}
 	}
 	b.rest(after(end))
-	return collect(b.out)
+	got := collect(b.out)
+	got.when = b.when
+	return got
 }
 
 func TestGapTable(t *testing.T) {
@@ -151,7 +173,7 @@ func TestGapTable(t *testing.T) {
 		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Producer, b.Producer), cmp.Compare(a.UID, b.UID), cmp.Compare(b.Lost, a.Lost))
 	}
 	for _, step := range []time.Duration{time.Minute, time.Hour, day} {
-		for _, c := range slices.Concat(relistCases(), sharedWatchCases(), restartCases(), lostCases(), namespaceCases(), listedVersionCases()) {
+		for _, c := range allGapCases() {
 			t.Run(step.String()+"/"+c.name, func(t *testing.T) {
 				got := c.run(step)
 				slices.SortFunc(got.gaps, order)
@@ -283,12 +305,21 @@ func restartCases() []gapCase {
 func lostCases() []gapCase {
 	loss := told{name: producer, at: back, lost: lostRecords, rec: releases.Record{Kind: releases.KindLoss, Since: after(stopped)}}
 	again := opens(producer, releases.OpenLost, stopped, back, object(objUID, v12))
+	gone := releases.Object{Name: "gone", UID: newUID, Version: v10}
+	part := opens(producer, releases.OpenRelist, stopped, back-time.Minute, gone)
+	part.rec.Last = false
+	went := objectGap(newUID, v10, "")
+	went.Name = gone.Name
 	return []gapCase{
 		{name: "lost records/the producer says since when", until: alone(), records: []told{loss, again},
 			gaps: []model.Gap{lostGap(producer, stopped, back), streamGap(model.GapSequence, producer, stopped, back), objectGap(objUID, v10, v12)}},
 		{name: "lost records/a hole between two records", until: alone(),
 			records: []told{{name: producer, at: back - time.Second, lost: lostRecords, rec: releases.Record{Kind: releases.KindPolicy}}},
 			gaps:    []model.Gap{lostGap(producer, back-time.Minute, back-time.Second)}},
+		{name: "lost records/the rest of a list, and an object of its first part went before the next one", until: alone(),
+			records: []told{opens(producer, releases.OpenStart, none, none, gone, listedObject()), part, loss,
+				opens(producer, releases.OpenRelist, stopped, back, listedObject())},
+			gaps: []model.Gap{lostGap(producer, stopped, back), streamGap(model.GapRelist, producer, stopped, back), went}},
 	}
 }
 
@@ -342,7 +373,7 @@ func listedVersionCases() []gapCase {
 		{name: "listed version/a request that changed nothing: nobody", until: alone(), records: relisted(object(objUID, v11)),
 			events: []model.Event{ev(eventA, alice, model.VerbUpdate, client(v11), resp(objUID, v11), inside)}, gaps: changed},
 		{name: "listed version/a deletion asked for again: nobody", until: alone(), records: relisted(object(objUID, v11)),
-			events: []model.Event{ev(eventA, alice, model.VerbDelete, pol(v11, objUID), resp(objUID, v11), inside)}, gaps: changed},
+			events: []model.Event{ev(eventA, alice, model.VerbDelete, pol(v11, objUID), resp(objUID, v11), marked(), inside)}, gaps: changed},
 		{name: "listed version/a request after the list: nobody", until: alone(), records: relisted(object(objUID, v11)),
 			events: []model.Event{ev(eventA, alice, model.VerbPatch, resp(objUID, v11), at(12*perMinute))}, gaps: changed},
 		{name: "listed version/a create", until: alone(),
@@ -367,6 +398,7 @@ func TestListedVersionWhenTheEventIsLate(t *testing.T) {
 		b.move(after(stopped))
 		b.tick(after(stopped))
 		b.list(producer, releases.OpenRelist, after(stopped), after(back), true, object(objUID, v11))
+		b.progress(after(back + two*time.Minute))
 		b.tick(after(back + two*time.Minute))
 		if got := collect(b.out); len(got.told) != none || len(got.gaps) != two {
 			t.Fatalf("before the event: outcomes = %v, gaps = %v, want none and two", got.told, got.gaps)
@@ -492,6 +524,7 @@ func TestListOlderThanWhatIsKnown(t *testing.T) {
 		b.otherWrite(modified(v11, v12), after(back+time.Second))
 		b.list(producer, releases.OpenRelist, after(stopped), after(back), true, object(objUID, v11))
 		b.otherProgress(after(two * back))
+		b.progress(after(two * back))
 		b.tick(after(two * back))
 		if got := collect(b.out).gaps; !slices.Equal(got, want) {
 			t.Errorf("the listed version was delivered = %t: gaps = %+v, want %+v", seen, got, want)
@@ -512,5 +545,75 @@ func TestManyLossesStillKeepAGapOpen(t *testing.T) {
 	period := streamGap(model.GapRelist, producer, stopped, back)
 	if got := collect(b.out).gaps; !slices.Contains(got, period) {
 		t.Errorf("no gap for %+v", period)
+	}
+}
+
+// Really one replica lists, and the object is made or deleted half a second later. The clock of the other one, which saw that too, is
+// behind: its record seems to come before the list.
+func TestClocksApartOpenNoFalseGap(t *testing.T) {
+	made := releases.Write{Name: objName, UID: objUID, Version: v10, Event: releases.EventAdded}
+	for name, c := range map[string]struct {
+		change releases.Write
+		listed []releases.Object
+	}{"made": {change: made}, "deleted": {change: deleted(v10), listed: []releases.Object{listedObject()}}} {
+		for _, r := range []struct{ behind, late time.Duration }{{}, {behind: time.Second}, {behind: apart}, {behind: apart, late: stopped}} {
+			t.Run(name+"/"+r.behind.String()+"/the other one late by "+r.late.String(), func(t *testing.T) {
+				const end, changed = two * time.Hour, back + 5*step
+				behind, last := r.behind, wrote(other, changed+step, c.change)
+				last.late = r.late
+				first := wrote(producer, changed-behind, c.change)
+				first.late = behind
+				world := gapCase{whole: true, until: both(), records: slices.Concat([]told{
+					opens(producer, releases.OpenStart, none, none, c.listed...), opens(other, releases.OpenStart, none, none, c.listed...),
+					first, opens(other, releases.OpenRelist, stopped, back, c.listed...), last,
+				}, goesOn(producer, progress, end, none), goesOn(other, back+progress, end, r.late))}
+				slices.SortStableFunc(world.records, func(a, b told) int { return cmp.Compare(a.at+a.late, b.at+b.late) })
+				if got := world.run(often).gaps; len(got) != none {
+					t.Errorf(wantNone, got)
+				}
+			})
+		}
+	}
+}
+
+// Only the slow producer saw an object, and the records that say it is gone for sure are held up for longer than a state is kept.
+func TestStateWaitsForTheRecordsThatJudgeIt(t *testing.T) {
+	const slow, held, end = 4 * time.Minute, 12 * time.Minute, two * time.Hour
+	for _, until := range []time.Duration{settled, time.Hour} {
+		later := goesOn(producer, back, end, none)
+		for i := range later {
+			if r := &later[i]; r.at > held && r.at < until {
+				r.late = until - r.at
+			}
+		}
+		opened := opens(other, releases.OpenStart, none, 6*time.Minute)
+		seen := wrote(other, during, releases.Write{Name: objName, UID: objUID, Version: v10, Event: releases.EventAdded})
+		opened.late, seen.late = slow, slow
+		c := gapCase{whole: true, until: map[string]time.Duration{producer: always, other: during}, records: slices.Concat([]told{
+			opens(producer, releases.OpenStart, none, none), opens(producer, releases.OpenRelist, stopped, back, object(newUID, v20)), opened, seen,
+		}, later)}
+		slices.SortStableFunc(c.records, func(a, b told) int { return cmp.Compare(a.at+a.late, b.at+b.late) })
+		if got := c.run(often).gaps; !slices.ContainsFunc(got, func(g model.Gap) bool { return g.Kind == model.GapObject && g.UID == objUID }) {
+			t.Errorf("records held until %s: no gap tells that the object went: %+v", until, got)
+		}
+	}
+}
+
+// The other producer stopped a second after the list by its own clock, which may well be before it: nobody surely watched all of it.
+func TestAWatchThatEndsAroundTheListHidesNoGap(t *testing.T) {
+	const end = two * time.Hour
+	for _, over := range []time.Duration{time.Second, apart} {
+		c := gapCase{whole: true, until: map[string]time.Duration{producer: always, other: back}, records: slices.Concat([]told{
+			opens(producer, releases.OpenStart, none, none, listedObject()), opens(other, releases.OpenStart, none, none, listedObject()),
+			opens(producer, releases.OpenRelist, stopped, back, listedObject()),
+		}, goesOn(other, back+over, back+over+time.Second, none), goesOn(producer, back+progress, end, none))}
+		slices.SortStableFunc(c.records, func(a, b told) int { return cmp.Compare(a.at+a.late, b.at+b.late) })
+		want := []model.Gap{streamGap(model.GapRelist, producer, stopped, back)}
+		if over == apart {
+			want = nil
+		}
+		if got := c.run(often).gaps; !slices.Equal(got, want) {
+			t.Errorf("stopped %s after the list: gaps = %+v, want %+v", over, got, want)
+		}
 	}
 }

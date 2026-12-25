@@ -77,7 +77,7 @@ Only `releases` is on by default ([Optional features](../../docs/CONFIGURATION.m
 |---|---|---|
 | `features.rbac.enabled` | `false` | `false`: one built-in `admin` with a generated password ([Single admin](../../docs/CONFIGURATION.md#single-admin)). `true`: users, groups, roles and the bootstrap account, and the `Group`, `Passkey` and `AuthRequest` CRDs. `RBAC_ENABLED` |
 | `features.protectionPlans.enabled` | `false` | `true` reconciles plans, renders their Kyverno policies and installs the `ProtectionPlan` CRD and, unless `kyverno.enabled` is set, the bundled Kyverno. `PROTECTION_PLANS_ENABLED` |
-| `features.releases.enabled` | `false` | Record every change to the watched objects in a ledger on the exporter's claim. Needs one exporter replica. `RELEASES_ENABLED` ([Releases](../../docs/CONFIGURATION.md#releases)) |
+| `features.releases.enabled` | `true` | Record every change to the watched objects in a ledger on the exporter's claim. Needs one exporter replica. `RELEASES_ENABLED` ([Releases](../../docs/CONFIGURATION.md#releases)) |
 
 #### `features.rbac`
 

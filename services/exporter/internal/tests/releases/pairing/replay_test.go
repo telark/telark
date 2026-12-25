@@ -255,3 +255,30 @@ func TestImportLeavesOtherObjectsAlone(t *testing.T) {
 		t.Errorf("entries = %+v, want n1@21 proven", got)
 	}
 }
+
+// Requests for versions the watch missed may have made a write, which is a guess. What a late event proves replaces it, and
+// moves no other guess.
+func TestExactLateEventReplacesAGuess(t *testing.T) {
+	b := newBench(pairing.Defaults(true), configMap, listedObject())
+	b.beat(base)
+	b.feed(ev(eventA, alice, model.VerbPatch, pol("5", objUID)))
+	b.write(modified(v10, v11), base.Add(5*time.Minute))
+	b.write(modified(v11, v12), base.Add(6*time.Minute))
+	now := base.Add(time.Hour)
+	b.goOn(base, now)
+	for _, late := range []model.Event{
+		ev(eventB, carol, model.VerbPatch, pol("6", objUID), at(one)),
+		ev(eventC, bob, model.VerbPatch, pol(v11, objUID), at(6*perMinute)),
+		ev("audit-d", bob, model.VerbPatch, pol(v10, objUID), at(5*perMinute)),
+	} {
+		b.bring(true, now, late)
+	}
+	first, second := outcomes(b, row11), outcomes(b, row12)
+	if want := []string{model.OutcomeApproximate, model.OutcomeProven}; !slices.Equal(first, want) {
+		t.Errorf("first write: outcomes = %v, want %v", first, want)
+	}
+	if want := []string{model.OutcomeAuditGap, model.OutcomeApproximate, model.OutcomeProven}; !slices.Equal(second, want) {
+		t.Errorf("second write: outcomes = %v, want %v", second, want)
+	}
+	matches(t, collect(b.out).verdicts[row11], want{row: row11, outcome: model.OutcomeProven, author: bob})
+}

@@ -2,6 +2,7 @@ package pairing
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -121,9 +122,18 @@ func (l *Loader) apply() {
 	}
 	l.applied = true
 	e, from := l.engine, l.from
+	ahead := map[string]map[uint64]*releases.Record{}
+	for name, p := range e.producers {
+		ahead[name], p.ahead = p.ahead, map[uint64]*releases.Record{}
+	}
 	for _, at := range from.Producers {
 		p := e.producer(at.Producer)
 		p.seq, p.at = at.Seq, at.At
+		for seq, rec := range ahead[at.Producer] {
+			if seq > at.Seq {
+				p.ahead[seq] = rec
+			}
+		}
 		e.delivered = latest(e.delivered, at.At)
 		for _, pos := range at.Through {
 			e.advance(streamKey{Group: pos.Group, Resource: pos.Resource, Namespace: pos.Namespace}, at.Producer, pos.Through)
@@ -139,7 +149,7 @@ func (l *Loader) apply() {
 	e.first, e.position = earliest(e.first, from.First), latest(e.position, from.Position)
 	e.heard, e.marked, e.silent = from.Heard, from.Marked, from.Silent
 	e.overload = period{start: from.Overload.Start, end: from.Overload.End}
-	e.earlier = false
+	e.earlier, e.outside = false, from.Outside
 }
 
 // waits finds a list the last engine had not compared yet.
@@ -159,7 +169,8 @@ func (l *Loader) intake(entry *model.Entry) {
 	if rec := entry.Record; rec != nil {
 		l.catchUp(rec.At)
 		e.note(rec.At)
-		if p := e.producer(rec.Producer); !e.earlier && rec.Seq > p.seq {
+		// The last engine may itself have waited, since a restart, for what was missing before a stored record.
+		if p := e.producer(rec.Producer); rec.Seq > p.seq {
 			p.ahead[rec.Seq] = rec
 		}
 		e.watch(rec, entry.Seq)
@@ -214,13 +225,13 @@ func (l *Loader) fold(entry *model.Entry) {
 			s := e.stream(keyOf(rec))
 			s.opens = slices.DeleteFunc(s.opens, func(op *opening) bool { return op.complete })
 			clear(s.past)
-			clear(s.states)
+			s.forget()
 		case rec.Kind != releases.KindWrite:
 			e.watch(rec, entry.Seq)
 		case rec.Write != nil:
 			e.advance(keyOf(rec), rec.Producer, rec.At)
 			e.move(keyOf(rec), rec.Write, rec.At)
-			clear(e.stream(keyOf(rec)).states)
+			e.stream(keyOf(rec)).forget()
 		default:
 			// A write record without its write says nothing.
 		}
@@ -295,7 +306,7 @@ func (l *Loader) touch(key objectKey, uid, version string, at time.Time) {
 
 func (l *Loader) gap(g *model.Gap) {
 	e := l.engine
-	e.gapsSeen[gapID(g)] = struct{}{}
+	e.gapsSeen[gapID(g)] = g.End
 	l.gaps[gapID(g)] = struct{}{}
 	told := period{start: g.Start, end: g.End}
 	if g.Resource == noText {
@@ -307,10 +318,13 @@ func (l *Loader) gap(g *model.Gap) {
 	s := e.stream(streamKey{Group: g.Group, Resource: g.Resource, Namespace: g.Namespace})
 	if g.Kind != model.GapObject {
 		s.gaps = append(s.gaps, told)
+	} else if g.To == noText {
+		s.vanished[g.UID] = g.End
 	}
 	for _, op := range s.opens {
 		if op.complete && op.period.end.Equal(g.End) && (g.Producer == noText || g.Producer == op.producer) {
-			op.period.start = g.Start
+			// It was compared, so there is nothing left to wait for.
+			op.period.start, op.preceded = g.Start, false
 			if g.Kind == model.GapObject {
 				op.told[g.Name] = struct{}{}
 			}
@@ -321,15 +335,20 @@ func (l *Loader) gap(g *model.Gap) {
 // resolved compares again, without a word, the lists the last engine was done with.
 func (l *Loader) resolved(key streamKey, s *stream) {
 	e := l.engine
-	told, gaps := e.out, s.gaps
+	told, gaps, vanished := e.out, s.gaps, maps.Clone(s.vanished)
+	// Stored in the last moment, a list can be the first one that another is to be compared with.
+	late := slices.DeleteFunc(slices.Clone(s.opens), func(op *opening) bool { return !op.complete || op.seq <= l.from.Seq })
+	preceded := func(op *opening) bool {
+		return op.period.start.IsZero() && slices.ContainsFunc(late, func(o *opening) bool { return o.period.end.Before(op.period.end) })
+	}
 	s.opens = slices.DeleteFunc(s.opens, func(op *opening) bool {
-		if !op.complete || op.seq > l.from.Seq || l.waits(key, op) != nil {
+		if !op.complete || op.seq > l.from.Seq || l.waits(key, op) != nil || preceded(op) {
 			return false
 		}
 		e.resolve(key, s, op)
 		return true
 	})
-	e.out, s.gaps = told, gaps
+	e.out, s.gaps, s.vanished = told, gaps, vanished
 }
 
 // settle hands the stored verdicts to what they judge. The rest stays in loaded, for what may still come.

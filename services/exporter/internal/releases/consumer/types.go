@@ -98,7 +98,7 @@ type batch struct {
 	amended bool
 	// newest, told and heard find what comes twice within the batch, which the engine does not know yet.
 	newest map[string]uint64
-	told   map[writeKey]struct{}
+	told   map[writeKey]pairing.Telling
 	heard  map[string]struct{}
 }
 

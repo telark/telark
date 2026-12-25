@@ -272,13 +272,22 @@ func (d *decision) removal(w *write, in *event, finishes bool) (claim, bool) {
 		}
 		return c, true
 	case in.kind == kindDelete && !finishes:
-		c.level = exactUnless(in.Version != noText || !in.Gone && !d.trusts(w, in))
+		if in.Version != noText {
+			c.level = exactUnless(in.Version != w.version)
+		} else {
+			c.level = exactUnless(!in.Gone && !d.trusts(w, in))
+		}
 		return c, true
 	case !finishes || in.kind == kindCreate:
 		return c, false
 	default:
 		return d.finished(w, in, c)
 	}
+}
+
+// ended reports a delete that was answered with the object itself, not on its way out: the version is that of its deletion.
+func (in *event) ended() bool {
+	return in.kind == kindDelete && in.Version != noText && in.DeletedAt.IsZero()
 }
 
 func (d *decision) finished(w *write, in *event, c claim) (claim, bool) {
@@ -318,11 +327,21 @@ func (d *decision) unkeyedDeletes(w *write) []claim {
 }
 
 // contradicted uses the one managedFields entry a write moved: whoever moved it has its name and was served in that second.
-func contradicted(w *write, in *event) bool {
+func (d *decision) contradicted(w *write, in *event) bool {
 	if w.event != releases.EventModified || w.deleteStart || w.link.bumped != one || in.kind != kindUpdate {
 		return false
 	}
 	m := w.link.manager
-	return in.Manager != noText && in.Manager != m.Name || in.Subresource != m.Subresource ||
-		m.Time.Before(in.Received.Truncate(time.Second)) || m.Time.After(in.Stage)
+	if in.Manager != noText && in.Manager != m.Name || in.Subresource != m.Subresource {
+		return true
+	}
+	if m.Time.IsZero() {
+		// The API server writes no time for a manager's first scale: only a request made after the write was seen is surely another.
+		return !in.replaced(w.link.previous) && in.Received.After(w.at.Add(d.engine.opts.Skew))
+	}
+	return m.Time.Before(in.Received.Truncate(time.Second)) || m.Time.After(in.Stage)
+}
+
+func (in *event) replaced(version string) bool {
+	return in.Policy != nil && !in.flagged && in.Policy.Old == version
 }

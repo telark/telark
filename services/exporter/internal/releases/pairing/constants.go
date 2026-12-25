@@ -24,11 +24,14 @@ const (
 	maxNamed   = 10
 	maxOptions = 256
 	maxBroken  = 64
+	maxOutside = 10_000
 
 	indexFormat = 1
 
 	hour        = time.Hour
 	retainHours = 4
+	// A producer that told nothing for this long is gone, and so is what it may still have on its way.
+	forgetAfter = 24 * time.Hour
 )
 
 // The default timings: Wait covers the API server's webhook retries, Lag a slow watch, Skew the clocks of two nodes.

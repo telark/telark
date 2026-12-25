@@ -117,7 +117,7 @@ func (d *decision) settleExact() {
 		}
 		found := d.claimsOn(w)
 		for _, c := range found {
-			if c.level == levelExact && !contradicted(w, c.event) {
+			if c.level == levelExact && !d.contradicted(w, c.event) {
 				d.taken[c.event], c.event.taken = w, w
 			}
 		}
@@ -144,7 +144,7 @@ func (d *decision) settleLoose() {
 
 func (d *decision) open(w *write, c claim) bool {
 	owner, taken := d.taken[c.event]
-	return !contradicted(w, c.event) && (!taken || owner == w)
+	return !d.contradicted(w, c.event) && (!taken || owner == w)
 }
 
 func (d *decision) best(w *write) level {
@@ -301,7 +301,7 @@ func (d *decision) anonymous(w *write) bool {
 		return false
 	}
 	refuted := slices.ContainsFunc(d.claims[w], func(c claim) bool {
-		return c.level == levelExact && contradicted(w, c.event)
+		return c.level == levelExact && d.contradicted(w, c.event)
 	})
 	return refuted || w.link.bumped != one && !w.link.versionOnly
 }
@@ -355,7 +355,7 @@ func evidence(v *model.Verdict, claims []claim, in *event) {
 // possible lists who may have made the write; users of requests long past it are left out unless nobody else remains.
 func (d *decision) possible(w *write) []string {
 	return claimants(slices.DeleteFunc(slices.Clone(d.claims[w]), func(c claim) bool {
-		if contradicted(w, c.event) || !d.open(w, c) && !c.event.picked {
+		if d.contradicted(w, c.event) || !d.open(w, c) && !c.event.picked {
 			return true
 		}
 		return c.event != d.picks[w] && c.event.Stage.Before(w.at.Add(-d.engine.opts.Lag))

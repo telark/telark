@@ -2,11 +2,14 @@ package recorder
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
 	"time"
 
+	"github.com/telark/telark/internal/api/logger"
 	kinformers "github.com/telark/telark/internal/kcore/informers"
 	"github.com/telark/telark/internal/releases"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -292,6 +295,13 @@ func (r *Recorder) seal(at kinformers.Stream, rec releases.Record, keys *release
 	}
 	releases.Sealing{Keys: keys, Off: r.opts.ValuesOff}.Seal(&rec, texts)
 	entry, err := releases.Encode(r.opts.SigningKey, rec)
+	if errors.Is(err, releases.ErrTooLarge) {
+		logger.NewCustomLogger(logPrefix).Error(fmt.Sprintf(logRefused, rec.Kind, rec.Resource, rec.Namespace, err))
+		// A lost write comes back as a new start of its stream. Any other record would come back as it is, without end.
+		if rec.Kind != releases.KindWrite {
+			return
+		}
+	}
 	if err != nil || r.bytes+len(entry) > releases.MaxQueueBytes {
 		r.drop(at, &rec)
 		return
@@ -362,10 +372,19 @@ func (r *Recorder) Flush(ctx context.Context, to Sender) {
 	}
 }
 
+// head is limited in bytes too: a batch too large for the client's timeout would be repeated forever.
 func (r *Recorder) head() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return slices.Clone(r.queue[:min(len(r.queue), sendBatch)])
+	count, size := none, none
+	for _, entry := range r.queue[:min(len(r.queue), sendBatch)] {
+		size += len(entry)
+		if count > none && size > sendBytes {
+			break
+		}
+		count++
+	}
+	return slices.Clone(r.queue[:count])
 }
 
 // Once there is room again, the loss is told and each stream it hit starts over from what is known now, one after the

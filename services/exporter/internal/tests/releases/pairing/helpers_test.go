@@ -3,6 +3,7 @@ package pairing_test
 import (
 	"maps"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,9 @@ import (
 )
 
 const (
+	// smallHeap is the garbage collector's target for the package, in percent.
+	smallHeap = 25
+
 	alice     = "alice"
 	bob       = "bob"
 	carol     = "carol"
@@ -97,6 +101,8 @@ type result struct {
 	verdicts map[string]model.Verdict
 	gaps     []model.Gap
 	counts   int
+	// when is the time each gap was told.
+	when map[model.Gap]time.Time
 	// told is every outcome in the order it was written, also those amended later.
 	told []string
 }
@@ -117,17 +123,31 @@ type bench struct {
 	resource string
 	seqs     map[string]uint64
 	out      []model.Entry
+	when     map[model.Gap]time.Time
 	disk     disk
 	// watching are the producers that go on after the scenario, the first one if there are none.
 	watching []string
 }
 
+// TestMain keeps the heap small. The race detector clears what it knows of all of it again and again, which takes most of the
+// time of a run with -race and coverage once the heap has grown.
+func TestMain(m *testing.M) {
+	debug.SetGCPercent(smallHeap)
+	m.Run()
+}
+
 func newBench(opts pairing.Options, resource string, objects ...releases.Object) *bench {
 	b := &bench{engine: pairing.New(opts, t0), resource: resource, seqs: map[string]uint64{}}
-	b.record(&releases.Record{Kind: releases.KindScope, At: t0, Scope: &releases.Scope{Resources: []string{resource}}}, true)
+	b.scope()
 	b.record(&releases.Record{Kind: releases.KindOpen, At: t0, Reason: releases.OpenStart, Last: true, Objects: objects}, true)
 	b.tick(t0)
 	return b
+}
+
+// scope says what is watched: the resource, but not where the heartbeats come from.
+func (b *bench) scope(excluded ...string) {
+	scope := &releases.Scope{Resources: []string{b.resource}, Excluded: append([]string{elsewhere}, excluded...)}
+	b.record(&releases.Record{Kind: releases.KindScope, At: t0, Scope: scope}, true)
 }
 
 func (b *bench) record(r *releases.Record, ledger bool) { b.recordOf(producer, r, ledger) }
@@ -169,6 +189,11 @@ func (b *bench) move(at time.Time) {
 
 func (b *bench) tick(now time.Time) {
 	out := b.engine.Tick(now)
+	for _, entry := range out {
+		if entry.Gap != nil && b.when != nil {
+			b.when[*entry.Gap] = now
+		}
+	}
 	b.out = append(b.out, out...)
 	b.disk.save(b.engine, out)
 	b.restart(now)
@@ -308,12 +333,19 @@ func ev(id, user, verb string, opts ...option) model.Event {
 
 func code(c int) option            { return func(in *model.Event) { in.Code = c } }
 func nameless() option             { return func(in *model.Event) { in.Name = "" } }
-func client(version string) option { return func(in *model.Event) { in.ObjectVersion = version } }
 func via(user string) option       { return func(in *model.Event) { in.Via = user } }
 func sub(s string) option          { return func(in *model.Event) { in.Subresource = s } }
 func same() option                 { return func(in *model.Event) { in.Policy.Same = true } }
 func gone1() option                { return func(in *model.Event) { in.Gone = true } }
 func fieldManager(m string) option { return func(in *model.Event) { in.Manager = m } }
+
+// marked is an answer that shows the object on its way out: a finalizer still holds it, or the request removed the last one.
+func marked() option { return func(in *model.Event) { in.DeletedAt = base } }
+
+// client is a PUT of an object as it was read: the audit log takes both its UID and its version from the body.
+func client(version string) option {
+	return func(in *model.Event) { in.ObjectUID, in.ObjectVersion = objUID, version }
+}
 
 func at(steps int) option {
 	return func(in *model.Event) {
@@ -341,6 +373,11 @@ func items(version string) option {
 
 func bumped(subresource string) releases.Manager {
 	return releases.Manager{Name: manager, Operation: "Update", Subresource: subresource, Time: base, Bumped: true}
+}
+
+// rescaled is what the first scale by a manager leaves: the API server writes that entry without a time.
+func rescaled() releases.Manager {
+	return releases.Manager{Name: manager, Operation: "Update", Subresource: model.SubScale, Bumped: true}
 }
 
 func modified(previous, version string, managers ...releases.Manager) releases.Write {

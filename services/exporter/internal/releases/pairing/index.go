@@ -13,6 +13,12 @@ func (x *Index) Usable() bool { return x.Format == indexFormat }
 // Index is what the entries loaded so far say, up to seq and its hash. Each has to be older than any an engine still needs.
 func (l *Loader) Index(seq uint64, hash string) *Index {
 	e := l.engine
+	for _, s := range e.streams {
+		for _, f := range s.feeds {
+			e.delivered = latest(e.delivered, f.through)
+		}
+	}
+	e.forget()
 	x := &Index{Format: indexFormat, Seq: seq, Hash: hash, Starts: l.starts, Broken: map[string][]Span{}, Sessions: e.sessions}
 	if len(e.scope) > none {
 		x.Scope = &releases.Scope{Resources: slices.Sorted(maps.Keys(e.scope)), Excluded: slices.Sorted(maps.Keys(e.excluded))}

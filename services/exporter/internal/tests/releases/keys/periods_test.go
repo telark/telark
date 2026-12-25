@@ -29,9 +29,10 @@ func inBubble(t *testing.T, test func(w *world)) {
 	})
 }
 
-// later checks again after a minute.
+// later checks again after a minute, twice as in every minute.
 func (w *world) later() error {
 	time.Sleep(time.Minute)
+	_ = w.keeper.Check(w.t.Context())
 	return w.keeper.Check(w.t.Context())
 }
 
@@ -222,6 +223,25 @@ func TestAPeriodIsOfferedUntilItIsTaken(t *testing.T) {
 	})
 }
 
+func TestPeriodsOfOneInstantAreTakenOneByOne(t *testing.T) {
+	inBubble(t, func(w *world) {
+		key := w.current(valueName)
+		for range two {
+			w.set(valueName, noText, noText)
+			_ = w.keeper.Check(w.t.Context())
+			w.set(valueName, key, noText)
+			w.must(w.keeper.Check(w.t.Context()))
+		}
+		found := w.pending("value missing 0s-0s", "value missing 0s-0s")
+		w.take(found[:one])
+		w.pending("value missing 0s-0s")
+		w.take(found)
+		// The first one is forgotten by now.
+		w.take(found[:one])
+		w.pending()
+	})
+}
+
 func TestAPeriodThatEndsBeforeItsStartIsTaken(t *testing.T) {
 	inBubble(t, func(w *world) {
 		key := w.current(hashName)
@@ -261,7 +281,7 @@ func TestAnotherKeyInDiscoveryIsRememberedOverARestart(t *testing.T) {
 				w.started()
 				w.must(w.allowed(right))
 				w.started()
-				w.refused(w.allowed(wrong), tc.want, "Problem since at least 2000-01-01 00:03:00 UTC.")
+				w.refused(w.allowed(wrong), tc.want, "Problem since 2000-01-01 00:03:00 UTC.")
 			})
 		})
 	}

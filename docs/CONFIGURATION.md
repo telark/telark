@@ -4,7 +4,7 @@ Pass settings with `-f values.yaml` (or `--set`) on install and every [upgrade](
 
 ## Optional features
 
-The features share one `features` block. All are off by default:
+The features share one `features` block. Only `releases` is on by default:
 
 ```yaml
 features:
@@ -14,7 +14,7 @@ features:
   protectionPlans:
     enabled: true            # default false
   releases:
-    enabled: true            # default false
+    enabled: true            # default true
 ```
 
 - **`features.rbac`:** off, one built-in account, `admin`, signs in with a password ([Single admin](#single-admin)). On, users, groups and roles, started by the [bootstrap account](#bootstrap-account) of `adminEmail`, which the render requires. `telark install --bootstrap-admin <email>` sets both keys.
@@ -341,7 +341,7 @@ Two Secrets, each with a key in `current`: the base64 text of 32 random bytes. T
 - **On a new install** the first changes can be marked `no-key`, until both keys exist and reach discovery (a minute or two).
 - **Your own Secrets** go in `features.releases.keys.value.existingSecret` and `features.releases.keys.fingerprint.existingSecret`. Telark never writes to them. Make each key with `openssl rand -base64 32`, and use neither for anything else.
 
-**Rotate the value key** by moving `current` to `previous` and setting a new `current` (with your own Secret, change it at its source instead). No restart is needed: Telark picks the change up within about 2 minutes.
+**Rotate the value key** by moving `current` to `previous` and setting a new `current` (with your own Secret, change it at its source instead). No restart is needed: Telark picks the change up within about 3 minutes.
 
 ```sh
 key() { kubectl get secret telark-release-value-key -n telark -o jsonpath="{.data.$1}" | base64 -d; }

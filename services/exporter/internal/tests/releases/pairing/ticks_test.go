@@ -68,9 +68,13 @@ func TestCaseTableWhenTheWatchIsLate(t *testing.T) {
 }
 
 func TestCaseTableAtRandomTicks(t *testing.T) {
-	for seed := range uint64(seeds) {
+	next := uint64(none)
+	for range seeds {
 		for _, c := range allCases() {
+			next++
+			seed := next
 			t.Run(c.name, func(t *testing.T) {
+				t.Parallel()
 				random := func(n int) int {
 					seed = seed*lcgFactor + one
 					return int(seed>>lcgShift) % n
@@ -294,6 +298,8 @@ func watchGapCases() []scenario {
 			want:   lost(rowA, alice)},
 		{name: "watch gap/policy on: a delete the watch never showed", listed: true,
 			events: []model.Event{ev(eventA, alice, model.VerbDelete, pol(v10, objUID))}, want: lost(rowGone, alice)},
+		{name: "watch gap/RR policy off: a delete the watch never showed, answered with the object", listed: true,
+			events: []model.Event{ev(eventA, alice, model.VerbDelete, resp(objUID, v12))}, want: lost(rowGone, alice)},
 		{name: "watch gap/RR policy off: a deletecollection item the watch never showed", listed: true,
 			events: []model.Event{ev(eventA, alice, model.VerbCollection, nameless(), items(v10))},
 			want:   lost(rowGone, "", alice)},

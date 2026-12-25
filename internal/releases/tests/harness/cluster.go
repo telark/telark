@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -35,11 +36,13 @@ import (
 const (
 	Namespace = "telark"
 
-	envAssets  = "KUBEBUILDER_ASSETS"
-	envCI      = "CI"
-	serverName = "kubernetes.default.svc"
-	// WriterName is the user of Env.Writer.
+	envAssets = "KUBEBUILDER_ASSETS"
+	// envRequired is set by the CI job that runs this package: there a missing API server is a failure.
+	envRequired = "TELARK_HARNESS_REQUIRED"
+	serverName  = "kubernetes.default.svc"
+	// WriterName is the user of Env.Writer, AdminName the one of Env.Kube and Env.Dynamic.
 	WriterName = "writer"
+	AdminName  = "harness"
 	loopback   = "127.0.0.1"
 	private    = 0o600
 	directory  = 0o700
@@ -68,32 +71,36 @@ var (
 	lastPort atomic.Int64
 	// Two API servers at once are enough for a laptop. The audited one takes longest, so it never waits for the others.
 	plainServer, auditedServer = make(chan struct{}, one), make(chan struct{}, one)
+	// Two builds at once would each compile the same packages while Go's build cache is empty.
+	building sync.Mutex
 )
 
-// Start skips the test without the API server's binaries, except in CI. With them, everything else must work.
+// Start skips the test without the API server's binaries, unless envRequired is set. With them, everything else must work.
 func Start(t testing.TB) *Env {
 	t.Helper()
-	return launch(t, false)
+	return launch(t, false, plainServer)
 }
 
 // StartAudited also sends the API server's audit events to the exporter, set up with what the telark command prints.
 func StartAudited(t testing.TB) *Env {
 	t.Helper()
-	return launch(t, true)
+	return launch(t, true, auditedServer)
 }
 
-func launch(t testing.TB, audited bool) *Env {
+// StartAuditedInTurn is for a short test: it takes turns with the plain servers, not with the long audited one.
+func StartAuditedInTurn(t testing.TB) *Env {
+	t.Helper()
+	return launch(t, true, plainServer)
+}
+
+func launch(t testing.TB, audited bool, slot chan struct{}) *Env {
 	t.Helper()
 	assets := os.Getenv(envAssets)
-	if assets == "" && os.Getenv(envCI) != "" {
-		t.Fatalf("%s is not set: in CI this test must run, see docs/testing/README.md", envAssets)
+	if assets == "" && os.Getenv(envRequired) != "" {
+		t.Fatalf("%s is not set: with %s set this test must run, see docs/testing/README.md", envAssets, envRequired)
 	}
 	if assets == "" {
 		t.Skipf("%s is not set: this test needs a real API server (setup-envtest) and Docker, see docs/testing/README.md", envAssets)
-	}
-	slot := plainServer
-	if audited {
-		slot = auditedServer
 	}
 	slot <- struct{}{}
 	t.Cleanup(func() { <-slot })
@@ -129,8 +136,7 @@ func (e *Env) startAPIServer(assets string) {
 	accountKey := e.write("apiserver/accounts.key", signingKey(e.t))
 	policy := e.write("apiserver/policy.json", []byte(auditPolicy))
 	e.audit = filepath.Join(certs, "audit.log")
-	users := admin + ",harness,harness,system:masters\n" + writer + "," + WriterName + "," + WriterName + ",system:masters\n"
-	tokens := e.write("apiserver/tokens.csv", []byte(users))
+	tokens := e.write("apiserver/tokens.csv", []byte(login(admin, AdminName)+login(writer, WriterName)))
 	args := []string{
 		"--etcd-servers=" + etcd, "--cert-dir=" + certs, "--bind-address=" + e.address, "--advertise-address=" + e.address,
 		"--secure-port=" + e.port, "--token-auth-file=" + tokens, "--authorization-mode=Node,RBAC", "--anonymous-auth=false",
@@ -162,6 +168,7 @@ func (e *Env) startAPIServer(assets string) {
 	other := rest.CopyConfig(e.config)
 	other.BearerToken, e.writerToken = writer, writer
 	e.Writer = must(kubernetes.NewForConfig(other))(e.t)
+	e.Users = map[string]dynamic.Interface{AdminName: e.Dynamic, WriterName: must(dynamic.NewForConfig(other))(e.t)}
 	e.ready(api.stopped)
 	start := e.server
 	e.server = func(more ...string) {
@@ -172,6 +179,8 @@ func (e *Env) startAPIServer(assets string) {
 		e.t.Fatalf("%s holds Kubernetes %s, want v%s", envAssets, got, APIServerVersion)
 	}
 }
+
+func login(token, name string) string { return token + "," + name + "," + name + ",system:masters\n" }
 
 func (e *Env) ready(stopped <-chan struct{}) {
 	e.t.Helper()

@@ -23,16 +23,13 @@ const (
 	watchGap      = "watch-gap"
 	proven        = "proven"
 	whileAway     = "while-not-watched"
-
-	// The exporter gives the API server 5 minutes to deliver before it judges a write.
-	verdictLimit = 8 * time.Minute
-	heartbeat    = 100 * time.Millisecond
+	heartbeat     = time.Second
 )
 
 // writeInsideAGap also opens a session, and returns the UID of the object that is still there after the gap.
 func (s *suite) writeInsideAGap() string {
 	s.Helper()
-	s.startAll(audited)
+	s.lists(audited)
 	kept := s.deploy(web)
 	s.awaitShown(string(kept.UID))
 	s.env.Exec(s.T, audited, box, commandMarker)
@@ -53,18 +50,15 @@ func (s *suite) writeInsideAGap() string {
 	return string(kept.UID)
 }
 
-// gapNamesItsWriter waits for the verdicts: the exporter knows the user only from the audit events.
+func gapWrites() []string {
+	return []string{"create web", "update web", "create brief", "delete brief"}
+}
+
+// gapNamesItsWriter reads the verdicts: the exporter knows the user only from the audit events.
 func (s *suite) gapNamesItsWriter(uid string) {
 	s.Helper()
-	stop := s.beat()
-	defer stop()
-	want := []string{"create web", "update web", "create brief", "delete brief"}
-	var verdicts map[string]*harness.Verdict
-	harness.WaitUpTo(s.T, verdictLimit, "a verdict on each write", func() bool {
-		verdicts = verdictsOf(s.exporter.Entries(s.T))
-		return !slices.ContainsFunc(want, func(what string) bool { return verdicts[what] == nil })
-	})
-	for i, what := range want {
+	verdicts := s.verdicts()
+	for i, what := range gapWrites() {
 		v := verdicts[what]
 		s.Logf("%s: %+v", what, *v)
 		outcome := watchGap
@@ -135,12 +129,13 @@ func (s *suite) beat() (stop func()) {
 	}
 }
 
-// verdictsOf are the last verdicts on the writer's requests, by verb and object.
-func verdictsOf(entries []harness.Entry) map[string]*harness.Verdict {
+// verdicts are the last ones on the writer's requests in the audited namespace, by verb and object.
+func (s *suite) verdicts() map[string]*harness.Verdict {
+	s.Helper()
 	names, out := map[string]string{}, map[string]*harness.Verdict{}
-	for _, e := range entries {
+	for _, e := range s.exporter.Entries(s.T) {
 		switch {
-		case e.Type == "audit" && e.Event.User == harness.WriterName && e.Event.Resource == workloads:
+		case e.Type == "audit" && e.Event.User == harness.WriterName && e.Event.Resource == workloads && e.Event.Namespace == audited:
 			names[e.Event.ID] = e.Event.Verb + " " + e.Event.Name
 		case e.Verdict != nil && names[e.Verdict.Audit] != "":
 			out[names[e.Verdict.Audit]] = e.Verdict
@@ -173,7 +168,7 @@ func (s *suite) checkObjectGaps(uid string) {
 	var told []string
 	for _, e := range s.exporter.History(s.T, audited).Entries {
 		switch {
-		case e.Gap == nil || e.Gap.Kind == "restart":
+		case e.Gap == nil || e.Gap.Kind == "restart" || e.Gap.Kind == "exporter-down":
 		case e.Gap.Kind == objectGap && e.Gap.UID == uid:
 			told = append(told, e.Gap.UID)
 		default:

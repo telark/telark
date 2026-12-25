@@ -68,19 +68,6 @@ jobs:
         if: ${{ needs.changes.outputs.backend == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # For the release test harness, which fails here without them instead of skipping.
-      - name: Set up Helm
-        if: ${{ needs.changes.outputs.backend == 'true' && matrix.service == 'internal' && matrix.task == 'test' }}
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-
-      - name: Fetch chart dependencies
-        if: ${{ needs.changes.outputs.backend == 'true' && matrix.service == 'internal' && matrix.task == 'test' }}
-        run: make deps
-
-      - name: Install the API server binaries
-        if: ${{ needs.changes.outputs.backend == 'true' && matrix.service == 'internal' && matrix.task == 'test' }}
-        run: bash .github/scripts/ci/envtest.sh
-
       - name: Go CI
         if: ${{ needs.changes.outputs.backend == 'true' }}
         uses: ./.github/actions/go-ci
@@ -100,6 +87,42 @@ jobs:
           flags: ${{ matrix.service }}
           slug: telark/telark
           fail_ci_if_error: false
+
+  # A job of its own: the harness waits out the exporter's 5 minutes, past go test's default timeout.
+  release-harness:
+    name: Go · release harness
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        if: ${{ needs.changes.outputs.backend == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        if: ${{ needs.changes.outputs.backend == 'true' }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Helm
+        if: ${{ needs.changes.outputs.backend == 'true' }}
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+      - name: Fetch chart dependencies
+        if: ${{ needs.changes.outputs.backend == 'true' }}
+        run: make deps
+
+      - name: Install the API server binaries
+        if: ${{ needs.changes.outputs.backend == 'true' }}
+        run: bash .github/scripts/ci/envtest.sh
+
+      # -v: a failed run's log names the seed that replays it.
+      - name: Release test harness
+        if: ${{ needs.changes.outputs.backend == 'true' }}
+        env:
+          TELARK_HARNESS_REQUIRED: "1"
+        run: go test -count=1 -timeout 20m -v ./internal/releases/tests/harness/
 
   # Builds every release target, so a broken one shows up before the tag.
   cli-release-build:

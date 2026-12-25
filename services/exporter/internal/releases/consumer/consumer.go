@@ -193,7 +193,7 @@ func (c *Consumer) stall(err error) error {
 }
 
 func (c *Consumer) collect(ctx context.Context, now time.Time) *batch {
-	b := &batch{now: now, newest: map[string]uint64{}, told: map[writeKey]struct{}{}, heard: map[string]struct{}{}}
+	b := &batch{now: now, newest: map[string]uint64{}, told: map[writeKey]pairing.Telling{}, heard: map[string]struct{}{}}
 	c.more = false
 	if !now.Before(c.retryAt) {
 		if err := c.read(ctx, b); err != nil {

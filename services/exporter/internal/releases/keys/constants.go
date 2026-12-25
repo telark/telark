@@ -21,6 +21,12 @@ const (
 	fillTries     = 5
 	// strangeFor is how long a value key can be unknown before it is a problem: a rotation reaches some mounts later.
 	strangeFor = 5 * time.Minute
+	// askTimeout is how long a record can wait for a check it asked for.
+	askTimeout = 2 * time.Second
+	maxUnknown = 8
+	// silentFor is twice the longest silence of a quiet discovery: a bookmark each minute, told within 30 seconds.
+	silentFor    = 3 * time.Minute
+	maxProducers = 16
 
 	// What a Problem is about.
 	KeyValue       = "value"
@@ -43,11 +49,13 @@ const (
 		"if it had a key before. If it never had one, run helm upgrade for a Secret of Telark, or put a key in your own. " + fixReload
 	textDifferent = "The %s key is not the one in use until now: %s has the key with the ID %s instead of %s. " + fixRestore
 	textUnusable  = "The %s key cannot be used: in %s, %s. "
-	textStale     = "Discovery uses another %s key (ID %s) than %s has (ID %s). " + fixReload
-	textAbsent    = "Discovery has no %s key: %s does not exist or has no valid key in \"current\". "
+	textStale     = textRecord + "with another %s key (ID %s) than %s has (ID %s)."
+	textAbsent    = textRecord + "without a %s key: %s must have a valid key in \"current\". "
 	// The exporter cannot read this Secret, so it only tells which key belongs there.
-	textAbsentKnown = "Discovery has no %s key: %s must have the key with the ID %s. "
-	textBehind      = "Discovery has no %s key, but %s has the right one (ID %s). The log of discovery says why. " + fixReload
+	textAbsentKnown = textRecord + "without a %s key: %s must have the key with the ID %s. "
+	textBehind      = textRecord + "without a %s key, but %s has the right one (ID %s). If this stays, the log of discovery says why."
+	textRecord      = "The last record of a discovery replica was made "
+	textLast        = " That record is from %s, and this changes with its next one."
 	textDamaged     = "The file %s on the exporter volume, which names the release keys in use, is damaged or cannot be read: %s. " +
 		"Stop the exporter, restore its volume from the backup, then start it again. No other service has to restart."
 	textUnread  = "The %s key could not be checked: %s could not be read: %s. Telark tries again by itself."
@@ -56,7 +64,7 @@ const (
 
 	fixRestore = "Restore this Secret from your backup. " + fixReload
 	fixValid   = "Put a valid key there, or restore this Secret from your backup. " + fixReload
-	fixReload  = "Once the right key is in the Secret, restart discovery. No restart of the exporter is needed."
+	fixReload  = "Discovery and the exporter read the Secret again by themselves within about 3 minutes, no restart is needed."
 	fixRotate  = " If you are rotating the key, put the old one in \"previous\"."
 
 	textSince   = " Problem since %s."
@@ -78,6 +86,7 @@ const (
 
 var (
 	errNotSaved = errors.New("its ID cannot be saved on the exporter volume")
+	errWrongKey = errors.New("the record was made with another release key, or without one")
 	// released matches the versions that have a tag.
 	released = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 )

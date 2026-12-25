@@ -266,7 +266,7 @@ func TestUnreadableStatusProvesNoSession(t *testing.T) {
 func TestProofReadFailureOpensNoSession(t *testing.T) {
 	client, add := anchoredAccount(t, asStored)
 	reads := none
-	client.PrependReactor(verbGet, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbGet, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		reads++
 		return reads > one, nil, errDown
 	})
@@ -435,7 +435,7 @@ func TestOtherSessionTimesAreUnbounded(t *testing.T) {
 // Counts the reads of the TelarkConfig the fake API server answers.
 func countReads(client *dynamicfake.FakeDynamicClient) *int {
 	reads := new(int)
-	client.PrependReactor(verbGet, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbGet, v1alpha1.TelarkConfigMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		*reads++
 		return false, nil, nil
 	})

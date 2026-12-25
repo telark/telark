@@ -25,34 +25,34 @@ type Config struct {
 type Keeper struct {
 	cfg Config
 	// checking lets one Check run at a time.
-	checking sync.Mutex
+	checking chan struct{}
 	// resumed and loaded say that the periods and the IDs were read from the volume.
 	resumed bool
 	loaded  bool
 
 	mu    sync.Mutex
 	known ids
-	// held are the value keys the exporter has, and refused is one it found in their place.
-	held    []string
-	refused string
-	// value and hash stop every value. record and seal are what records tell of the hashing and the value key of discovery.
-	value  Problem
-	hash   Problem
-	record Problem
-	seal   Problem
-	// matched and sealed are the first record made with the right key since the last one that was not.
-	matched time.Time
-	sealed  time.Time
-	// valueSeen, hashSeen and recordSeen say what this process saw work: only then the start of a problem is known.
-	valueSeen  bool
-	hashSeen   bool
-	recordSeen bool
-	periods    []Period
+	// held are the value keys the exporter has.
+	held []string
+	// asked is when a record last asked for a check.
+	asked time.Time
+	// value and hash stop every value. What records tell of the keys of discovery is in facts.
+	value Problem
+	hash  Problem
+	// valueSeen and hashSeen say what this process saw work: only then the start of a problem is known.
+	valueSeen bool
+	hashSeen  bool
+	periods   []Period
+	// rights are the times of the last record made with the right key, by the name of the key.
+	rights map[string]time.Time
+	// facts are what each producer told of its keys, and heard is the time of its last record.
+	facts map[string]map[string]Fact
+	heard map[string]time.Time
 	// unsaved says that the volume does not have the periods as they are.
 	unsaved bool
 	warned  bool
-	// told is the last text logged, so that each is logged once.
-	told string
+	// logged is the last text, so that each is logged once.
+	logged string
 }
 
 // Problem is why values are not stored. Without a State there is none.
@@ -64,10 +64,13 @@ type Problem struct {
 	Secret  string
 	KnownID string
 	FoundID string
-	// Since is when values were no longer stored because of this key, and at the latest that if it is not Exact.
+	// Since is when values were no longer stored because of this key, and at the latest that if it is not Exact. It is zero
+	// if only records without values told of the problem.
 	Since time.Time
 	Exact bool
 	text  string
+	// last is the record that told of the problem, if one did.
+	last time.Time
 }
 
 // Period is a time without values because of one key. The ledger can get it twice, at its start and with its End, under one ID.
@@ -84,6 +87,35 @@ type Period struct {
 	Told bool `json:"told,omitempty"`
 	// Unsure is a period since a value sealed with a key the exporter does not know yet. It is offered once that is a problem.
 	Unsure bool `json:"unsure,omitempty"`
+	// Done says that the ledger has the end. The last one of a key is kept, for records that come late or again.
+	Done bool `json:"done,omitempty"`
+	// Broken is a Secret without the right key, and Back is when it had it again.
+	Broken bool      `json:"broken,omitempty"`
+	Back   time.Time `json:"back,omitzero"`
+	// Wrong is the last record made with another key or without one. Right is the first with the right key since.
+	Wrong   time.Time  `json:"wrong,omitzero"`
+	Right   time.Time  `json:"right,omitzero"`
+	Unknown []Sighting `json:"unknown,omitempty"`
+}
+
+type file struct {
+	Periods []Period                   `json:"periods"`
+	Rights  map[string]time.Time       `json:"rights,omitempty"`
+	Facts   map[string]map[string]Fact `json:"facts,omitempty"`
+}
+
+// Fact is a key a producer had, and its last record with it.
+type Fact struct {
+	ID string    `json:"id,omitempty"`
+	At time.Time `json:"at"`
+	// Doubt is since when a value key can be a rotation the exporter is behind with. It is zero once that key is wrong.
+	Doubt time.Time `json:"doubt,omitzero"`
+}
+
+// Sighting is a value key the exporter does not have, and the first record with it.
+type Sighting struct {
+	ID string    `json:"id,omitempty"`
+	At time.Time `json:"at"`
 }
 
 type ids struct {

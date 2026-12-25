@@ -30,7 +30,7 @@ func Encode(key string, rec Record) (string, error) {
 		return emptyString, fmt.Errorf("encode release record: %w", err)
 	}
 	if len(raw) > MaxRecordBytes {
-		return emptyString, ErrTooLarge
+		return emptyString, fmt.Errorf("%w: %d bytes, limit %d", ErrTooLarge, len(raw), MaxRecordBytes)
 	}
 	entry, ok := authz.SignRedisEntry(key, Stream, string(raw))
 	if !ok {

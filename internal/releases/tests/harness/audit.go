@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/telark/telark/internal/releases/ingest"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	auditv1 "k8s.io/apiserver/pkg/apis/audit/v1"
@@ -136,6 +137,30 @@ func (e *Env) CreatePod(namespace, name string) {
 	must(core.Pods(namespace).Create(ctx, &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: corev1.PodSpec{
 		NodeName: node, Containers: []corev1.Container{{Name: name, Image: name}},
 	}}, metav1.CreateOptions{}))(e.t)
+}
+
+// PostAudit sends a body to the exporter's listener as the API server would, with its token.
+func (e *Env) PostAudit(t testing.TB, body string) (status int, answer []byte) {
+	t.Helper()
+	var token string
+	for _, v := range e.pods[exporterService].Volumes {
+		if v.Name == ingest.WebhookVolume {
+			token = e.files[v.Secret.SecretName][ingest.TokenKey]
+		}
+	}
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(must(e.Kube.CoreV1().Secrets(Namespace).Get(t.Context(), certificateSecret, metav1.GetOptions{}))(t).Data["ca.crt"])
+	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
+	defer transport.CloseIdleConnections()
+	path := "https://" + net.JoinHostPort(loopback, e.auditPort) + ingest.PathWebhook
+	request := must(http.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(body)))(t)
+	request.Header = http.Header{"Authorization": {"Bearer " + token}, "Content-Type": {ingest.ContentTypeJSON}}
+	response, err := (&http.Client{Transport: transport, Timeout: stopTimeout}).Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	return response.StatusCode, must(io.ReadAll(response.Body))(t)
 }
 
 func serveSession(w http.ResponseWriter, _ *http.Request) {

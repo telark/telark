@@ -14,6 +14,7 @@ import (
 	"github.com/telark/telark/internal/x-ware/authz"
 	"github.com/telark/telark/services/exporter/internal/releases/ledger"
 	"github.com/telark/telark/services/exporter/internal/releases/model"
+	"github.com/telark/telark/services/exporter/internal/releases/pairing"
 	"github.com/telark/telark/services/exporter/internal/releases/values"
 )
 
@@ -177,9 +178,15 @@ func TestAForeignRecordWithoutATimeGetsOne(t *testing.T) {
 func TestALossOfTheRecorderBecomesAGap(t *testing.T) {
 	t.Parallel()
 	since, until := at(time.Minute), at(two*time.Minute)
-	for name, c := range map[string]struct{ from, to time.Time }{
-		"told first":           {from: since, to: until},
-		"after another record": {from: t0, to: until.Add(-time.Second)},
+	goesOn := func(w *world) { w.send(first, progress(until.Add(two*time.Minute))) }
+	for name, c := range map[string]struct {
+		from, to time.Time
+		then     func(w *world)
+	}{
+		"told first":           {from: since, to: until, then: goesOn},
+		"after another record": {from: t0, to: until.Add(-time.Second), then: goesOn},
+		"its last word":        {from: since, to: until, then: func(*world) {}},
+		"its last word before the exporter restarts": {from: since, to: until, then: func(w *world) { w.open(until.Add(time.Minute)) }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -194,9 +201,13 @@ func TestALossOfTheRecorderBecomesAGap(t *testing.T) {
 			w.send(first, releases.Record{Kind: releases.KindLoss, At: until, Since: since, Lost: lost})
 			again := listed()
 			again.At, again.Since, again.Reason = until, since, releases.OpenLost
+			again.Objects[none].Version = v11
 			w.send(first, again)
 			w.full(until)
 			w.emptied(until.Add(time.Second))
+			c.then(w)
+			w.emptied(until.Add(two * time.Minute))
+			w.emptied(until.Add(two*time.Minute + pairing.DefaultStale + time.Second))
 			// The numbers missing are told first, and then the stream that starts over.
 			found := w.gaps(model.GapSequence)
 			if len(found) != two {
@@ -207,6 +218,9 @@ func TestALossOfTheRecorderBecomesAGap(t *testing.T) {
 			}
 			if g := &found[one]; g.Resource != resource || !between(g, since, until) {
 				t.Errorf("gap = %+v, want the stream from %s to %s", *g, since, until)
+			}
+			if changed := w.gaps(model.GapObject); len(changed) != one || changed[none].From != v10 || changed[none].To != v11 {
+				t.Errorf("gaps = %+v, want one from %s to %s", changed, v10, v11)
 			}
 		})
 	}

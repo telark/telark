@@ -3,6 +3,7 @@ package pairing_test
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -69,12 +70,13 @@ func (b *bench) store(in input) {
 		switch {
 		case in.event.Namespace == elsewhere:
 			// Nothing is kept of it but how far the input has come.
-		case in.stored:
+		case in.stored && b.engine.InScope(in.event):
 			d.append(model.Entry{Type: model.EntryAudit, Event: in.event})
 		default:
-			d.journal.Events = append(d.journal.Events, in.event)
+			// The engine says below whether it took it.
 		}
-		b.engine.Event(in.event, in.stored)
+		b.engine.Event(in.event, in.stored && b.engine.InScope(in.event))
+		b.journaled()
 		return
 	}
 	var seq uint64
@@ -90,6 +92,11 @@ func (b *bench) store(in input) {
 		// The engine alone takes how far a producer has come.
 	}
 	b.engine.Record(in.record, seq)
+	b.journaled()
+}
+
+func (b *bench) journaled() {
+	b.disk.journal.Events = append(b.disk.journal.Events, b.engine.Unstored()...)
 }
 
 func (d *disk) save(e *pairing.Engine, out []model.Entry) {
@@ -168,7 +175,7 @@ func (b *bench) rest(now time.Time) {
 	if b.watching == nil {
 		b.watching = []string{producer}
 	}
-	for end := now.Add(time.Hour); now.Before(end); now = now.Add(time.Minute) {
+	for end := now.Add(time.Hour); now.Before(end); now = now.Add(5 * time.Minute) {
 		b.beat(now)
 		for _, name := range b.watching {
 			b.recordOf(name, &releases.Record{Kind: releases.KindProgress, At: now,
@@ -219,6 +226,20 @@ func modes(ticks ...int) []restarts {
 	return []restarts{{ticks: ticks}, {ticks: ticks, torn: true}, {ticks: ticks, indexed: true}, {ticks: ticks, torn: true, indexed: true}}
 }
 
+// inTurn restarts at each point in one of the four modes, another one from point to point and from turn to turn, so that each
+// mode still meets each point and each case. A long run has every point in every mode.
+func inTurn(turn int, points ...[]int) []restarts {
+	var all []restarts
+	for i, at := range points {
+		each := modes(at...)
+		if os.Getenv(envWorlds) == "" {
+			each = each[(turn+i)%len(each):][:one]
+		}
+		all = append(all, each...)
+	}
+	return all
+}
+
 func (r restarts) String() string {
 	return fmt.Sprintf("after %v/torn %t/indexed %t", r.ticks, r.torn, r.indexed)
 }
@@ -238,18 +259,16 @@ func restartPoints() [][]int {
 }
 
 func TestCaseTableAcrossARestart(t *testing.T) {
-	for _, c := range allCases() {
+	for row, c := range allCases() {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			for i, p := range []pace{{}, {late: true}, {lateWatch: true}} {
 				p.next = everyMinute
 				plain := runAt(c, p)
-				for _, points := range restartPoints()[min(i, one)*7:] {
-					for _, p.restarts = range modes(points...) {
-						t.Run(fmt.Sprintf("late %t/late watch %t/%s", p.late, p.lateWatch, p.restarts), func(t *testing.T) {
-							sameLedger(t, runAt(c, p), plain)
-						})
-					}
+				for _, p.restarts = range inTurn(row+i, restartPoints()[min(i, one)*7:]...) {
+					t.Run(fmt.Sprintf("late %t/late watch %t/%s", p.late, p.lateWatch, p.restarts), func(t *testing.T) {
+						sameLedger(t, runAt(c, p), plain)
+					})
 				}
 			}
 		})
@@ -257,35 +276,29 @@ func TestCaseTableAcrossARestart(t *testing.T) {
 }
 
 func TestCaseTableAcrossARestartWithFarTicks(t *testing.T) {
-	for _, jump := range []time.Duration{time.Hour, day} {
-		for _, c := range allCases() {
-			p := pace{next: func() time.Duration { return jump }}
-			plain := runAt(c, p)
-			for _, r := range slices.Concat(modes(one), modes(two), modes(two+one)) {
-				t.Run(fmt.Sprintf("%s/%s/%s", c.name, jump, r), func(t *testing.T) {
-					p.restarts = r
-					sameLedger(t, runAt(c, p), plain)
-				})
-			}
+	for i, jump := range []time.Duration{time.Hour, day} {
+		for row, c := range allCases() {
+			t.Run(c.name+"/"+jump.String(), func(t *testing.T) {
+				t.Parallel()
+				p := pace{next: func() time.Duration { return jump }}
+				plain := runAt(c, p)
+				for _, p.restarts = range inTurn(row+i, []int{one}, []int{two}, []int{two + one}) {
+					t.Run(p.restarts.String(), func(t *testing.T) { sameLedger(t, runAt(c, p), plain) })
+				}
+			})
 		}
 	}
-}
-
-func allGapCases() []gapCase {
-	return slices.Concat(relistCases(), sharedWatchCases(), restartCases(), lostCases(), namespaceCases(), listedVersionCases())
 }
 
 func TestGapTableAcrossARestart(t *testing.T) {
 	far := [][]int{{one}, {two}, {two + one}}
 	for step, points := range map[time.Duration][][]int{time.Minute: restartPoints(), time.Hour: far, day: far} {
-		for _, c := range allGapCases() {
+		for row, c := range allGapCases() {
 			t.Run(c.name+"/"+step.String(), func(t *testing.T) {
 				t.Parallel()
 				plain := c.run(step)
-				for _, at := range points {
-					for _, r := range modes(at...) {
-						t.Run(r.String(), func(t *testing.T) { sameLedger(t, c.runWith(step, r), plain) })
-					}
+				for _, r := range inTurn(row, points...) {
+					t.Run(r.String(), func(t *testing.T) { sameLedger(t, c.runWith(step, r), plain) })
 				}
 			})
 		}

@@ -225,7 +225,7 @@ func TestFreezeWaitsForAWriteInFlight(t *testing.T) {
 	entered, held := make(chan struct{}), make(chan struct{})
 	release := sync.OnceFunc(func() { close(held) })
 	t.Cleanup(release)
-	client.PrependReactor(verbCreate, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbCreate, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		close(entered)
 		<-held
 		return false, nil, nil
@@ -525,7 +525,7 @@ func TestFirstPasskeyPinsWithoutTheAnchor(t *testing.T) {
 	equal(t, pinnedLabel, status.Pinned(), true)
 	equal(t, anchoredLabel, len(status.Passkeys), none)
 
-	client.ReactionChain = reactions
+	setReactions(client, reactions)
 	if err := bootstrap.SeedAnchor(); err != nil {
 		t.Fatal(err)
 	}
@@ -554,7 +554,7 @@ func TestReplacementNeedsItsAnchor(t *testing.T) {
 func TestKeepNeedsItsPasskeyAtTheDeletes(t *testing.T) {
 	client, _, after := recoveryAccount(t)
 	lists := none
-	client.PrependReactor(verbList, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
+	prepend(client, verbList, v1alpha1.PasskeyMetadata.Plural, func(k8stesting.Action) (bool, runtime.Object, error) {
 		lists++
 		return lists > one, &unstructured.UnstructuredList{}, nil
 	})

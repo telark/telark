@@ -59,9 +59,15 @@ type Engine struct {
 	// recounts are status-only writes in a stored count that the stream will repeat.
 	recounts map[countSlot]int
 	// judged are the writes let go of, by the hour that happened in: a slow producer may still tell one again.
-	judged    map[int64]map[string]struct{}
-	loaded    map[string]*model.Verdict
-	gapsSeen  map[string]struct{}
+	judged   map[int64]map[string]struct{}
+	loaded   map[string]*model.Verdict
+	gapsSeen map[string]time.Time
+	// outside are events of what is not watched, as long as a record that says it is may be on its way.
+	outside []*model.Event
+	// unstored are the events taken since the journal last asked, of those the ledger has no entry of.
+	unstored []*model.Event
+	// late are the events a replay was made for.
+	late      []*model.Event
 	order     int
 	keys      int
 	unmatched int
@@ -95,17 +101,26 @@ type producer struct {
 	ahead map[uint64]*releases.Record
 	// broken are the periods in which records of this producer are missing.
 	broken []period
+	// heard is the first Tick after the newest record came in, zero until then.
+	heard time.Time
 }
 
 type stream struct {
 	tips map[string]tip
 	// states are the last ones of each object that changed lately, the oldest first. A tip is the newest.
 	states map[string][]state
+	// ended are the UIDs a producer saw go, vanished those a gap says are gone. None comes back, whatever is told later.
+	ended    map[string]time.Time
+	vanished map[string]time.Time
+	// unsure are the names with states not looked through yet for an object that went unseen, and the time of the first one.
+	unsure map[string]time.Time
 	feeds  map[string]*feed
 	// past are the feeds a producer ended with a new list, which can still explain an older gap.
 	past  map[string][]feed
 	first time.Time
-	gaps  []period
+	// initial is the list nothing was compared with, as long as one made before it may still come in.
+	initial *opening
+	gaps    []period
 	// unwatched are the versions, and the new objects, that only the list after a gap showed.
 	unwatched map[string]period
 	opens     []*opening
@@ -148,16 +163,17 @@ type opening struct {
 	// before is what was known of the objects until the list.
 	before   map[string]tip
 	complete bool
+	// preceded lists came in before one made earlier.
+	preceded bool
 	// told are the objects a gap up to this list tells of.
 	told map[string]struct{}
 }
 
-// state is what is known of an object from a time on. seen says that a producer saw it go, list which list showed it.
+// state is what is known of an object from a time on, and which list showed it.
 type state struct {
 	tip
 
 	gone bool
-	seen bool
 	list *opening
 }
 
@@ -199,11 +215,20 @@ type write struct {
 	frozen      bool
 	result      model.Verdict
 	// record is kept only for a write the chain has no entry of: one that changed nothing but status.
-	record *releases.Record
-	stored *model.Verdict
+	record  *releases.Record
+	stored  *model.Verdict
+	telling Telling
 	// past writes were let go of before a restart, counted ones are in a stored count: both only explain others.
 	past    bool
 	counted bool
+}
+
+// Telling is what tells whether the values of another producer's record of the same write are still to store.
+type Telling struct {
+	// Ref is one of the values the last entry names. All of them have the same key.
+	Ref string
+	// Epoch is the one of the first record: an erase since then took its values.
+	Epoch uint64
 }
 
 // link is how one producer saw a write follow the version before it.
@@ -300,6 +325,8 @@ type Resume struct {
 	Overload  Span       `json:"over,omitzero"`
 	Producers []Position `json:"p,omitempty"`
 	Opens     []Open     `json:"o,omitempty"`
+	// Outside are events of namespaces left out, which a scope still on its way may take in.
+	Outside []*model.Event `json:"out,omitempty"`
 }
 
 type Span struct {

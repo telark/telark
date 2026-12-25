@@ -139,3 +139,96 @@ func TestStatusWriteAfterAListHidesNoGap(t *testing.T) {
 		t.Run(r.String(), func(t *testing.T) { sameLedger(t, c.runWith(often, r), plain) })
 	}
 }
+
+// goesOn is the progress a producer tells every half minute, each time as late as its other records.
+func goesOn(name string, from, end, late time.Duration) []told {
+	var all []told
+	for at := from; at < end; at += progress {
+		all = append(all, told{name: name, at: at, late: late, rec: releases.Record{Kind: releases.KindProgress,
+			Through: []releases.StreamPos{{Resource: configMap, Namespace: namespace, Through: after(at)}}}})
+	}
+	return all
+}
+
+// The records of a slow producer come in after the lists that were made since, and some of those are compared by then.
+func slowProducerCases() []gapCase {
+	const third, slow, end = "watch-c", 4 * time.Minute, two * time.Hour
+	late := func(r told) told {
+		r.late = slow
+		return r
+	}
+	gone := releases.Write{Name: objName, UID: objUID, Previous: v12, Version: v13, Event: releases.EventDeleted}
+	reopened := opens(producer, releases.OpenRelist, stopped, during, object(objUID, v12))
+	unseen := objectGap(objUID, v10, "")
+	unseen.Start, unseen.End = after(stopped), after(back)
+	changed := objectGap(objUID, v11, v12)
+	changed.End = after(during)
+	went := objectGap(objUID, v10, "")
+	went.Start, went.End = after(6*time.Minute), after(during)
+	between := opens(producer, releases.OpenRelist, stopped, back, object(newUID, v20))
+	replaced := objectGap(newUID, "", v20)
+	later := wrote(other, during+time.Minute, deleted(v10))
+	later.late = slow + two*time.Minute
+	return []gapCase{
+		{name: "only the slow one saw an object the compared list lacks", until: both(), records: slices.Concat([]told{
+			opens(producer, releases.OpenStart, none, none), between,
+			late(opens(other, releases.OpenStart, none, 6*time.Minute)),
+			late(wrote(other, during, releases.Write{Name: objName, UID: objUID, Version: v10, Event: releases.EventAdded})),
+			late(opens(other, releases.OpenRelist, during+time.Second, back+time.Second, object(newUID, v20))),
+		}, goesOn(producer, back, end, none), goesOn(other, back+time.Minute, end, slow)),
+			gaps: []model.Gap{streamGap(model.GapRelist, producer, stopped, back), replaced, unseen,
+				streamGap(model.GapRestart, other, stopped, 6*time.Minute), streamGap(model.GapRelist, other, during+time.Second, back+time.Second)}},
+		{name: "the slow one tells of the deletion after the compared list", until: both(), records: slices.Concat([]told{
+			opens(producer, releases.OpenStart, none, none), between, late(opens(other, releases.OpenStart, none, 6*time.Minute)),
+			late(wrote(other, during, releases.Write{Name: objName, UID: objUID, Version: v10, Event: releases.EventAdded})),
+			later,
+		}, goesOn(producer, back, end, none), goesOn(other, back+time.Minute, end, slow+two*time.Minute)),
+			gaps: []model.Gap{streamGap(model.GapRelist, producer, stopped, back), replaced,
+				streamGap(model.GapRestart, other, stopped, 6*time.Minute)}},
+		{name: "an object that went before the first list here", until: both(), records: slices.Concat([]told{
+			opens(producer, releases.OpenStart, none, during),
+			wrote(producer, during+time.Minute, releases.Write{Name: objName, UID: newUID, Version: v20, Event: releases.EventAdded}),
+			late(opens(other, releases.OpenStart, none, stopped)),
+			late(wrote(other, stopped+time.Second, releases.Write{Name: objName, UID: objUID, Version: v10, Event: releases.EventAdded})),
+			late(opens(other, releases.OpenRelist, 6*time.Minute, back, object(newUID, v20))),
+		}, goesOn(producer, back, end, none), goesOn(other, back+time.Minute, end, slow)),
+			gaps: []model.Gap{streamGap(model.GapRelist, other, 6*time.Minute, back), streamGap(model.GapRestart, producer, 6*time.Minute, during),
+				went}},
+		{name: "a write from before the deletion another one saw", until: map[string]time.Duration{producer: always, other: always, third: always},
+			records: slices.Concat([]told{
+				opens(producer, releases.OpenStart, none, none, listedObject()), late(wrote(producer, stopped, modified(v10, v12))),
+				opens(other, releases.OpenStart, none, during, object(objUID, v12)), wrote(other, back+time.Second, gone),
+				opens(third, releases.OpenStart, none, back),
+			}, goesOn(producer, progress, stopped, none), goesOn(producer, during, end, slow),
+				goesOn(other, back+time.Minute, end, none), goesOn(third, back+time.Minute, end, none))},
+		{name: "a list from before the deletion another one saw", until: map[string]time.Duration{producer: always, third: always},
+			records: slices.Concat([]told{
+				opens(producer, releases.OpenStart, none, none, listedObject()),
+				late(wrote(producer, stopped-time.Second, modified(v10, v11))), late(reopened), late(wrote(producer, back, gone)),
+				opens(third, releases.OpenStart, none, during+time.Minute, object(objUID, v12)), wrote(third, back, gone),
+			}, goesOn(producer, progress, stopped-time.Second, none), goesOn(producer, back+time.Minute, end, slow),
+				goesOn(third, back+time.Minute, end, none)),
+			gaps: []model.Gap{streamGap(model.GapRelist, producer, stopped, during), changed}},
+	}
+}
+
+func TestSlowProducerAcrossARestart(t *testing.T) {
+	var points [][]int
+	for tick := int(back / often); tick < int((back+10*time.Minute)/often); tick += afterV12 {
+		points = append(points, []int{tick, tick + two})
+	}
+	for row, c := range slowProducerCases() {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			slices.SortStableFunc(c.records, func(a, b told) int { return cmp.Compare(a.at+a.late, b.at+b.late) })
+			c.whole = true
+			plain := c.run(often)
+			if _, got, _ := facts(plain); !slices.Equal(got, second(facts(result{gaps: c.gaps}))) {
+				t.Errorf("gaps = %v\nwant   %v", got, second(facts(result{gaps: c.gaps})))
+			}
+			for _, r := range inTurn(row, points...) {
+				t.Run(r.String(), func(t *testing.T) { sameLedger(t, c.runWith(often, r), plain) })
+			}
+		})
+	}
+}

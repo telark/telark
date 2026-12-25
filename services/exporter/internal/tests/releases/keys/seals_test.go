@@ -12,10 +12,13 @@ import (
 )
 
 const (
-	hashPlace = "the features.releases.keys.fingerprint.existingSecret Secret"
-	validKey  = "Put a valid key there, or restore this Secret from your backup. " + reload
-	grace     = 5 * time.Minute
-	until     = " Until then Telark keeps recording changes, without their values."
+	hashPlace   = "the features.releases.keys.fingerprint.existingSecret Secret"
+	validKey    = "Put a valid key there, or restore this Secret from your backup. " + reload
+	grace       = 5 * time.Minute
+	lastWith    = "The last record of a discovery replica was made with another "
+	lastWithout = "The last record of a discovery replica was made without a "
+	lasting     = "If this stays, the log of discovery says why."
+	until       = " Until then Telark keeps recording changes, without their values."
 )
 
 // ago is a time before now, as of a record that waited in the stream.
@@ -30,15 +33,15 @@ func (w *world) wrote(err error, want string) {
 
 func TestDiscoveryWithoutTheHashingKey(t *testing.T) {
 	for name, tc := range map[string]struct {
-		own, fresh  bool
-		state, text string
+		own, fresh        bool
+		state, text, more string
 	}{
-		"own Secret, never seen": {true, true, keys.StateMissing, "Discovery has no fingerprint key: " + hashPlace +
-			` does not exist or has no valid key in "current". ` + validKey + " Problem since at least 2000-01-01 00:00:50 UTC." + until},
-		"own Secret, known": {true, false, keys.StateMissing, "Discovery has no fingerprint key: " + hashPlace +
-			" must have the key with the ID %s. " + restore + " Problem since 2000-01-01 00:00:50 UTC. " + noBackup + until},
-		"Secret of Telark": {false, false, keys.StateStale, "Discovery has no fingerprint key, but the " + hashName +
-			" Secret has the right one (ID %s). The log of discovery says why. " + reload + " Problem since 2000-01-01 00:00:50 UTC." + until},
+		"own Secret, never seen": {true, true, keys.StateMissing, lastWithout + "fingerprint key: " + hashPlace +
+			` must have a valid key in "current". ` + validKey + " Problem since at least 2000-01-01 00:00:50 UTC.", noText},
+		"own Secret, known": {true, false, keys.StateMissing, lastWithout + "fingerprint key: " + hashPlace +
+			" must have the key with the ID %s. " + restore + " Problem since 2000-01-01 00:00:50 UTC.", " " + noBackup},
+		"Secret of Telark": {false, false, keys.StateStale, lastWithout + "fingerprint key, but the " + hashName +
+			" Secret has the right one (ID %s). " + lasting + " Problem since 2000-01-01 00:00:50 UTC.", noText},
 	} {
 		t.Run(name, func(t *testing.T) {
 			inBubble(t, func(w *world) {
@@ -55,7 +58,8 @@ func TestDiscoveryWithoutTheHashingKey(t *testing.T) {
 				}
 				want := strings.ReplaceAll(tc.text, "%s", w.hashID(right))
 				time.Sleep(time.Minute)
-				w.wrote(w.record(noText, noText, ago(10*time.Second)), want)
+				w.wrote(w.record(noText, noText, ago(10*time.Second)), want+fromRecord(ago(10*time.Second))+tc.more+until)
+				want += fromRecord(time.Now()) + tc.more + until
 				w.wrote(w.record(noText, noText, time.Now()), want)
 				w.wrote(w.restart(), want)
 				time.Sleep(time.Minute)
@@ -77,8 +81,8 @@ func TestDiscoveryWithoutTheValueKey(t *testing.T) {
 	inBubble(t, func(w *world) {
 		hash := w.hashID(w.current(hashName))
 		time.Sleep(time.Minute)
-		want := "Discovery has no value key, but the " + valueName + " Secret has the right one (ID " + w.valueID(w.current(valueName)) +
-			"). The log of discovery says why. " + reload + " Problem since 2000-01-01 00:01:00 UTC." + until
+		want := lastWithout + "value key, but the " + valueName + " Secret has the right one (ID " + w.valueID(w.current(valueName)) +
+			"). " + lasting + " Problem since 2000-01-01 00:01:00 UTC." + fromRecord(time.Now()) + until
 		w.wrote(w.record(hash, noText, time.Now()), want)
 		w.wrote(w.restart(), want)
 		w.must(w.allowed(w.current(hashName)))
@@ -106,18 +110,20 @@ func TestAReplacedValueKeyIsNoticedWithItsFirstValue(t *testing.T) {
 		time.Sleep(time.Minute)
 		w.set(valueName, other, noText)
 		w.refused(w.record(hash, wrong, ago(time.Second)), keys.StateDifferent, wrong, "Problem since 2000-01-01 00:00:59 UTC.")
+		_ = w.record(hash, wrong, time.Now())
 		w.set(valueName, right, noText)
-		w.must(w.later())
-		w.pending("value different 59s-2m0s")
 		// Discovery is the last to have the right key back.
+		if w.later() == nil {
+			t.Error("the period ended without a record that shows the right key")
+		}
 		time.Sleep(time.Second)
-		if err := w.record(hash, wrong, time.Now()); err == nil || !strings.Contains(err.Error(), "Discovery uses another value key (ID "+wrong) {
+		if err := w.record(hash, wrong, time.Now()); err == nil || !strings.Contains(err.Error(), lastWith+"value key (ID "+wrong) {
 			t.Errorf("error = %v, want one about discovery", err)
 		}
 		time.Sleep(time.Second)
 		w.must(w.allowed(w.current(hashName)))
 		w.must(w.later())
-		w.pending("value different 59s-2m0s", "value stale 2m1s-2m2s")
+		w.pending("value different 59s-2m2s")
 	})
 }
 
@@ -144,7 +150,7 @@ func TestARotationTheExporterIsBehindWithIsNoPeriod(t *testing.T) {
 		time.Sleep(grace)
 		w.must(w.later())
 		w.pending()
-		if raw, err := os.ReadFile(filepath.Join(w.cfg.Dir, periodsFile)); err != nil || strings.TrimSpace(string(raw)) != "[]" {
+		if raw, err := os.ReadFile(filepath.Join(w.cfg.Dir, periodsFile)); err != nil || !strings.Contains(string(raw), `"periods":[]`) {
 			t.Errorf("the volume still has %s, %v", raw, err)
 		}
 		// Known at once: the mount has it by the time its first value comes.
@@ -169,13 +175,15 @@ func TestAKeyRefusedLaterCoversItsFirstValue(t *testing.T) {
 			t.Errorf("ID = %q, then %q", found[none].ID, again[none].ID)
 		}
 		w.mount(right, noText)
-		w.must(w.restart())
+		_ = w.restart()
+		w.must(w.allowed(w.current(hashName)))
+		w.must(w.later())
 		w.pending("value different 59s-2m0s")
 	})
 }
 
 func TestAKeyTheExporterNeverSees(t *testing.T) {
-	owned(t, func(w *world, hash, right, other string) {
+	owned(t, func(w *world, hash, _, other string) {
 		wrong := w.valueID(other)
 		w.must(w.record(hash, wrong, time.Now()))
 		time.Sleep(time.Second)
@@ -196,11 +204,11 @@ func TestAKeyThatStaysUnknownIsAProblemButItsValuesAreKept(t *testing.T) {
 		wrong := w.valueID(other)
 		w.must(w.record(hash, wrong, time.Now()))
 		time.Sleep(grace)
-		want := "Discovery uses another value key (ID " + wrong + ") than the " + ownValue + " Secret has (ID " + w.valueID(right) + "). " +
-			reload + " Problem since 2000-01-01 00:01:00 UTC." + until
-		w.says(want)
+		want := lastWith + "value key (ID " + wrong + ") than the " + ownValue + " Secret has (ID " + w.valueID(right) +
+			"). Problem since 2000-01-01 00:01:00 UTC."
+		w.says(want + fromRecord(ago(grace)) + until)
 		w.must(w.record(hash, wrong, time.Now()))
-		w.wrote(w.restart(), want)
+		w.wrote(w.restart(), want+fromRecord(time.Now())+until)
 		w.pending("value stale 1m0s-")
 		w.mount(other, right)
 		w.must(w.later())
@@ -233,12 +241,79 @@ func TestAPeriodCoversWhatWaitedInTheStream(t *testing.T) {
 }
 
 func TestAnUnknownKeyBeforeTheSecretIsLost(t *testing.T) {
-	owned(t, func(w *world, hash, right, other string) {
+	owned(t, func(w *world, hash, _, other string) {
 		w.must(w.record(hash, w.valueID(other), time.Now()))
 		w.mount(noText, noText)
 		w.refused(w.later(), keys.StateMissing)
 		w.mount(other, noText)
 		w.refused(w.later(), keys.StateDifferent)
 		w.pending("value stale 1m0s-2m0s", "value different 2m0s-")
+	})
+}
+
+func TestAnUnknownKeyIsNotCheckedWhileTheHashingKeyIsWrong(t *testing.T) {
+	inBubble(t, func(w *world) {
+		right := w.current(hashName)
+		w.cfg.HashSecret = noText
+		w.started()
+		w.must(w.allowed(right))
+		hash, other := w.hashID(releases.NewKey()), w.valueID(releases.NewKey())
+		w.client.ClearActions()
+		for range tries {
+			if w.record(hash, other, time.Now()) == nil {
+				t.Error("the value is stored")
+			}
+		}
+		if n := len(w.client.Actions()); n != none {
+			t.Errorf("reads = %d, want none", n)
+		}
+	})
+}
+
+func TestDiscoveryWithoutTheValueKeyAfterARefusedOne(t *testing.T) {
+	inBubble(t, func(w *world) {
+		right := w.current(valueName)
+		w.set(valueName, releases.NewKey(), noText)
+		w.refused(w.later(), keys.StateDifferent)
+		w.set(valueName, right, noText)
+		w.must(w.later())
+		time.Sleep(time.Second)
+		err := w.record(w.hashID(w.current(hashName)), noText, time.Now())
+		if err == nil || !strings.Contains(err.Error(), lastWithout+"value key") {
+			t.Errorf("error = %v, want one about discovery", err)
+		}
+	})
+}
+
+func TestARotationWhileTheSecretCannotBeReadIsNoPeriod(t *testing.T) {
+	inBubble(t, func(w *world) {
+		right, other := w.current(valueName), releases.NewKey()
+		w.set(valueName, other, right)
+		w.denied = valueName
+		w.must(w.record(w.hashID(w.current(hashName)), w.valueID(other), time.Now()))
+		time.Sleep(grace)
+		w.must(w.later())
+		w.denied = noText
+		w.must(w.later())
+		w.pending()
+	})
+}
+
+func TestAnotherUnknownKeyBelongsToTheSamePeriod(t *testing.T) {
+	owned(t, func(w *world, hash, _, other string) {
+		third := releases.NewKey()
+		w.must(w.record(hash, w.valueID(other), time.Now()))
+		time.Sleep(grace)
+		for range two {
+			if w.later() == nil {
+				t.Error("the unknown key is no problem")
+			}
+			w.pending("value stale 1m0s-")
+			w.must(w.record(hash, w.valueID(third), time.Now()))
+			time.Sleep(grace)
+		}
+		w.must(w.allowed(w.current(hashName)))
+		w.must(w.later())
+		w.pending("value stale 1m0s-18m0s")
 	})
 }

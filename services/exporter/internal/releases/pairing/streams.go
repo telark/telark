@@ -3,7 +3,6 @@ package pairing
 import (
 	"maps"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/telark/telark/internal/releases"
@@ -19,7 +18,8 @@ var gapKinds = map[string]string{
 }
 
 func (e *Engine) advance(key streamKey, producer string, through time.Time) {
-	if f, ok := e.stream(key).feeds[producer]; ok && through.After(f.through) {
+	// While loading, a write made after the next list may come before it: it does not go on with a watch that ended.
+	if f, ok := e.stream(key).feeds[producer]; ok && !f.closed && through.After(f.through) {
 		f.through = through
 	}
 }
@@ -57,8 +57,10 @@ func (e *Engine) open(rec *releases.Record, seq uint64) {
 		s.past[rec.Producer] = append(s.past[rec.Producer], *f)
 	}
 	s.feeds[rec.Producer] = &feed{opened: rec.At, through: rec.At}
-	op.before = s.knownAt(op)
+	s.outrun(op)
+	s.knownAt(op)
 	e.listed(key, s, op)
+	s.precede(op)
 	for name, o := range op.objects {
 		if g, ok := e.groups[objectKey{stream: key, name: name}]; ok {
 			g.learn(o.UID, o.Version, rec.At)
@@ -66,11 +68,35 @@ func (e *Engine) open(rec *releases.Record, seq uint64) {
 	}
 }
 
+// precede has the initial list compared after all, with one made before it that came in only now.
+func (s *stream) precede(op *opening) {
+	next := s.initial
+	if next != nil && !op.period.end.Before(next.period.end) {
+		return
+	}
+	s.initial = nil
+	if op.period.start.IsZero() {
+		s.initial = op
+	}
+	if next == nil {
+		return
+	}
+	next.preceded = true
+	if slices.Contains(s.opens, next) {
+		return
+	}
+	next.before = map[string]tip{}
+	for name, o := range op.objects {
+		next.before[name] = tip{UID: o.UID, Version: o.Version, Terminating: o.Terminating, At: op.period.end}
+	}
+	s.opens = append(s.opens, next)
+}
+
 // listed takes what a list shows that was not known, and that objects are gone.
 func (e *Engine) listed(key streamKey, s *stream, op *opening) {
 	for name, o := range op.objects {
 		t := op.before[name]
-		if e.accounts(objectKey{stream: key, name: name}, t, o) || e.earlier && t.follows(o) {
+		if e.accounts(objectKey{stream: key, name: name}, t, o) {
 			continue
 		}
 		now := tip{UID: o.UID, Version: o.Version, Terminating: o.Terminating, At: op.period.end}
@@ -90,16 +116,14 @@ func (e *Engine) listed(key streamKey, s *stream, op *opening) {
 	}
 }
 
-// follows reports an older version in the list. While loading, the writes that would say so may be let go of.
-func (t tip) follows(o releases.Object) bool {
-	known, err := strconv.ParseUint(t.Version, decimal, uintBits)
-	listed, listedErr := strconv.ParseUint(o.Version, decimal, uintBits)
-	return t.UID == o.UID && err == nil && listedErr == nil && listed < known
-}
-
 func (s *stream) opening(rec *releases.Record, seq uint64) *opening {
 	for _, op := range s.opens {
 		if op.producer == rec.Producer && !op.complete {
+			// Every part of a list has the time of that list. Another time is a new list, and the rest of the old one got lost.
+			if !op.at.Equal(rec.At) {
+				op.at = rec.At
+				clear(op.objects)
+			}
 			return op
 		}
 	}
@@ -123,7 +147,8 @@ func (s *stream) before(rec *releases.Record) time.Time {
 func (e *Engine) settle(key streamKey, s *stream) {
 	var kept []*opening
 	for _, op := range s.opens {
-		if op.complete && e.passed(s, op.producer, op.period.end) {
+		// Its own producer still has to tell what happened right after the list, which another clock may put before it.
+		if op.complete && (e.passed(s, op.period.end) && !e.catchingUp(s, op) || e.abandoned(s)) {
 			e.resolve(key, s, op)
 			continue
 		}
@@ -136,20 +161,20 @@ func (e *Engine) settle(key streamKey, s *stream) {
 	s.opens = kept
 }
 
-// passed reports whether every live producer but one has told all it saw up to at. One far behind the newest record has
+// passed reports whether every live producer has told all it saw up to at. One far behind the newest record has
 // stopped, and says nothing: while no other came that far, what it may have seen is still open.
-func (e *Engine) passed(s *stream, but string, at time.Time) bool {
+func (e *Engine) passed(s *stream, at time.Time) bool {
 	// The rest of a list may still come, and then what its producer saw since.
 	if slices.ContainsFunc(s.opens, func(op *opening) bool {
-		return !op.complete && op.producer != but && !op.at.After(at) && e.delivered.Sub(e.producer(op.producer).at) <= e.opts.Stale
+		return !op.complete && !op.at.After(at) && e.delivered.Sub(e.producer(op.producer).at) <= e.opts.Stale
 	}) {
 		return false
 	}
 	need := at.Add(e.opts.Lag)
-	told, stopped := but != noText, false
-	for name, f := range s.feeds {
+	told, stopped := false, false
+	for _, f := range s.feeds {
 		switch {
-		case name == but, f.closed && f.through.Before(at):
+		case f.closed && f.through.Before(at):
 		case f.closed, !f.through.Before(need):
 			told = true
 		case e.delivered.Sub(f.through) <= e.opts.Stale:
@@ -161,9 +186,35 @@ func (e *Engine) passed(s *stream, but string, at time.Time) bool {
 	return told || !stopped
 }
 
+// catchingUp reports whether a producer whose first list came in late still sends what it saw up to this one, however far behind.
+func (e *Engine) catchingUp(s *stream, op *opening) bool {
+	need := op.period.end.Add(e.opts.Lag)
+	for name, f := range s.feeds {
+		if p := e.producers[name]; op.preceded && !f.closed && f.through.Before(need) && p != nil && e.now.Sub(p.heard) <= e.opts.Stale {
+			return true
+		}
+	}
+	return false
+}
+
+// abandoned reports that nothing came in for long of any producer of the stream. Nothing newer may ever say that they stopped, and
+// what their last lists show has to be told all the same.
+func (e *Engine) abandoned(s *stream) bool {
+	live := func(name string) bool {
+		p := e.producers[name]
+		return p != nil && e.now.Sub(p.heard) <= e.opts.Stale
+	}
+	for name, f := range s.feeds {
+		if !f.closed && live(name) {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(s.opens, func(op *opening) bool { return !op.complete && live(op.producer) })
+}
+
 func (e *Engine) resolve(key streamKey, s *stream, op *opening) {
-	if op.kind == model.GapRestart && !op.period.start.IsZero() {
-		op.period.start = s.lastWatched(op.producer, op.period)
+	if op.kind == model.GapRestart {
+		s.restarted(op)
 	}
 	missed := !op.period.start.IsZero() && !e.watched(s, op)
 	if missed {
@@ -179,10 +230,21 @@ func (e *Engine) resolve(key streamKey, s *stream, op *opening) {
 	}
 	for _, name := range slices.Sorted(maps.Keys(op.before)) {
 		t := op.before[name]
-		if _, listed := op.objects[name]; listed || t.At.After(op.period.end) {
+		if _, listed := op.objects[name]; listed || t.At.After(op.period.end) || s.shownSince(name, t.UID, op.period.end) {
 			continue
 		}
-		e.vanished(objectKey{stream: key, name: name}, t, op, compare)
+		e.vanished(objectKey{stream: key, name: name}, t, op.period, compare)
+		if compare {
+			op.told[name] = struct{}{}
+		}
+	}
+}
+
+// restarted looks again for the start: how far the others had come by the list depends on what had arrived then, which an exporter
+// started since does not know.
+func (s *stream) restarted(op *opening) {
+	if last := s.lastWatched(op.producer, period{end: op.period.end}); !last.IsZero() {
+		op.period.start = earliest(last, op.period.end)
 	}
 }
 
@@ -213,7 +275,8 @@ func (e *Engine) watched(s *stream, op *opening) bool {
 		if p := e.producers[name]; name == op.producer || p == nil || slices.ContainsFunc(p.broken, op.period.overlaps) {
 			continue
 		}
-		if op.period.within(*f) || slices.ContainsFunc(s.past[name], op.period.within) {
+		spans := func(watch feed) bool { return op.period.within(watch, e.opts.Skew) }
+		if spans(*f) || slices.ContainsFunc(s.past[name], spans) {
 			return true
 		}
 	}
@@ -224,8 +287,9 @@ func (p period) overlaps(other period) bool {
 	return !other.end.Before(p.start) && other.start.Before(p.end)
 }
 
-func (p period) within(f feed) bool {
-	return !f.opened.After(p.start) && !f.through.Before(p.end)
+// within asks for a little more than the period itself, as the two clocks may differ. A period can also start with the feed.
+func (p period) within(f feed, skew time.Duration) bool {
+	return (f.opened.Equal(p.start) || !f.opened.After(p.start.Add(-skew))) && !f.through.Before(p.end.Add(skew))
 }
 
 // accounts reports whether the list shows nothing of an object the watch had not delivered.
@@ -241,8 +305,8 @@ func (e *Engine) compare(key objectKey, op *opening, tell bool) {
 	if t.At.After(op.period.end) && t.UID == o.UID {
 		return
 	}
-	if t.UID != noText && t.UID != o.UID {
-		e.vanished(key, t, op, tell)
+	if t.UID != noText && t.UID != o.UID && !e.stream(key.stream).shownSince(key.name, t.UID, op.period.end) {
+		e.vanished(key, t, op.period, tell)
 	}
 	if tell {
 		g := &model.Gap{UID: o.UID, To: o.Version}
@@ -253,7 +317,8 @@ func (e *Engine) compare(key objectKey, op *opening, tell bool) {
 		} else {
 			s.unwatched[o.UID] = op.period
 		}
-		e.unwatched(key, g, op)
+		e.unwatched(key, g, op.period)
+		op.told[key.name] = struct{}{}
 		if known, ok := e.groups[key]; ok {
 			e.schedule(known, time.Time{})
 		}
@@ -266,21 +331,39 @@ func (e *Engine) knows(key objectKey, uid, version string) bool {
 	return ok && slices.ContainsFunc(g.writes, func(w *write) bool { return w.uid == uid && w.version == version })
 }
 
-func (e *Engine) vanished(key objectKey, t tip, op *opening, tell bool) {
-	g := e.group(key)
-	g.learn(t.UID, t.Version, op.period.end)
-	g.held = op.period.end
-	e.schedule(g, op.period.end)
-	if tell {
-		e.unwatched(key, &model.Gap{UID: t.UID, From: t.Version}, op)
+// overtaken tells of the objects only a slow producer had seen: the list that no longer shows them was compared before.
+func (e *Engine) overtaken(key streamKey, s *stream) {
+	for _, name := range slices.Sorted(maps.Keys(s.unsure)) {
+		known := s.states[name]
+		delete(s.unsure, name)
+		for i := range max(len(known)-one, none) {
+			was, next := known[i], known[i+one]
+			switch {
+			case !s.lost(known, i), next.list != nil && next.list.kind == model.GapNamespace:
+			case !e.passed(s, next.At) && !e.abandoned(s):
+				s.unsure[name] = earliest(s.unsure[name], next.At)
+			default:
+				e.vanished(objectKey{stream: key, name: name}, was.tip, period{start: was.At, end: next.At}, true)
+			}
+		}
 	}
 }
 
-func (e *Engine) unwatched(key objectKey, g *model.Gap, op *opening) {
+func (e *Engine) vanished(key objectKey, t tip, p period, tell bool) {
+	g := e.group(key)
+	g.learn(t.UID, t.Version, p.end)
+	g.held = latest(g.held, p.end)
+	e.schedule(g, p.end)
+	if tell {
+		e.stream(key.stream).vanished[t.UID] = p.end
+		e.unwatched(key, &model.Gap{UID: t.UID, From: t.Version}, p)
+	}
+}
+
+func (e *Engine) unwatched(key objectKey, g *model.Gap, p period) {
 	g.Kind, g.Name = model.GapObject, key.name
 	g.Group, g.Resource, g.Namespace = key.stream.Group, key.stream.Resource, key.stream.Namespace
-	g.Start, g.End = op.period.start, op.period.end
-	op.told[key.name] = struct{}{}
+	g.Start, g.End = p.start, p.end
 	e.gap(g)
 }
 
@@ -316,7 +399,10 @@ func (e *Engine) expire(s *stream) {
 	e.keys -= count(s.nameless, expired) + count(s.bulk, expired)
 	s.nameless = slices.DeleteFunc(s.nameless, expired)
 	s.bulk = slices.DeleteFunc(s.bulk, expired)
-	s.outdated(horizon.Add(-e.opts.Keep))
+	s.outdated(horizon.Add(-e.opts.Keep), e.margin())
+	if s.initial != nil && !horizon.IsZero() && s.initial.period.end.Before(e.heard.Add(-hour*(retainHours+one))) {
+		s.initial = nil
+	}
 	old := func(p period) bool { return p.end.Before(horizon.Add(-e.opts.Keep)) }
 	s.gaps = slices.DeleteFunc(s.gaps, old)
 	maps.DeleteFunc(s.unwatched, func(_ string, p period) bool { return old(p) })
@@ -339,7 +425,7 @@ func (e *Engine) ripe(s *stream, in *event) bool {
 	if len(s.feeds) == none {
 		return e.delivered.Sub(in.Stage) > e.opts.Lag+e.opts.Stale
 	}
-	return e.passed(s, noText, in.Stage)
+	return e.passed(s, in.Stage)
 }
 
 // orphaned judges a create whose event has no object name. With a UID it is exact, so a write must exist for it.

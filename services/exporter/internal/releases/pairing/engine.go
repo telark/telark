@@ -14,7 +14,7 @@ func New(opts Options, now time.Time) *Engine {
 		scope: map[string]struct{}{}, excluded: map[string]struct{}{},
 		producers: map[string]*producer{}, streams: map[streamKey]*stream{}, groups: map[objectKey]*group{},
 		counts: map[countKey]*model.Count{}, recounts: map[countSlot]int{}, judged: map[int64]map[string]struct{}{},
-		loaded: map[string]*model.Verdict{}, gapsSeen: map[string]struct{}{}, lows: map[int64]uint64{}, ids: map[string]time.Time{},
+		loaded: map[string]*model.Verdict{}, gapsSeen: map[string]time.Time{}, lows: map[int64]uint64{}, ids: map[string]time.Time{},
 		audits: map[string]time.Time{}, sessions: map[string][]session{},
 	}
 }
@@ -38,12 +38,18 @@ func (e *Engine) Tick(now time.Time) []model.Entry {
 	if e.delivered.After(e.now) {
 		e.delivered = e.now
 	}
+	for _, p := range e.producers {
+		if p.heard.IsZero() {
+			p.heard = e.now
+		}
+	}
 	e.heard = e.progress()
 	mark := e.mark()
 	e.marked = mark
 	visit := map[*group]struct{}{}
 	for key, s := range e.streams {
 		e.settle(key, s)
+		e.overtaken(key, s)
 		e.ripen(s, visit)
 	}
 	e.due.drain(mark, visit)
@@ -58,6 +64,8 @@ func (e *Engine) Tick(now time.Time) []model.Entry {
 		e.expire(s)
 	}
 	e.closeHours(e.heard)
+	e.leaveOutside()
+	e.forget()
 	return e.take()
 }
 
@@ -124,7 +132,7 @@ func (e *Engine) stream(key streamKey) *stream {
 	if !ok {
 		s = &stream{
 			tips: map[string]tip{}, states: map[string][]state{}, feeds: map[string]*feed{}, past: map[string][]feed{},
-			unwatched: map[string]period{},
+			unwatched: map[string]period{}, ended: map[string]time.Time{}, vanished: map[string]time.Time{}, unsure: map[string]time.Time{},
 		}
 		e.streams[key] = s
 	}
@@ -168,7 +176,7 @@ func (e *Engine) gap(g *model.Gap) {
 	if _, told := e.gapsSeen[id]; told {
 		return
 	}
-	e.gapsSeen[id] = struct{}{}
+	e.gapsSeen[id] = g.End
 	e.out = append(e.out, model.Entry{Type: model.EntryGap, Gap: g})
 }
 
